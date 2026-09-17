@@ -1,0 +1,26 @@
+
+digraph G {
+  graph [rankdir=LR, bgcolor="white", pad=0.2, nodesep=0.35, ranksep=0.5];
+  node [shape=box, style="rounded,filled", fillcolor="#F4F4F4", color="#666666", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#777777", arrowsize=0.7, fontname="DejaVu Sans", fontsize=9];
+  ui [label="CBT Client"];
+  api [label="Assessment API"];
+  pg [label="PostgreSQL\nAttempts / Answers"];
+  kafka [label="Kafka\ninteraction-events"];
+  raw [label="ClickHouse\nRaw Telemetry"];
+  feat [label="Feature Pipeline"];
+  ai [label="BAKT + IRT"];
+  twin [label="Student Digital Twin"];
+  adapt [label="Adaptive Engine"];
+  teacher [label="Teacher Intelligence"];
+  ui -> api [label="answers + events"];
+  api -> pg [label="transaction"];
+  api -> kafka [label="event"];
+  kafka -> raw;
+  kafka -> feat;
+  feat -> ai;
+  ai -> twin;
+  twin -> adapt;
+  adapt -> ui [label="next practice"];
+  twin -> teacher [label="insight"];
+}

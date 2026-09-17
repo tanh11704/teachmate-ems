@@ -1,0 +1,17 @@
+
+digraph G {
+  graph [rankdir=TB, bgcolor="white", pad=0.2, nodesep=0.35, ranksep=0.55];
+  node [shape=box, style="rounded,filled", fillcolor="#F4F4F4", color="#666666", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#777777", arrowsize=0.7];
+  internet [label="Internet / Users"];
+  edgeproxy [label="Nginx / TLS / Rate Limit"];
+  web [label="React Web"];
+  backend [label="Spring Boot Core\nN replicas"];
+  ai [label="FastAPI AI\nN replicas"];
+  worker [label="Event Worker"];
+  stores [label="PostgreSQL | Redis | Kafka | ClickHouse | MinIO | OpenSearch | MLflow"];
+  obs [label="Prometheus | Grafana | Loki | OpenTelemetry"];
+  internet -> edgeproxy -> web -> backend;
+  backend -> ai; backend -> stores; worker -> stores; ai -> stores;
+  backend -> obs; ai -> obs; worker -> obs;
+}

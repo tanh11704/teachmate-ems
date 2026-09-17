@@ -1,0 +1,21 @@
+
+digraph G {
+  graph [rankdir=LR, bgcolor="white", pad=0.3, nodesep=0.45, ranksep=0.8];
+  node [shape=box, style="rounded,filled", fillcolor="#F4F4F4", color="#666666", fontname="DejaVu Sans", fontsize=11];
+  edge [color="#777777", arrowsize=0.7, fontname="DejaVu Sans", fontsize=9];
+  platform [label="ExamTwin Intelligence Platform\nAssessment + Learning Intelligence", shape=box, fillcolor="#DDDDDD", penwidth=1.5];
+  teacher [label="Giáo viên"];
+  student [label="Học sinh"];
+  parent [label="Phụ huynh"];
+  center [label="Trung tâm / Trường"];
+  reviewer [label="Content Reviewer"];
+  admin [label="System Admin"];
+  teacher -> platform [label="tạo lớp, đề, duyệt AI"];
+  student -> platform [label="thi, luyện, telemetry"];
+  platform -> teacher [label="analytics, intervention"];
+  platform -> student [label="adaptive practice"];
+  platform -> parent [label="report"];
+  center -> platform [label="tenant, quản trị"];
+  reviewer -> platform [label="kiểm duyệt ngân hàng câu hỏi"];
+  admin -> platform [label="vận hành, audit, model"];
+}

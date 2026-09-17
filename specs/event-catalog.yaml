@@ -1,0 +1,82 @@
+version: 1
+events:
+  - name: assessment.published
+    domain: Assessment
+    payload: "assessmentId, target, policy, version"
+    consumers: "Analytics, Notification"
+  - name: attempt.started
+    domain: Attempt
+    payload: "attemptId, studentId, assessmentId, startedAt"
+    consumers: "Analytics, Audit"
+  - name: question.opened
+    domain: CBT
+    payload: "attemptId, questionId, index, timestamp"
+    consumers: "Telemetry, Feature Pipeline"
+  - name: answer.selected
+    domain: CBT
+    payload: "attemptId, questionId, option/value, elapsed"
+    consumers: "Telemetry"
+  - name: answer.changed
+    domain: CBT
+    payload: "from, to, elapsed, remainingTime"
+    consumers: "Telemetry, Behavior Features"
+  - name: question.flagged
+    domain: CBT
+    payload: "questionId, elapsed"
+    consumers: "Telemetry"
+  - name: question.revisited
+    domain: CBT
+    payload: "questionId, revisitCount"
+    consumers: "Telemetry"
+  - name: question.skipped
+    domain: CBT
+    payload: "questionId, elapsed"
+    consumers: "Telemetry"
+  - name: attempt.autosaved
+    domain: Attempt
+    payload: "attemptId, answerVersion"
+    consumers: "Audit"
+  - name: attempt.submitted
+    domain: Attempt
+    payload: "attemptId, idempotencyKey, submittedAt"
+    consumers: "Scoring, Analytics"
+  - name: attempt.scored
+    domain: Assessment
+    payload: "score, itemResults"
+    consumers: "Student Twin, Reporting"
+  - name: student.state.updated
+    domain: AI
+    payload: "studentId, conceptState, modelVersion"
+    consumers: "Adaptive, Analytics"
+  - name: irt.item.calibrated
+    domain: AI
+    payload: "questionId, a,b,c, sampleSize"
+    consumers: "Question Bank"
+  - name: adaptive.assignment.generated
+    domain: AI
+    payload: "studentId, selectedQuestions, policy"
+    consumers: "Teacher Review"
+  - name: teacher.recommendation.approved
+    domain: Teacher
+    payload: "recommendationId, modifications"
+    consumers: "Assignment"
+  - name: student.risk.detected
+    domain: Analytics
+    payload: "riskType, evidence, confidence"
+    consumers: "Teacher Notification"
+  - name: report.generated
+    domain: Reporting
+    payload: "reportId, type, scope"
+    consumers: "Notification"
+  - name: membership.created
+    domain: Organization
+    payload: "tenantId,userId,role"
+    consumers: "Audit"
+  - name: question.approved
+    domain: Question Bank
+    payload: "questionId, version, reviewerId"
+    consumers: "Audit/Search"
+  - name: model.promoted
+    domain: MLOps
+    payload: "modelName, version, stage"
+    consumers: "Audit/Inference"

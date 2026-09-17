@@ -1,0 +1,18 @@
+
+digraph G {
+  graph [rankdir=TB, bgcolor="white", pad=0.2, nodesep=0.35, ranksep=0.5];
+  node [shape=box, style="rounded,filled", fillcolor="#F4F4F4", color="#666666", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#777777", arrowsize=0.7, fontname="DejaVu Sans", fontsize=9];
+  inp [label="Interaction Features\nquestion | concept | correctness | time | answer changes | revisit | exam state"];
+  enc [label="Embedding + Feature Fusion"];
+  bakt [label="BAKT Encoder\nGRU/Transformer"];
+  h1 [label="Next Correctness\nP(correct)"];
+  h2 [label="Knowledge Mastery\nconcept state"];
+  h3 [label="Behavior Risk\ntime / stability"];
+  irt [label="IRT Engine\nability θ + item a,b,(c)"];
+  adapt [label="Adaptive Selection\ninformation gain + weakness + workload"];
+  out [label="Recommendation / CBT Readiness / Teacher Action"];
+  inp -> enc -> bakt;
+  bakt -> h1; bakt -> h2; bakt -> h3;
+  h2 -> adapt; h3 -> adapt; irt -> adapt; adapt -> out;
+}

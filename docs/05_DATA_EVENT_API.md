@@ -1,0 +1,48 @@
+# Data / Event / API Specification
+
+## Event Catalog
+- `assessment.published` (Assessment) -> assessmentId, target, policy, version; consumers: Analytics, Notification
+- `attempt.started` (Attempt) -> attemptId, studentId, assessmentId, startedAt; consumers: Analytics, Audit
+- `question.opened` (CBT) -> attemptId, questionId, index, timestamp; consumers: Telemetry, Feature Pipeline
+- `answer.selected` (CBT) -> attemptId, questionId, option/value, elapsed; consumers: Telemetry
+- `answer.changed` (CBT) -> from, to, elapsed, remainingTime; consumers: Telemetry, Behavior Features
+- `question.flagged` (CBT) -> questionId, elapsed; consumers: Telemetry
+- `question.revisited` (CBT) -> questionId, revisitCount; consumers: Telemetry
+- `question.skipped` (CBT) -> questionId, elapsed; consumers: Telemetry
+- `attempt.autosaved` (Attempt) -> attemptId, answerVersion; consumers: Audit
+- `attempt.submitted` (Attempt) -> attemptId, idempotencyKey, submittedAt; consumers: Scoring, Analytics
+- `attempt.scored` (Assessment) -> score, itemResults; consumers: Student Twin, Reporting
+- `student.state.updated` (AI) -> studentId, conceptState, modelVersion; consumers: Adaptive, Analytics
+- `irt.item.calibrated` (AI) -> questionId, a,b,c, sampleSize; consumers: Question Bank
+- `adaptive.assignment.generated` (AI) -> studentId, selectedQuestions, policy; consumers: Teacher Review
+- `teacher.recommendation.approved` (Teacher) -> recommendationId, modifications; consumers: Assignment
+- `student.risk.detected` (Analytics) -> riskType, evidence, confidence; consumers: Teacher Notification
+- `report.generated` (Reporting) -> reportId, type, scope; consumers: Notification
+- `membership.created` (Organization) -> tenantId,userId,role; consumers: Audit
+- `question.approved` (Question Bank) -> questionId, version, reviewerId; consumers: Audit/Search
+- `model.promoted` (MLOps) -> modelName, version, stage; consumers: Audit/Inference
+
+## API Groups
+- `/api/v1/auth` - Authentication, token refresh, logout
+- `/api/v1/organizations` - Tenant, membership, invitation
+- `/api/v1/classes` - Classroom, enrollment, groups
+- `/api/v1/curricula` - Programs/subjects/concepts/prerequisites
+- `/api/v1/questions` - Question bank, version, review, metadata
+- `/api/v1/assessments` - Assessment authoring, publish, blueprint
+- `/api/v1/attempts` - Start/resume/save/submit/scoring
+- `/api/v1/telemetry` - Batch client events
+- `/api/v1/analytics` - Student/class analytics, exam replay
+- `/api/v1/ai/student-state` - BAKT inference/state
+- `/api/v1/ai/irt` - Ability/item parameter operations
+- `/api/v1/ai/recommendations` - Adaptive next-item/assignment
+- `/api/v1/reports` - Generate/export reports
+- `/api/v1/subscriptions` - Plan, usage, metering
+- `/api/v1/admin` - Platform/admin/audit/model controls
+
+## Data stores
+- PostgreSQL: OLTP.
+- Redis: cache/session/rate limit.
+- Kafka: interaction stream.
+- ClickHouse: telemetry/analytics.
+- MinIO/S3: files.
+- OpenSearch: search.

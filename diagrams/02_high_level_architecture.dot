@@ -1,0 +1,23 @@
+
+digraph G {
+  graph [rankdir=TB, bgcolor="white", pad=0.25, nodesep=0.35, ranksep=0.55];
+  node [shape=box, style="rounded,filled", fillcolor="#F5F5F5", color="#666666", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#777777", arrowsize=0.7, fontname="DejaVu Sans", fontsize=9];
+  subgraph cluster_clients { label="Clients"; color="#BBBBBB"; student [label="Student Web"]; teacher [label="Teacher Web"]; admin [label="Admin Web"]; }
+  gateway [label="API Gateway / Reverse Proxy"];
+  core [label="Spring Boot Modular Core\nIAM | Org | Classroom | QBank | Assessment | Attempt | Reporting"];
+  ai [label="Python AI Service\nBAKT | IRT | Adaptive Engine"];
+  worker [label="Analytics / Event Worker"];
+  kafka [label="Apache Kafka"];
+  pg [label="PostgreSQL\nOLTP"];
+  redis [label="Redis\ncache/session"];
+  ch [label="ClickHouse\nOLAP / telemetry"];
+  obj [label="MinIO / S3\nfiles"];
+  search [label="OpenSearch\nquestion search"];
+  mlflow [label="MLflow\nmodel registry"];
+  obs [label="OpenTelemetry + Prometheus + Grafana + Loki"];
+  student -> gateway; teacher -> gateway; admin -> gateway; gateway -> core;
+  core -> pg; core -> redis; core -> obj; core -> search; core -> kafka;
+  kafka -> worker; worker -> ch; worker -> ai; core -> ai; ai -> mlflow; ai -> pg;
+  core -> obs; ai -> obs; worker -> obs; kafka -> obs;
+}

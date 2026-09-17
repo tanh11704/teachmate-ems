@@ -1,0 +1,40 @@
+openapi: 3.1.0
+info:
+  title: ExamTwin API
+  version: 0.1.0
+  description: Skeleton contract for capstone implementation.
+servers:
+  - url: /api/v1
+paths:
+  /auth/login:
+    post: {summary: Login, responses: {'200': {description: OK}}}
+  /organizations:
+    get: {summary: List organizations, responses: {'200': {description: OK}}}
+    post: {summary: Create organization, responses: {'201': {description: Created}}}
+  /classes:
+    get: {summary: List classes, responses: {'200': {description: OK}}}
+    post: {summary: Create class, responses: {'201': {description: Created}}}
+  /questions:
+    get: {summary: Search question bank, responses: {'200': {description: OK}}}
+    post: {summary: Create question, responses: {'201': {description: Created}}}
+  /assessments:
+    post: {summary: Create assessment, responses: {'201': {description: Created}}}
+  /attempts/{attemptId}/submit:
+    post:
+      summary: Submit attempt idempotently
+      parameters:
+        - in: path
+          name: attemptId
+          required: true
+          schema: {type: string}
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string}
+      responses: {'200': {description: Submitted}}
+  /telemetry/batch:
+    post: {summary: Ingest telemetry batch, responses: {'202': {description: Accepted}}}
+  /analytics/students/{studentId}:
+    get: {summary: Get Student Twin analytics, responses: {'200': {description: OK}}}
+  /ai/recommendations:
+    post: {summary: Generate adaptive recommendation, responses: {'200': {description: OK}}}
