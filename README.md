@@ -1,24 +1,305 @@
-# ExamTwin Project Package
+# TeachMate EMS
 
-Generated: 2026-09-12
+TeachMate EMS là nền tảng quản lý học tập và đánh giá, được tổ chức theo monorepo. Backend sử dụng Java/Spring Boot; frontend gồm ba ứng dụng React độc lập dành cho giáo viên, học sinh và phụ huynh.
 
-## Main deliverables
-1. `01_ExamTwin_De_Cuong_Do_An_Tot_Nghiep.docx` - official proposal following the VKU/KHMT template structure.
-2. `02_ExamTwin_Project_Dossier_Master.docx` - master blueprint covering product, SRS, architecture, AI research, data/events, business, QA/security, DevOps/MLOps, roadmap and defense.
-3. `docs/` - modular Markdown documents for repository use.
-4. `diagrams/` - Graphviz sources and PNG architecture diagrams.
-5. `specs/` - OpenAPI skeleton and event catalog.
+## Công nghệ chính
 
-## Recommended repo placement
-- Copy `docs/` to project `/docs`.
-- Copy `specs/` to `/contracts` or `/specs`.
-- Keep diagrams under `/docs/diagrams`.
-- Treat the Master Dossier as baseline v1.0; record major changes in ADRs.
+- Java 21, Spring Boot 4.1, Spring Modulith, Spring Security
+- PostgreSQL, Flyway, Testcontainers
+- React 19, TypeScript, Vite 7, Tailwind CSS 4
+- pnpm workspace
+- Docker hoặc OrbStack
 
-## Fields still requiring user input
-- Phone number
-- Student ID (MSSV)
-- Class code
-- Email
-- Supervisor name/title
-- Exact academic calendar dates if the faculty requires dates rather than week numbers
+## Cấu trúc repository
+
+```text
+teachmate-ems/
+├── apps/
+│   ├── core-service/          # Backend Spring Boot
+│   ├── teacher-web/           # Web giáo viên, port 5173
+│   ├── student-web/           # Web học sinh, port 5174
+│   ├── parent-web/            # Web phụ huynh, port 5175
+│   ├── ai-service/            # AI service, đang phát triển
+│   └── analytics-worker/      # Analytics worker, đang phát triển
+├── packages/
+│   ├── api-client/            # API client dùng chung
+│   ├── auth/                  # Tiện ích xác thực dùng chung
+│   ├── shared-types/          # TypeScript types dùng chung
+│   ├── ui/                    # UI primitives dùng chung
+│   └── shared-config/         # Cấu hình TypeScript dùng chung
+├── contracts/
+│   ├── openapi/               # REST API contracts
+│   ├── asyncapi/              # Event contracts
+│   └── schemas/events/        # Event schemas/catalog
+├── infrastructure/            # Docker và cấu hình hạ tầng
+├── docs/                      # SRS, kiến trúc, ADR và kế hoạch
+├── diagrams/                  # Sơ đồ kiến trúc
+├── package.json
+├── pnpm-workspace.yaml
+└── Makefile
+```
+
+## Yêu cầu môi trường
+
+- JDK 21
+- Node.js 22 trở lên
+- pnpm 10
+- Docker Desktop hoặc OrbStack đang chạy
+- Git
+
+Kiểm tra môi trường:
+
+```bash
+java -version
+node --version
+pnpm --version
+docker version
+```
+
+Nếu máy chưa có pnpm:
+
+```bash
+npm install --global pnpm@10.17.1
+```
+
+## Cài đặt project lần đầu
+
+```bash
+git clone <repository-url>
+cd teachmate-ems
+cp .env.example .env
+pnpm install
+```
+
+Chạy `pnpm install` tại thư mục gốc là cách được khuyến nghị. Lệnh này cài dependency cho cả ba web và liên kết các package nội bộ trong `packages/`.
+
+Backend dùng Maven Wrapper nên không cần cài Maven riêng. Dependency Java sẽ được tải khi chạy `./mvnw` lần đầu.
+
+## Cài dependency cho từng web
+
+Khi chỉ muốn cài một ứng dụng cụ thể:
+
+```bash
+# Teacher Web
+pnpm --filter @teachmate/teacher-web install
+
+# Student Web
+pnpm --filter @teachmate/student-web install
+
+# Parent Web
+pnpm --filter @teachmate/parent-web install
+```
+
+Thêm thư viện runtime cho từng web:
+
+```bash
+pnpm --filter @teachmate/teacher-web add <package-name>
+pnpm --filter @teachmate/student-web add <package-name>
+pnpm --filter @teachmate/parent-web add <package-name>
+```
+
+Thêm thư viện development:
+
+```bash
+pnpm --filter @teachmate/teacher-web add --save-dev <package-name>
+```
+
+Thêm thư viện vào package dùng chung:
+
+```bash
+pnpm --filter @teachmate/ui add <package-name>
+pnpm --filter @teachmate/api-client add <package-name>
+```
+
+Không chạy `npm install` riêng bên trong từng thư mục web vì project sử dụng một `pnpm-lock.yaml` chung ở thư mục gốc.
+
+## Chạy project ở môi trường local
+
+### 1. Khởi động Docker
+
+Backend local sử dụng Testcontainers để tự khởi tạo PostgreSQL. Chỉ cần bảo đảm Docker Desktop hoặc OrbStack đang chạy; không cần tạo database thủ công.
+
+File `infrastructure/compose.yaml` hiện là placeholder cho hạ tầng tích hợp sau này. Chưa sử dụng `make dev-infra` ở giai đoạn hiện tại.
+
+### 2. Chạy backend
+
+Từ thư mục gốc:
+
+```bash
+cd apps/core-service
+./mvnw spring-boot:test-run \
+  -Dspring-boot.run.main-class=com.ems.teachmate.TestTeachMateApplication
+```
+
+Backend chạy tại <http://localhost:8080>. Nhấn `Ctrl+C` để dừng backend; PostgreSQL container sẽ được Testcontainers thu hồi.
+
+Cũng có thể chạy `TestTeachMateApplication` trực tiếp trong IntelliJ IDEA.
+
+### 3. Chạy từng frontend
+
+Mở terminal mới tại thư mục gốc.
+
+```bash
+# Teacher Web: http://localhost:5173
+pnpm dev:teacher
+
+# Student Web: http://localhost:5174
+pnpm dev:student
+
+# Parent Web: http://localhost:5175
+pnpm dev:parent
+```
+
+### 4. Chạy đồng thời cả ba frontend
+
+```bash
+pnpm --parallel --filter './apps/*-web' dev
+```
+
+Để chạy toàn bộ hệ thống local, sử dụng hai terminal:
+
+```bash
+# Terminal 1: backend + PostgreSQL Testcontainer
+cd apps/core-service
+./mvnw spring-boot:test-run \
+  -Dspring-boot.run.main-class=com.ems.teachmate.TestTeachMateApplication
+```
+
+```bash
+# Terminal 2: teacher, student và parent web
+pnpm --parallel --filter './apps/*-web' dev
+```
+
+## Biến môi trường frontend
+
+Biến mặc định trong `.env.example`:
+
+```dotenv
+VITE_API_BASE_URL=http://localhost:8080
+```
+
+Khi một web cần cấu hình riêng, tạo file `.env.local` bên trong ứng dụng đó:
+
+```text
+apps/teacher-web/.env.local
+apps/student-web/.env.local
+apps/parent-web/.env.local
+```
+
+Chỉ biến bắt đầu bằng `VITE_` mới được Vite đưa vào frontend. Không lưu secret, mật khẩu database hoặc private key trong biến môi trường frontend.
+
+## Kiểm tra và build
+
+```bash
+# Backend với PostgreSQL Testcontainer
+cd apps/core-service
+./mvnw test
+
+# Quay lại thư mục gốc trước khi chạy các lệnh frontend
+cd ../..
+
+# Build, type-check và lint cả ba web
+pnpm build:web
+pnpm typecheck:web
+pnpm lint:web
+```
+
+Build hoặc kiểm tra riêng một web:
+
+```bash
+pnpm --filter @teachmate/teacher-web build
+pnpm --filter @teachmate/teacher-web typecheck
+pnpm --filter @teachmate/teacher-web lint
+```
+
+## Hướng dẫn phát triển frontend
+
+Mỗi web được tổ chức theo feature:
+
+```text
+src/
+├── app/
+│   ├── layouts/       # Layout cấp ứng dụng
+│   ├── router/        # Route definitions và route guards
+│   └── styles/        # Global styles và theme riêng
+├── features/          # Các vertical slice nghiệp vụ
+├── widgets/           # Khối giao diện kết hợp nhiều feature
+├── shared/            # Thành phần chỉ dùng trong web hiện tại
+└── main.tsx
+```
+
+Khi một feature lớn dần, sử dụng cấu trúc:
+
+```text
+features/assessment-authoring/
+├── api/
+├── components/
+├── hooks/
+├── model/
+├── pages/
+└── index.ts
+```
+
+Quy ước frontend:
+
+- Component chỉ thuộc một nghiệp vụ phải nằm trong feature tương ứng.
+- Component thực sự dùng chung giữa ba web mới đưa vào `packages/ui`.
+- Kiểu dữ liệu dùng chung đặt trong `packages/shared-types`.
+- Mã gọi backend dùng chung đặt trong `packages/api-client`.
+- Không gọi `fetch` trực tiếp từ page/component; đặt việc giao tiếp API trong lớp `api` hoặc API client.
+- Teacher, student và parent web giữ layout/theme riêng, không chia sẻ màn hình nghiệp vụ nguyên khối.
+
+## Hướng dẫn phát triển backend
+
+Backend nằm tại `apps/core-service` và được định hướng theo bounded context, DDD và Clean Architecture.
+
+```text
+<bounded-context>/
+├── domain/
+│   ├── model/
+│   ├── event/
+│   └── service/
+├── application/
+│   ├── port/in/
+│   ├── port/out/
+│   └── service/
+├── adapter/
+│   ├── in/web/
+│   └── out/persistence/
+└── config/
+```
+
+Chiều phụ thuộc bắt buộc:
+
+```text
+adapter -> application -> domain
+```
+
+Quy ước backend:
+
+- Domain model không phụ thuộc Spring, JPA, REST DTO hoặc Kafka.
+- Không dùng JPA entity làm response DTO.
+- Module không truy cập trực tiếp repository hoặc bảng của module khác.
+- Thay đổi database phải được tạo thành Flyway migration trong `src/main/resources/db/migration`.
+- Integration test sử dụng Testcontainers.
+- API và event public cần được cập nhật trong `contracts/`.
+
+## Các lệnh Make hiện có
+
+```bash
+make teacher-web
+make student-web
+make parent-web
+make build-web
+make test-backend
+```
+
+`make backend` dành cho lúc backend đã có datasource local được cấu hình trong `application-local.yaml`. Hiện tại, dùng `spring-boot:test-run` như hướng dẫn phía trên để PostgreSQL được khởi tạo tự động.
+
+## Tài liệu liên quan
+
+- Kiến trúc: `docs/03_ARCHITECTURE.md`
+- SRS: `docs/02_SRS.md`
+- ADR: `docs/adr/`
+- OpenAPI: `contracts/openapi/`
+- Event contracts: `contracts/asyncapi/` và `contracts/schemas/events/`
