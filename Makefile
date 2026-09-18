@@ -19,5 +19,17 @@ test-backend:
 build-web:
 	pnpm build:web
 
+format:
+	pnpm format
+	cd apps/core-service && ./mvnw spotless:apply
+
+check:
+	pnpm format:check
+	pnpm lint:web
+	pnpm typecheck:web
+	pnpm build:web
+	cd apps/core-service && ./mvnw spotless:check
+	cd apps/core-service && ./mvnw test
+
 down:
 	docker compose -f infrastructure/compose.yaml down

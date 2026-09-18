@@ -1,0 +1,13 @@
+.git/
+.idea/
+.vscode/
+node_modules/
+dist/
+target/
+*.docx
+*.png
+*.lock
+pnpm-lock.yaml
+research_sources.json
+docs/
+apps/core-service/HELP.md

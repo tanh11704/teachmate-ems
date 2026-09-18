@@ -7,18 +7,18 @@ servers:
   - url: /api/v1
 paths:
   /auth/login:
-    post: {summary: Login, responses: {'200': {description: OK}}}
+    post: { summary: Login, responses: { "200": { description: OK } } }
   /organizations:
-    get: {summary: List organizations, responses: {'200': {description: OK}}}
-    post: {summary: Create organization, responses: {'201': {description: Created}}}
+    get: { summary: List organizations, responses: { "200": { description: OK } } }
+    post: { summary: Create organization, responses: { "201": { description: Created } } }
   /classes:
-    get: {summary: List classes, responses: {'200': {description: OK}}}
-    post: {summary: Create class, responses: {'201': {description: Created}}}
+    get: { summary: List classes, responses: { "200": { description: OK } } }
+    post: { summary: Create class, responses: { "201": { description: Created } } }
   /questions:
-    get: {summary: Search question bank, responses: {'200': {description: OK}}}
-    post: {summary: Create question, responses: {'201': {description: Created}}}
+    get: { summary: Search question bank, responses: { "200": { description: OK } } }
+    post: { summary: Create question, responses: { "201": { description: Created } } }
   /assessments:
-    post: {summary: Create assessment, responses: {'201': {description: Created}}}
+    post: { summary: Create assessment, responses: { "201": { description: Created } } }
   /attempts/{attemptId}/submit:
     post:
       summary: Submit attempt idempotently
@@ -26,15 +26,15 @@ paths:
         - in: path
           name: attemptId
           required: true
-          schema: {type: string}
+          schema: { type: string }
         - in: header
           name: Idempotency-Key
           required: true
-          schema: {type: string}
-      responses: {'200': {description: Submitted}}
+          schema: { type: string }
+      responses: { "200": { description: Submitted } }
   /telemetry/batch:
-    post: {summary: Ingest telemetry batch, responses: {'202': {description: Accepted}}}
+    post: { summary: Ingest telemetry batch, responses: { "202": { description: Accepted } } }
   /analytics/students/{studentId}:
-    get: {summary: Get Student Twin analytics, responses: {'200': {description: OK}}}
+    get: { summary: Get Student Twin analytics, responses: { "200": { description: OK } } }
   /ai/recommendations:
-    post: {summary: Generate adaptive recommendation, responses: {'200': {description: OK}}}
+    post: { summary: Generate adaptive recommendation, responses: { "200": { description: OK } } }

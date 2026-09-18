@@ -292,9 +292,49 @@ make student-web
 make parent-web
 make build-web
 make test-backend
+make format
+make check
 ```
 
 `make backend` dành cho lúc backend đã có datasource local được cấu hình trong `application-local.yaml`. Hiện tại, dùng `spring-boot:test-run` như hướng dẫn phía trên để PostgreSQL được khởi tạo tự động.
+
+## CI/CD
+
+GitHub Actions được chia thành hai workflow:
+
+- `CI` chạy khi push lên bất kỳ branch nào và khi mở/cập nhật pull request.
+- `CD` chỉ chạy sau khi CI của một commit được push lên `main` hoàn tất thành công.
+
+CI kiểm tra:
+
+- Prettier cho frontend, workspace config và API/event contracts.
+- ESLint, TypeScript type-check và production build cho cả ba web.
+- Spotless/Google Java Format cho backend.
+- Maven test và package với PostgreSQL Testcontainers.
+
+Format code trước khi commit:
+
+```bash
+pnpm format
+cd apps/core-service && ./mvnw spotless:apply
+```
+
+Chạy gần tương đương CI ở local:
+
+```bash
+make check
+```
+
+Sau khi CI trên `main` thành công, CD build và publish các image sau lên GitHub Container Registry:
+
+```text
+ghcr.io/<github-owner>/teachmate-core-service:latest
+ghcr.io/<github-owner>/teachmate-teacher-web:latest
+ghcr.io/<github-owner>/teachmate-student-web:latest
+ghcr.io/<github-owner>/teachmate-parent-web:latest
+```
+
+Mỗi image cũng có tag bất biến dạng `sha-<commit-sha>` để rollback. Workflow hiện thực hiện Continuous Delivery tới registry; bước deploy lên VPS/Kubernetes sẽ được bổ sung khi có thông tin môi trường đích và secrets tương ứng.
 
 ## Tài liệu liên quan
 

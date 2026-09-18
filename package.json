@@ -11,6 +11,11 @@
     "dev:parent": "pnpm --filter @teachmate/parent-web dev",
     "build:web": "pnpm --filter './apps/*-web' build",
     "lint:web": "pnpm --filter './apps/*-web' lint",
-    "typecheck:web": "pnpm --filter './apps/*-web' typecheck"
+    "typecheck:web": "pnpm --filter './apps/*-web' typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.0"
   }
 }

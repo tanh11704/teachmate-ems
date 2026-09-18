@@ -13,5 +13,13 @@ function Dashboard() {
 }
 
 export function AppRouter() {
-  return <BrowserRouter><Routes><Route element={<StudentLayout />}><Route index element={<Dashboard />} /></Route></Routes></BrowserRouter>;
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<StudentLayout />}>
+          <Route index element={<Dashboard />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
 }
