@@ -14,7 +14,7 @@ events:
     consumers: "Telemetry, Feature Pipeline"
   - name: answer.selected
     domain: CBT
-    payload: "attemptId, questionId, option/value, elapsed"
+    payload: "attemptId, questionId, value, elapsed"
     consumers: "Telemetry"
   - name: answer.changed
     domain: CBT

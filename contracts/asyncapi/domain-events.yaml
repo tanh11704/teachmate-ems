@@ -18,6 +18,7 @@ components:
         - occurredAt
         - receivedAt
         - correlationId
+        - causationId
         - producer
         - payload
       properties:
@@ -27,13 +28,16 @@ components:
         eventType:
           type: string
           description: Stable lowercase dotted name from the event catalog.
+          pattern: '^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$'
         schemaVersion:
           type: integer
           minimum: 1
         tenantId:
           type: string
+          minLength: 1
         aggregateId:
           type: string
+          minLength: 1
         studentId:
           type: [string, "null"]
         attemptId:
@@ -46,10 +50,13 @@ components:
           format: date-time
         correlationId:
           type: string
+          minLength: 1
         causationId:
           type: [string, "null"]
+          description: Null only for a root event; otherwise the eventId of the direct cause.
         producer:
           type: string
+          minLength: 1
         payload:
           type: object
           additionalProperties: true
