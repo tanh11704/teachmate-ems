@@ -1,6 +1,9 @@
 spring:
   application:
-    name: TeachMate
+    name: core-service
+  task:
+    execution:
+      propagate-context: true
   sql:
     init:
       mode: never
@@ -19,3 +22,25 @@ spring:
     baseline-on-migrate: false
     validate-on-migrate: true
     validate-migration-naming: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  tracing:
+    propagation:
+      type: W3C
+    sampling:
+      probability: ${TRACING_SAMPLE_PROBABILITY:0.1}
+    export:
+      otlp:
+        enabled: ${OTLP_TRACING_ENABLED:false}
+logging:
+  structured:
+    format:
+      console: ecs

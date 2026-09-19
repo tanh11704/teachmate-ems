@@ -6,6 +6,7 @@ TeachMate EMS là nền tảng quản lý học tập và đánh giá, được 
 
 - Java 21, Spring Boot 4.1, Spring Modulith, Spring Security
 - PostgreSQL, Flyway, Testcontainers
+- Micrometer, OpenTelemetry tracing, Prometheus metrics, ECS JSON logs
 - React 19, TypeScript, Vite 7, Tailwind CSS 4
 - pnpm workspace
 - Docker hoặc OrbStack
@@ -75,6 +76,8 @@ Lệnh này tạo `.env` với mật khẩu PostgreSQL ngẫu nhiên (chỉ khi 
 Yêu cầu: JDK 21, Node.js 22+, pnpm 10.17.1, Docker Compose và Docker engine đang chạy. Nếu máy chưa có pnpm, chạy `corepack enable` hoặc cài phiên bản được khai báo trong `package.json`. Xem [hướng dẫn local](docs/14_LOCAL_ENVIRONMENT.md) để kiểm tra môi trường, cấu hình tùy chỉnh và xử lý lỗi.
 
 `pnpm install --frozen-lockfile` tại thư mục gốc cài dependency cho cả ba web và liên kết các package nội bộ trong `packages/`. Backend dùng Maven Wrapper nên không cần cài Maven riêng; dependency Java được tải trong lần chạy đầu tiên.
+
+Backend có health, metrics và trace/correlation ID; xem [hướng dẫn observability](docs/15_OBSERVABILITY.md) để cấu hình OTLP và bảo vệ endpoint giám sát.
 
 ## Cài dependency cho từng web
 
