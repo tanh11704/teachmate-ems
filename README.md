@@ -62,18 +62,19 @@ Nếu máy chưa có pnpm:
 npm install --global pnpm@10.17.1
 ```
 
-## Cài đặt project lần đầu
+## Khởi động local trong một lệnh
 
 ```bash
 git clone <repository-url>
 cd teachmate-ems
-cp .env.example .env
-pnpm install
+make dev
 ```
 
-Chạy `pnpm install` tại thư mục gốc là cách được khuyến nghị. Lệnh này cài dependency cho cả ba web và liên kết các package nội bộ trong `packages/`.
+Lệnh này tạo `.env` với mật khẩu PostgreSQL ngẫu nhiên (chỉ khi chưa có), tạo cấu hình backend local không được Git theo dõi, cài dependency đúng phiên bản lockfile, đợi PostgreSQL sẵn sàng rồi chạy backend và cả ba web. Truy cập backend tại `http://localhost:8080`, teacher web tại `http://localhost:5173`, student web tại `http://localhost:5174` và parent web tại `http://localhost:5175`. Nhấn `Ctrl+C` để dừng các ứng dụng; `make down` dừng PostgreSQL nhưng giữ dữ liệu.
 
-Backend dùng Maven Wrapper nên không cần cài Maven riêng. Dependency Java sẽ được tải khi chạy `./mvnw` lần đầu.
+Yêu cầu: JDK 21, Node.js 22+, pnpm 10.17.1, Docker Compose và Docker engine đang chạy. Nếu máy chưa có pnpm, chạy `corepack enable` hoặc cài phiên bản được khai báo trong `package.json`. Xem [hướng dẫn local](docs/14_LOCAL_ENVIRONMENT.md) để kiểm tra môi trường, cấu hình tùy chỉnh và xử lý lỗi.
+
+`pnpm install --frozen-lockfile` tại thư mục gốc cài dependency cho cả ba web và liên kết các package nội bộ trong `packages/`. Backend dùng Maven Wrapper nên không cần cài Maven riêng; dependency Java được tải trong lần chạy đầu tiên.
 
 ## Cài dependency cho từng web
 
@@ -119,7 +120,7 @@ Không chạy `npm install` riêng bên trong từng thư mục web vì project 
 
 Backend local có hai cách dùng PostgreSQL: Docker Compose cho database giữ dữ liệu giữa các lần chạy, hoặc Testcontainers cho phiên chạy tạm thời. Bảo đảm Docker Desktop hoặc OrbStack đang chạy.
 
-Đặt mật khẩu riêng trong `.env` (biến `POSTGRES_PASSWORD`) và export cùng giá trị cho terminal chạy Maven. Sao chép `apps/core-service/src/main/resources/application-local.example.yaml` thành `application-local.yaml`; file thực tế được Git bỏ qua. Xem [quy ước database](docs/13_DATABASE_MIGRATIONS.md) để biết chi tiết.
+`make dev` tự tạo `.env` và `application-local.yaml` nếu cần. Không commit hai file này. Xem [quy ước database](docs/13_DATABASE_MIGRATIONS.md) để biết chi tiết.
 
 ### 2. Chạy backend
 
@@ -163,19 +164,7 @@ pnpm dev:parent
 pnpm --parallel --filter './apps/*-web' dev
 ```
 
-Để chạy toàn bộ hệ thống local, sử dụng hai terminal:
-
-```bash
-# Terminal 1: PostgreSQL Compose và backend local
-cp apps/core-service/src/main/resources/application-local.example.yaml apps/core-service/src/main/resources/application-local.yaml
-make dev-infra
-make backend
-```
-
-```bash
-# Terminal 2: teacher, student và parent web
-pnpm --parallel --filter './apps/*-web' dev
-```
+Để chạy toàn bộ hệ thống local, sử dụng `make dev` tại thư mục gốc.
 
 ## Biến môi trường frontend
 
