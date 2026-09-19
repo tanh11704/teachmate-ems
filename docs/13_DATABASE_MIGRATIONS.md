@@ -34,13 +34,10 @@ Each module owns writes to its schema. Another module must use an application po
 Docker/OrbStack must be running. From the repository root:
 
 ```bash
-cp .env.example .env
-cp apps/core-service/src/main/resources/application-local.example.yaml apps/core-service/src/main/resources/application-local.yaml
-make dev-infra
-make backend
+make dev
 ```
 
-`infrastructure/compose.yaml` only includes `infrastructure/postgres/compose.yaml`; the PostgreSQL service and volume are owned by that inner file. Compose starts PostgreSQL 17 on `127.0.0.1:5432`, database/user `teachmate`; `make backend` uses the `local` profile and applies Flyway migrations on startup. Set a unique non-empty `POSTGRES_PASSWORD` in the ignored `.env` file before starting Compose, then export the same variable in the shell that starts Maven. The PostgreSQL service reads `.env` through Compose `env_file`; Maven does not read it automatically. Never commit `application-local.yaml` or `.env`; commit only their examples. If you customize `POSTGRES_DB`/`POSTGRES_USER`, set matching `DB_URL`/`DB_USERNAME` for Maven.
+`infrastructure/compose.yaml` only includes `infrastructure/postgres/compose.yaml`; the PostgreSQL service and volume are owned by that inner file. Compose starts PostgreSQL 17 on `127.0.0.1:5432`. The bootstrap script creates a random password in ignored `.env` on first run, and the local runner passes that same password to Maven. `make backend` uses the `local` profile and applies Flyway migrations on startup. Never commit `application-local.yaml` or `.env`; commit only their examples. If you customize `POSTGRES_DB`/`POSTGRES_USER`, the local runner derives matching `DB_URL`/`DB_USERNAME` automatically. See [local onboarding](14_LOCAL_ENVIRONMENT.md) for the full workflow.
 
 `make down` stops the container but preserves the named volume. Do not delete the volume merely to fix a migration conflict; inspect the error and create a forward migration. For an isolated throwaway run, use `TestTeachMateApplication`/`spring-boot:test-run`, which obtains a PostgreSQL 17 Testcontainer instead of Compose.
 

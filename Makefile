@@ -1,8 +1,20 @@
-dev-infra:
-	docker compose -f infrastructure/compose.yaml up -d
+.PHONY: bootstrap setup dev dev-infra backend teacher-web student-web parent-web test-backend build-web format check down
 
-backend:
-	cd apps/core-service && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+bootstrap:
+	node scripts/bootstrap-local.mjs
+
+setup: bootstrap
+	pnpm install --frozen-lockfile
+	docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait
+
+dev: setup
+	node scripts/run-local.mjs
+
+dev-infra: bootstrap
+	docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait
+
+backend: bootstrap
+	node scripts/run-local.mjs backend
 
 teacher-web:
 	pnpm dev:teacher
@@ -32,4 +44,4 @@ check:
 	cd apps/core-service && ./mvnw test
 
 down:
-	docker compose -f infrastructure/compose.yaml down
+	docker compose --env-file .env -f infrastructure/compose.yaml down
