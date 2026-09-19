@@ -1,3 +1,21 @@
 spring:
   application:
     name: TeachMate
+  sql:
+    init:
+      mode: never
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: platform
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    default-schema: public
+    create-schemas: false
+    baseline-on-migrate: false
+    validate-on-migrate: true
+    validate-migration-naming: true

@@ -1,0 +1,6 @@
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 3
+  flyway:
+    clean-disabled: true

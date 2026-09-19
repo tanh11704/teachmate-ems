@@ -2,7 +2,7 @@ dev-infra:
 	docker compose -f infrastructure/compose.yaml up -d
 
 backend:
-	cd apps/core-service && ./mvnw spring-boot:run
+	cd apps/core-service && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 
 teacher-web:
 	pnpm dev:teacher

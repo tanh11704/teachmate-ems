@@ -3,8 +3,8 @@
 .vscode/
 .env
 .env.local
+apps/core-service/src/main/resources/application-local.yaml
 node_modules/
 dist/
 coverage/
 *.log
-
