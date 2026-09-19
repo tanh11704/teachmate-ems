@@ -80,3 +80,59 @@ events:
     domain: MLOps
     payload: "modelName, version, stage"
     consumers: "Audit/Inference"
+  - name: integrity.signal.detected
+    domain: Attempt
+    payload: "attemptId, signalType, evidence, severity, confidence"
+    consumers: "Teacher Review, Audit"
+  - name: integrity.review.completed
+    domain: Teacher
+    payload: "attemptId, conclusion, action, reviewerId, reason"
+    consumers: "Attempt, Reporting, Audit"
+  - name: assessment.incident.recorded
+    domain: Attempt
+    payload: "attemptId, action, reason, actorId"
+    consumers: "Audit, Analytics"
+  - name: question.feedback.submitted
+    domain: Question Bank
+    payload: "attemptId, questionId, category, comment"
+    consumers: "Teacher/Reviewer"
+  - name: attempt.regraded
+    domain: Assessment
+    payload: "attemptId, oldScore, newScore, reason, actorId"
+    consumers: "Reporting, Notification, Audit"
+  - name: intervention.created
+    domain: Analytics
+    payload: "studentId, insightIds, actions, dueDate"
+    consumers: "Assignment, Notification"
+  - name: intervention.outcome.recorded
+    domain: Analytics
+    payload: "interventionId, completion, masteryDelta, workload"
+    consumers: "Recommendation Evaluation"
+  - name: question-pack.published
+    domain: Marketplace
+    payload: "packId, version, price, currency, licenseType"
+    consumers: "Catalog/Search, Audit"
+  - name: marketplace.order.created
+    domain: Marketplace
+    payload: "orderId, buyerId, packId, priceSnapshot"
+    consumers: "Payment, Audit"
+  - name: marketplace.payment.confirmed
+    domain: Payment
+    payload: "orderId, paymentReference, paidAt"
+    consumers: "Marketplace, Audit"
+  - name: question-pack.license.granted
+    domain: Marketplace
+    payload: "licenseId, buyerScope, packId, packVersion"
+    consumers: "Question Bank, Entitlement, Audit"
+  - name: marketplace.order.refunded
+    domain: Marketplace
+    payload: "orderId, refundReference, reason"
+    consumers: "Entitlement, Notification, Audit"
+  - name: teacher.discovery-profile.published
+    domain: Teacher Discovery
+    payload: "teacherId, profileVersion, publicArea"
+    consumers: "Search/Map, Audit"
+  - name: teacher.contact-request.created
+    domain: Teacher Discovery
+    payload: "requestId, teacherId, guardianId, status"
+    consumers: "Teacher Notification, Audit"

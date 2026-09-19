@@ -17,6 +17,12 @@ paths:
   /questions:
     get: { summary: Search question bank, responses: { "200": { description: OK } } }
     post: { summary: Create question, responses: { "201": { description: Created } } }
+  /question-imports:
+    post:
+      {
+        summary: Start AI-assisted question import,
+        responses: { "202": { description: Accepted } },
+      }
   /assessments:
     post: { summary: Create assessment, responses: { "201": { description: Created } } }
   /attempts/{attemptId}/submit:
@@ -38,3 +44,50 @@ paths:
     get: { summary: Get Student Twin analytics, responses: { "200": { description: OK } } }
   /ai/recommendations:
     post: { summary: Generate adaptive recommendation, responses: { "200": { description: OK } } }
+  /marketplace/question-packs:
+    get: { summary: Browse published question packs, responses: { "200": { description: OK } } }
+    post:
+      { summary: Create admin-owned question pack, responses: { "201": { description: Created } } }
+  /marketplace/question-packs/{packId}/publish:
+    post:
+      summary: Publish a reviewed question pack
+      parameters:
+        - in: path
+          name: packId
+          required: true
+          schema: { type: string }
+      responses: { "200": { description: Published } }
+  /marketplace/orders:
+    get: { summary: List buyer order history, responses: { "200": { description: OK } } }
+    post:
+      summary: Create a question-pack purchase order idempotently
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+      responses: { "201": { description: Created } }
+  /marketplace/licenses:
+    get:
+      { summary: List purchased question-pack licenses, responses: { "200": { description: OK } } }
+  /teacher-discovery/profiles:
+    get:
+      summary: Search public opt-in teacher profiles by area or map viewport
+      responses: { "200": { description: OK } }
+  /teacher-discovery/profiles/{profileId}:
+    get:
+      summary: View a public teacher profile with coarse location only
+      parameters:
+        - in: path
+          name: profileId
+          required: true
+          schema: { type: string }
+      responses: { "200": { description: OK } }
+  /teacher-discovery/me:
+    put:
+      summary: Update teacher discovery profile and opt-in visibility
+      responses: { "200": { description: Updated } }
+  /teacher-discovery/contact-requests:
+    post:
+      summary: Send guardian-led teacher contact request
+      responses: { "201": { description: Created } }
