@@ -1,0 +1,55 @@
+asyncapi: 3.0.0
+info:
+  title: ExamTwin Domain Events
+  version: 0.1.0
+  description: Shared envelope contract for versioned domain and telemetry events.
+defaultContentType: application/json
+components:
+  schemas:
+    DomainEventEnvelope:
+      type: object
+      additionalProperties: false
+      required:
+        - eventId
+        - eventType
+        - schemaVersion
+        - tenantId
+        - aggregateId
+        - occurredAt
+        - receivedAt
+        - correlationId
+        - producer
+        - payload
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          description: Stable lowercase dotted name from the event catalog.
+        schemaVersion:
+          type: integer
+          minimum: 1
+        tenantId:
+          type: string
+        aggregateId:
+          type: string
+        studentId:
+          type: [string, "null"]
+        attemptId:
+          type: [string, "null"]
+        occurredAt:
+          type: string
+          format: date-time
+        receivedAt:
+          type: string
+          format: date-time
+        correlationId:
+          type: string
+        causationId:
+          type: [string, "null"]
+        producer:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true

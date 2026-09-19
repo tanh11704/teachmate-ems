@@ -338,8 +338,10 @@ Mỗi image cũng có tag bất biến dạng `sha-<commit-sha>` để rollback.
 
 ## Tài liệu liên quan
 
+- Hướng dẫn đóng góp, coding và Jira: `CONTRIBUTING.md`
 - Kiến trúc: `docs/03_ARCHITECTURE.md`
 - SRS: `docs/02_SRS.md`
+- Danh mục chức năng và mức ưu tiên: `docs/product/FEATURE_INVENTORY.md`
 - ADR: `docs/adr/`
 - OpenAPI: `contracts/openapi/`
 - Event contracts: `contracts/asyncapi/` và `contracts/schemas/events/`
