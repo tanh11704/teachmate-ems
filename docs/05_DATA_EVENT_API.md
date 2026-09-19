@@ -3,6 +3,8 @@
 ## Standard event envelope
 Mọi domain/telemetry event phải có `eventId`, `eventType`, `schemaVersion`, `tenantId`, `aggregateId`, `occurredAt`, `receivedAt`, `correlationId`, `causationId`, producer và `payload`. Consumer deduplicate theo `eventId`, chịu được retry/out-of-order theo aggregate policy và không suy diễn event time từ thời điểm nhận.
 
+Quy tắc chi tiết về version, compatibility, schema payload và kiểm tra CI: [Domain-event schema governance](12_EVENT_SCHEMA_GOVERNANCE.md).
+
 ## Event Catalog
 - `assessment.published` (Assessment) -> assessmentId, target, policy, version; consumers: Analytics, Notification
 - `attempt.started` (Attempt) -> attemptId, studentId, assessmentId, startedAt; consumers: Analytics, Audit

@@ -345,3 +345,4 @@ Mỗi image cũng có tag bất biến dạng `sha-<commit-sha>` để rollback.
 - ADR: `docs/adr/`
 - OpenAPI: `contracts/openapi/`
 - Event contracts: `contracts/asyncapi/` và `contracts/schemas/events/`
+- Quy tắc event envelope và schema: `docs/12_EVENT_SCHEMA_GOVERNANCE.md`
