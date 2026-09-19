@@ -13,10 +13,12 @@
     "lint:web": "pnpm --filter './apps/*-web' lint",
     "typecheck:web": "pnpm --filter './apps/*-web' typecheck",
     "validate:events": "node scripts/validate-event-schemas.mjs",
+    "validate:openapi": "redocly lint 'contracts/openapi/*.yaml' && node scripts/validate-rest-standards.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@redocly/cli": "^2.53.3",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "prettier": "^3.6.0",
