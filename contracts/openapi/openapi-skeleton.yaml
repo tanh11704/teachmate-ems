@@ -2,92 +2,294 @@ openapi: 3.1.0
 info:
   title: ExamTwin API
   version: 0.1.0
-  description: Skeleton contract for capstone implementation.
+  description: REST standards and operation skeletons; feature teams replace placeholder success payloads.
 servers:
   - url: /api/v1
+security:
+  - BearerAuth: []
 paths:
   /auth/login:
-    post: { summary: Login, responses: { "200": { description: OK } } }
+    parameters: &correlationParams
+      - { $ref: "#/components/parameters/CorrelationId" }
+    post:
+      operationId: login
+      summary: Login
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /organizations:
-    get: { summary: List organizations, responses: { "200": { description: OK } } }
-    post: { summary: Create organization, responses: { "201": { description: Created } } }
+    parameters: *correlationParams
+    get:
+      operationId: listOrganizations
+      summary: List organizations
+      parameters: &pagination
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses: &pageResponses
+        "200": { $ref: "#/components/responses/Page" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createOrganization
+      summary: Create organization
+      parameters: &idempotency
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses: &createdResponses
+        "201": { $ref: "#/components/responses/Created" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /classes:
-    get: { summary: List classes, responses: { "200": { description: OK } } }
-    post: { summary: Create class, responses: { "201": { description: Created } } }
+    parameters: *correlationParams
+    get:
+      operationId: listClasses
+      summary: List classes
+      parameters: *pagination
+      responses: *pageResponses
+    post:
+      operationId: createClass
+      summary: Create class
+      parameters: *idempotency
+      responses: *createdResponses
   /questions:
-    get: { summary: Search question bank, responses: { "200": { description: OK } } }
-    post: { summary: Create question, responses: { "201": { description: Created } } }
+    parameters: *correlationParams
+    get:
+      operationId: searchQuestions
+      summary: Search question bank
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/SearchQuery" }
+        - { $ref: "#/components/parameters/SubjectId" }
+      responses: *pageResponses
+    post:
+      operationId: createQuestion
+      summary: Create question
+      parameters: *idempotency
+      responses: *createdResponses
   /question-imports:
+    parameters: *correlationParams
     post:
-      {
-        summary: Start AI-assisted question import,
-        responses: { "202": { description: Accepted } },
-      }
+      operationId: startQuestionImport
+      summary: Start AI-assisted question import
+      parameters: *idempotency
+      responses: &acceptedResponses
+        "202": { $ref: "#/components/responses/Accepted" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /assessments:
-    post: { summary: Create assessment, responses: { "201": { description: Created } } }
-  /attempts/{attemptId}/submit:
+    parameters: *correlationParams
     post:
+      operationId: createAssessment
+      summary: Create assessment
+      parameters: *idempotency
+      responses: *createdResponses
+  /attempts/{attemptId}/submit:
+    parameters: *correlationParams
+    post:
+      operationId: submitAttempt
       summary: Submit attempt idempotently
       parameters:
-        - in: path
-          name: attemptId
-          required: true
-          schema: { type: string }
-        - in: header
-          name: Idempotency-Key
-          required: true
-          schema: { type: string }
-      responses: { "200": { description: Submitted } }
+        - { $ref: "#/components/parameters/AttemptId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses: &okResponses
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /telemetry/batch:
-    post: { summary: Ingest telemetry batch, responses: { "202": { description: Accepted } } }
+    parameters: *correlationParams
+    post:
+      operationId: ingestTelemetryBatch
+      summary: Ingest telemetry batch
+      description: Each event is deduplicated by eventId; no request-level Idempotency-Key.
+      responses: *acceptedResponses
   /analytics/students/{studentId}:
-    get: { summary: Get Student Twin analytics, responses: { "200": { description: OK } } }
+    parameters: *correlationParams
+    get:
+      operationId: getStudentAnalytics
+      summary: Get Student Twin analytics
+      parameters:
+        - { $ref: "#/components/parameters/StudentId" }
+      responses: *okResponses
   /ai/recommendations:
-    post: { summary: Generate adaptive recommendation, responses: { "200": { description: OK } } }
+    parameters: *correlationParams
+    post:
+      operationId: generateRecommendation
+      summary: Generate adaptive recommendation
+      parameters: *idempotency
+      responses: *okResponses
   /marketplace/question-packs:
-    get: { summary: Browse published question packs, responses: { "200": { description: OK } } }
+    parameters: *correlationParams
+    get:
+      operationId: listQuestionPacks
+      summary: Browse published question packs
+      parameters: *pagination
+      responses: *pageResponses
     post:
-      { summary: Create admin-owned question pack, responses: { "201": { description: Created } } }
+      operationId: createQuestionPack
+      summary: Create admin-owned question pack
+      parameters: *idempotency
+      responses: *createdResponses
   /marketplace/question-packs/{packId}/publish:
+    parameters: *correlationParams
     post:
+      operationId: publishQuestionPack
       summary: Publish a reviewed question pack
       parameters:
-        - in: path
-          name: packId
-          required: true
-          schema: { type: string }
-      responses: { "200": { description: Published } }
+        - { $ref: "#/components/parameters/PackId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses: *okResponses
   /marketplace/orders:
-    get: { summary: List buyer order history, responses: { "200": { description: OK } } }
+    parameters: *correlationParams
+    get:
+      operationId: listMarketplaceOrders
+      summary: List buyer order history
+      parameters: *pagination
+      responses: *pageResponses
     post:
+      operationId: createMarketplaceOrder
       summary: Create a question-pack purchase order idempotently
-      parameters:
-        - in: header
-          name: Idempotency-Key
-          required: true
-          schema: { type: string }
-      responses: { "201": { description: Created } }
+      parameters: *idempotency
+      responses: *createdResponses
   /marketplace/licenses:
+    parameters: *correlationParams
     get:
-      { summary: List purchased question-pack licenses, responses: { "200": { description: OK } } }
+      operationId: listMarketplaceLicenses
+      summary: List purchased question-pack licenses
+      parameters: *pagination
+      responses: *pageResponses
   /teacher-discovery/profiles:
+    parameters: *correlationParams
     get:
-      summary: Search public opt-in teacher profiles by area or map viewport
-      responses: { "200": { description: OK } }
-  /teacher-discovery/profiles/{profileId}:
-    get:
-      summary: View a public teacher profile with coarse location only
+      operationId: searchTeacherProfiles
+      summary: Search public opt-in teacher profiles
+      security: []
       parameters:
-        - in: path
-          name: profileId
-          required: true
-          schema: { type: string }
-      responses: { "200": { description: OK } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/AreaId" }
+      responses: *pageResponses
+  /teacher-discovery/profiles/{profileId}:
+    parameters: *correlationParams
+    get:
+      operationId: getTeacherProfile
+      summary: View a public teacher profile with coarse location only
+      security: []
+      parameters:
+        - { $ref: "#/components/parameters/ProfileId" }
+      responses: *okResponses
   /teacher-discovery/me:
+    parameters: *correlationParams
     put:
+      operationId: updateMyTeacherProfile
       summary: Update teacher discovery profile and opt-in visibility
-      responses: { "200": { description: Updated } }
+      responses: *okResponses
   /teacher-discovery/contact-requests:
+    parameters: *correlationParams
     post:
+      operationId: createTeacherContactRequest
       summary: Send guardian-led teacher contact request
-      responses: { "201": { description: Created } }
+      parameters: *idempotency
+      responses: *createdResponses
+components:
+  securitySchemes:
+    BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      description: Optional client request ID; server validates or generates it and echoes the accepted value.
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Limit:
+      name: limit
+      in: query
+      description: Page size; default 20, maximum 100.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor returned as nextCursor by the previous page.
+      schema: { type: string, minLength: 1 }
+    SearchQuery:
+      name: q
+      in: query
+      description: Normalized free-text search.
+      schema: { type: string, minLength: 1, maxLength: 200 }
+    SubjectId: { name: subjectId, in: query, schema: { type: string, minLength: 1 } }
+    AreaId: { name: areaId, in: query, schema: { type: string, minLength: 1 } }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client key scoped to authenticated actor, operation and request body.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+    AttemptId: { name: attemptId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    StudentId: { name: studentId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    PackId: { name: packId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    ProfileId: { name: profileId, in: path, required: true, schema: { type: string, minLength: 1 } }
+  headers:
+    CorrelationId:
+      description: Validated request ID or server-generated ID; returned on every response.
+      schema: { type: string, minLength: 1 }
+  schemas:
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, correlationId]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, description: Stable application error code. }
+        correlationId: { type: string, minLength: 1 }
+        errors:
+          type: array
+          description: Field violations for validation failures only.
+          items: { $ref: "#/components/schemas/FieldError" }
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, code, message]
+      properties:
+        field: { type: string, description: JSON Pointer to invalid field. }
+        code: { type: string, description: Stable validation code. }
+        message: { type: string, description: Safe human-readable message. }
+    Page:
+      type: object
+      additionalProperties: false
+      required: [items, hasMore]
+      properties:
+        items: { type: array, items: { type: object } }
+        nextCursor: { type: [string, "null"] }
+        hasMore: { type: boolean }
+  responses:
+    Ok:
+      description: Successful operation; replace placeholder with feature payload.
+      headers: &correlationHeader
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+    Created:
+      description: Resource created; replace placeholder with feature payload.
+      headers: *correlationHeader
+    Accepted:
+      description: Asynchronous operation accepted; replace placeholder with feature payload.
+      headers: *correlationHeader
+    Page:
+      description: Cursor-paginated collection.
+      headers: *correlationHeader
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Page" }
+    Problem:
+      description: Error response; status is the actual HTTP status.
+      headers: *correlationHeader
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }

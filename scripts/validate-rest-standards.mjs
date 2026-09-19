@@ -1,0 +1,91 @@
+import fs from "node:fs";
+import YAML from "yaml";
+
+const file = process.argv[2] ?? "contracts/openapi/openapi-skeleton.yaml";
+const api = YAML.parse(fs.readFileSync(file, "utf8"));
+const failures = [];
+const fail = (message) => failures.push(message);
+const refName = (entry) => entry?.$ref?.split("/").at(-1);
+const parameters = (pathItem, operation) =>
+  [...(pathItem.parameters ?? []), ...(operation.parameters ?? [])].map(
+    (entry) => api.components.parameters[refName(entry)] ?? entry,
+  );
+const hasParameter = (items, name, location) =>
+  items.some((entry) => entry.name === name && entry.in === location);
+const responseRef = (response) => refName(response);
+const publicPaths = new Set([
+  "POST /auth/login",
+  "GET /teacher-discovery/profiles",
+  "GET /teacher-discovery/profiles/{profileId}",
+]);
+const idempotencyExceptions = new Set(["POST /auth/login", "POST /telemetry/batch"]);
+const methods = new Set(["get", "post", "put", "patch", "delete"]);
+
+if (api.openapi !== "3.1.0") fail("OpenAPI version must be 3.1.0");
+if (!api.servers?.some((server) => server.url === "/api/v1")) fail("Root server must be /api/v1");
+if (JSON.stringify(api.security) !== JSON.stringify([{ BearerAuth: [] }]))
+  fail("BearerAuth must be the global default");
+const problem = api.components?.schemas?.Problem;
+const requiredProblem = ["type", "title", "status", "code", "correlationId"];
+for (const field of requiredProblem) {
+  if (!problem?.required?.includes(field)) fail(`Problem schema must require ${field}`);
+}
+if (
+  api.components?.responses?.Problem?.content?.["application/problem+json"]?.schema?.$ref !==
+  "#/components/schemas/Problem"
+)
+  fail("Problem response must use application/problem+json");
+if (api.components?.parameters?.IdempotencyKey?.required !== true)
+  fail("Idempotency-Key parameter must be required");
+
+const ids = new Set();
+for (const [path, pathItem] of Object.entries(api.paths ?? {})) {
+  for (const [method, operation] of Object.entries(pathItem)) {
+    if (!methods.has(method)) continue;
+    const label = `${method.toUpperCase()} ${path}`;
+    if (!operation.operationId || ids.has(operation.operationId))
+      fail(`${label}: missing/duplicate operationId`);
+    ids.add(operation.operationId);
+    const params = parameters(pathItem, operation);
+    if (!hasParameter(params, "X-Correlation-Id", "header"))
+      fail(`${label}: missing X-Correlation-Id request header`);
+    if (publicPaths.has(label)) {
+      if (JSON.stringify(operation.security) !== "[]")
+        fail(`${label}: public endpoint must explicitly set security: []`);
+    } else if (
+      operation.security &&
+      JSON.stringify(operation.security) !== JSON.stringify([{ BearerAuth: [] }])
+    ) {
+      fail(`${label}: unexpected security override`);
+    }
+    if (responseRef(operation.responses?.default) !== "Problem")
+      fail(`${label}: default error response must reference Problem`);
+    if (responseRef(operation.responses?.["400"]) !== "Problem")
+      fail(`${label}: 400 response must reference Problem`);
+    if (responseRef(operation.responses?.["422"]) !== "Problem")
+      fail(`${label}: 422 validation response must reference Problem`);
+    if (!Object.entries(operation.responses ?? {}).some(([status]) => /^2\d\d$/.test(status)))
+      fail(`${label}: missing success response`);
+    if (
+      method === "post" &&
+      !idempotencyExceptions.has(label) &&
+      !hasParameter(params, "Idempotency-Key", "header")
+    )
+      fail(`${label}: missing Idempotency-Key`);
+    if (method === "get" && responseRef(operation.responses?.["200"]) === "Page") {
+      if (!hasParameter(params, "limit", "query") || !hasParameter(params, "cursor", "query"))
+        fail(`${label}: paginated collection needs limit and cursor`);
+    }
+    for (const response of Object.values(operation.responses ?? {})) {
+      const resolved = api.components.responses[responseRef(response)] ?? response;
+      if (resolved.headers?.["X-Correlation-Id"]?.$ref !== "#/components/headers/CorrelationId")
+        fail(`${label}: every response must return X-Correlation-Id`);
+    }
+  }
+}
+
+if (failures.length) {
+  for (const message of failures) console.error(`ERROR ${message}`);
+  process.exit(1);
+}
+console.log(`Validated REST conventions for ${ids.size} operations.`);

@@ -344,5 +344,6 @@ Mỗi image cũng có tag bất biến dạng `sha-<commit-sha>` để rollback.
 - Danh mục chức năng và mức ưu tiên: `docs/product/FEATURE_INVENTORY.md`
 - ADR: `docs/adr/`
 - OpenAPI: `contracts/openapi/`
+- REST API và error model: `docs/12_REST_API_STANDARDS.md`
 - Event contracts: `contracts/asyncapi/` và `contracts/schemas/events/`
 - Quy tắc event envelope và schema: `docs/12_EVENT_SCHEMA_GOVERNANCE.md`

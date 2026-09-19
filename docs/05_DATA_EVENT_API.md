@@ -1,6 +1,7 @@
 # Data / Event / API Specification
 
 ## Standard event envelope
+
 Mọi domain/telemetry event phải có `eventId`, `eventType`, `schemaVersion`, `tenantId`, `aggregateId`, `occurredAt`, `receivedAt`, `correlationId`, `causationId`, producer và `payload`. Consumer deduplicate theo `eventId`, chịu được retry/out-of-order theo aggregate policy và không suy diễn event time từ thời điểm nhận.
 
 Quy tắc chi tiết về version, compatibility, schema payload và kiểm tra CI: [Domain-event schema governance](12_EVENT_SCHEMA_GOVERNANCE.md).
@@ -42,6 +43,9 @@ Quy tắc chi tiết về version, compatibility, schema payload và kiểm tra 
 - `teacher.contact-request.created` (Teacher Discovery) -> requestId, teacherId, guardianId, status; consumers: Teacher Notification, Audit
 
 ## API Groups
+
+Quy ước REST API, response lỗi và OpenAPI: [REST API standards](12_REST_API_STANDARDS.md).
+
 - `/api/v1/auth` - Authentication, token refresh, logout
 - `/api/v1/organizations` - Tenant, membership, invitation
 - `/api/v1/classes` - Classroom, enrollment, groups
