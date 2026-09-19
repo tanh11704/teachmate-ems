@@ -117,13 +117,20 @@ Không chạy `npm install` riêng bên trong từng thư mục web vì project 
 
 ### 1. Khởi động Docker
 
-Backend local sử dụng Testcontainers để tự khởi tạo PostgreSQL. Chỉ cần bảo đảm Docker Desktop hoặc OrbStack đang chạy; không cần tạo database thủ công.
+Backend local có hai cách dùng PostgreSQL: Docker Compose cho database giữ dữ liệu giữa các lần chạy, hoặc Testcontainers cho phiên chạy tạm thời. Bảo đảm Docker Desktop hoặc OrbStack đang chạy.
 
-File `infrastructure/compose.yaml` hiện là placeholder cho hạ tầng tích hợp sau này. Chưa sử dụng `make dev-infra` ở giai đoạn hiện tại.
+Đặt mật khẩu riêng trong `.env` (biến `POSTGRES_PASSWORD`) và export cùng giá trị cho terminal chạy Maven. Sao chép `apps/core-service/src/main/resources/application-local.example.yaml` thành `application-local.yaml`; file thực tế được Git bỏ qua. Xem [quy ước database](docs/13_DATABASE_MIGRATIONS.md) để biết chi tiết.
 
 ### 2. Chạy backend
 
-Từ thư mục gốc:
+Với PostgreSQL Compose, từ thư mục gốc:
+
+```bash
+make dev-infra
+make backend
+```
+
+Backend chạy tại <http://localhost:8080>; Flyway tự chạy migration khi khởi động. Nếu muốn dùng PostgreSQL tạm thời từ Testcontainers thay vì Compose:
 
 ```bash
 cd apps/core-service
@@ -131,7 +138,7 @@ cd apps/core-service
   -Dspring-boot.run.main-class=com.ems.teachmate.TestTeachMateApplication
 ```
 
-Backend chạy tại <http://localhost:8080>. Nhấn `Ctrl+C` để dừng backend; PostgreSQL container sẽ được Testcontainers thu hồi.
+Nhấn `Ctrl+C` để dừng backend; PostgreSQL Testcontainer sẽ được thu hồi. Không chạy hai cách cùng lúc trên cùng cổng backend.
 
 Cũng có thể chạy `TestTeachMateApplication` trực tiếp trong IntelliJ IDEA.
 
@@ -159,10 +166,10 @@ pnpm --parallel --filter './apps/*-web' dev
 Để chạy toàn bộ hệ thống local, sử dụng hai terminal:
 
 ```bash
-# Terminal 1: backend + PostgreSQL Testcontainer
-cd apps/core-service
-./mvnw spring-boot:test-run \
-  -Dspring-boot.run.main-class=com.ems.teachmate.TestTeachMateApplication
+# Terminal 1: PostgreSQL Compose và backend local
+cp apps/core-service/src/main/resources/application-local.example.yaml apps/core-service/src/main/resources/application-local.yaml
+make dev-infra
+make backend
 ```
 
 ```bash
@@ -296,7 +303,7 @@ make format
 make check
 ```
 
-`make backend` dành cho lúc backend đã có datasource local được cấu hình trong `application-local.yaml`. Hiện tại, dùng `spring-boot:test-run` như hướng dẫn phía trên để PostgreSQL được khởi tạo tự động.
+`make backend` chạy với profile `local` và kết nối PostgreSQL trên `localhost:5432`; `make down` dừng Compose nhưng giữ volume dữ liệu.
 
 ## CI/CD
 
@@ -345,5 +352,6 @@ Mỗi image cũng có tag bất biến dạng `sha-<commit-sha>` để rollback.
 - ADR: `docs/adr/`
 - OpenAPI: `contracts/openapi/`
 - REST API và error model: `docs/12_REST_API_STANDARDS.md`
+- PostgreSQL, Flyway và schema ownership: `docs/13_DATABASE_MIGRATIONS.md`
 - Event contracts: `contracts/asyncapi/` và `contracts/schemas/events/`
 - Quy tắc event envelope và schema: `docs/12_EVENT_SCHEMA_GOVERNANCE.md`

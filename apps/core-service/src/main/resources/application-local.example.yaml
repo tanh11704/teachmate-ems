@@ -1,0 +1,5 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/teachmate}
+    username: ${DB_USERNAME:teachmate}
+    password: ${POSTGRES_PASSWORD}
