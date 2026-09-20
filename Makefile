@@ -1,4 +1,4 @@
-.PHONY: bootstrap setup dev dev-infra backend teacher-web student-web parent-web test-backend build-web format check down
+.PHONY: bootstrap setup dev dev-infra stack stack-down backend teacher-web student-web parent-web test-backend build-web format check down
 
 bootstrap:
 	node scripts/bootstrap-local.mjs
@@ -12,6 +12,12 @@ dev: setup
 
 dev-infra: bootstrap
 	docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait
+
+stack: bootstrap
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability up -d --wait
+
+stack-down:
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down
 
 backend: bootstrap
 	node scripts/run-local.mjs backend

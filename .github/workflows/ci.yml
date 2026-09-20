@@ -12,6 +12,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  compose:
+    name: Compose contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Generate local-only credentials
+        run: node scripts/bootstrap-local.mjs
+
+      - name: Validate default stack
+        run: docker compose --env-file .env -f infrastructure/compose.yaml config --quiet
+
+      - name: Validate all profiles
+        run: docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability config --quiet
+
   frontend:
     name: Frontend quality
     runs-on: ubuntu-latest
