@@ -4,13 +4,15 @@
 
 Install JDK 21, Node.js 22 or newer, pnpm 10.17.1 (the version in `package.json`), Docker Engine with Compose v2, and Git. Start Docker before onboarding. From a fresh clone, run `make dev` at the repository root. The first run downloads Java and JavaScript dependencies, so it needs network access. The command:
 
-1. Creates ignored `.env` from `.env.example` with a cryptographically random PostgreSQL password. Existing `.env` values are preserved. If an existing password is blank, onboarding stops with an actionable error.
+1. Creates ignored `.env` from `.env.example` with cryptographically random PostgreSQL, MinIO, and Grafana passwords. Existing PostgreSQL values are preserved; missing MinIO/Grafana passwords are added to an existing `.env`. If an existing PostgreSQL password is blank, onboarding stops with an actionable error.
 2. Creates ignored `application-local.yaml` from its example if absent.
 3. Installs workspace dependencies from the committed `pnpm-lock.yaml` with `--frozen-lockfile`.
 4. Starts PostgreSQL with Compose and waits for its health check.
 5. Starts core-service and all three web apps in the foreground. `Ctrl+C` stops these app processes; PostgreSQL remains up for faster subsequent runs.
 
 The local endpoints are core-service `http://localhost:8080`, teacher `http://localhost:5173`, student `http://localhost:5174`, and parent `http://localhost:5175`. `make down` stops PostgreSQL without deleting its named volume. `make setup` performs steps 1–4 only; `make backend` starts only the backend after bootstrap; `make dev-infra` starts only PostgreSQL. Run `make check` for format, lint, typecheck, builds, and backend tests.
+
+Optional infrastructure services and `make stack` are documented in [the full local Compose stack](16_COMPOSE_STACK.md). They are deliberately not started by `make dev`.
 
 Neither `.env` nor `application-local.yaml` belongs in Git. The `VITE_` prefix exposes values to browser bundles: never put passwords or tokens in a `VITE_` variable. The app-specific `.env.local` files can override frontend settings and are also ignored. The local launcher reads the root `.env` and passes `VITE_API_BASE_URL` to Vite and database settings to Spring; it does not source shell commands from `.env`.
 

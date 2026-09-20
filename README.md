@@ -79,6 +79,8 @@ Yêu cầu: JDK 21, Node.js 22+, pnpm 10.17.1, Docker Compose và Docker engine 
 
 Backend có health, metrics và trace/correlation ID; xem [hướng dẫn observability](docs/15_OBSERVABILITY.md) để cấu hình OTLP và bảo vệ endpoint giám sát.
 
+Để khởi động thêm Redis, Kafka, ClickHouse, MinIO, OpenSearch và bộ giám sát local, dùng `make stack`. Các dịch vụ này là profile tùy chọn và không chạy trong `make dev`; xem [hướng dẫn Compose stack](docs/16_COMPOSE_STACK.md).
+
 ## Cài dependency cho từng web
 
 Khi chỉ muốn cài một ứng dụng cụ thể:
