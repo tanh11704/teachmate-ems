@@ -1,0 +1,117 @@
+package com.ems.teachmate.identity.infrastructure.config;
+
+import com.ems.teachmate.identity.infrastructure.security.web.VietnameseSecurityProblemWriter;
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.List;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+@Configuration
+class SecurityConfiguration {
+  @Bean
+  SecretKey jwtKey(@Value("${AUTH_JWT_SECRET:}") String encoded, Environment environment) {
+    if (encoded.isBlank() && environment.acceptsProfiles(Profiles.of("test"))) {
+      byte[] bytes = new byte[32];
+      new SecureRandom().nextBytes(bytes);
+      return new SecretKeySpec(bytes, "HmacSHA256");
+    }
+    if (encoded.isBlank())
+      throw new IllegalStateException("Biến AUTH_JWT_SECRET chưa được cấu hình");
+    byte[] bytes;
+    try {
+      bytes = Base64.getDecoder().decode(encoded);
+    } catch (IllegalArgumentException exception) {
+      throw new IllegalStateException("AUTH_JWT_SECRET phải là chuỗi Base64 hợp lệ", exception);
+    }
+    if (bytes.length < 32)
+      throw new IllegalStateException("AUTH_JWT_SECRET phải chứa ít nhất 32 byte ngẫu nhiên");
+    return new SecretKeySpec(bytes, "HmacSHA256");
+  }
+
+  @Bean
+  JwtEncoder jwtEncoder(SecretKey key) {
+    return new NimbusJwtEncoder(new ImmutableSecret<>(key));
+  }
+
+  @Bean
+  JwtDecoder jwtDecoder(SecretKey key) {
+    var decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
+    decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer("teachmate"));
+    return decoder;
+  }
+
+  @Bean
+  SecurityFilterChain securityFilterChain(
+      HttpSecurity http,
+      VietnameseSecurityProblemWriter securityProblems,
+      @Value("${teachmate.api.prefix}") String apiPrefix)
+      throws Exception {
+    http.csrf(csrf -> csrf.disable())
+        .cors(Customizer.withDefaults())
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(
+            requests ->
+                requests
+                    .requestMatchers(
+                        HttpMethod.POST,
+                        apiPrefix + "/auth/register",
+                        apiPrefix + "/auth/login",
+                        apiPrefix + "/auth/google",
+                        apiPrefix + "/auth/token")
+                    .permitAll()
+                    .requestMatchers("/actuator/health", "/actuator/health/**", "/error")
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
+        .exceptionHandling(
+            errors ->
+                errors
+                    .authenticationEntryPoint(securityProblems)
+                    .accessDeniedHandler(securityProblems))
+        .oauth2ResourceServer(
+            resource ->
+                resource
+                    .jwt(Customizer.withDefaults())
+                    .authenticationEntryPoint(securityProblems)
+                    .accessDeniedHandler(securityProblems));
+    return http.build();
+  }
+
+  @Bean
+  CorsConfigurationSource corsConfigurationSource(
+      @Value(
+              "${AUTH_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176}")
+          String origins,
+      @Value("${teachmate.api.prefix}") String apiPrefix) {
+    var config = new CorsConfiguration();
+    config.setAllowedOrigins(List.of(origins.split(",")));
+    config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+    config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-ID"));
+    config.setExposedHeaders(List.of("X-Correlation-ID"));
+    var source = new UrlBasedCorsConfigurationSource();
+    source.registerCorsConfiguration(apiPrefix + "/**", config);
+    return source;
+  }
+}

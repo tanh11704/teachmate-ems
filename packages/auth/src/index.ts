@@ -5,3 +5,128 @@ export type AuthSession = {
 
 export const isSessionValid = (session?: AuthSession): session is AuthSession =>
   Boolean(session && session.expiresAt > Date.now());
+
+export type Workspace = "TEACHER" | "STUDENT" | "PARENT";
+export type Portal = "EDUCATOR" | "STUDENT" | "PARENT" | "ADMIN";
+export type OnboardingIntent = "TEACHING" | "LEARNING" | "PARENTING";
+export type Role = "TEACHER" | "STUDENT" | "PARENT" | "ORG_MANAGER" | "REVIEWER" | "SYSTEM_ADMIN";
+export type Membership = {
+  workspaceId: string;
+  workspaceName: string;
+  roles: Role[];
+};
+export type AuthUser = { id: string; email: string; memberships: Membership[] };
+export type LoginSession = { accessToken: string; expiresAt: string; user: AuthUser };
+export type AuthMode = "login" | "register";
+
+const onboardingIntent: Record<Workspace, OnboardingIntent> = {
+  TEACHER: "TEACHING",
+  STUDENT: "LEARNING",
+  PARENT: "PARENTING",
+};
+
+export async function requestSession(
+  baseUrl: string,
+  mode: AuthMode,
+  credentials: { email: string; password: string; workspace: Workspace },
+): Promise<LoginSession> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/api/v1/auth/${mode}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        mode === "login"
+          ? { email: credentials.email, password: credentials.password }
+          : {
+              email: credentials.email,
+              password: credentials.password,
+              intent: onboardingIntent[credentials.workspace],
+            },
+      ),
+    });
+  } catch {
+    throw new Error("Không thể kết nối máy chủ. Vui lòng thử lại.");
+  }
+  if (!response.ok) {
+    if (response.status === 401) throw new Error("Email hoặc mật khẩu không đúng.");
+    if (response.status === 409) throw new Error("Không thể tạo tài khoản với email này.");
+    if (response.status === 422)
+      throw new Error("Thông tin chưa hợp lệ. Mật khẩu cần ít nhất 12 ký tự.");
+    throw new Error("Không thể xác thực lúc này. Vui lòng thử lại.");
+  }
+  const session = (await response.json()) as LoginSession;
+  return session;
+}
+
+export function hasPortalAccess(session: LoginSession, workspace: Workspace) {
+  const allowedRoles: Record<Workspace, Role[]> = {
+    TEACHER: ["TEACHER", "ORG_MANAGER", "REVIEWER"],
+    STUDENT: ["STUDENT"],
+    PARENT: ["PARENT"],
+  };
+  return session.user.memberships.some((membership) =>
+    membership.roles.some((role) => allowedRoles[workspace].includes(role)),
+  );
+}
+
+export function availablePortals(session: LoginSession): Workspace[] {
+  return (["TEACHER", "STUDENT", "PARENT"] as const).filter((portal) =>
+    hasPortalAccess(session, portal),
+  );
+}
+
+export function portalName(workspace: Workspace) {
+  return workspace === "TEACHER"
+    ? "ExamTwin Educator"
+    : workspace === "STUDENT"
+      ? "ExamTwin Student"
+      : "ExamTwin Parent";
+}
+
+export async function requestPortalRedirect(
+  baseUrl: string,
+  accessToken: string,
+  portal: Portal,
+  redirectUri: string,
+): Promise<string> {
+  const response = await fetch(`${baseUrl}/api/v1/auth/authorization-codes`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ portal, redirectUri }),
+  });
+  if (!response.ok) throw new Error("Không thể mở không gian đã chọn.");
+  const result = (await response.json()) as { redirectUrl: string };
+  return result.redirectUrl;
+}
+
+export async function exchangeAuthorizationCode(
+  baseUrl: string,
+  code: string,
+  redirectUri: string,
+): Promise<LoginSession> {
+  const response = await fetch(`${baseUrl}/api/v1/auth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, redirectUri }),
+  });
+  if (!response.ok) throw new Error("Mã đăng nhập đã hết hạn hoặc đã được sử dụng.");
+  return (await response.json()) as LoginSession;
+}
+
+export async function requestGoogleSession(
+  baseUrl: string,
+  credential: string,
+  workspace: Workspace,
+): Promise<LoginSession> {
+  const response = await fetch(`${baseUrl}/api/v1/auth/google`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ credential, intent: onboardingIntent[workspace] }),
+  });
+  if (!response.ok) throw new Error("Không thể đăng nhập bằng Google.");
+  return (await response.json()) as LoginSession;
+}

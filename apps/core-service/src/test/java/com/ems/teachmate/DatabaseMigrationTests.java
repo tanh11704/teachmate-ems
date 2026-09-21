@@ -41,7 +41,7 @@ class DatabaseMigrationTests {
     Integer applied =
         jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM public.flyway_schema_history "
-                + "WHERE version IN ('1', '2') AND success = true",
+                + "WHERE version IN ('202609180001', '202609180002') AND success = true",
             Integer.class);
     assertThat(applied).isEqualTo(2);
     Integer publicationTables =

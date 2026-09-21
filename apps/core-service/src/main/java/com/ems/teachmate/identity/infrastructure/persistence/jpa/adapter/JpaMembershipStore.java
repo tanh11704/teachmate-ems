@@ -1,0 +1,30 @@
+package com.ems.teachmate.identity.infrastructure.persistence.jpa.adapter;
+
+import com.ems.teachmate.identity.application.port.out.MembershipStore;
+import com.ems.teachmate.identity.domain.model.Membership;
+import com.ems.teachmate.identity.domain.model.MembershipStatus;
+import com.ems.teachmate.identity.infrastructure.persistence.jpa.mapper.MembershipMapper;
+import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaMembershipRepository;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+
+@Repository
+@RequiredArgsConstructor
+class JpaMembershipStore implements MembershipStore {
+  private final JpaMembershipRepository repository;
+  private final MembershipMapper mapper;
+
+  @Override
+  public Membership create(Membership membership) {
+    return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(membership)));
+  }
+
+  @Override
+  public List<Membership> findActiveByAccountId(UUID accountId) {
+    return repository.findByAccountIdAndStatus(accountId, MembershipStatus.ACTIVE).stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
+}

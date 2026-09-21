@@ -1,25 +1,71 @@
+import {
+  AuthorizationCallback,
+  AuthProvider,
+  CentralAuthRedirect,
+  hasPortalAccess,
+  useAuthSession,
+} from "@teachmate/auth/react";
+import { motion } from "framer-motion";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { StudentLayout } from "../layouts/StudentLayout";
 
 function Dashboard() {
   return (
-    <section className="student-card">
-      <span className="tag">Chào buổi sáng 👋</span>
-      <h1>Sẵn sàng chinh phục bài học hôm nay?</h1>
-      <p>Bạn có 2 bài tập đang chờ và một chuỗi học tập 7 ngày.</p>
-      <button>Bắt đầu học</button>
-    </section>
+    <motion.section
+      className="border-line bg-paper max-w-3xl rounded-lg border p-8 text-center shadow-[var(--surface-shadow)] md:p-16"
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
+    >
+      <span className="text-growth font-semibold">Chào buổi sáng</span>
+      <h1 className="my-4 text-4xl font-black leading-none md:text-7xl">
+        Sẵn sàng chinh phục bài học hôm nay?
+      </h1>
+      <p className="text-muted text-lg">Bạn có 2 bài tập đang chờ và một chuỗi học tập 7 ngày.</p>
+      <motion.button
+        className="bg-brand mt-5 cursor-pointer rounded-md px-7 py-4 font-semibold text-white"
+        whileHover={{ scale: 1.02 }}
+        whileTap={{ scale: 0.98 }}
+      >
+        Bắt đầu học
+      </motion.button>
+    </motion.section>
   );
 }
 
 export function AppRouter() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<StudentLayout />}>
-          <Route index element={<Dashboard />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+    <AuthProvider
+      baseUrl={import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080"}
+      googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
+      workspace="STUDENT"
+    >
+      <BrowserRouter>
+        <Routes>
+          <Route
+            path="/login"
+            element={<CentralAuthRedirect authUrl={authWebUrl} path="login" />}
+          />
+          <Route
+            path="/register"
+            element={<CentralAuthRedirect authUrl={authWebUrl} path="register" />}
+          />
+          <Route path="/auth/callback" element={<AuthorizationCallback />} />
+          <Route element={<ProtectedLayout />}>
+            <Route index element={<Dashboard />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
+
+function ProtectedLayout() {
+  const session = useAuthSession()?.session;
+  return session && hasPortalAccess(session, "STUDENT") ? (
+    <StudentLayout />
+  ) : (
+    <CentralAuthRedirect authUrl={authWebUrl} path="login" />
+  );
+}
+
+const authWebUrl = import.meta.env.VITE_AUTH_WEB_URL ?? "http://localhost:5176";

@@ -10,6 +10,6 @@ it("renders teacher navigation", () => {
     </MemoryRouter>,
   );
 
-  expect(html).toContain("Teacher");
+  expect(html).toContain("Educator");
   expect(html).toContain("Ngân hàng câu hỏi");
 });

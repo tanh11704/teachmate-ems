@@ -1,6 +1,6 @@
 spring:
   application:
-    name: core-service
+    name: TeachMate
   task:
     execution:
       propagate-context: true
@@ -22,7 +22,15 @@ spring:
     baseline-on-migrate: false
     validate-on-migrate: true
     validate-migration-naming: true
+teachmate:
+  api:
+    prefix: /api/v1
 management:
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}
+        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
   endpoints:
     web:
       exposure:

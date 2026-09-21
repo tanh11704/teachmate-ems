@@ -153,6 +153,9 @@ Cũng có thể chạy `TestTeachMateApplication` trực tiếp trong IntelliJ I
 Mở terminal mới tại thư mục gốc.
 
 ```bash
+# ExamTwin Identity: http://localhost:5176
+pnpm dev:auth
+
 # Teacher Web: http://localhost:5173
 pnpm dev:teacher
 
@@ -163,7 +166,11 @@ pnpm dev:student
 pnpm dev:parent
 ```
 
-### 4. Chạy đồng thời cả ba frontend
+Ba portal sẽ tự chuyển người dùng chưa đăng nhập đến ExamTwin Identity. Sau khi xác thực,
+hệ thống chuyển thẳng đến portal duy nhất mà tài khoản có quyền truy cập hoặc hiển thị màn hình
+chọn portal khi tài khoản có nhiều nhóm quyền.
+
+### 4. Chạy đồng thời cả bốn frontend
 
 ```bash
 pnpm --parallel --filter './apps/*-web' dev
@@ -177,6 +184,7 @@ Biến mặc định trong `.env.example`:
 
 ```dotenv
 VITE_API_BASE_URL=http://localhost:8080
+VITE_AUTH_WEB_URL=http://localhost:5176
 ```
 
 Khi một web cần cấu hình riêng, tạo file `.env.local` bên trong ứng dụng đó:
@@ -185,6 +193,7 @@ Khi một web cần cấu hình riêng, tạo file `.env.local` bên trong ứng
 apps/teacher-web/.env.local
 apps/student-web/.env.local
 apps/parent-web/.env.local
+apps/auth-web/.env.local
 ```
 
 Chỉ biến bắt đầu bằng `VITE_` mới được Vite đưa vào frontend. Không lưu secret, mật khẩu database hoặc private key trong biến môi trường frontend.
@@ -199,7 +208,7 @@ cd apps/core-service
 # Quay lại thư mục gốc trước khi chạy các lệnh frontend
 cd ../..
 
-# Build, type-check và lint cả ba web
+# Build, type-check và lint cả bốn web
 pnpm build:web
 pnpm typecheck:web
 pnpm lint:web

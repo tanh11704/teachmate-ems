@@ -13,11 +13,104 @@ paths:
       - { $ref: "#/components/parameters/CorrelationId" }
     post:
       operationId: login
-      summary: Login
+      summary: Authenticate an account for a portal context
+      description: Authentication is independent from the portal currently being used.
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
       responses:
-        "200": { $ref: "#/components/responses/Ok" }
+        "200": { $ref: "#/components/responses/AuthSession" }
         "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/register:
+    parameters: *correlationParams
+    post:
+      operationId: register
+      summary: Register a teacher, student or parent account
+      description: ADMIN cannot self-register. Email uniqueness makes duplicate requests conflict; no Idempotency-Key is required.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/AuthSession" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/google:
+    parameters: *correlationParams
+    post:
+      operationId: loginWithGoogle
+      summary: Sign in or register with a verified Google identity
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoogleLoginRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/AuthSession" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/me:
+    parameters: *correlationParams
+    get:
+      operationId: getCurrentUser
+      summary: Get authenticated account and memberships
+      responses:
+        "200": { $ref: "#/components/responses/AuthUser" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/authorization-codes:
+    parameters: *correlationParams
+    post:
+      operationId: createAuthorizationCode
+      summary: Create a single-use portal handoff code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuthorizationCodeRequest" }
+      responses:
+        "200":
+          description: Approved redirect containing a single-use code
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthorizationRedirect" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/token:
+    parameters: *correlationParams
+    post:
+      operationId: exchangeAuthorizationCode
+      summary: Exchange a single-use handoff code for a portal session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuthorizationCodeExchangeRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/AuthSession" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /organizations:
@@ -238,6 +331,104 @@ components:
       description: Validated request ID or server-generated ID; returned on every response.
       schema: { type: string, minLength: 1 }
   schemas:
+    OnboardingIntent:
+      type: string
+      enum: [TEACHING, LEARNING, PARENTING]
+    Role:
+      type: string
+      enum: [TEACHER, STUDENT, PARENT, ORG_MANAGER, REVIEWER, SYSTEM_ADMIN]
+    Portal:
+      type: string
+      enum: [EDUCATOR, STUDENT, PARENT, ADMIN]
+    AuthorizationCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [portal, redirectUri]
+      properties:
+        portal: { $ref: "#/components/schemas/Portal" }
+        redirectUri: { type: string, format: uri, maxLength: 512 }
+    AuthorizationCodeExchangeRequest:
+      type: object
+      additionalProperties: false
+      required: [code, redirectUri]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+        redirectUri: { type: string, format: uri, maxLength: 512 }
+    AuthorizationRedirect:
+      type: object
+      additionalProperties: false
+      required: [redirectUrl]
+      properties:
+        redirectUrl: { type: string, format: uri }
+    Membership:
+      type: object
+      additionalProperties: false
+      required: [workspaceId, workspaceName, roles]
+      properties:
+        workspaceId: { type: string, format: uuid }
+        workspaceName: { type: string, minLength: 1, maxLength: 160 }
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Role" }
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password, intent]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password:
+          {
+            type: string,
+            minLength: 12,
+            writeOnly: true,
+            description: Maximum 72 UTF-8 bytes for BCrypt.,
+          }
+        intent:
+          allOf: [{ $ref: "#/components/schemas/OnboardingIntent" }]
+          description: Onboarding intent used to create the initial membership; not a global account role.
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, writeOnly: true }
+    GoogleLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [credential, intent]
+      properties:
+        credential:
+          type: string
+          minLength: 1
+          description: Google Identity Services ID token; never log or persist this value.
+        intent:
+          allOf: [{ $ref: "#/components/schemas/OnboardingIntent" }]
+          description: Onboarding portal for a new account; existing verified identities keep all memberships.
+    AuthUser:
+      type: object
+      additionalProperties: false
+      required: [id, email, memberships]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        memberships:
+          type: array
+          items: { $ref: "#/components/schemas/Membership" }
+    AuthSession:
+      type: object
+      additionalProperties: false
+      required: [accessToken, expiresAt, user]
+      properties:
+        accessToken:
+          {
+            type: string,
+            description: "15-minute bearer JWT; keep in memory, not browser storage.",
+          }
+        expiresAt: { type: string, format: date-time }
+        user: { $ref: "#/components/schemas/AuthUser" }
     Problem:
       type: object
       additionalProperties: false
@@ -271,10 +462,23 @@ components:
         nextCursor: { type: [string, "null"] }
         hasMore: { type: boolean }
   responses:
-    Ok:
-      description: Successful operation; replace placeholder with feature payload.
+    AuthSession:
+      description: New authenticated session.
       headers: &correlationHeader
         X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthSession" }
+    AuthUser:
+      description: Current authenticated account.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthUser" }
+    Ok:
+      description: Successful operation; replace placeholder with feature payload.
+      headers: *correlationHeader
     Created:
       description: Resource created; replace placeholder with feature payload.
       headers: *correlationHeader

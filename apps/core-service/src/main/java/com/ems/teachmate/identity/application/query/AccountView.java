@@ -1,0 +1,15 @@
+package com.ems.teachmate.identity.application.query;
+
+import com.ems.teachmate.identity.domain.model.Account;
+import com.ems.teachmate.identity.domain.model.Role;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+public record AccountView(UUID id, String email, List<MembershipView> memberships) {
+  public static AccountView from(Account account, List<MembershipView> memberships) {
+    return new AccountView(account.id(), account.email(), List.copyOf(memberships));
+  }
+
+  public record MembershipView(UUID workspaceId, String workspaceName, Set<Role> roles) {}
+}

@@ -1,0 +1,12 @@
+package com.ems.teachmate.identity.domain.model;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record Membership(
+    UUID id,
+    UUID accountId,
+    UUID workspaceId,
+    Role role,
+    MembershipStatus status,
+    Instant createdAt) {}
