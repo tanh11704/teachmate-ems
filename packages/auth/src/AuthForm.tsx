@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
 import { useState, type FormEvent } from "react";
-import { useAuthSession } from "./AuthProvider";
+import { useAuthSession } from "./AuthContext";
 import type { AuthMode } from "./index";
 import { GoogleSignInButton } from "./GoogleSignInButton";
 

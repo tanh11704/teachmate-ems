@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { AuthContext } from "./AuthContext";
 import {
   requestGoogleSession,
   requestSession,
@@ -7,15 +8,26 @@ import {
   type Workspace,
 } from "./index";
 
-type AuthContextValue = {
-  session: LoginSession | null;
-  authenticate: (mode: AuthMode, email: string, password: string) => Promise<void>;
-  authenticateWithGoogle: (credential: string) => Promise<void>;
-  googleClientId?: string;
-  logout: () => void;
-};
-
-const AuthContext = createContext<AuthContextValue | null>(null);
+function restoreSession(key: string, workspace: Workspace): LoginSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const value = window.sessionStorage.getItem(key);
+    if (!value) return null;
+    const session = JSON.parse(value) as LoginSession;
+    if (
+      !session.accessToken ||
+      session.user?.workspace !== workspace ||
+      Date.parse(session.expiresAt) <= Date.now()
+    ) {
+      window.sessionStorage.removeItem(key);
+      return null;
+    }
+    return session;
+  } catch {
+    window.sessionStorage.removeItem(key);
+    return null;
+  }
+}
 
 export function AuthProvider({
   baseUrl,
@@ -28,10 +40,17 @@ export function AuthProvider({
   googleClientId?: string;
   children: ReactNode;
 }) {
-  const [session, setSession] = useState<LoginSession | null>(null);
+  const storageKey = `teachmate.auth.${workspace.toLowerCase()}`;
+  const [session, setSession] = useState<LoginSession | null>(() =>
+    restoreSession(storageKey, workspace),
+  );
 
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      window.sessionStorage.removeItem(storageKey);
+      return;
+    }
+    window.sessionStorage.setItem(storageKey, JSON.stringify(session));
     const remaining = Date.parse(session.expiresAt) - Date.now();
     if (remaining <= 0) {
       setSession(null);
@@ -39,7 +58,7 @@ export function AuthProvider({
     }
     const timeout = window.setTimeout(() => setSession(null), remaining);
     return () => window.clearTimeout(timeout);
-  }, [session]);
+  }, [session, storageKey]);
 
   async function authenticate(mode: AuthMode, email: string, password: string) {
     const next = await requestSession(baseUrl, mode, { email, password, workspace });
@@ -63,8 +82,4 @@ export function AuthProvider({
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuthSession() {
-  return useContext(AuthContext);
 }

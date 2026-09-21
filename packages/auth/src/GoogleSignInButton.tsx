@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useAuthSession } from "./AuthProvider";
+import { useAuthSession } from "./AuthContext";
 
 declare global {
   interface Window {
