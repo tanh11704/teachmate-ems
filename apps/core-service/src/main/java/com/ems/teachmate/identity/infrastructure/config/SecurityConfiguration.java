@@ -72,29 +72,34 @@ class SecurityConfiguration {
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
-            requests -> requests
-                .requestMatchers(
-                    HttpMethod.POST, apiPrefix + "/auth/register", apiPrefix + "/auth/login")
-                .permitAll()
-                .requestMatchers("/actuator/health", "/actuator/health/**", "/error")
-                .permitAll()
-                .anyRequest()
-                .authenticated())
+            requests ->
+                requests
+                    .requestMatchers(
+                        HttpMethod.POST, apiPrefix + "/auth/register", apiPrefix + "/auth/login")
+                    .permitAll()
+                    .requestMatchers("/actuator/health", "/actuator/health/**", "/error")
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
         .exceptionHandling(
-            errors -> errors
-                .authenticationEntryPoint(securityProblems)
-                .accessDeniedHandler(securityProblems))
+            errors ->
+                errors
+                    .authenticationEntryPoint(securityProblems)
+                    .accessDeniedHandler(securityProblems))
         .oauth2ResourceServer(
-            resource -> resource
-                .jwt(Customizer.withDefaults())
-                .authenticationEntryPoint(securityProblems)
-                .accessDeniedHandler(securityProblems));
+            resource ->
+                resource
+                    .jwt(Customizer.withDefaults())
+                    .authenticationEntryPoint(securityProblems)
+                    .accessDeniedHandler(securityProblems));
     return http.build();
   }
 
   @Bean
   CorsConfigurationSource corsConfigurationSource(
-      @Value("${AUTH_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:5175}") String origins,
+      @Value(
+              "${AUTH_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:5175}")
+          String origins,
       @Value("${teachmate.api.prefix}") String apiPrefix) {
     var config = new CorsConfiguration();
     config.setAllowedOrigins(List.of(origins.split(",")));
