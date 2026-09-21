@@ -10,7 +10,7 @@ Install JDK 21, Node.js 22 or newer, pnpm 10.17.1 (the version in `package.json`
 4. Starts PostgreSQL with Compose and waits for its health check.
 5. Starts core-service and all three web apps in the foreground. `Ctrl+C` stops these app processes; PostgreSQL remains up for faster subsequent runs.
 
-The local endpoints are core-service `http://localhost:8080`, teacher `http://localhost:5173`, student `http://localhost:5174`, and parent `http://localhost:5175`. `make down` stops PostgreSQL without deleting its named volume. `make setup` performs steps 1–4 only; `make backend` starts only the backend after bootstrap; `make dev-infra` starts only PostgreSQL. Run `make check` for format, lint, typecheck, builds, and backend tests.
+The local endpoints are core-service `http://localhost:8080`, teacher `http://localhost:5173`, student `http://localhost:5174`, and parent `http://localhost:5175`. `make down` stops PostgreSQL without deleting its named volume. `make setup` performs steps 1–4 only; `make backend` starts only the backend after bootstrap; `make dev-infra` starts only PostgreSQL. Run `make check` for formatting, contracts, lint, type-check, frontend unit tests and builds, and backend formatting, integration tests and package verification.
 
 Optional infrastructure services and `make stack` are documented in [the full local Compose stack](16_COMPOSE_STACK.md). They are deliberately not started by `make dev`.
 

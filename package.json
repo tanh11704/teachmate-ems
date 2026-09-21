@@ -12,6 +12,7 @@
     "build:web": "pnpm --filter './apps/*-web' build",
     "lint:web": "pnpm --filter './apps/*-web' lint",
     "typecheck:web": "pnpm --filter './apps/*-web' typecheck",
+    "test:web": "vitest run",
     "validate:events": "node scripts/validate-event-schemas.mjs",
     "validate:openapi": "redocly lint 'contracts/openapi/*.yaml' && node scripts/validate-rest-standards.mjs",
     "format": "prettier --write .",
@@ -22,6 +23,7 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "prettier": "^3.6.0",
+    "vitest": "^3.2.7",
     "yaml": "^2.9.1"
   }
 }
