@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { useAuthSession } from "./AuthContext";
 import type { AuthMode } from "./index";
 import { GoogleSignInButton } from "./GoogleSignInButton";
@@ -22,7 +22,7 @@ export function AuthForm({
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!auth || busy) return;
     setBusy(true);
