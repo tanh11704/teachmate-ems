@@ -1,5 +1,5 @@
 import { AuthForm } from "@teachmate/auth/form";
-import { AuthProvider, useAuthSession } from "@teachmate/auth/react";
+import { AuthProvider, hasPortalAccess, useAuthSession } from "@teachmate/auth/react";
 import { motion } from "framer-motion";
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { TeacherLayout } from "../layouts/TeacherLayout";
@@ -59,7 +59,7 @@ export function AppRouter() {
 
 function ProtectedLayout() {
   const session = useAuthSession()?.session;
-  return session?.user.workspace === "TEACHER" ? (
+  return session && hasPortalAccess(session, "TEACHER") ? (
     <TeacherLayout />
   ) : (
     <Navigate to="/login" replace />

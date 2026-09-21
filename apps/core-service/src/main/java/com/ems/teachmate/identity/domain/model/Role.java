@@ -1,7 +1,10 @@
 package com.ems.teachmate.identity.domain.model;
 
-public enum Workspace {
+public enum Role {
   TEACHER,
   STUDENT,
-  PARENT
+  PARENT,
+  ORG_MANAGER,
+  REVIEWER,
+  SYSTEM_ADMIN
 }

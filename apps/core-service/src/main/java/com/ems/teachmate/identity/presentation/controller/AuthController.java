@@ -6,7 +6,7 @@ import com.ems.teachmate.identity.application.command.RegisterAccountCommand;
 import com.ems.teachmate.identity.application.port.in.AuthUseCase;
 import com.ems.teachmate.identity.application.query.AccountView;
 import com.ems.teachmate.identity.application.query.AuthSession;
-import com.ems.teachmate.identity.domain.model.Workspace;
+import com.ems.teachmate.identity.domain.model.OnboardingIntent;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -34,17 +34,17 @@ public class AuthController {
   @ResponseStatus(HttpStatus.CREATED)
   AuthSession register(@Valid @RequestBody RegisterRequest request) {
     return auth.register(
-        new RegisterAccountCommand(request.email(), request.password(), request.workspace()));
+        new RegisterAccountCommand(request.email(), request.password(), request.intent()));
   }
 
   @PostMapping("/login")
   AuthSession login(@Valid @RequestBody LoginRequest request) {
-    return auth.login(new LoginCommand(request.email(), request.password(), request.workspace()));
+    return auth.login(new LoginCommand(request.email(), request.password()));
   }
 
   @PostMapping("/google")
   AuthSession google(@Valid @RequestBody GoogleLoginRequest request) {
-    return auth.loginWithGoogle(new GoogleLoginCommand(request.credential(), request.workspace()));
+    return auth.loginWithGoogle(new GoogleLoginCommand(request.credential(), request.intent()));
   }
 
   @GetMapping("/me")
@@ -55,29 +55,24 @@ public class AuthController {
   record RegisterRequest(
       @NotBlank @Email @Size(max = 254) String email,
       @NotBlank String password,
-      @NotNull Workspace workspace) {
+      @NotNull OnboardingIntent intent) {
     @Override
     public String toString() {
-      return "RegisterRequest[email="
-          + email
-          + ", password=<redacted>, workspace="
-          + workspace
-          + "]";
+      return "RegisterRequest[email=" + email + ", password=<redacted>, intent=" + intent + "]";
     }
   }
 
-  record LoginRequest(
-      @NotBlank @Email String email, @NotBlank String password, @NotNull Workspace workspace) {
+  record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {
     @Override
     public String toString() {
-      return "LoginRequest[email=" + email + ", password=<redacted>, workspace=" + workspace + "]";
+      return "LoginRequest[email=" + email + ", password=<redacted>]";
     }
   }
 
-  record GoogleLoginRequest(@NotBlank String credential, @NotNull Workspace workspace) {
+  record GoogleLoginRequest(@NotBlank String credential, @NotNull OnboardingIntent intent) {
     @Override
     public String toString() {
-      return "GoogleLoginRequest[credential=<redacted>, workspace=" + workspace + "]";
+      return "GoogleLoginRequest[credential=<redacted>, intent=" + intent + "]";
     }
   }
 }

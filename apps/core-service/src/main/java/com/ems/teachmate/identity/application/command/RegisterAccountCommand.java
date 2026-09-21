@@ -1,5 +1,5 @@
 package com.ems.teachmate.identity.application.command;
 
-import com.ems.teachmate.identity.domain.model.Workspace;
+import com.ems.teachmate.identity.domain.model.OnboardingIntent;
 
-public record RegisterAccountCommand(String email, String password, Workspace workspace) {}
+public record RegisterAccountCommand(String email, String password, OnboardingIntent intent) {}

@@ -1,5 +1,5 @@
 import { AuthForm } from "@teachmate/auth/form";
-import { AuthProvider, useAuthSession } from "@teachmate/auth/react";
+import { AuthProvider, hasPortalAccess, useAuthSession } from "@teachmate/auth/react";
 import { motion } from "framer-motion";
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { ParentLayout } from "../layouts/ParentLayout";
@@ -52,7 +52,11 @@ export function AppRouter() {
 
 function ProtectedLayout() {
   const session = useAuthSession()?.session;
-  return session?.user.workspace === "PARENT" ? <ParentLayout /> : <Navigate to="/login" replace />;
+  return session && hasPortalAccess(session, "PARENT") ? (
+    <ParentLayout />
+  ) : (
+    <Navigate to="/login" replace />
+  );
 }
 
 function AuthPage({ mode }: { mode: "login" | "register" }) {

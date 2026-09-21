@@ -1,0 +1,11 @@
+package com.ems.teachmate.identity.infrastructure.persistence.jpa.repository;
+
+import com.ems.teachmate.identity.domain.model.MembershipStatus;
+import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.MembershipEntity;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface JpaMembershipRepository extends JpaRepository<MembershipEntity, UUID> {
+  List<MembershipEntity> findByAccountIdAndStatus(UUID accountId, MembershipStatus status);
+}

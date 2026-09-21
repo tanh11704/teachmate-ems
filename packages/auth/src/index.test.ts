@@ -19,11 +19,21 @@ describe("isSessionValid", () => {
 });
 
 describe("requestSession", () => {
-  it("sends the selected workspace and returns a valid session", async () => {
+  it("authenticates independently from the current portal", async () => {
     const session = {
       accessToken: "token",
       expiresAt: "2026-01-01T00:15:00Z",
-      user: { id: "user", email: "teacher@example.test", workspace: "TEACHER" as const },
+      user: {
+        id: "user",
+        email: "teacher@example.test",
+        memberships: [
+          {
+            workspaceId: "workspace",
+            workspaceName: "Không gian cá nhân",
+            roles: ["TEACHER" as const],
+          },
+        ],
+      },
     };
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(session) });
     vi.stubGlobal("fetch", fetchMock);
@@ -37,7 +47,13 @@ describe("requestSession", () => {
     ).resolves.toEqual(session);
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api.example.test/api/v1/auth/login",
-      expect.objectContaining({ method: "POST" }),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          email: "teacher@example.test",
+          password: "long-test-password",
+        }),
+      }),
     );
   });
 
@@ -50,6 +66,6 @@ describe("requestSession", () => {
         password: "wrong-password",
         workspace: "STUDENT",
       }),
-    ).rejects.toThrow("Email hoặc mật khẩu không đúng cho không gian này.");
+    ).rejects.toThrow("Email hoặc mật khẩu không đúng.");
   });
 });

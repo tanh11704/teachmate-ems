@@ -34,18 +34,31 @@ class AuthJourneyTests {
   void registrationLoginAndMeUseHashedPasswordAndScopedToken() throws Exception {
     var email = "teacher-" + UUID.randomUUID() + "@example.test";
     var password = "long-test-password-123";
-    var registration = post("register", body(email.toUpperCase(), password, "TEACHER"));
+    var registration = post("register", body(email.toUpperCase(), password, "TEACHING"));
     assertThat(registration.statusCode()).isEqualTo(201);
     var registered = json.readTree(registration.body());
     assertThat(registered.path("user").path("email").asText()).isEqualTo(email);
-    assertThat(registered.path("user").path("workspace").asText()).isEqualTo("TEACHER");
+    assertThat(registered.path("user").path("memberships").get(0).path("roles").get(0).asText())
+        .isEqualTo("TEACHER");
     assertThat(registration.body()).doesNotContain(password).doesNotContain("passwordHash");
     var hash =
         jdbc.queryForObject(
             "SELECT password_hash FROM identity.accounts WHERE email = ?", String.class, email);
     assertThat(hash).startsWith("$2").isNotEqualTo(password);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM identity.accounts WHERE email = ?", String.class, email))
+        .isEqualTo("ACTIVE");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT w.name FROM organization.workspaces w "
+                    + "JOIN identity.memberships m ON m.workspace_id = w.id "
+                    + "JOIN identity.accounts a ON a.id = m.account_id WHERE a.email = ?",
+                String.class,
+                email))
+        .isEqualTo("Không gian cá nhân");
 
-    var login = post("login", body(email, password, "TEACHER"));
+    var login = post("login", body(email, password, "TEACHING"));
     assertThat(login.statusCode()).isEqualTo(200);
     var token = json.readTree(login.body()).path("accessToken").asText();
     var me = get("me", token);
@@ -60,25 +73,26 @@ class AuthJourneyTests {
   }
 
   @Test
-  void badCredentialsWrongWorkspaceAndInvalidInputAreRejected() throws Exception {
+  void badCredentialsAndInvalidInputAreRejectedWithoutTreatingPortalAsCredential()
+      throws Exception {
     var email = "student-" + UUID.randomUUID() + "@example.test";
-    var invalidPassword = post("register", body(email, "short", "STUDENT"));
+    var invalidPassword = post("register", body(email, "short", "LEARNING"));
     assertThat(invalidPassword.statusCode()).isEqualTo(422);
     assertThat(json.readTree(invalidPassword.body()).path("errors").get(0).path("field").asText())
         .isEqualTo("/password");
-    var invalidEmail = post("register", body("invalid", "long-test-password-123", "STUDENT"));
+    var invalidEmail = post("register", body("invalid", "long-test-password-123", "LEARNING"));
     assertThat(invalidEmail.statusCode()).isEqualTo(422);
     assertThat(json.readTree(invalidEmail.body()).path("errors").get(0).path("code").asText())
         .isEqualTo("INVALID_FORMAT");
     assertThat(post("register", body(email, "long-test-password-123", "ADMIN")).statusCode())
         .isEqualTo(400);
-    assertThat(post("register", body(email, "long-test-password-123", "STUDENT")).statusCode())
+    assertThat(post("register", body(email, "long-test-password-123", "LEARNING")).statusCode())
         .isEqualTo(201);
-    assertThat(post("register", body(email, "long-test-password-123", "STUDENT")).statusCode())
+    assertThat(post("register", body(email, "long-test-password-123", "LEARNING")).statusCode())
         .isEqualTo(409);
 
-    var wrongPassword = post("login", body(email, "wrong-password", "STUDENT"));
-    var unknownUser = post("login", body("unknown@example.test", "wrong-password", "STUDENT"));
+    var wrongPassword = post("login", body(email, "wrong-password", "LEARNING"));
+    var unknownUser = post("login", body("unknown@example.test", "wrong-password", "LEARNING"));
     assertThat(wrongPassword.statusCode()).isEqualTo(401);
     assertThat(unknownUser.statusCode()).isEqualTo(401);
     assertThat(json.readTree(wrongPassword.body()).path("code").asText())
@@ -87,8 +101,17 @@ class AuthJourneyTests {
         .isEqualTo("Thông tin đăng nhập không hợp lệ");
     assertThat(json.readTree(unknownUser.body()).path("code").asText())
         .isEqualTo("INVALID_CREDENTIALS");
-    assertThat(post("login", body(email, "long-test-password-123", "PARENT")).statusCode())
-        .isEqualTo(401);
+    var otherPortal = post("login", body(email, "long-test-password-123", "PARENTING"));
+    assertThat(otherPortal.statusCode()).isEqualTo(200);
+    assertThat(
+            json.readTree(otherPortal.body())
+                .path("user")
+                .path("memberships")
+                .get(0)
+                .path("roles")
+                .get(0)
+                .asText())
+        .isEqualTo("STUDENT");
   }
 
   private String body(String email, String password, String workspace) {
@@ -96,7 +119,7 @@ class AuthJourneyTests {
         + email
         + "\",\"password\":\""
         + password
-        + "\",\"workspace\":\""
+        + "\",\"intent\":\""
         + workspace
         + "\"}";
   }

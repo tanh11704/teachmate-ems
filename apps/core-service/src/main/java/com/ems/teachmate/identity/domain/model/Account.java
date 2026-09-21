@@ -1,17 +1,24 @@
 package com.ems.teachmate.identity.domain.model;
 
+import java.time.Instant;
 import java.util.UUID;
 
 public record Account(
-    UUID id, String email, String passwordHash, Workspace workspace, String googleSubject) {
+    UUID id,
+    String email,
+    String passwordHash,
+    String googleSubject,
+    AccountStatus status,
+    Instant createdAt,
+    Instant updatedAt) {
   @Override
   public String toString() {
     return "Account[id="
         + id
         + ", email="
         + email
-        + ", passwordHash=<redacted>, workspace="
-        + workspace
+        + ", passwordHash=<redacted>, status="
+        + status
         + "]";
   }
 }

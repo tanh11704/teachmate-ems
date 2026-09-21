@@ -2,8 +2,10 @@ package com.ems.teachmate.identity.infrastructure.security.token;
 
 import com.ems.teachmate.identity.application.port.out.TokenIssuer;
 import com.ems.teachmate.identity.domain.model.Account;
+import com.ems.teachmate.identity.domain.model.Membership;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -19,7 +21,7 @@ class JwtTokenIssuer implements TokenIssuer {
   private final JwtEncoder encoder;
 
   @Override
-  public IssuedToken issue(Account account) {
+  public IssuedToken issue(Account account, List<Membership> memberships) {
     var now = Clock.systemUTC().instant();
     var expiresAt = now.plus(Duration.ofMinutes(15));
     var claims =
@@ -29,7 +31,10 @@ class JwtTokenIssuer implements TokenIssuer {
             .issuedAt(now)
             .expiresAt(expiresAt)
             .id(UUID.randomUUID().toString())
-            .claim("workspace", account.workspace().name())
+            .claim(
+                "memberships",
+                memberships.stream().map(Membership::workspaceId).map(UUID::toString).toList())
+            .claim("roles", memberships.stream().map(Membership::role).distinct().toList())
             .build();
     var value =
         encoder

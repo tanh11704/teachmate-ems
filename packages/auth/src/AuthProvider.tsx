@@ -3,6 +3,9 @@ import { AuthContext } from "./AuthContext";
 import {
   requestGoogleSession,
   requestSession,
+  hasPortalAccess,
+  availablePortals,
+  portalName,
   type AuthMode,
   type LoginSession,
   type Workspace,
@@ -16,7 +19,7 @@ function restoreSession(key: string, workspace: Workspace): LoginSession | null 
     const session = JSON.parse(value) as LoginSession;
     if (
       !session.accessToken ||
-      session.user?.workspace !== workspace ||
+      !hasPortalAccess(session, workspace) ||
       Date.parse(session.expiresAt) <= Date.now()
     ) {
       window.sessionStorage.removeItem(key);
@@ -62,11 +65,14 @@ export function AuthProvider({
 
   async function authenticate(mode: AuthMode, email: string, password: string) {
     const next = await requestSession(baseUrl, mode, { email, password, workspace });
+    ensurePortalAccess(next, workspace);
     setSession(next);
   }
 
   async function authenticateWithGoogle(credential: string) {
-    setSession(await requestGoogleSession(baseUrl, credential, workspace));
+    const next = await requestGoogleSession(baseUrl, credential, workspace);
+    ensurePortalAccess(next, workspace);
+    setSession(next);
   }
 
   return (
@@ -81,5 +87,15 @@ export function AuthProvider({
     >
       {children}
     </AuthContext.Provider>
+  );
+}
+
+function ensurePortalAccess(session: LoginSession, requested: Workspace) {
+  if (hasPortalAccess(session, requested)) return;
+  const available = availablePortals(session)[0];
+  if (!available)
+    throw new Error("Tài khoản chưa được cấp quyền truy cập không gian ExamTwin nào.");
+  throw new Error(
+    `Tài khoản của bạn thuộc ${portalName(available)}. Vui lòng tiếp tục tại đúng cổng.`,
   );
 }
