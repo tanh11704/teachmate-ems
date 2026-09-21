@@ -42,14 +42,14 @@ export function AuthForm({
       className="grid gap-3"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: "easeOut" }}
+      transition={{ duration: 0.26, ease: "easeOut" }}
       onSubmit={submit}
     >
       <label className="font-bold" htmlFor="auth-email">
         Email
       </label>
       <input
-        className="w-full rounded-xl border border-slate-300 px-4 py-3 font-[inherit] outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+        className="border-line bg-paper focus:border-brand focus:ring-brand-soft w-full rounded-md border px-4 py-3 font-[inherit] outline-none transition focus:ring-4"
         id="auth-email"
         type="email"
         autoComplete="email"
@@ -63,7 +63,7 @@ export function AuthForm({
       </label>
       <div className="relative">
         <input
-          className="w-full rounded-2xl border border-white/60 bg-white/75 px-4 py-3.5 pr-12 font-[inherit] shadow-sm outline-none backdrop-blur-xl transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+          className="border-line bg-paper focus:border-brand focus:ring-brand-soft w-full rounded-md border px-4 py-3 pr-12 font-[inherit] outline-none transition focus:ring-4"
           id="auth-password"
           type={showPassword ? "text" : "password"}
           autoComplete={mode === "login" ? "current-password" : "new-password"}
@@ -73,7 +73,7 @@ export function AuthForm({
           onChange={(event) => setPassword(event.target.value)}
         />
         <button
-          className="absolute inset-y-0 right-0 px-4 text-slate-500 transition hover:text-blue-600"
+          className="text-muted hover:text-brand absolute inset-y-0 right-0 px-4 transition"
           type="button"
           aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
           onClick={() => setShowPassword((value) => !value)}
@@ -82,12 +82,12 @@ export function AuthForm({
         </button>
       </div>
       {mode === "register" && (
-        <p className="m-0 text-sm text-slate-500">Ít nhất 12 ký tự; tối đa 72 byte UTF-8.</p>
+        <p className="text-muted m-0 text-sm">Ít nhất 12 ký tự; tối đa 72 byte UTF-8.</p>
       )}
       <AnimatePresence mode="wait">
         {error && (
           <motion.p
-            className="m-0 rounded-lg bg-red-50 px-3 py-2 font-semibold text-red-700"
+            className="text-danger bg-danger-soft m-0 rounded-md px-3 py-2 font-semibold"
             role="alert"
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
@@ -98,7 +98,7 @@ export function AuthForm({
         )}
       </AnimatePresence>
       <motion.button
-        className="mt-2 cursor-pointer rounded-xl bg-[var(--auth-accent,#2563eb)] px-4 py-3.5 font-bold text-white disabled:cursor-wait disabled:opacity-60"
+        className="bg-brand mt-2 cursor-pointer rounded-md px-4 py-3.5 font-semibold text-white disabled:cursor-wait disabled:opacity-60"
         type="submit"
         disabled={busy}
         whileHover={busy ? undefined : { scale: 1.015 }}
@@ -106,14 +106,14 @@ export function AuthForm({
       >
         {busy ? "Đang xử lý…" : mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
       </motion.button>
-      <div className="flex items-center gap-3 text-sm text-slate-400">
-        <span className="h-px flex-1 bg-slate-200" />
+      <div className="text-muted flex items-center gap-3 text-sm">
+        <span className="bg-line h-px flex-1" />
         hoặc
-        <span className="h-px flex-1 bg-slate-200" />
+        <span className="bg-line h-px flex-1" />
       </div>
       <GoogleSignInButton onSuccess={onSuccess} onError={setError} />
       <button
-        className="cursor-pointer rounded-xl bg-transparent px-4 py-3 font-bold text-[var(--auth-accent,#2563eb)]"
+        className="text-brand cursor-pointer rounded-md bg-transparent px-4 py-3 font-semibold"
         type="button"
         onClick={onSwitch}
       >

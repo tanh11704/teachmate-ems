@@ -4,30 +4,31 @@ import { useAuthSession } from "@teachmate/auth/react";
 export function TeacherLayout() {
   const auth = useAuthSession();
   return (
-    <div className="grid min-h-screen bg-slate-50 text-slate-900 md:grid-cols-[260px_1fr]">
-      <aside className="hidden bg-blue-950 px-6 py-8 text-white md:block">
-        <a className="text-[22px] font-extrabold text-white no-underline" href="/">
-          TeachMate{" "}
-          <small className="mt-1 block text-[11px] uppercase tracking-[.16em] text-blue-300">
-            Teacher
-          </small>
+    <div className="bg-app text-ink grid min-h-screen md:grid-cols-[240px_1fr]">
+      <aside className="border-line bg-paper hidden border-r px-5 py-7 md:block">
+        <a
+          className="font-display text-ink flex items-center gap-3 text-xl font-semibold no-underline"
+          href="/"
+        >
+          <span className="twin-signal" aria-hidden="true" /> ExamTwin
+          <small className="sr-only">Educator</small>
         </a>
         <nav className="mt-12 grid gap-2">
           <NavLink
             className={({ isActive }) =>
-              `rounded-lg px-3 py-2.5 no-underline ${isActive ? "bg-blue-700 text-white" : "text-slate-300"}`
+              `rounded-md px-3 py-2.5 text-sm font-medium no-underline transition-colors ${isActive ? "bg-brand-soft text-brand" : "text-muted hover:bg-app hover:text-ink"}`
             }
             to="/"
           >
             Tổng quan
           </NavLink>
           {["Lớp học", "Ngân hàng câu hỏi", "Bài đánh giá", "Báo cáo"].map((item) => (
-            <span className="rounded-lg px-3 py-2.5 text-slate-300" key={item}>
+            <span className="text-muted rounded-md px-3 py-2.5 text-sm" key={item}>
               {item}
             </span>
           ))}
           <button
-            className="mt-4 cursor-pointer rounded-lg border border-blue-800 bg-transparent px-3 py-2.5 text-left font-semibold text-blue-200 hover:bg-blue-900"
+            className="border-line bg-paper text-muted hover:bg-app hover:text-ink mt-4 cursor-pointer rounded-md border px-3 py-2.5 text-left text-sm font-semibold transition-colors"
             type="button"
             onClick={() => auth?.logout()}
           >

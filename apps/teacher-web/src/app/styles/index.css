@@ -1,1 +1,9 @@
+@import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap");
 @import "tailwindcss" source("../../../../..");
+@import "@teachmate/ui/styles.css";
+
+:root {
+  --brand-primary: #5b67e8;
+  --brand-soft: #eef0ff;
+  --app-background: #f5f6f8;
+}
