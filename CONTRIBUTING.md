@@ -14,14 +14,14 @@ Một Story nên viết theo dạng: `As a <actor>, I want <capability>, so that
 ## 2. Quy trình branch và pull request
 
 ```bash
-git switch main
+git switch develop
 git pull --ff-only
 git switch -c feature/TM-123-short-description
 ```
 
-Thay `TM-123` bằng Jira issue key thật. Dùng `fix/`, `docs/` hoặc `chore/` khi phù hợp. Không push trực tiếp lên `main`; mở pull request từ branch của Story. Commit nhỏ, có ý nghĩa, ví dụ `feat(TM-123): add assessment preview`. Tránh commit `.env`, token, dữ liệu cá nhân, file build hoặc dependency đã cài.
+Thay `TM-123` bằng Jira issue key thật. Dùng `fix/`, `docs/` hoặc `chore/` khi phù hợp. Không push trực tiếp lên `develop` hoặc `main`; mở pull request từ branch của Story. Commit nhỏ, có ý nghĩa. Tránh commit `.env`, token, dữ liệu cá nhân, file build hoặc dependency đã cài.
 
-PR cần có: link Jira Story, mục tiêu và phạm vi, các thay đổi contract/database, ảnh hoặc video cho UI nếu hữu ích, cách kiểm thử, kết quả các lệnh kiểm tra, và rủi ro/migration còn lại. Nếu một PR phục vụ nhiều Story, liệt kê rõ từng key và lý do; ưu tiên một PR có thể review cho một lát cắt nghiệp vụ.
+PR vào `develop` cần có: link Jira Story, mục tiêu và phạm vi, các thay đổi contract/database, ảnh hoặc video cho UI nếu hữu ích, cách kiểm thử, kết quả các lệnh kiểm tra, và rủi ro/migration còn lại. Nếu một PR phục vụ nhiều Story, liệt kê rõ từng key và lý do; ưu tiên một PR có thể review cho một lát cắt nghiệp vụ. Commit dùng Conventional Commits theo module, ví dụ `feat(assessment): add preview`; Jira key nằm trong tên branch và PR, không dùng làm module của commit.
 
 ## 3. Coding theo feature
 
@@ -63,7 +63,7 @@ Chạy tối thiểu các kiểm tra liên quan; trước khi xin review, ưu ti
 make check
 ```
 
-Lệnh này kiểm tra Prettier, ESLint, TypeScript, build web, Spotless và Maven test. Backend test cần Docker/OrbStack cho Testcontainers. Nếu không thể chạy một bước, ghi rõ bước nào, nguyên nhân và bằng chứng kiểm tra thay thế trong PR; CI vẫn phải đạt trước khi merge.
+Lệnh này kiểm tra Prettier, OpenAPI/event contracts, ESLint, TypeScript, Vitest, build web, Spotless và Maven `verify`. Backend integration test cần Docker/OrbStack cho Testcontainers. Nếu không thể chạy một bước, ghi rõ bước nào, nguyên nhân và bằng chứng kiểm tra thay thế trong PR; ba required CI checks vẫn phải đạt trước khi merge. Xem [CI quality gates](docs/17_CI_QUALITY_GATES.md).
 
 Kiểm thử thủ công theo acceptance criteria trên đúng web/role. Với feature nhiều web, kiểm tra luồng end-to-end và quyền truy cập chéo. Với API/event/database, thêm test tương ứng và cập nhật tài liệu/contract trong cùng PR.
 

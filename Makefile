@@ -43,11 +43,14 @@ format:
 
 check:
 	pnpm format:check
+	pnpm validate:events
+	pnpm validate:openapi
 	pnpm lint:web
 	pnpm typecheck:web
+	pnpm test:web
 	pnpm build:web
 	cd apps/core-service && ./mvnw spotless:check
-	cd apps/core-service && ./mvnw test
+	cd apps/core-service && ./mvnw verify
 
 down:
 	docker compose --env-file .env -f infrastructure/compose.yaml down

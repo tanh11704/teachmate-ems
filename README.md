@@ -308,10 +308,12 @@ GitHub Actions được chia thành hai workflow:
 
 CI kiểm tra:
 
-- Prettier cho frontend, workspace config và API/event contracts.
-- ESLint, TypeScript type-check và production build cho cả ba web.
+- Compose config cho stack mặc định và tất cả profile; OpenAPI/event contracts và Prettier.
+- ESLint, TypeScript type-check, Vitest và production build cho cả ba web; Vitest cũng kiểm tra các package dùng chung.
 - Spotless/Google Java Format cho backend.
-- Maven test và package với PostgreSQL Testcontainers.
+- Maven `verify` (unit/integration tests và package) với PostgreSQL Testcontainers.
+
+`develop` và `main` yêu cầu ba status checks `Compose contracts`, `Frontend quality` và `Backend quality` thành công trước khi merge; chi tiết và cách kiểm tra cấu hình ở [CI quality gates](docs/17_CI_QUALITY_GATES.md).
 
 Format code trước khi commit:
 
@@ -320,7 +322,7 @@ pnpm format
 cd apps/core-service && ./mvnw spotless:apply
 ```
 
-Chạy gần tương đương CI ở local:
+Chạy các quality gates tương đương CI ở local (cần Docker cho Testcontainers):
 
 ```bash
 make check
