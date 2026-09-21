@@ -78,7 +78,8 @@ class SecurityConfiguration {
                         HttpMethod.POST,
                         apiPrefix + "/auth/register",
                         apiPrefix + "/auth/login",
-                        apiPrefix + "/auth/google")
+                        apiPrefix + "/auth/google",
+                        apiPrefix + "/auth/token")
                     .permitAll()
                     .requestMatchers("/actuator/health", "/actuator/health/**", "/error")
                     .permitAll()
@@ -101,7 +102,7 @@ class SecurityConfiguration {
   @Bean
   CorsConfigurationSource corsConfigurationSource(
       @Value(
-              "${AUTH_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:5175}")
+              "${AUTH_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176}")
           String origins,
       @Value("${teachmate.api.prefix}") String apiPrefix) {
     var config = new CorsConfiguration();

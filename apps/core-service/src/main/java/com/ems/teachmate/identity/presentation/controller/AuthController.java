@@ -1,12 +1,16 @@
 package com.ems.teachmate.identity.presentation.controller;
 
+import com.ems.teachmate.identity.application.command.CreateAuthorizationCodeCommand;
+import com.ems.teachmate.identity.application.command.ExchangeAuthorizationCodeCommand;
 import com.ems.teachmate.identity.application.command.GoogleLoginCommand;
 import com.ems.teachmate.identity.application.command.LoginCommand;
 import com.ems.teachmate.identity.application.command.RegisterAccountCommand;
 import com.ems.teachmate.identity.application.port.in.AuthUseCase;
 import com.ems.teachmate.identity.application.query.AccountView;
 import com.ems.teachmate.identity.application.query.AuthSession;
+import com.ems.teachmate.identity.application.query.AuthorizationRedirect;
 import com.ems.teachmate.identity.domain.model.OnboardingIntent;
+import com.ems.teachmate.identity.domain.model.Portal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -52,6 +56,20 @@ public class AuthController {
     return auth.getCurrentAccount(UUID.fromString(jwt.getSubject()));
   }
 
+  @PostMapping("/authorization-codes")
+  AuthorizationRedirect authorize(
+      @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody AuthorizationCodeRequest request) {
+    return auth.createAuthorizationCode(
+        new CreateAuthorizationCodeCommand(
+            UUID.fromString(jwt.getSubject()), request.portal(), request.redirectUri()));
+  }
+
+  @PostMapping("/token")
+  AuthSession exchange(@Valid @RequestBody AuthorizationCodeExchangeRequest request) {
+    return auth.exchangeAuthorizationCode(
+        new ExchangeAuthorizationCodeCommand(request.code(), request.redirectUri()));
+  }
+
   record RegisterRequest(
       @NotBlank @Email @Size(max = 254) String email,
       @NotBlank String password,
@@ -75,4 +93,10 @@ public class AuthController {
       return "GoogleLoginRequest[credential=<redacted>, intent=" + intent + "]";
     }
   }
+
+  record AuthorizationCodeRequest(
+      @NotNull Portal portal, @NotBlank @Size(max = 512) String redirectUri) {}
+
+  record AuthorizationCodeExchangeRequest(
+      @NotBlank @Size(max = 128) String code, @NotBlank @Size(max = 512) String redirectUri) {}
 }

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
@@ -26,6 +27,26 @@ const environment = {
 };
 const children = [];
 let stopping = false;
+
+function assertPortAvailable(port, label) {
+  return new Promise((resolvePromise, reject) => {
+    const server = createServer();
+    server.unref();
+    server.once("error", (error) => {
+      if (error.code === "EADDRINUSE") {
+        reject(
+          new Error(
+            `${label} cannot start because port ${port} is already in use. ` +
+              `Inspect it with: lsof -nP -iTCP:${port} -sTCP:LISTEN`,
+          ),
+        );
+        return;
+      }
+      reject(error);
+    });
+    server.listen({ port }, () => server.close(resolvePromise));
+  });
+}
 
 function stop(signal = "SIGTERM") {
   if (stopping) return;
@@ -70,6 +91,25 @@ function start(label, command, args, cwd) {
 process.on("SIGINT", () => stop("SIGTERM"));
 process.on("SIGTERM", () => stop("SIGTERM"));
 
+const requiredPorts = [
+  [Number(environment.SERVER_PORT ?? "8080"), "core-service"],
+  ...(mode === "all"
+    ? [
+        [5176, "auth-web"],
+        [5173, "teacher-web"],
+        [5174, "student-web"],
+        [5175, "parent-web"],
+      ]
+    : []),
+];
+
+try {
+  for (const [port, label] of requiredPorts) await assertPortAvailable(port, label);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+
 start(
   "core-service",
   "./mvnw",
@@ -77,6 +117,7 @@ start(
   resolve(root, "apps/core-service"),
 );
 if (mode === "all") {
+  start("auth-web", "pnpm", ["dev:auth"], root);
   start("teacher-web", "pnpm", ["dev:teacher"], root);
   start("student-web", "pnpm", ["dev:student"], root);
   start("parent-web", "pnpm", ["dev:parent"], root);

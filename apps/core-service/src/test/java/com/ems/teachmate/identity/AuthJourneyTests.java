@@ -61,6 +61,27 @@ class AuthJourneyTests {
     var login = post("login", body(email, password, "TEACHING"));
     assertThat(login.statusCode()).isEqualTo(200);
     var token = json.readTree(login.body()).path("accessToken").asText();
+    var authorization =
+        postAuthenticated(
+            "authorization-codes",
+            "{\"portal\":\"EDUCATOR\",\"redirectUri\":\"http://localhost:5173/auth/callback\"}",
+            token);
+    assertThat(authorization.statusCode()).isEqualTo(200);
+    var redirectUrl = json.readTree(authorization.body()).path("redirectUrl").asText();
+    var code = URI.create(redirectUrl).getQuery().substring("code=".length());
+    var exchange =
+        post(
+            "token",
+            "{\"code\":\"" + code + "\",\"redirectUri\":\"http://localhost:5173/auth/callback\"}");
+    assertThat(exchange.statusCode()).isEqualTo(200);
+    assertThat(
+            post(
+                    "token",
+                    "{\"code\":\""
+                        + code
+                        + "\",\"redirectUri\":\"http://localhost:5173/auth/callback\"}")
+                .statusCode())
+        .isEqualTo(401);
     var me = get("me", token);
     assertThat(me.statusCode()).isEqualTo(200);
     assertThat(json.readTree(me.body()).path("email").asText()).isEqualTo(email);
@@ -137,6 +158,17 @@ class AuthJourneyTests {
     var builder = HttpRequest.newBuilder(uri(endpoint)).GET();
     if (token != null) builder.header("Authorization", "Bearer " + token);
     return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private HttpResponse<String> postAuthenticated(String endpoint, String body, String token)
+      throws Exception {
+    var request =
+        HttpRequest.newBuilder(uri(endpoint))
+            .header("Content-Type", "application/json")
+            .header("Authorization", "Bearer " + token)
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build();
+    return client.send(request, HttpResponse.BodyHandlers.ofString());
   }
 
   private URI uri(String endpoint) {

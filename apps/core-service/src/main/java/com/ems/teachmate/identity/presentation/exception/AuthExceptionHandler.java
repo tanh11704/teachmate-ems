@@ -1,9 +1,11 @@
 package com.ems.teachmate.identity.presentation.exception;
 
 import com.ems.teachmate.identity.domain.exception.DuplicateAccountException;
+import com.ems.teachmate.identity.domain.exception.InvalidAuthorizationCodeException;
 import com.ems.teachmate.identity.domain.exception.InvalidCredentialsException;
 import com.ems.teachmate.identity.domain.exception.InvalidExternalIdentityException;
 import com.ems.teachmate.identity.domain.exception.InvalidPasswordException;
+import com.ems.teachmate.identity.domain.exception.PortalAccessDeniedException;
 import com.ems.teachmate.identity.presentation.controller.AuthController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
@@ -34,7 +36,27 @@ class AuthExceptionHandler {
         HttpStatus.UNAUTHORIZED,
         "INVALID_CREDENTIALS",
         "Thông tin đăng nhập không hợp lệ",
-        "Email hoặc mật khẩu không đúng với không gian làm việc đã chọn.",
+        "Email hoặc mật khẩu không đúng.",
+        response);
+  }
+
+  @ExceptionHandler(InvalidAuthorizationCodeException.class)
+  ResponseEntity<ProblemDetail> invalidAuthorizationCode(HttpServletResponse response) {
+    return problem(
+        HttpStatus.UNAUTHORIZED,
+        "INVALID_AUTHORIZATION_CODE",
+        "Mã đăng nhập không hợp lệ",
+        "Mã đăng nhập đã hết hạn, đã được sử dụng hoặc không thuộc cổng này.",
+        response);
+  }
+
+  @ExceptionHandler(PortalAccessDeniedException.class)
+  ResponseEntity<ProblemDetail> portalAccessDenied(HttpServletResponse response) {
+    return problem(
+        HttpStatus.FORBIDDEN,
+        "PORTAL_ACCESS_DENIED",
+        "Không có quyền truy cập cổng",
+        "Tài khoản không có vai trò phù hợp hoặc địa chỉ chuyển tiếp không được phép.",
         response);
   }
 

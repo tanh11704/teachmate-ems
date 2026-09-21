@@ -9,6 +9,7 @@
     "dev:teacher": "pnpm --filter @teachmate/teacher-web dev",
     "dev:student": "pnpm --filter @teachmate/student-web dev",
     "dev:parent": "pnpm --filter @teachmate/parent-web dev",
+    "dev:auth": "pnpm --filter @teachmate/auth-web dev",
     "build:web": "pnpm --filter './apps/*-web' build",
     "lint:web": "pnpm --filter './apps/*-web' lint",
     "typecheck:web": "pnpm --filter './apps/*-web' typecheck",

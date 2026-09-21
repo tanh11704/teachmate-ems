@@ -73,6 +73,46 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /auth/authorization-codes:
+    parameters: *correlationParams
+    post:
+      operationId: createAuthorizationCode
+      summary: Create a single-use portal handoff code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuthorizationCodeRequest" }
+      responses:
+        "200":
+          description: Approved redirect containing a single-use code
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthorizationRedirect" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/token:
+    parameters: *correlationParams
+    post:
+      operationId: exchangeAuthorizationCode
+      summary: Exchange a single-use handoff code for a portal session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuthorizationCodeExchangeRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/AuthSession" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /organizations:
     parameters: *correlationParams
     get:
@@ -297,6 +337,29 @@ components:
     Role:
       type: string
       enum: [TEACHER, STUDENT, PARENT, ORG_MANAGER, REVIEWER, SYSTEM_ADMIN]
+    Portal:
+      type: string
+      enum: [EDUCATOR, STUDENT, PARENT, ADMIN]
+    AuthorizationCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [portal, redirectUri]
+      properties:
+        portal: { $ref: "#/components/schemas/Portal" }
+        redirectUri: { type: string, format: uri, maxLength: 512 }
+    AuthorizationCodeExchangeRequest:
+      type: object
+      additionalProperties: false
+      required: [code, redirectUri]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+        redirectUri: { type: string, format: uri, maxLength: 512 }
+    AuthorizationRedirect:
+      type: object
+      additionalProperties: false
+      required: [redirectUrl]
+      properties:
+        redirectUrl: { type: string, format: uri }
     Membership:
       type: object
       additionalProperties: false

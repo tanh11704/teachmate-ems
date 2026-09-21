@@ -26,6 +26,11 @@ teachmate:
   api:
     prefix: /api/v1
 management:
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}
+        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
   endpoints:
     web:
       exposure:

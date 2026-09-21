@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AuthContext } from "./AuthContext";
 import {
+  exchangeAuthorizationCode,
   requestGoogleSession,
   requestSession,
   hasPortalAccess,
@@ -11,7 +12,11 @@ import {
   type Workspace,
 } from "./index";
 
-function restoreSession(key: string, workspace: Workspace): LoginSession | null {
+function restoreSession(
+  key: string,
+  workspace: Workspace,
+  enforcePortalAccess: boolean,
+): LoginSession | null {
   if (typeof window === "undefined") return null;
   try {
     const value = window.sessionStorage.getItem(key);
@@ -19,7 +24,7 @@ function restoreSession(key: string, workspace: Workspace): LoginSession | null 
     const session = JSON.parse(value) as LoginSession;
     if (
       !session.accessToken ||
-      !hasPortalAccess(session, workspace) ||
+      (enforcePortalAccess && !hasPortalAccess(session, workspace)) ||
       Date.parse(session.expiresAt) <= Date.now()
     ) {
       window.sessionStorage.removeItem(key);
@@ -36,16 +41,20 @@ export function AuthProvider({
   baseUrl,
   workspace,
   googleClientId,
+  enforcePortalAccess = true,
   children,
 }: {
   baseUrl: string;
   workspace: Workspace;
   googleClientId?: string;
+  enforcePortalAccess?: boolean;
   children: ReactNode;
 }) {
-  const storageKey = `teachmate.auth.${workspace.toLowerCase()}`;
+  const storageKey = enforcePortalAccess
+    ? `teachmate.auth.${workspace.toLowerCase()}`
+    : "teachmate.auth.identity";
   const [session, setSession] = useState<LoginSession | null>(() =>
-    restoreSession(storageKey, workspace),
+    restoreSession(storageKey, workspace, enforcePortalAccess),
   );
 
   useEffect(() => {
@@ -65,12 +74,18 @@ export function AuthProvider({
 
   async function authenticate(mode: AuthMode, email: string, password: string) {
     const next = await requestSession(baseUrl, mode, { email, password, workspace });
-    ensurePortalAccess(next, workspace);
+    if (enforcePortalAccess) ensurePortalAccess(next, workspace);
     setSession(next);
   }
 
   async function authenticateWithGoogle(credential: string) {
     const next = await requestGoogleSession(baseUrl, credential, workspace);
+    if (enforcePortalAccess) ensurePortalAccess(next, workspace);
+    setSession(next);
+  }
+
+  async function completeAuthorization(code: string, redirectUri: string) {
+    const next = await exchangeAuthorizationCode(baseUrl, code, redirectUri);
     ensurePortalAccess(next, workspace);
     setSession(next);
   }
@@ -81,6 +96,7 @@ export function AuthProvider({
         session,
         authenticate,
         authenticateWithGoogle,
+        completeAuthorization,
         googleClientId,
         logout: () => setSession(null),
       }}

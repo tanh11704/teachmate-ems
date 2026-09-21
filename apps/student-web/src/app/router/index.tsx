@@ -1,7 +1,12 @@
-import { AuthForm } from "@teachmate/auth/form";
-import { AuthProvider, hasPortalAccess, useAuthSession } from "@teachmate/auth/react";
+import {
+  AuthorizationCallback,
+  AuthProvider,
+  CentralAuthRedirect,
+  hasPortalAccess,
+  useAuthSession,
+} from "@teachmate/auth/react";
 import { motion } from "framer-motion";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { StudentLayout } from "../layouts/StudentLayout";
 
 function Dashboard() {
@@ -36,8 +41,15 @@ export function AppRouter() {
     >
       <BrowserRouter>
         <Routes>
-          <Route path="/login" element={<AuthPage mode="login" />} />
-          <Route path="/register" element={<AuthPage mode="register" />} />
+          <Route
+            path="/login"
+            element={<CentralAuthRedirect authUrl={authWebUrl} path="login" />}
+          />
+          <Route
+            path="/register"
+            element={<CentralAuthRedirect authUrl={authWebUrl} path="register" />}
+          />
+          <Route path="/auth/callback" element={<AuthorizationCallback />} />
           <Route element={<ProtectedLayout />}>
             <Route index element={<Dashboard />} />
           </Route>
@@ -52,44 +64,8 @@ function ProtectedLayout() {
   return session && hasPortalAccess(session, "STUDENT") ? (
     <StudentLayout />
   ) : (
-    <Navigate to="/login" replace />
+    <CentralAuthRedirect authUrl={authWebUrl} path="login" />
   );
 }
 
-function AuthPage({ mode }: { mode: "login" | "register" }) {
-  const navigate = useNavigate();
-  const session = useAuthSession()?.session;
-  if (session) return <Navigate to="/" replace />;
-  return (
-    <div className="bg-app text-ink grid min-h-screen items-center gap-8 p-6 md:grid-cols-[1fr_minmax(320px,440px)] md:p-16 lg:gap-20 lg:p-24">
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.26, ease: "easeOut" }}
-      >
-        <span className="text-brand font-semibold tracking-wider">ExamTwin • Student</span>
-        <h1 className="my-5 max-w-3xl text-5xl font-black leading-none md:text-7xl">
-          Mỗi ngày một bước tiến.
-        </h1>
-        <p className="text-muted max-w-xl text-xl leading-relaxed">
-          Khám phá bài tập và nhìn thấy điều mình đã học được.
-        </p>
-      </motion.div>
-      <motion.div
-        className="border-line bg-paper text-ink rounded-lg border p-6 shadow-[var(--surface-shadow)] md:p-9"
-        initial={{ opacity: 0, y: 40 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22, ease: "easeOut" }}
-      >
-        <h2 className="mb-6 text-3xl font-black">
-          {mode === "login" ? "Vào lớp học nào!" : "Tạo tài khoản học tập"}
-        </h2>
-        <AuthForm
-          mode={mode}
-          onSuccess={() => navigate("/")}
-          onSwitch={() => navigate(mode === "login" ? "/register" : "/login")}
-        />
-      </motion.div>
-    </div>
-  );
-}
+const authWebUrl = import.meta.env.VITE_AUTH_WEB_URL ?? "http://localhost:5176";

@@ -1,32 +1,44 @@
 package com.ems.teachmate.identity.application.service;
 
+import com.ems.teachmate.identity.application.command.CreateAuthorizationCodeCommand;
+import com.ems.teachmate.identity.application.command.ExchangeAuthorizationCodeCommand;
 import com.ems.teachmate.identity.application.command.GoogleLoginCommand;
 import com.ems.teachmate.identity.application.command.LoginCommand;
 import com.ems.teachmate.identity.application.command.RegisterAccountCommand;
 import com.ems.teachmate.identity.application.port.in.AuthUseCase;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
+import com.ems.teachmate.identity.application.port.out.AuthorizationCodeStore;
 import com.ems.teachmate.identity.application.port.out.ExternalIdentityVerifier;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.PasswordHasher;
+import com.ems.teachmate.identity.application.port.out.PortalRedirectPolicy;
 import com.ems.teachmate.identity.application.port.out.TokenIssuer;
 import com.ems.teachmate.identity.application.port.out.WorkspaceStore;
 import com.ems.teachmate.identity.application.query.AccountView;
 import com.ems.teachmate.identity.application.query.AccountView.MembershipView;
 import com.ems.teachmate.identity.application.query.AuthSession;
+import com.ems.teachmate.identity.application.query.AuthorizationRedirect;
 import com.ems.teachmate.identity.domain.exception.DuplicateAccountException;
+import com.ems.teachmate.identity.domain.exception.InvalidAuthorizationCodeException;
 import com.ems.teachmate.identity.domain.exception.InvalidCredentialsException;
 import com.ems.teachmate.identity.domain.exception.InvalidExternalIdentityException;
 import com.ems.teachmate.identity.domain.exception.InvalidPasswordException;
+import com.ems.teachmate.identity.domain.exception.PortalAccessDeniedException;
 import com.ems.teachmate.identity.domain.model.Account;
 import com.ems.teachmate.identity.domain.model.AccountStatus;
+import com.ems.teachmate.identity.domain.model.AuthorizationCode;
 import com.ems.teachmate.identity.domain.model.Membership;
 import com.ems.teachmate.identity.domain.model.MembershipStatus;
 import com.ems.teachmate.identity.domain.model.OnboardingIntent;
 import com.ems.teachmate.identity.domain.model.WorkspaceProfile;
 import com.ems.teachmate.identity.domain.model.WorkspaceType;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -37,26 +49,32 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthService implements AuthUseCase {
   private final AccountStore accounts;
+  private final AuthorizationCodeStore authorizationCodes;
   private final MembershipStore memberships;
   private final WorkspaceStore workspaces;
   private final PasswordHasher passwords;
   private final TokenIssuer tokens;
   private final ExternalIdentityVerifier externalIdentities;
+  private final PortalRedirectPolicy portalRedirects;
   private final String dummyHash;
 
   public AuthService(
       AccountStore accounts,
+      AuthorizationCodeStore authorizationCodes,
       MembershipStore memberships,
       WorkspaceStore workspaces,
       PasswordHasher passwords,
       TokenIssuer tokens,
-      ExternalIdentityVerifier externalIdentities) {
+      ExternalIdentityVerifier externalIdentities,
+      PortalRedirectPolicy portalRedirects) {
     this.accounts = accounts;
+    this.authorizationCodes = authorizationCodes;
     this.memberships = memberships;
     this.workspaces = workspaces;
     this.passwords = passwords;
     this.tokens = tokens;
     this.externalIdentities = externalIdentities;
+    this.portalRedirects = portalRedirects;
     this.dummyHash = passwords.hash(UUID.randomUUID().toString());
   }
 
@@ -114,6 +132,45 @@ public class AuthService implements AuthUseCase {
         .findById(accountId)
         .map(this::accountView)
         .orElseThrow(InvalidCredentialsException::new);
+  }
+
+  @Transactional
+  @Override
+  public AuthorizationRedirect createAuthorizationCode(CreateAuthorizationCodeCommand command) {
+    if (!portalRedirects.allows(command.portal(), command.redirectUri()))
+      throw new PortalAccessDeniedException();
+    var activeMemberships = memberships.findActiveByAccountId(command.accountId());
+    if (activeMemberships.stream().noneMatch(value -> command.portal().allows(value.role())))
+      throw new PortalAccessDeniedException();
+    byte[] bytes = new byte[32];
+    new SecureRandom().nextBytes(bytes);
+    String rawCode = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    var now = Clock.systemUTC().instant();
+    authorizationCodes.create(
+        new AuthorizationCode(
+            UUID.randomUUID(),
+            hashCode(rawCode),
+            command.accountId(),
+            command.portal(),
+            command.redirectUri(),
+            now.plusSeconds(60),
+            now));
+    return new AuthorizationRedirect(command.redirectUri() + "?code=" + rawCode);
+  }
+
+  @Transactional
+  @Override
+  public AuthSession exchangeAuthorizationCode(ExchangeAuthorizationCodeCommand command) {
+    var code =
+        authorizationCodes
+            .consume(hashCode(command.code()), command.redirectUri(), Clock.systemUTC().instant())
+            .orElseThrow(InvalidAuthorizationCodeException::new);
+    var account =
+        accounts
+            .findById(code.accountId())
+            .map(AuthService::requireActive)
+            .orElseThrow(InvalidAuthorizationCodeException::new);
+    return session(account);
   }
 
   private AuthSession provision(
@@ -189,5 +246,15 @@ public class AuthService implements AuthUseCase {
   private static void validatePassword(String password) {
     int bytes = password.getBytes(StandardCharsets.UTF_8).length;
     if (password.length() < 12 || bytes > 72) throw new InvalidPasswordException();
+  }
+
+  private static String hashCode(String value) {
+    try {
+      return java.util.HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException exception) {
+      throw new IllegalStateException("SHA-256 không khả dụng", exception);
+    }
   }
 }

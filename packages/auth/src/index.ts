@@ -7,6 +7,7 @@ export const isSessionValid = (session?: AuthSession): session is AuthSession =>
   Boolean(session && session.expiresAt > Date.now());
 
 export type Workspace = "TEACHER" | "STUDENT" | "PARENT";
+export type Portal = "EDUCATOR" | "STUDENT" | "PARENT" | "ADMIN";
 export type OnboardingIntent = "TEACHING" | "LEARNING" | "PARENTING";
 export type Role = "TEACHER" | "STUDENT" | "PARENT" | "ORG_MANAGER" | "REVIEWER" | "SYSTEM_ADMIN";
 export type Membership = {
@@ -81,6 +82,39 @@ export function portalName(workspace: Workspace) {
     : workspace === "STUDENT"
       ? "ExamTwin Student"
       : "ExamTwin Parent";
+}
+
+export async function requestPortalRedirect(
+  baseUrl: string,
+  accessToken: string,
+  portal: Portal,
+  redirectUri: string,
+): Promise<string> {
+  const response = await fetch(`${baseUrl}/api/v1/auth/authorization-codes`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ portal, redirectUri }),
+  });
+  if (!response.ok) throw new Error("Không thể mở không gian đã chọn.");
+  const result = (await response.json()) as { redirectUrl: string };
+  return result.redirectUrl;
+}
+
+export async function exchangeAuthorizationCode(
+  baseUrl: string,
+  code: string,
+  redirectUri: string,
+): Promise<LoginSession> {
+  const response = await fetch(`${baseUrl}/api/v1/auth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, redirectUri }),
+  });
+  if (!response.ok) throw new Error("Mã đăng nhập đã hết hạn hoặc đã được sử dụng.");
+  return (await response.json()) as LoginSession;
 }
 
 export async function requestGoogleSession(
