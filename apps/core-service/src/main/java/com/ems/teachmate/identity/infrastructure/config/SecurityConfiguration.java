@@ -75,7 +75,10 @@ class SecurityConfiguration {
             requests ->
                 requests
                     .requestMatchers(
-                        HttpMethod.POST, apiPrefix + "/auth/register", apiPrefix + "/auth/login")
+                        HttpMethod.POST,
+                        apiPrefix + "/auth/register",
+                        apiPrefix + "/auth/login",
+                        apiPrefix + "/auth/google")
                     .permitAll()
                     .requestMatchers("/actuator/health", "/actuator/health/**", "/error")
                     .permitAll()

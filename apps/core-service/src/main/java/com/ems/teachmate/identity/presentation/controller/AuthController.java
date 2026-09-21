@@ -1,5 +1,6 @@
 package com.ems.teachmate.identity.presentation.controller;
 
+import com.ems.teachmate.identity.application.command.GoogleLoginCommand;
 import com.ems.teachmate.identity.application.command.LoginCommand;
 import com.ems.teachmate.identity.application.command.RegisterAccountCommand;
 import com.ems.teachmate.identity.application.port.in.AuthUseCase;
@@ -41,6 +42,11 @@ public class AuthController {
     return auth.login(new LoginCommand(request.email(), request.password(), request.workspace()));
   }
 
+  @PostMapping("/google")
+  AuthSession google(@Valid @RequestBody GoogleLoginRequest request) {
+    return auth.loginWithGoogle(new GoogleLoginCommand(request.credential(), request.workspace()));
+  }
+
   @GetMapping("/me")
   AccountView me(@AuthenticationPrincipal Jwt jwt) {
     return auth.getCurrentAccount(UUID.fromString(jwt.getSubject()));
@@ -65,6 +71,13 @@ public class AuthController {
     @Override
     public String toString() {
       return "LoginRequest[email=" + email + ", password=<redacted>, workspace=" + workspace + "]";
+    }
+  }
+
+  record GoogleLoginRequest(@NotBlank String credential, @NotNull Workspace workspace) {
+    @Override
+    public String toString() {
+      return "GoogleLoginRequest[credential=<redacted>, workspace=" + workspace + "]";
     }
   }
 }

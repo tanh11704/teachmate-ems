@@ -1,7 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
 import { useState, type FormEvent } from "react";
 import { useAuthSession } from "./AuthProvider";
 import type { AuthMode } from "./index";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 
 export function AuthForm({
   mode,
@@ -17,6 +20,7 @@ export function AuthForm({
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -57,16 +61,26 @@ export function AuthForm({
       <label className="font-bold" htmlFor="auth-password">
         Mật khẩu
       </label>
-      <input
-        className="w-full rounded-xl border border-slate-300 px-4 py-3 font-[inherit] outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
-        id="auth-password"
-        type="password"
-        autoComplete={mode === "login" ? "current-password" : "new-password"}
-        required
-        minLength={mode === "register" ? 12 : undefined}
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
-      />
+      <div className="relative">
+        <input
+          className="w-full rounded-2xl border border-white/60 bg-white/75 px-4 py-3.5 pr-12 font-[inherit] shadow-sm outline-none backdrop-blur-xl transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+          id="auth-password"
+          type={showPassword ? "text" : "password"}
+          autoComplete={mode === "login" ? "current-password" : "new-password"}
+          required
+          minLength={mode === "register" ? 12 : undefined}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        <button
+          className="absolute inset-y-0 right-0 px-4 text-slate-500 transition hover:text-blue-600"
+          type="button"
+          aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+          onClick={() => setShowPassword((value) => !value)}
+        >
+          <FontAwesomeIcon icon={showPassword ? faEyeSlash : faEye} />
+        </button>
+      </div>
       {mode === "register" && (
         <p className="m-0 text-sm text-slate-500">Ít nhất 12 ký tự; tối đa 72 byte UTF-8.</p>
       )}
@@ -92,6 +106,12 @@ export function AuthForm({
       >
         {busy ? "Đang xử lý…" : mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
       </motion.button>
+      <div className="flex items-center gap-3 text-sm text-slate-400">
+        <span className="h-px flex-1 bg-slate-200" />
+        hoặc
+        <span className="h-px flex-1 bg-slate-200" />
+      </div>
+      <GoogleSignInButton onSuccess={onSuccess} onError={setError} />
       <button
         className="cursor-pointer rounded-xl bg-transparent px-4 py-3 font-bold text-[var(--auth-accent,#2563eb)]"
         type="button"

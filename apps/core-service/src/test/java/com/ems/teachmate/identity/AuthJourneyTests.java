@@ -62,7 +62,14 @@ class AuthJourneyTests {
   @Test
   void badCredentialsWrongWorkspaceAndInvalidInputAreRejected() throws Exception {
     var email = "student-" + UUID.randomUUID() + "@example.test";
-    assertThat(post("register", body(email, "short", "STUDENT")).statusCode()).isEqualTo(422);
+    var invalidPassword = post("register", body(email, "short", "STUDENT"));
+    assertThat(invalidPassword.statusCode()).isEqualTo(422);
+    assertThat(json.readTree(invalidPassword.body()).path("errors").get(0).path("field").asText())
+        .isEqualTo("/password");
+    var invalidEmail = post("register", body("invalid", "long-test-password-123", "STUDENT"));
+    assertThat(invalidEmail.statusCode()).isEqualTo(422);
+    assertThat(json.readTree(invalidEmail.body()).path("errors").get(0).path("code").asText())
+        .isEqualTo("INVALID_FORMAT");
     assertThat(post("register", body(email, "long-test-password-123", "ADMIN")).statusCode())
         .isEqualTo(400);
     assertThat(post("register", body(email, "long-test-password-123", "STUDENT")).statusCode())

@@ -28,11 +28,21 @@ class JpaAccountStore implements AccountStore {
   }
 
   @Override
+  public Optional<Account> findByGoogleSubject(String subject) {
+    return repository.findByGoogleSubject(subject).map(mapper::toDomain);
+  }
+
+  @Override
   public Account create(Account account) {
     try {
       return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(account)));
     } catch (DataIntegrityViolationException exception) {
       throw new DuplicateAccountException();
     }
+  }
+
+  @Override
+  public Account save(Account account) {
+    return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(account)));
   }
 }

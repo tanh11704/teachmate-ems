@@ -1,15 +1,18 @@
 package com.ems.teachmate.identity.application.service;
 
+import com.ems.teachmate.identity.application.command.GoogleLoginCommand;
 import com.ems.teachmate.identity.application.command.LoginCommand;
 import com.ems.teachmate.identity.application.command.RegisterAccountCommand;
 import com.ems.teachmate.identity.application.port.in.AuthUseCase;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
+import com.ems.teachmate.identity.application.port.out.ExternalIdentityVerifier;
 import com.ems.teachmate.identity.application.port.out.PasswordHasher;
 import com.ems.teachmate.identity.application.port.out.TokenIssuer;
 import com.ems.teachmate.identity.application.query.AccountView;
 import com.ems.teachmate.identity.application.query.AuthSession;
 import com.ems.teachmate.identity.domain.exception.DuplicateAccountException;
 import com.ems.teachmate.identity.domain.exception.InvalidCredentialsException;
+import com.ems.teachmate.identity.domain.exception.InvalidExternalIdentityException;
 import com.ems.teachmate.identity.domain.exception.InvalidPasswordException;
 import com.ems.teachmate.identity.domain.model.Account;
 import java.nio.charset.StandardCharsets;
@@ -23,12 +26,18 @@ public class AuthService implements AuthUseCase {
   private final AccountStore accounts;
   private final PasswordHasher passwords;
   private final TokenIssuer tokens;
+  private final ExternalIdentityVerifier externalIdentities;
   private final String dummyHash;
 
-  public AuthService(AccountStore accounts, PasswordHasher passwords, TokenIssuer tokens) {
+  public AuthService(
+      AccountStore accounts,
+      PasswordHasher passwords,
+      TokenIssuer tokens,
+      ExternalIdentityVerifier externalIdentities) {
     this.accounts = accounts;
     this.passwords = passwords;
     this.tokens = tokens;
+    this.externalIdentities = externalIdentities;
     this.dummyHash = passwords.hash(UUID.randomUUID().toString());
   }
 
@@ -44,7 +53,8 @@ public class AuthService implements AuthUseCase {
                 UUID.randomUUID(),
                 normalized,
                 passwords.hash(command.password()),
-                command.workspace()));
+                command.workspace(),
+                null));
     return session(account);
   }
 
@@ -52,11 +62,41 @@ public class AuthService implements AuthUseCase {
   @Override
   public AuthSession login(LoginCommand command) {
     var account = accounts.findByEmail(normalize(command.email()));
-    var hash = account.map(Account::passwordHash).orElse(dummyHash);
+    var hash = account.map(Account::passwordHash).filter(value -> value != null).orElse(dummyHash);
     var valid = passwords.matches(command.password(), hash);
     if (!valid || account.isEmpty() || account.get().workspace() != command.workspace())
       throw new InvalidCredentialsException();
     return session(account.get());
+  }
+
+  @Transactional
+  @Override
+  public AuthSession loginWithGoogle(GoogleLoginCommand command) {
+    var identity = externalIdentities.verifyGoogle(command.credential());
+    if (!identity.emailVerified()) throw new InvalidExternalIdentityException();
+    var bySubject = accounts.findByGoogleSubject(identity.subject());
+    if (bySubject.isPresent()) {
+      if (bySubject.get().workspace() != command.workspace())
+        throw new InvalidCredentialsException();
+      return session(bySubject.get());
+    }
+    var email = normalize(identity.email());
+    var account = accounts.findByEmail(email);
+    if (account.isPresent()) {
+      if (account.get().workspace() != command.workspace()) throw new InvalidCredentialsException();
+      var current = account.get();
+      return session(
+          accounts.save(
+              new Account(
+                  current.id(),
+                  current.email(),
+                  current.passwordHash(),
+                  current.workspace(),
+                  identity.subject())));
+    }
+    return session(
+        accounts.create(
+            new Account(UUID.randomUUID(), email, null, command.workspace(), identity.subject())));
   }
 
   @Transactional(readOnly = true)

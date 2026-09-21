@@ -2,10 +2,12 @@ package com.ems.teachmate.identity.presentation.exception;
 
 import com.ems.teachmate.identity.domain.exception.DuplicateAccountException;
 import com.ems.teachmate.identity.domain.exception.InvalidCredentialsException;
+import com.ems.teachmate.identity.domain.exception.InvalidExternalIdentityException;
 import com.ems.teachmate.identity.domain.exception.InvalidPasswordException;
 import com.ems.teachmate.identity.presentation.controller.AuthController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +18,16 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice(assignableTypes = AuthController.class)
 class AuthExceptionHandler {
+  @ExceptionHandler(InvalidExternalIdentityException.class)
+  ResponseEntity<ProblemDetail> invalidGoogleIdentity(HttpServletResponse response) {
+    return problem(
+        HttpStatus.UNAUTHORIZED,
+        "INVALID_GOOGLE_IDENTITY",
+        "Không thể đăng nhập bằng Google",
+        "Thông tin xác thực Google không hợp lệ hoặc dịch vụ chưa được cấu hình.",
+        response);
+  }
+
   @ExceptionHandler(InvalidCredentialsException.class)
   ResponseEntity<ProblemDetail> invalidCredentials(HttpServletResponse response) {
     return problem(
@@ -39,21 +51,33 @@ class AuthExceptionHandler {
   @ExceptionHandler(InvalidPasswordException.class)
   ResponseEntity<ProblemDetail> invalidPassword(HttpServletResponse response) {
     return problem(
-        HttpStatus.UNPROCESSABLE_ENTITY,
+        HttpStatus.UNPROCESSABLE_CONTENT,
         "INVALID_PASSWORD",
         "Mật khẩu không hợp lệ",
         "Mật khẩu phải có ít nhất 12 ký tự và không vượt quá 72 byte UTF-8.",
-        response);
+        response,
+        List.of(new FieldViolation("/password", "INVALID_LENGTH", "Mật khẩu không hợp lệ.")));
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
-  ResponseEntity<ProblemDetail> validation(HttpServletResponse response) {
+  ResponseEntity<ProblemDetail> validation(
+      MethodArgumentNotValidException exception, HttpServletResponse response) {
+    var errors =
+        exception.getBindingResult().getFieldErrors().stream()
+            .map(
+                error ->
+                    new FieldViolation(
+                        "/" + error.getField().replace('.', '/'),
+                        validationCode(error.getCode()),
+                        "Giá trị không hợp lệ."))
+            .toList();
     return problem(
-        HttpStatus.UNPROCESSABLE_ENTITY,
+        HttpStatus.UNPROCESSABLE_CONTENT,
         "VALIDATION_ERROR",
         "Dữ liệu không hợp lệ",
         "Vui lòng kiểm tra lại các trường bắt buộc và định dạng dữ liệu.",
-        response);
+        response,
+        errors);
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -75,4 +99,27 @@ class AuthExceptionHandler {
     detail.setProperty("correlationId", response.getHeader("X-Correlation-ID"));
     return ResponseEntity.status(status).body(detail);
   }
+
+  private ResponseEntity<ProblemDetail> problem(
+      HttpStatus status,
+      String code,
+      String title,
+      String message,
+      HttpServletResponse response,
+      List<FieldViolation> errors) {
+    var result = problem(status, code, title, message, response);
+    result.getBody().setProperty("errors", errors);
+    return result;
+  }
+
+  private static String validationCode(String annotation) {
+    return switch (annotation == null ? "" : annotation) {
+      case "NotBlank", "NotNull" -> "REQUIRED";
+      case "Email" -> "INVALID_FORMAT";
+      case "Size" -> "INVALID_LENGTH";
+      default -> "INVALID_VALUE";
+    };
+  }
+
+  record FieldViolation(String field, String code, String message) {}
 }

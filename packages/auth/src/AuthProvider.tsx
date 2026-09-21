@@ -1,9 +1,17 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { requestSession, type AuthMode, type LoginSession, type Workspace } from "./index";
+import {
+  requestGoogleSession,
+  requestSession,
+  type AuthMode,
+  type LoginSession,
+  type Workspace,
+} from "./index";
 
 type AuthContextValue = {
   session: LoginSession | null;
   authenticate: (mode: AuthMode, email: string, password: string) => Promise<void>;
+  authenticateWithGoogle: (credential: string) => Promise<void>;
+  googleClientId?: string;
   logout: () => void;
 };
 
@@ -12,10 +20,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({
   baseUrl,
   workspace,
+  googleClientId,
   children,
 }: {
   baseUrl: string;
   workspace: Workspace;
+  googleClientId?: string;
   children: ReactNode;
 }) {
   const [session, setSession] = useState<LoginSession | null>(null);
@@ -36,8 +46,20 @@ export function AuthProvider({
     setSession(next);
   }
 
+  async function authenticateWithGoogle(credential: string) {
+    setSession(await requestGoogleSession(baseUrl, credential, workspace));
+  }
+
   return (
-    <AuthContext.Provider value={{ session, authenticate, logout: () => setSession(null) }}>
+    <AuthContext.Provider
+      value={{
+        session,
+        authenticate,
+        authenticateWithGoogle,
+        googleClientId,
+        logout: () => setSession(null),
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

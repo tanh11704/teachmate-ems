@@ -39,3 +39,17 @@ export async function requestSession(
     throw new Error("Không gian tài khoản không khớp.");
   return session;
 }
+
+export async function requestGoogleSession(
+  baseUrl: string,
+  credential: string,
+  workspace: Workspace,
+): Promise<LoginSession> {
+  const response = await fetch(`${baseUrl}/api/v1/auth/google`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ credential, workspace }),
+  });
+  if (!response.ok) throw new Error("Không thể đăng nhập bằng Google.");
+  return (await response.json()) as LoginSession;
+}

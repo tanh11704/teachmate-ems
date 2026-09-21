@@ -23,8 +23,11 @@ public class AccountEntity {
   @Column(nullable = false, length = 254)
   String email;
 
-  @Column(name = "password_hash", nullable = false, length = 100)
+  @Column(name = "password_hash", length = 100)
   String passwordHash;
+
+  @Column(name = "google_subject", unique = true, length = 255)
+  String googleSubject;
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 16)

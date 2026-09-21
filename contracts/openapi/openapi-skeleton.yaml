@@ -44,6 +44,23 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /auth/google:
+    parameters: *correlationParams
+    post:
+      operationId: loginWithGoogle
+      summary: Sign in or register with a verified Google identity
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoogleLoginRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/AuthSession" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /auth/me:
     parameters: *correlationParams
     get:
@@ -297,6 +314,16 @@ components:
       properties:
         email: { type: string, format: email }
         password: { type: string, writeOnly: true }
+        workspace: { $ref: "#/components/schemas/Workspace" }
+    GoogleLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [credential, workspace]
+      properties:
+        credential:
+          type: string
+          minLength: 1
+          description: Google Identity Services ID token; never log or persist this value.
         workspace: { $ref: "#/components/schemas/Workspace" }
     AuthUser:
       type: object
