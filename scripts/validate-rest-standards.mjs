@@ -15,10 +15,15 @@ const hasParameter = (items, name, location) =>
 const responseRef = (response) => refName(response);
 const publicPaths = new Set([
   "POST /auth/login",
+  "POST /auth/register",
   "GET /teacher-discovery/profiles",
   "GET /teacher-discovery/profiles/{profileId}",
 ]);
-const idempotencyExceptions = new Set(["POST /auth/login", "POST /telemetry/batch"]);
+const idempotencyExceptions = new Set([
+  "POST /auth/login",
+  "POST /auth/register",
+  "POST /telemetry/batch",
+]);
 const methods = new Set(["get", "post", "put", "patch", "delete"]);
 
 if (api.openapi !== "3.1.0") fail("OpenAPI version must be 3.1.0");
