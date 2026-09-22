@@ -99,6 +99,7 @@ const requiredPorts = [
         [5173, "teacher-web"],
         [5174, "student-web"],
         [5175, "parent-web"],
+        [5177, "admin-web"],
       ]
     : []),
 ];
@@ -121,4 +122,5 @@ if (mode === "all") {
   start("teacher-web", "pnpm", ["dev:teacher"], root);
   start("student-web", "pnpm", ["dev:student"], root);
   start("parent-web", "pnpm", ["dev:parent"], root);
+  start("admin-web", "pnpm", ["dev:admin"], root);
 }

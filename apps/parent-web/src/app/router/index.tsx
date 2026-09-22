@@ -2,6 +2,7 @@ import {
   AuthorizationCallback,
   AuthProvider,
   CentralAuthRedirect,
+  hasPermission,
   hasPortalAccess,
   useAuthSession,
 } from "@teachmate/auth/react";
@@ -64,7 +65,9 @@ export function AppRouter() {
 
 function ProtectedLayout() {
   const session = useAuthSession()?.session;
-  return session && hasPortalAccess(session, "PARENT") ? (
+  return session &&
+    hasPortalAccess(session, "PARENT") &&
+    hasPermission(session, "CHILD_PROGRESS_READ") ? (
     <ParentLayout />
   ) : (
     <CentralAuthRedirect authUrl={authWebUrl} path="login" />

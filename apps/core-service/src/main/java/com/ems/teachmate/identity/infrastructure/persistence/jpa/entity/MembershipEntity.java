@@ -1,7 +1,6 @@
 package com.ems.teachmate.identity.infrastructure.persistence.jpa.entity;
 
 import com.ems.teachmate.identity.domain.model.MembershipStatus;
-import com.ems.teachmate.identity.domain.model.Role;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -28,9 +27,8 @@ public class MembershipEntity {
   @Column(name = "workspace_id", nullable = false)
   UUID workspaceId;
 
-  @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 32)
-  Role role;
+  String role;
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 20)

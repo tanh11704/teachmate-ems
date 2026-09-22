@@ -20,6 +20,7 @@ teachmate-ems/
 │   ├── teacher-web/           # Web giáo viên, port 5173
 │   ├── student-web/           # Web học sinh, port 5174
 │   ├── parent-web/            # Web phụ huynh, port 5175
+│   ├── admin-web/             # Web quản trị hệ thống, port 5177
 │   ├── ai-service/            # AI service, đang phát triển
 │   └── analytics-worker/      # Analytics worker, đang phát triển
 ├── packages/
@@ -169,6 +170,9 @@ pnpm dev:parent
 Ba portal sẽ tự chuyển người dùng chưa đăng nhập đến ExamTwin Identity. Sau khi xác thực,
 hệ thống chuyển thẳng đến portal duy nhất mà tài khoản có quyền truy cập hoặc hiển thị màn hình
 chọn portal khi tài khoản có nhiều nhóm quyền.
+
+Quyền truy cập được cấp theo membership của từng workspace và được kiểm tra ở cả API lẫn route
+frontend. Xem [ma trận role và quy tắc RBAC](docs/17_ROLE_BASED_ACCESS_CONTROL.md).
 
 ### 4. Chạy đồng thời cả bốn frontend
 

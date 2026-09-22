@@ -12,6 +12,7 @@ import com.ems.teachmate.identity.application.port.out.ExternalIdentityVerifier;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.PasswordHasher;
 import com.ems.teachmate.identity.application.port.out.PortalRedirectPolicy;
+import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.identity.application.port.out.TokenIssuer;
 import com.ems.teachmate.identity.application.port.out.WorkspaceStore;
 import com.ems.teachmate.identity.application.query.AccountView;
@@ -53,6 +54,7 @@ public class AuthService implements AuthUseCase {
   private final MembershipStore memberships;
   private final WorkspaceStore workspaces;
   private final PasswordHasher passwords;
+  private final RbacStore rbac;
   private final TokenIssuer tokens;
   private final ExternalIdentityVerifier externalIdentities;
   private final PortalRedirectPolicy portalRedirects;
@@ -64,6 +66,7 @@ public class AuthService implements AuthUseCase {
       MembershipStore memberships,
       WorkspaceStore workspaces,
       PasswordHasher passwords,
+      RbacStore rbac,
       TokenIssuer tokens,
       ExternalIdentityVerifier externalIdentities,
       PortalRedirectPolicy portalRedirects) {
@@ -72,6 +75,7 @@ public class AuthService implements AuthUseCase {
     this.memberships = memberships;
     this.workspaces = workspaces;
     this.passwords = passwords;
+    this.rbac = rbac;
     this.tokens = tokens;
     this.externalIdentities = externalIdentities;
     this.portalRedirects = portalRedirects;
@@ -140,7 +144,8 @@ public class AuthService implements AuthUseCase {
     if (!portalRedirects.allows(command.portal(), command.redirectUri()))
       throw new PortalAccessDeniedException();
     var activeMemberships = memberships.findActiveByAccountId(command.accountId());
-    if (activeMemberships.stream().noneMatch(value -> command.portal().allows(value.role())))
+    if (activeMemberships.stream()
+        .noneMatch(value -> rbac.roleAllowsPortal(value.role(), command.portal())))
       throw new PortalAccessDeniedException();
     byte[] bytes = new byte[32];
     new SecureRandom().nextBytes(bytes);
@@ -195,7 +200,7 @@ public class AuthService implements AuthUseCase {
             UUID.randomUUID(),
             account.id(),
             workspace.id(),
-            intent.initialRole(),
+            intent.initialRoleCode(),
             MembershipStatus.ACTIVE,
             now));
     return session(account);
@@ -203,9 +208,12 @@ public class AuthService implements AuthUseCase {
 
   private AuthSession session(Account account) {
     var activeMemberships = memberships.findActiveByAccountId(account.id());
-    var token = tokens.issue(account, activeMemberships);
+    var effectivePermissions = rbac.findEffectiveByAccountId(account.id());
+    var token = tokens.issue(account, activeMemberships, effectivePermissions);
     return new AuthSession(
-        token.value(), token.expiresAt(), accountView(account, activeMemberships));
+        token.value(),
+        token.expiresAt(),
+        accountView(account, activeMemberships, effectivePermissions));
   }
 
   private static Account requireActive(Account account) {
@@ -218,6 +226,13 @@ public class AuthService implements AuthUseCase {
   }
 
   private AccountView accountView(Account account, List<Membership> activeMemberships) {
+    return accountView(account, activeMemberships, rbac.findEffectiveByAccountId(account.id()));
+  }
+
+  private AccountView accountView(
+      Account account,
+      List<Membership> activeMemberships,
+      java.util.Map<UUID, java.util.Set<String>> effectivePermissions) {
     var workspaceById =
         workspaces.findByIds(activeMemberships.stream().map(Membership::workspaceId).toList());
     var views =
@@ -234,7 +249,13 @@ public class AuthService implements AuthUseCase {
             .map(
                 entry ->
                     new MembershipView(
-                        entry.getKey(), workspaceById.get(entry.getKey()).name(), entry.getValue()))
+                        entry.getKey(),
+                        workspaceById.get(entry.getKey()).name(),
+                        entry.getValue(),
+                        entry.getValue().stream()
+                            .map(rbac::findPortalByRole)
+                            .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new)),
+                        effectivePermissions.getOrDefault(entry.getKey(), java.util.Set.of())))
             .toList();
     return AccountView.from(account, views);
   }

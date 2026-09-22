@@ -8,4 +8,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface JpaMembershipRepository extends JpaRepository<MembershipEntity, UUID> {
   List<MembershipEntity> findByAccountIdAndStatus(UUID accountId, MembershipStatus status);
+
+  List<MembershipEntity> findByAccountIdInAndStatus(List<UUID> accountIds, MembershipStatus status);
+
+  boolean existsByAccountIdAndWorkspaceIdAndStatus(
+      UUID accountId, UUID workspaceId, MembershipStatus status);
 }
