@@ -18,11 +18,20 @@ export function TeacherLayout() {
             className={({ isActive }) =>
               `rounded-md px-3 py-2.5 text-sm font-medium no-underline transition-colors ${isActive ? "bg-brand-soft text-brand" : "text-muted hover:bg-app hover:text-ink"}`
             }
+            end
             to="/"
           >
             Tổng quan
           </NavLink>
-          {["Lớp học", "Ngân hàng câu hỏi", "Bài đánh giá", "Báo cáo"].map((item) => (
+          <NavLink
+            className={({ isActive }) =>
+              `rounded-md px-3 py-2.5 text-sm font-medium no-underline transition-colors ${isActive ? "bg-brand-soft text-brand" : "text-muted hover:bg-app hover:text-ink"}`
+            }
+            to="/classrooms"
+          >
+            Lớp học
+          </NavLink>
+          {["Ngân hàng câu hỏi", "Bài đánh giá", "Báo cáo"].map((item) => (
             <span className="text-muted rounded-md px-3 py-2.5 text-sm" key={item}>
               {item}
             </span>

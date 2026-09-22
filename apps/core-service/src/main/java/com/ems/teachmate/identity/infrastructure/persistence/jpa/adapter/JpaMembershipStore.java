@@ -27,4 +27,10 @@ class JpaMembershipStore implements MembershipStore {
         .map(mapper::toDomain)
         .toList();
   }
+
+  @Override
+  public boolean hasActiveRole(UUID accountId, UUID workspaceId, String role) {
+    return repository.existsByAccountIdAndWorkspaceIdAndRoleAndStatus(
+        accountId, workspaceId, role, MembershipStatus.ACTIVE);
+  }
 }
