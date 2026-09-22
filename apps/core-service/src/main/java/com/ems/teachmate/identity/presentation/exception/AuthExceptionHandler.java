@@ -5,8 +5,10 @@ import com.ems.teachmate.identity.domain.exception.InvalidAuthorizationCodeExcep
 import com.ems.teachmate.identity.domain.exception.InvalidCredentialsException;
 import com.ems.teachmate.identity.domain.exception.InvalidExternalIdentityException;
 import com.ems.teachmate.identity.domain.exception.InvalidPasswordException;
+import com.ems.teachmate.identity.domain.exception.InvalidPermissionAssignmentException;
 import com.ems.teachmate.identity.domain.exception.PortalAccessDeniedException;
 import com.ems.teachmate.identity.presentation.controller.AuthController;
+import com.ems.teachmate.identity.presentation.controller.RbacController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.util.List;
@@ -18,8 +20,19 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = AuthController.class)
+@RestControllerAdvice(assignableTypes = {AuthController.class, RbacController.class})
 class AuthExceptionHandler {
+  @ExceptionHandler(InvalidPermissionAssignmentException.class)
+  ResponseEntity<ProblemDetail> invalidPermissionAssignment(
+      InvalidPermissionAssignmentException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.UNPROCESSABLE_CONTENT,
+        "INVALID_PERMISSION_ASSIGNMENT",
+        "Cấu hình quyền không hợp lệ",
+        exception.getMessage(),
+        response);
+  }
+
   @ExceptionHandler(InvalidExternalIdentityException.class)
   ResponseEntity<ProblemDetail> invalidGoogleIdentity(HttpServletResponse response) {
     return problem(

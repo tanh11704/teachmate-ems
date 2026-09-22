@@ -113,6 +113,218 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /rbac/permissions:
+    parameters: *correlationParams
+    get:
+      operationId: listPermissions
+      summary: List the database-backed permission catalog
+      responses:
+        "200":
+          description: Permission catalog
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PermissionDefinition" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /rbac/roles:
+    parameters: *correlationParams
+    get:
+      operationId: listRoles
+      summary: List database-backed roles
+      responses:
+        "200":
+          description: Role catalog
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RoleDefinition" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createRole
+      summary: Create a custom role and its permission assignment
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateRoleRequest" }
+      responses:
+        "200":
+          description: Created role
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RoleDefinition" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /rbac/roles/{roleCode}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - name: roleCode
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Role" }
+    put:
+      operationId: updateRole
+      summary: Update role metadata and portal mapping
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateRoleRequest" }
+      responses:
+        "200":
+          description: Updated role
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RoleDefinition" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /rbac/roles/{roleCode}/permissions:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - name: roleCode
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Role" }
+    get:
+      operationId: getRolePermissions
+      summary: Get default permissions assigned to a role
+      responses:
+        "200":
+          description: Role permissions
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PermissionCodes" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: replaceRolePermissions
+      summary: Replace default permissions assigned to a role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PermissionCodes" }
+      responses:
+        "200":
+          description: Updated role permissions
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PermissionCodes" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /rbac/accounts/{accountId}/workspaces/{workspaceId}/overrides:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - name: accountId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: workspaceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getAccountPermissionOverrides
+      summary: Get account permission overrides in a workspace
+      responses:
+        "200":
+          description: Account overrides
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PermissionOverride" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: replaceAccountPermissionOverrides
+      summary: Replace account permission overrides in a workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountPermissionOverrides" }
+      responses:
+        "200":
+          description: Updated account overrides
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PermissionOverride" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /rbac/accounts:
+    parameters: *correlationParams
+    get:
+      operationId: searchRbacAccounts
+      summary: Search accounts by email for RBAC administration
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema: { type: string, minLength: 3, maxLength: 254 }
+      responses:
+        "200":
+          description: Matching accounts with human-readable workspaces
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AdminAccountTarget" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /organizations:
     parameters: *correlationParams
     get:
@@ -336,7 +548,110 @@ components:
       enum: [TEACHING, LEARNING, PARENTING]
     Role:
       type: string
-      enum: [TEACHER, STUDENT, PARENT, ORG_MANAGER, REVIEWER, SYSTEM_ADMIN]
+      pattern: ^[A-Z][A-Z0-9_]{1,31}$
+      description: Dynamic role code from the database-backed RBAC catalog.
+    RoleDefinition:
+      type: object
+      additionalProperties: false
+      required: [code, name, description, portal, systemRole]
+      properties:
+        code: { $ref: "#/components/schemas/Role" }
+        name: { type: string, minLength: 2, maxLength: 120 }
+        description: { type: string, maxLength: 500 }
+        portal: { $ref: "#/components/schemas/Portal" }
+        systemRole: { type: boolean }
+    CreateRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name, description, portal, permissions]
+      properties:
+        code: { $ref: "#/components/schemas/Role" }
+        name: { type: string, minLength: 2, maxLength: 120 }
+        description: { type: string, maxLength: 500 }
+        portal: { $ref: "#/components/schemas/Portal" }
+        permissions:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Permission" }
+    UpdateRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [name, description, portal]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        description: { type: string, maxLength: 500 }
+        portal: { $ref: "#/components/schemas/Portal" }
+    Permission:
+      type: string
+      pattern: ^[A-Z][A-Z0-9_]{1,79}$
+      description: Dynamic permission code from the database-backed RBAC catalog.
+    PermissionDefinition:
+      type: object
+      additionalProperties: false
+      required: [code, name, description]
+      properties:
+        code: { $ref: "#/components/schemas/Permission" }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, maxLength: 500 }
+    PermissionCodes:
+      type: object
+      additionalProperties: false
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Permission" }
+    PermissionOverride:
+      type: object
+      additionalProperties: false
+      required: [permissionCode, effect]
+      properties:
+        permissionCode: { $ref: "#/components/schemas/Permission" }
+        effect: { type: string, enum: [GRANT, DENY] }
+    AccountPermissionOverrides:
+      type: object
+      additionalProperties: false
+      required: [grants, denies]
+      properties:
+        grants:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Permission" }
+        denies:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Permission" }
+    AdminAccountTarget:
+      type: object
+      additionalProperties: false
+      required: [id, email, status, workspaces]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, DISABLED] }
+        workspaces:
+          type: array
+          items: { $ref: "#/components/schemas/AdminWorkspaceTarget" }
+    AdminWorkspaceTarget:
+      type: object
+      additionalProperties: false
+      required: [id, name, roles, inheritedPermissions, effectivePermissions]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        roles:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Role" }
+        effectivePermissions:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Permission" }
+        inheritedPermissions:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Permission" }
     Portal:
       type: string
       enum: [EDUCATOR, STUDENT, PARENT, ADMIN]
@@ -363,7 +678,7 @@ components:
     Membership:
       type: object
       additionalProperties: false
-      required: [workspaceId, workspaceName, roles]
+      required: [workspaceId, workspaceName, roles, portals, permissions]
       properties:
         workspaceId: { type: string, format: uuid }
         workspaceName: { type: string, minLength: 1, maxLength: 160 }
@@ -372,6 +687,16 @@ components:
           minItems: 1
           uniqueItems: true
           items: { $ref: "#/components/schemas/Role" }
+        portals:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Portal" }
+        permissions:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Permission" }
     RegisterRequest:
       type: object
       additionalProperties: false

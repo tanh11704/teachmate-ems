@@ -1,0 +1,52 @@
+import {
+  AuthProvider,
+  AuthorizationCallback,
+  CentralAuthRedirect,
+  hasPermission,
+  hasPortalAccess,
+  useAuthSession,
+} from "@teachmate/auth/react";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { AccountsPage } from "./AccountsPage";
+import { AdminLayout } from "./AdminLayout";
+import { Dashboard } from "./Dashboard";
+import { RolesPage } from "./RolesPage";
+
+const apiUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+const authUrl = import.meta.env.VITE_AUTH_WEB_URL ?? "http://localhost:5176";
+
+export function App() {
+  return (
+    <AuthProvider baseUrl={apiUrl} workspace="ADMIN">
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<CentralAuthRedirect authUrl={authUrl} path="login" />} />
+          <Route path="/auth/callback" element={<AuthorizationCallback />} />
+          <Route element={<ProtectedAdmin />}>
+            <Route element={<AdminLayout />}>
+              <Route index element={<Dashboard />} />
+              <Route path="roles" element={<TokenPage page="roles" />} />
+              <Route path="accounts" element={<TokenPage page="accounts" />} />
+            </Route>
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
+
+function ProtectedAdmin() {
+  const auth = useAuthSession();
+  const session = auth?.session;
+  if (!session || !hasPortalAccess(session, "ADMIN") || !hasPermission(session, "SYSTEM_MANAGE")) {
+    return <CentralAuthRedirect authUrl={authUrl} path="login" />;
+  }
+  return <Outlet />;
+}
+
+function TokenPage({ page }: { page: "roles" | "accounts" }) {
+  const token = useAuthSession()?.session?.accessToken;
+  if (!token) return null;
+  return page === "roles" ? <RolesPage token={token} /> : <AccountsPage token={token} />;
+}

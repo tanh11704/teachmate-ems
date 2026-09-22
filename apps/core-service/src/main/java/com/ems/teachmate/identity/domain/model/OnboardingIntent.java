@@ -5,11 +5,11 @@ public enum OnboardingIntent {
   LEARNING,
   PARENTING;
 
-  public Role initialRole() {
+  public String initialRoleCode() {
     return switch (this) {
-      case TEACHING -> Role.TEACHER;
-      case LEARNING -> Role.STUDENT;
-      case PARENTING -> Role.PARENT;
+      case TEACHING -> "TEACHER";
+      case LEARNING -> "STUDENT";
+      case PARENTING -> "PARENT";
     };
   }
 }

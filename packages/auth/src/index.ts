@@ -6,20 +6,23 @@ export type AuthSession = {
 export const isSessionValid = (session?: AuthSession): session is AuthSession =>
   Boolean(session && session.expiresAt > Date.now());
 
-export type Workspace = "TEACHER" | "STUDENT" | "PARENT";
+export type Workspace = "TEACHER" | "STUDENT" | "PARENT" | "ADMIN";
 export type Portal = "EDUCATOR" | "STUDENT" | "PARENT" | "ADMIN";
 export type OnboardingIntent = "TEACHING" | "LEARNING" | "PARENTING";
-export type Role = "TEACHER" | "STUDENT" | "PARENT" | "ORG_MANAGER" | "REVIEWER" | "SYSTEM_ADMIN";
+export type Role = string;
+export type Permission = string;
 export type Membership = {
   workspaceId: string;
   workspaceName: string;
   roles: Role[];
+  portals?: Portal[];
+  permissions: Permission[];
 };
 export type AuthUser = { id: string; email: string; memberships: Membership[] };
 export type LoginSession = { accessToken: string; expiresAt: string; user: AuthUser };
 export type AuthMode = "login" | "register";
 
-const onboardingIntent: Record<Workspace, OnboardingIntent> = {
+const onboardingIntent: Record<Exclude<Workspace, "ADMIN">, OnboardingIntent> = {
   TEACHER: "TEACHING",
   STUDENT: "LEARNING",
   PARENT: "PARENTING",
@@ -30,6 +33,9 @@ export async function requestSession(
   mode: AuthMode,
   credentials: { email: string; password: string; workspace: Workspace },
 ): Promise<LoginSession> {
+  if (mode === "register" && credentials.workspace === "ADMIN") {
+    throw new Error("Không thể tự đăng ký tài khoản quản trị hệ thống.");
+  }
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/api/v1/auth/${mode}`, {
@@ -41,7 +47,7 @@ export async function requestSession(
           : {
               email: credentials.email,
               password: credentials.password,
-              intent: onboardingIntent[credentials.workspace],
+              intent: onboardingIntent[credentials.workspace as Exclude<Workspace, "ADMIN">],
             },
       ),
     });
@@ -60,18 +66,35 @@ export async function requestSession(
 }
 
 export function hasPortalAccess(session: LoginSession, workspace: Workspace) {
+  const requestedPortal: Record<Workspace, Portal> = {
+    TEACHER: "EDUCATOR",
+    STUDENT: "STUDENT",
+    PARENT: "PARENT",
+    ADMIN: "ADMIN",
+  };
   const allowedRoles: Record<Workspace, Role[]> = {
-    TEACHER: ["TEACHER", "ORG_MANAGER", "REVIEWER"],
+    TEACHER: ["ORG_OWNER", "ORG_MANAGER", "TEACHER", "REVIEWER"],
     STUDENT: ["STUDENT"],
     PARENT: ["PARENT"],
+    ADMIN: ["SYSTEM_ADMIN"],
   };
-  return session.user.memberships.some((membership) =>
-    membership.roles.some((role) => allowedRoles[workspace].includes(role)),
+  return session.user.memberships.some(
+    (membership) =>
+      membership.portals?.includes(requestedPortal[workspace]) ||
+      membership.roles.some((role) => allowedRoles[workspace].includes(role)),
+  );
+}
+
+export function hasPermission(session: LoginSession, permission: Permission, workspaceId?: string) {
+  return session.user.memberships.some(
+    (membership) =>
+      (!workspaceId || membership.workspaceId === workspaceId) &&
+      membership.permissions.includes(permission),
   );
 }
 
 export function availablePortals(session: LoginSession): Workspace[] {
-  return (["TEACHER", "STUDENT", "PARENT"] as const).filter((portal) =>
+  return (["TEACHER", "STUDENT", "PARENT", "ADMIN"] as const).filter((portal) =>
     hasPortalAccess(session, portal),
   );
 }
@@ -81,7 +104,9 @@ export function portalName(workspace: Workspace) {
     ? "ExamTwin Educator"
     : workspace === "STUDENT"
       ? "ExamTwin Student"
-      : "ExamTwin Parent";
+      : workspace === "PARENT"
+        ? "ExamTwin Parent"
+        : "ExamTwin Admin";
 }
 
 export async function requestPortalRedirect(
@@ -122,6 +147,9 @@ export async function requestGoogleSession(
   credential: string,
   workspace: Workspace,
 ): Promise<LoginSession> {
+  if (workspace === "ADMIN") {
+    throw new Error("Tài khoản quản trị phải được cấp trước khi đăng nhập bằng Google.");
+  }
   const response = await fetch(`${baseUrl}/api/v1/auth/google`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

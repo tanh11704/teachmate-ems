@@ -19,6 +19,7 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,11 +53,13 @@ public class AuthController {
   }
 
   @GetMapping("/me")
+  @PreAuthorize("hasAuthority('PERMISSION_ACCOUNT_READ')")
   AccountView me(@AuthenticationPrincipal Jwt jwt) {
     return auth.getCurrentAccount(UUID.fromString(jwt.getSubject()));
   }
 
   @PostMapping("/authorization-codes")
+  @PreAuthorize("hasAuthority('PERMISSION_PORTAL_ACCESS')")
   AuthorizationRedirect authorize(
       @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody AuthorizationCodeRequest request) {
     return auth.createAuthorizationCode(

@@ -7,6 +7,6 @@ public record Membership(
     UUID id,
     UUID accountId,
     UUID workspaceId,
-    Role role,
+    String role,
     MembershipStatus status,
     Instant createdAt) {}

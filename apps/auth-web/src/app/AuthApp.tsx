@@ -178,7 +178,12 @@ function PortalChooser() {
 function availablePortalTargets(session: LoginSession): Portal[] {
   const roles = new Set(session.user.memberships.flatMap((membership) => membership.roles));
   return [
-    roles.has("TEACHER") || roles.has("ORG_MANAGER") || roles.has("REVIEWER") ? "EDUCATOR" : null,
+    roles.has("ORG_OWNER") ||
+    roles.has("ORG_MANAGER") ||
+    roles.has("TEACHER") ||
+    roles.has("REVIEWER")
+      ? "EDUCATOR"
+      : null,
     roles.has("STUDENT") ? "STUDENT" : null,
     roles.has("PARENT") ? "PARENT" : null,
     roles.has("SYSTEM_ADMIN") ? "ADMIN" : null,

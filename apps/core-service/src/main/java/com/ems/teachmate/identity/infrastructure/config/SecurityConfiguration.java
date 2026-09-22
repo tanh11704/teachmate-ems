@@ -1,5 +1,6 @@
 package com.ems.teachmate.identity.infrastructure.config;
 
+import com.ems.teachmate.identity.infrastructure.security.token.JwtAuthoritiesConverter;
 import com.ems.teachmate.identity.infrastructure.security.web.VietnameseSecurityProblemWriter;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.security.SecureRandom;
@@ -14,6 +15,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -28,6 +30,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
+@EnableMethodSecurity
 class SecurityConfiguration {
   @Bean
   SecretKey jwtKey(@Value("${AUTH_JWT_SECRET:}") String encoded, Environment environment) {
@@ -65,6 +68,7 @@ class SecurityConfiguration {
   SecurityFilterChain securityFilterChain(
       HttpSecurity http,
       VietnameseSecurityProblemWriter securityProblems,
+      JwtAuthoritiesConverter authoritiesConverter,
       @Value("${teachmate.api.prefix}") String apiPrefix)
       throws Exception {
     http.csrf(csrf -> csrf.disable())
@@ -93,7 +97,7 @@ class SecurityConfiguration {
         .oauth2ResourceServer(
             resource ->
                 resource
-                    .jwt(Customizer.withDefaults())
+                    .jwt(jwt -> jwt.jwtAuthenticationConverter(authoritiesConverter))
                     .authenticationEntryPoint(securityProblems)
                     .accessDeniedHandler(securityProblems));
     return http.build();
@@ -107,7 +111,7 @@ class SecurityConfiguration {
       @Value("${teachmate.api.prefix}") String apiPrefix) {
     var config = new CorsConfiguration();
     config.setAllowedOrigins(List.of(origins.split(",")));
-    config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+    config.setAllowedMethods(List.of("GET", "POST", "PUT", "OPTIONS"));
     config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-ID"));
     config.setExposedHeaders(List.of("X-Correlation-ID"));
     var source = new UrlBasedCorsConfigurationSource();

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isSessionValid, requestSession } from "./index";
+import { hasPermission, hasPortalAccess, isSessionValid, requestSession } from "./index";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -31,6 +31,7 @@ describe("requestSession", () => {
             workspaceId: "workspace",
             workspaceName: "Không gian cá nhân",
             roles: ["TEACHER" as const],
+            permissions: ["CLASSROOM_READ" as const],
           },
         ],
       },
@@ -67,5 +68,34 @@ describe("requestSession", () => {
         workspace: "STUDENT",
       }),
     ).rejects.toThrow("Email hoặc mật khẩu không đúng.");
+  });
+});
+
+describe("RBAC helpers", () => {
+  const session = {
+    accessToken: "token",
+    expiresAt: "2099-01-01T00:00:00Z",
+    user: {
+      id: "account",
+      email: "owner@example.test",
+      memberships: [
+        {
+          workspaceId: "school-a",
+          workspaceName: "Trường A",
+          roles: ["ORG_OWNER" as const],
+          permissions: ["CLASSROOM_READ" as const, "MEMBERSHIP_MANAGE" as const],
+        },
+      ],
+    },
+  };
+
+  it("allows an organization owner into the educator portal", () => {
+    expect(hasPortalAccess(session, "TEACHER")).toBe(true);
+  });
+
+  it("scopes permission checks to a workspace when requested", () => {
+    expect(hasPermission(session, "MEMBERSHIP_MANAGE", "school-a")).toBe(true);
+    expect(hasPermission(session, "MEMBERSHIP_MANAGE", "school-b")).toBe(false);
+    expect(hasPermission(session, "ASSESSMENT_TAKE")).toBe(false);
   });
 });

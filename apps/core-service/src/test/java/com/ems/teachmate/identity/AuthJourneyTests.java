@@ -7,6 +7,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +18,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.ObjectMapper;
 
@@ -28,6 +37,8 @@ class AuthJourneyTests {
 
   @Autowired ObjectMapper json;
 
+  @Autowired JwtEncoder jwtEncoder;
+
   private final HttpClient client = HttpClient.newHttpClient();
 
   @Test
@@ -40,6 +51,8 @@ class AuthJourneyTests {
     assertThat(registered.path("user").path("email").asText()).isEqualTo(email);
     assertThat(registered.path("user").path("memberships").get(0).path("roles").get(0).asText())
         .isEqualTo("TEACHER");
+    assertThat(registered.path("user").path("memberships").get(0).path("permissions").toString())
+        .contains("CLASSROOM_MANAGE");
     assertThat(registration.body()).doesNotContain(password).doesNotContain("passwordHash");
     var hash =
         jdbc.queryForObject(
@@ -91,6 +104,91 @@ class AuthJourneyTests {
     assertThat(json.readTree(tampered.body()).path("title").asText()).isEqualTo("Chưa xác thực");
     assertThat(json.readTree(tampered.body()).path("detail").asText())
         .contains("access token hợp lệ");
+  }
+
+  @Test
+  void authenticatedTokenWithoutRequiredPermissionReceivesVietnameseForbiddenProblem()
+      throws Exception {
+    var token = signedToken(UUID.randomUUID(), List.of(), List.of());
+
+    var response = get("me", token);
+    assertThat(response.statusCode()).isEqualTo(403);
+    assertThat(json.readTree(response.body()).path("code").asText()).isEqualTo("ACCESS_DENIED");
+    assertThat(json.readTree(response.body()).path("title").asText())
+        .isEqualTo("Không có quyền truy cập");
+  }
+
+  @Test
+  void systemAdministratorCanEditRoleAndAccountPermissionsStoredInDatabase() throws Exception {
+    var email = "parent-rbac-" + UUID.randomUUID() + "@example.test";
+    var password = "long-test-password-123";
+    var registration = post("register", body(email, password, "PARENTING"));
+    var registered = json.readTree(registration.body());
+    var accountId = UUID.fromString(registered.path("user").path("id").asText());
+    var workspaceId =
+        UUID.fromString(
+            registered.path("user").path("memberships").get(0).path("workspaceId").asText());
+    var parentToken = registered.path("accessToken").asText();
+    assertThat(getPath("/api/v1/rbac/permissions", parentToken).statusCode()).isEqualTo(403);
+
+    var adminToken =
+        signedToken(
+            UUID.randomUUID(), List.of("SYSTEM_ADMIN"), List.of("SYSTEM_MANAGE", "ACCOUNT_READ"));
+    var catalog = getPath("/api/v1/rbac/permissions", adminToken);
+    assertThat(catalog.statusCode()).isEqualTo(200);
+    assertThat(catalog.body()).contains("SYSTEM_MANAGE", "CLASSROOM_MANAGE");
+
+    var accountSearch =
+        getPath("/api/v1/rbac/accounts?email=" + email.replace("@", "%40"), adminToken);
+    assertThat(accountSearch.statusCode()).isEqualTo(200);
+    assertThat(accountSearch.body()).contains(email, accountId.toString(), workspaceId.toString());
+
+    var currentReviewer = getPath("/api/v1/rbac/roles/REVIEWER/permissions", adminToken);
+    var original = new LinkedHashSet<String>();
+    json.readTree(currentReviewer.body())
+        .path("permissions")
+        .forEach(value -> original.add(value.asText()));
+    var changed = new LinkedHashSet<>(original);
+    changed.add("OWN_PROGRESS_READ");
+    try {
+      var updateRole =
+          putPath(
+              "/api/v1/rbac/roles/REVIEWER/permissions",
+              json.writeValueAsString(Map.of("permissions", changed)),
+              adminToken);
+      assertThat(updateRole.statusCode()).isEqualTo(200);
+      assertThat(
+              jdbc.queryForObject(
+                  """
+                  SELECT COUNT(*) FROM identity.role_permissions
+                  WHERE role = 'REVIEWER' AND permission_code = 'OWN_PROGRESS_READ'
+                  """,
+                  Integer.class))
+          .isEqualTo(1);
+    } finally {
+      putPath(
+          "/api/v1/rbac/roles/REVIEWER/permissions",
+          json.writeValueAsString(Map.of("permissions", original)),
+          adminToken);
+    }
+
+    var overrides =
+        putPath(
+            "/api/v1/rbac/accounts/" + accountId + "/workspaces/" + workspaceId + "/overrides",
+            "{\"grants\":[\"ASSESSMENT_TAKE\"],\"denies\":[\"CHILD_PROGRESS_READ\"]}",
+            adminToken);
+    assertThat(overrides.statusCode()).isEqualTo(200);
+    assertThat(overrides.body()).contains("ASSESSMENT_TAKE", "CHILD_PROGRESS_READ");
+
+    var nextLogin = post("login", body(email, password, "PARENTING"));
+    var effective =
+        json.readTree(nextLogin.body())
+            .path("user")
+            .path("memberships")
+            .get(0)
+            .path("permissions")
+            .toString();
+    assertThat(effective).contains("ASSESSMENT_TAKE").doesNotContain("CHILD_PROGRESS_READ");
   }
 
   @Test
@@ -169,6 +267,41 @@ class AuthJourneyTests {
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build();
     return client.send(request, HttpResponse.BodyHandlers.ofString());
+  }
+
+  private HttpResponse<String> getPath(String path, String token) throws Exception {
+    return client.send(
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Authorization", "Bearer " + token)
+            .GET()
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  private HttpResponse<String> putPath(String path, String body, String token) throws Exception {
+    return client.send(
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "application/json")
+            .PUT(HttpRequest.BodyPublishers.ofString(body))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  private String signedToken(UUID subject, List<String> roles, List<String> permissions) {
+    var now = Instant.now();
+    var claims =
+        JwtClaimsSet.builder()
+            .issuer("teachmate")
+            .subject(subject.toString())
+            .issuedAt(now)
+            .expiresAt(now.plusSeconds(60))
+            .claim("roles", roles)
+            .claim("permissions", permissions)
+            .build();
+    return jwtEncoder
+        .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+        .getTokenValue();
   }
 
   private URI uri(String endpoint) {

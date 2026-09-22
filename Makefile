@@ -1,4 +1,4 @@
-.PHONY: bootstrap setup dev dev-infra stack stack-down backend auth-web teacher-web student-web parent-web test-backend build-web format check down
+.PHONY: bootstrap setup dev dev-infra stack stack-down backend auth-web admin-web teacher-web student-web parent-web test-backend build-web format check down
 
 bootstrap:
 	node scripts/bootstrap-local.mjs
@@ -24,6 +24,9 @@ backend: bootstrap
 
 auth-web:
 	pnpm dev:auth
+
+admin-web:
+	pnpm dev:admin
 
 teacher-web:
 	pnpm dev:teacher
