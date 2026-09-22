@@ -2,6 +2,8 @@ package com.ems.teachmate.identity.infrastructure.config;
 
 import com.ems.teachmate.identity.infrastructure.security.token.JwtAuthoritiesConverter;
 import com.ems.teachmate.identity.infrastructure.security.web.VietnameseSecurityProblemWriter;
+import com.ems.teachmate.tenancy.infrastructure.web.TenantContextFilter;
+import com.ems.teachmate.tenancy.infrastructure.web.TenantProblemWriter;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -24,6 +26,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -68,6 +71,7 @@ class SecurityConfiguration {
   SecurityFilterChain securityFilterChain(
       HttpSecurity http,
       VietnameseSecurityProblemWriter securityProblems,
+      TenantProblemWriter tenantProblems,
       JwtAuthoritiesConverter authoritiesConverter,
       @Value("${teachmate.api.prefix}") String apiPrefix)
       throws Exception {
@@ -101,7 +105,10 @@ class SecurityConfiguration {
                 resource
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(authoritiesConverter))
                     .authenticationEntryPoint(securityProblems)
-                    .accessDeniedHandler(securityProblems));
+                    .accessDeniedHandler(securityProblems))
+        .addFilterAfter(
+            new TenantContextFilter(apiPrefix + "/classrooms", tenantProblems),
+            BearerTokenAuthenticationFilter.class);
     return http.build();
   }
 
@@ -114,7 +121,8 @@ class SecurityConfiguration {
     var config = new CorsConfiguration();
     config.setAllowedOrigins(List.of(origins.split(",")));
     config.setAllowedMethods(List.of("GET", "POST", "PUT", "OPTIONS"));
-    config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-ID"));
+    config.setAllowedHeaders(
+        List.of("Authorization", "Content-Type", "X-Correlation-ID", "X-Tenant-Id"));
     config.setExposedHeaders(List.of("X-Correlation-ID"));
     config.setAllowCredentials(true);
     var source = new UrlBasedCorsConfigurationSource();

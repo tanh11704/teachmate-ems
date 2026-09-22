@@ -4,6 +4,8 @@
 
 Mọi domain/telemetry event phải có `eventId`, `eventType`, `schemaVersion`, `tenantId`, `aggregateId`, `occurredAt`, `receivedAt`, `correlationId`, `causationId`, producer và `payload`. Consumer deduplicate theo `eventId`, chịu được retry/out-of-order theo aggregate policy và không suy diễn event time từ thời điểm nhận.
 
+Producer nghiệp vụ sử dụng transactional outbox trong PostgreSQL; không gọi Kafka trực tiếp trong transaction aggregate. Outbox relay publish at-least-once, dùng `tenantId` làm partition key, retry có backoff và chuyển event vượt ngưỡng sang dead-letter topic. Consumer bắt buộc idempotent theo `eventId`.
+
 Quy tắc chi tiết về version, compatibility, schema payload và kiểm tra CI: [Domain-event schema governance](12_EVENT_SCHEMA_GOVERNANCE.md).
 
 ## Event Catalog

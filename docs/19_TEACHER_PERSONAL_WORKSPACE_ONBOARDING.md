@@ -16,11 +16,11 @@ hoặc cấu hình thanh toán.
 
 ## API
 
-- `GET /api/v1/classrooms?workspaceId={id}`: xem lớp trong workspace giáo viên được phép truy cập.
-- `POST /api/v1/classrooms`: tạo lớp trong personal hoặc organization workspace.
+- `GET /api/v1/classrooms`: xem lớp trong tenant được chọn bằng header `X-Tenant-Id`.
+- `POST /api/v1/classrooms`: tạo lớp trong personal hoặc organization workspace đang hoạt động.
 
 Frontend route guard chỉ phục vụ trải nghiệm. Backend luôn kiểm tra permission JWT và membership
-theo `accountId + workspaceId`, vì vậy không thể đổi `workspaceId` để tạo hoặc đọc lớp của giáo viên
+theo `accountId + tenantId`, vì vậy không thể đổi tenant để tạo hoặc đọc lớp của giáo viên
 khác.
 
 ## Dữ liệu

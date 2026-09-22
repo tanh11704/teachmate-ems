@@ -36,8 +36,7 @@ export function TeacherClassrooms() {
     setCreating(true);
     setError("");
     try {
-      const created = await createClassroom(apiBaseUrl, session!, {
-        workspaceId: workspace!.workspaceId,
+      const created = await createClassroom(apiBaseUrl, session!, workspace!.workspaceId, {
         name: String(form.get("name") ?? ""),
         subject: String(form.get("subject") ?? ""),
         gradeLevel: String(form.get("gradeLevel") ?? ""),

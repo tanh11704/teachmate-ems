@@ -142,15 +142,12 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /classrooms:
-    parameters: *correlationParams
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
     get:
       operationId: listClassrooms
       summary: List classes in an accessible teacher workspace
-      parameters:
-        - name: workspaceId
-          in: query
-          required: true
-          schema: { type: string, format: uuid }
       responses:
         "200":
           description: Classes in the selected personal or organization workspace.
@@ -164,6 +161,31 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /classrooms/{classroomId}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: classroomId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getClassroom
+      summary: Get a classroom strictly within the active tenant context
+      responses:
+        "200":
+          description: Classroom in the active tenant.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Classroom" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
     post:
@@ -610,6 +632,12 @@ components:
       required: true
       description: Client key scoped to authenticated actor, operation and request body.
       schema: { type: string, minLength: 1, maxLength: 255 }
+    TenantId:
+      name: X-Tenant-Id
+      in: header
+      required: true
+      description: Active workspace boundary; must match a membership embedded in the access token.
+      schema: { type: string, format: uuid }
     AttemptId: { name: attemptId, in: path, required: true, schema: { type: string, minLength: 1 } }
     StudentId: { name: studentId, in: path, required: true, schema: { type: string, minLength: 1 } }
     PackId: { name: packId, in: path, required: true, schema: { type: string, minLength: 1 } }
@@ -638,9 +666,8 @@ components:
     CreateClassroomRequest:
       type: object
       additionalProperties: false
-      required: [workspaceId, name, subject]
+      required: [name, subject]
       properties:
-        workspaceId: { type: string, format: uuid }
         name: { type: string, minLength: 1, maxLength: 160 }
         subject: { type: string, minLength: 1, maxLength: 120 }
         gradeLevel: { type: [string, "null"], maxLength: 80 }

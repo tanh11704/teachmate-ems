@@ -22,6 +22,13 @@ spring:
     baseline-on-migrate: false
     validate-on-migrate: true
     validate-migration-naming: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:19092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
 teachmate:
   api:
     prefix: /api/v1
@@ -31,6 +38,14 @@ teachmate:
       name: ${AUTH_REFRESH_COOKIE_NAME:teachmate_refresh}
       secure: ${AUTH_REFRESH_COOKIE_SECURE:true}
       same-site: ${AUTH_REFRESH_COOKIE_SAME_SITE:Strict}
+  events:
+    kafka:
+      enabled: ${KAFKA_PUBLISHER_ENABLED:false}
+      topic: ${KAFKA_DOMAIN_EVENT_TOPIC:teachmate.domain-events.v1}
+      dead-letter-topic: ${KAFKA_DOMAIN_EVENT_DLT:teachmate.domain-events.dlt.v1}
+      batch-size: ${KAFKA_OUTBOX_BATCH_SIZE:50}
+      max-attempts: ${KAFKA_OUTBOX_MAX_ATTEMPTS:10}
+      fixed-delay: ${KAFKA_OUTBOX_FIXED_DELAY:PT2S}
 management:
   otlp:
     metrics:

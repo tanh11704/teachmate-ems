@@ -1,5 +1,9 @@
-version: 1
+version: 2
 events:
+  - name: classroom.created
+    domain: Classroom
+    payload: "classroomId,createdBy,name"
+    consumers: "Audit, Analytics"
   - name: assessment.published
     domain: Assessment
     payload: "assessmentId, target, policy, version"

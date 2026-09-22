@@ -4,14 +4,20 @@ import com.ems.teachmate.classroom.application.command.CreateClassroomCommand;
 import com.ems.teachmate.classroom.application.port.in.ClassroomUseCase;
 import com.ems.teachmate.classroom.application.port.out.ClassroomStore;
 import com.ems.teachmate.classroom.application.query.ClassroomView;
+import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
+import com.ems.teachmate.classroom.domain.exception.JoinCodeGenerationException;
 import com.ems.teachmate.classroom.domain.exception.TeacherWorkspaceAccessDeniedException;
 import com.ems.teachmate.classroom.domain.model.Classroom;
 import com.ems.teachmate.classroom.domain.model.ClassroomStatus;
+import com.ems.teachmate.events.DomainEventEnvelope;
+import com.ems.teachmate.events.application.port.out.DomainEventPublisher;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
+import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,52 +27,84 @@ public class ClassroomService implements ClassroomUseCase {
   private static final char[] JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
   private final ClassroomStore classrooms;
   private final MembershipStore memberships;
+  private final DomainEventPublisher events;
   private final SecureRandom random = new SecureRandom();
 
-  public ClassroomService(ClassroomStore classrooms, MembershipStore memberships) {
+  public ClassroomService(
+      ClassroomStore classrooms, MembershipStore memberships, DomainEventPublisher events) {
     this.classrooms = classrooms;
     this.memberships = memberships;
+    this.events = events;
   }
 
   @Transactional
   @Override
   public ClassroomView create(CreateClassroomCommand command) {
-    requireTeacher(command.accountId(), command.workspaceId());
+    var tenant = command.tenant();
+    requireTeacher(tenant);
+    var now = Clock.systemUTC().instant();
     var classroom =
         new Classroom(
             UUID.randomUUID(),
-            command.workspaceId(),
-            command.accountId(),
+            tenant.tenantId(),
+            tenant.accountId(),
             command.name().trim(),
             command.subject().trim(),
             normalizeOptional(command.gradeLevel()),
-            uniqueJoinCode(),
+            uniqueJoinCode(tenant),
             ClassroomStatus.ACTIVE,
-            Clock.systemUTC().instant());
-    return ClassroomView.from(classrooms.create(classroom));
+            now);
+    var created = classrooms.create(tenant, classroom);
+    events.publish(
+        new DomainEventEnvelope(
+            UUID.randomUUID(),
+            "classroom.created",
+            1,
+            tenant.tenantId(),
+            created.id(),
+            now,
+            now,
+            tenant.correlationId(),
+            null,
+            "core-service",
+            Map.of(
+                "classroomId", created.id().toString(),
+                "createdBy", created.createdBy().toString(),
+                "name", created.name())));
+    return ClassroomView.from(created);
   }
 
   @Transactional(readOnly = true)
   @Override
-  public List<ClassroomView> findByWorkspace(UUID accountId, UUID workspaceId) {
-    requireTeacher(accountId, workspaceId);
-    return classrooms.findByWorkspaceId(workspaceId).stream().map(ClassroomView::from).toList();
+  public List<ClassroomView> findAll(TenantContext tenant) {
+    requireTeacher(tenant);
+    return classrooms.findAll(tenant).stream().map(ClassroomView::from).toList();
   }
 
-  private void requireTeacher(UUID accountId, UUID workspaceId) {
-    if (!memberships.hasActiveRole(accountId, workspaceId, "TEACHER"))
+  @Transactional(readOnly = true)
+  @Override
+  public ClassroomView get(TenantContext tenant, UUID classroomId) {
+    requireTeacher(tenant);
+    return classrooms
+        .findById(tenant, classroomId)
+        .map(ClassroomView::from)
+        .orElseThrow(ClassroomNotFoundException::new);
+  }
+
+  private void requireTeacher(TenantContext tenant) {
+    if (!memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "TEACHER"))
       throw new TeacherWorkspaceAccessDeniedException();
   }
 
-  private String uniqueJoinCode() {
+  private String uniqueJoinCode(TenantContext tenant) {
     for (int attempt = 0; attempt < 10; attempt++) {
       var code = new StringBuilder(8);
       for (int index = 0; index < 8; index++)
         code.append(JOIN_CODE_ALPHABET[random.nextInt(JOIN_CODE_ALPHABET.length)]);
       var candidate = code.toString().toUpperCase(Locale.ROOT);
-      if (!classrooms.joinCodeExists(candidate)) return candidate;
+      if (!classrooms.joinCodeExists(tenant, candidate)) return candidate;
     }
-    throw new IllegalStateException("Không thể tạo mã tham gia lớp học duy nhất.");
+    throw new JoinCodeGenerationException();
   }
 
   private static String normalizeOptional(String value) {
