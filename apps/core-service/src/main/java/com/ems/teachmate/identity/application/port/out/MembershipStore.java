@@ -8,4 +8,6 @@ public interface MembershipStore {
   Membership create(Membership membership);
 
   List<Membership> findActiveByAccountId(UUID accountId);
+
+  boolean hasActiveRole(UUID accountId, UUID workspaceId, String role);
 }

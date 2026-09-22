@@ -1,0 +1,12 @@
+package com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository;
+
+import com.ems.teachmate.classroom.infrastructure.persistence.jpa.entity.ClassroomEntity;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface JpaClassroomRepository extends JpaRepository<ClassroomEntity, UUID> {
+  List<ClassroomEntity> findByWorkspaceIdOrderByCreatedAtDesc(UUID workspaceId);
+
+  boolean existsByJoinCode(String joinCode);
+}

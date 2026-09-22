@@ -13,4 +13,7 @@ public interface JpaMembershipRepository extends JpaRepository<MembershipEntity,
 
   boolean existsByAccountIdAndWorkspaceIdAndStatus(
       UUID accountId, UUID workspaceId, MembershipStatus status);
+
+  boolean existsByAccountIdAndWorkspaceIdAndRoleAndStatus(
+      UUID accountId, UUID workspaceId, String role, MembershipStatus status);
 }

@@ -141,6 +141,54 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /classrooms:
+    parameters: *correlationParams
+    get:
+      operationId: listClassrooms
+      summary: List classes in an accessible teacher workspace
+      parameters:
+        - name: workspaceId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Classes in the selected personal or organization workspace.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Classroom" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createClassroom
+      summary: Create the teacher's first or subsequent class without organization setup
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateClassroomRequest" }
+      responses:
+        "201":
+          description: Classroom created in the selected workspace.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Classroom" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /rbac/permissions:
     parameters: *correlationParams
     get:
@@ -574,6 +622,28 @@ components:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    Classroom:
+      type: object
+      additionalProperties: false
+      required: [id, workspaceId, name, subject, joinCode, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        workspaceId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        subject: { type: string, minLength: 1, maxLength: 120 }
+        gradeLevel: { type: [string, "null"], maxLength: 80 }
+        joinCode: { type: string, pattern: "^[A-Z2-9]{8}$" }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        createdAt: { type: string, format: date-time }
+    CreateClassroomRequest:
+      type: object
+      additionalProperties: false
+      required: [workspaceId, name, subject]
+      properties:
+        workspaceId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        subject: { type: string, minLength: 1, maxLength: 120 }
+        gradeLevel: { type: [string, "null"], maxLength: 80 }
     OnboardingIntent:
       type: string
       enum: [TEACHING, LEARNING, PARENTING]
