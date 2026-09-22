@@ -113,6 +113,34 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /auth/refresh:
+    parameters: *correlationParams
+    post:
+      operationId: refreshSession
+      summary: Rotate the refresh token and issue a new access token
+      description: The opaque refresh token is read from an HttpOnly cookie. Reuse revokes its entire token family.
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/AuthSession" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/logout:
+    parameters: *correlationParams
+    post:
+      operationId: logout
+      summary: Revoke the current refresh-token family and clear its cookie
+      security: []
+      responses:
+        "204":
+          description: Session revoked and refresh cookie cleared.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+            Set-Cookie: { $ref: "#/components/headers/RefreshTokenCookie" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /rbac/permissions:
     parameters: *correlationParams
     get:
@@ -542,6 +570,9 @@ components:
     CorrelationId:
       description: Validated request ID or server-generated ID; returned on every response.
       schema: { type: string, minLength: 1 }
+    RefreshTokenCookie:
+      description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
+      schema: { type: string }
   schemas:
     OnboardingIntent:
       type: string
@@ -789,8 +820,9 @@ components:
   responses:
     AuthSession:
       description: New authenticated session.
-      headers: &correlationHeader
+      headers:
         X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+        Set-Cookie: { $ref: "#/components/headers/RefreshTokenCookie" }
       content:
         application/json:
           schema: { $ref: "#/components/schemas/AuthSession" }
@@ -803,7 +835,8 @@ components:
           schema: { $ref: "#/components/schemas/AuthUser" }
     Ok:
       description: Successful operation; replace placeholder with feature payload.
-      headers: *correlationHeader
+      headers: &correlationHeader
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
     Created:
       description: Resource created; replace placeholder with feature payload.
       headers: *correlationHeader

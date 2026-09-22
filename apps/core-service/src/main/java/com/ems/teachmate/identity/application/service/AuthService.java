@@ -13,17 +13,20 @@ import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.PasswordHasher;
 import com.ems.teachmate.identity.application.port.out.PortalRedirectPolicy;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
+import com.ems.teachmate.identity.application.port.out.RefreshTokenStore;
 import com.ems.teachmate.identity.application.port.out.TokenIssuer;
 import com.ems.teachmate.identity.application.port.out.WorkspaceStore;
 import com.ems.teachmate.identity.application.query.AccountView;
 import com.ems.teachmate.identity.application.query.AccountView.MembershipView;
 import com.ems.teachmate.identity.application.query.AuthSession;
 import com.ems.teachmate.identity.application.query.AuthorizationRedirect;
+import com.ems.teachmate.identity.application.query.IssuedAuthSession;
 import com.ems.teachmate.identity.domain.exception.DuplicateAccountException;
 import com.ems.teachmate.identity.domain.exception.InvalidAuthorizationCodeException;
 import com.ems.teachmate.identity.domain.exception.InvalidCredentialsException;
 import com.ems.teachmate.identity.domain.exception.InvalidExternalIdentityException;
 import com.ems.teachmate.identity.domain.exception.InvalidPasswordException;
+import com.ems.teachmate.identity.domain.exception.InvalidRefreshTokenException;
 import com.ems.teachmate.identity.domain.exception.PortalAccessDeniedException;
 import com.ems.teachmate.identity.domain.model.Account;
 import com.ems.teachmate.identity.domain.model.AccountStatus;
@@ -31,6 +34,7 @@ import com.ems.teachmate.identity.domain.model.AuthorizationCode;
 import com.ems.teachmate.identity.domain.model.Membership;
 import com.ems.teachmate.identity.domain.model.MembershipStatus;
 import com.ems.teachmate.identity.domain.model.OnboardingIntent;
+import com.ems.teachmate.identity.domain.model.RefreshToken;
 import com.ems.teachmate.identity.domain.model.WorkspaceProfile;
 import com.ems.teachmate.identity.domain.model.WorkspaceType;
 import java.nio.charset.StandardCharsets;
@@ -38,12 +42,14 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,10 +61,12 @@ public class AuthService implements AuthUseCase {
   private final WorkspaceStore workspaces;
   private final PasswordHasher passwords;
   private final RbacStore rbac;
+  private final RefreshTokenStore refreshTokens;
   private final TokenIssuer tokens;
   private final ExternalIdentityVerifier externalIdentities;
   private final PortalRedirectPolicy portalRedirects;
   private final String dummyHash;
+  private final Duration refreshTokenTtl;
 
   public AuthService(
       AccountStore accounts,
@@ -67,33 +75,37 @@ public class AuthService implements AuthUseCase {
       WorkspaceStore workspaces,
       PasswordHasher passwords,
       RbacStore rbac,
+      RefreshTokenStore refreshTokens,
       TokenIssuer tokens,
       ExternalIdentityVerifier externalIdentities,
-      PortalRedirectPolicy portalRedirects) {
+      PortalRedirectPolicy portalRedirects,
+      @Value("${teachmate.auth.refresh-token-ttl:P30D}") Duration refreshTokenTtl) {
     this.accounts = accounts;
     this.authorizationCodes = authorizationCodes;
     this.memberships = memberships;
     this.workspaces = workspaces;
     this.passwords = passwords;
     this.rbac = rbac;
+    this.refreshTokens = refreshTokens;
     this.tokens = tokens;
     this.externalIdentities = externalIdentities;
     this.portalRedirects = portalRedirects;
+    this.refreshTokenTtl = refreshTokenTtl;
     this.dummyHash = passwords.hash(UUID.randomUUID().toString());
   }
 
   @Transactional
   @Override
-  public AuthSession register(RegisterAccountCommand command) {
+  public IssuedAuthSession register(RegisterAccountCommand command) {
     var normalized = normalize(command.email());
     validatePassword(command.password());
     if (accounts.findByEmail(normalized).isPresent()) throw new DuplicateAccountException();
     return provision(normalized, passwords.hash(command.password()), null, command.intent());
   }
 
-  @Transactional(readOnly = true)
+  @Transactional
   @Override
-  public AuthSession login(LoginCommand command) {
+  public IssuedAuthSession login(LoginCommand command) {
     var account = accounts.findByEmail(normalize(command.email()));
     var hash = account.map(Account::passwordHash).filter(value -> value != null).orElse(dummyHash);
     var valid = passwords.matches(command.password(), hash);
@@ -104,7 +116,7 @@ public class AuthService implements AuthUseCase {
 
   @Transactional
   @Override
-  public AuthSession loginWithGoogle(GoogleLoginCommand command) {
+  public IssuedAuthSession loginWithGoogle(GoogleLoginCommand command) {
     var identity = externalIdentities.verifyGoogle(command.credential());
     if (!identity.emailVerified()) throw new InvalidExternalIdentityException();
     var bySubject = accounts.findByGoogleSubject(identity.subject());
@@ -165,7 +177,7 @@ public class AuthService implements AuthUseCase {
 
   @Transactional
   @Override
-  public AuthSession exchangeAuthorizationCode(ExchangeAuthorizationCodeCommand command) {
+  public IssuedAuthSession exchangeAuthorizationCode(ExchangeAuthorizationCodeCommand command) {
     var code =
         authorizationCodes
             .consume(hashCode(command.code()), command.redirectUri(), Clock.systemUTC().instant())
@@ -178,7 +190,41 @@ public class AuthService implements AuthUseCase {
     return session(account);
   }
 
-  private AuthSession provision(
+  @Transactional(noRollbackFor = InvalidRefreshTokenException.class)
+  @Override
+  public IssuedAuthSession refresh(String rawToken) {
+    if (rawToken == null || rawToken.isBlank()) throw new InvalidRefreshTokenException();
+    var now = Clock.systemUTC().instant();
+    var current =
+        refreshTokens
+            .findByHashForUpdate(hashCode(rawToken))
+            .orElseThrow(InvalidRefreshTokenException::new);
+    if (current.isExpired(now) || current.isInactive()) {
+      refreshTokens.revokeFamily(current.familyId(), now);
+      throw new InvalidRefreshTokenException();
+    }
+    var account =
+        accounts
+            .findById(current.accountId())
+            .map(AuthService::requireActive)
+            .orElseThrow(InvalidRefreshTokenException::new);
+    var replacement = createRefreshToken(account.id(), current.familyId(), now);
+    refreshTokens.save(replacement.token());
+    refreshTokens.markRotated(current.id(), now, replacement.token().id());
+    return buildIssuedSession(account, replacement);
+  }
+
+  @Transactional
+  @Override
+  public void logout(String rawToken) {
+    if (rawToken == null || rawToken.isBlank()) return;
+    refreshTokens
+        .findByHashForUpdate(hashCode(rawToken))
+        .ifPresent(
+            token -> refreshTokens.revokeFamily(token.familyId(), Clock.systemUTC().instant()));
+  }
+
+  private IssuedAuthSession provision(
       String email, String passwordHash, String googleSubject, OnboardingIntent intent) {
     Instant now = Clock.systemUTC().instant();
     var account =
@@ -206,15 +252,45 @@ public class AuthService implements AuthUseCase {
     return session(account);
   }
 
-  private AuthSession session(Account account) {
+  private IssuedAuthSession session(Account account) {
+    var now = Clock.systemUTC().instant();
+    var refreshToken = createRefreshToken(account.id(), UUID.randomUUID(), now);
+    refreshTokens.save(refreshToken.token());
+    return buildIssuedSession(account, refreshToken);
+  }
+
+  private IssuedAuthSession buildIssuedSession(Account account, RawRefreshToken refreshToken) {
     var activeMemberships = memberships.findActiveByAccountId(account.id());
     var effectivePermissions = rbac.findEffectiveByAccountId(account.id());
     var token = tokens.issue(account, activeMemberships, effectivePermissions);
-    return new AuthSession(
-        token.value(),
-        token.expiresAt(),
-        accountView(account, activeMemberships, effectivePermissions));
+    return new IssuedAuthSession(
+        new AuthSession(
+            token.value(),
+            token.expiresAt(),
+            accountView(account, activeMemberships, effectivePermissions)),
+        refreshToken.raw(),
+        refreshToken.token().expiresAt());
   }
+
+  private RawRefreshToken createRefreshToken(UUID accountId, UUID familyId, Instant now) {
+    byte[] bytes = new byte[32];
+    new SecureRandom().nextBytes(bytes);
+    var raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    return new RawRefreshToken(
+        raw,
+        new RefreshToken(
+            UUID.randomUUID(),
+            familyId,
+            accountId,
+            hashCode(raw),
+            now.plus(refreshTokenTtl),
+            null,
+            null,
+            null,
+            now));
+  }
+
+  private record RawRefreshToken(String raw, RefreshToken token) {}
 
   private static Account requireActive(Account account) {
     if (account.status() != AccountStatus.ACTIVE) throw new InvalidCredentialsException();

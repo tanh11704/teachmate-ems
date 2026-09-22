@@ -6,12 +6,16 @@ import com.ems.teachmate.identity.domain.exception.InvalidCredentialsException;
 import com.ems.teachmate.identity.domain.exception.InvalidExternalIdentityException;
 import com.ems.teachmate.identity.domain.exception.InvalidPasswordException;
 import com.ems.teachmate.identity.domain.exception.InvalidPermissionAssignmentException;
+import com.ems.teachmate.identity.domain.exception.InvalidRefreshTokenException;
 import com.ems.teachmate.identity.domain.exception.PortalAccessDeniedException;
+import com.ems.teachmate.identity.infrastructure.security.web.RefreshTokenCookieFactory;
 import com.ems.teachmate.identity.presentation.controller.AuthController;
 import com.ems.teachmate.identity.presentation.controller.RbacController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -21,7 +25,21 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice(assignableTypes = {AuthController.class, RbacController.class})
+@RequiredArgsConstructor
 class AuthExceptionHandler {
+  private final RefreshTokenCookieFactory refreshCookies;
+
+  @ExceptionHandler(InvalidRefreshTokenException.class)
+  ResponseEntity<ProblemDetail> invalidRefreshToken(HttpServletResponse response) {
+    response.addHeader(HttpHeaders.SET_COOKIE, refreshCookies.clear().toString());
+    return problem(
+        HttpStatus.UNAUTHORIZED,
+        "INVALID_REFRESH_TOKEN",
+        "Phiên đăng nhập đã hết hạn",
+        "Vui lòng đăng nhập lại để tiếp tục.",
+        response);
+  }
+
   @ExceptionHandler(InvalidPermissionAssignmentException.class)
   ResponseEntity<ProblemDetail> invalidPermissionAssignment(
       InvalidPermissionAssignmentException exception, HttpServletResponse response) {

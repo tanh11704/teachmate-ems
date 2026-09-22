@@ -45,8 +45,8 @@ role tùy chỉnh, chọn portal và gán permission. Membership và role-permis
 - Role/permission chỉ là action gate. Mọi API truy cập resource của tổ chức/lớp/học sinh vẫn phải
   kiểm tra resource thuộc đúng workspace và quan hệ parent-student tương ứng.
 - Backend luôn là nguồn quyết định cuối cùng; route guard frontend chỉ phục vụ UX.
-- Access token hiện có TTL 15 phút. Thay đổi quyền áp dụng cho token được phát hành sau thay đổi;
-  người dùng đăng nhập lại hoặc chờ token cũ hết hạn để nhận permission mới.
+- Access token có TTL 15 phút. Sau khi admin thay đổi quyền, frontend tự dùng refresh token để lấy
+  access token mới; permission mới được áp dụng chậm nhất ở lần refresh kế tiếp.
 
 ## Thêm permission mới
 

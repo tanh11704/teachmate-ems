@@ -6,20 +6,24 @@ import com.ems.teachmate.identity.application.command.GoogleLoginCommand;
 import com.ems.teachmate.identity.application.command.LoginCommand;
 import com.ems.teachmate.identity.application.command.RegisterAccountCommand;
 import com.ems.teachmate.identity.application.query.AccountView;
-import com.ems.teachmate.identity.application.query.AuthSession;
 import com.ems.teachmate.identity.application.query.AuthorizationRedirect;
+import com.ems.teachmate.identity.application.query.IssuedAuthSession;
 import java.util.UUID;
 
 public interface AuthUseCase {
-  AuthSession register(RegisterAccountCommand command);
+  IssuedAuthSession register(RegisterAccountCommand command);
 
-  AuthSession login(LoginCommand command);
+  IssuedAuthSession login(LoginCommand command);
 
-  AuthSession loginWithGoogle(GoogleLoginCommand command);
+  IssuedAuthSession loginWithGoogle(GoogleLoginCommand command);
 
   AccountView getCurrentAccount(UUID accountId);
 
   AuthorizationRedirect createAuthorizationCode(CreateAuthorizationCodeCommand command);
 
-  AuthSession exchangeAuthorizationCode(ExchangeAuthorizationCodeCommand command);
+  IssuedAuthSession exchangeAuthorizationCode(ExchangeAuthorizationCodeCommand command);
+
+  IssuedAuthSession refresh(String refreshToken);
+
+  void logout(String refreshToken);
 }

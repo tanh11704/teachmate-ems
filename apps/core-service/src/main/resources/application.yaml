@@ -25,6 +25,12 @@ spring:
 teachmate:
   api:
     prefix: /api/v1
+  auth:
+    refresh-token-ttl: ${AUTH_REFRESH_TOKEN_TTL:P30D}
+    refresh-cookie:
+      name: ${AUTH_REFRESH_COOKIE_NAME:teachmate_refresh}
+      secure: ${AUTH_REFRESH_COOKIE_SECURE:true}
+      same-site: ${AUTH_REFRESH_COOKIE_SAME_SITE:Strict}
 management:
   otlp:
     metrics:

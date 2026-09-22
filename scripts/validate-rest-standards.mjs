@@ -18,6 +18,8 @@ const publicPaths = new Set([
   "POST /auth/register",
   "POST /auth/google",
   "POST /auth/token",
+  "POST /auth/refresh",
+  "POST /auth/logout",
   "GET /teacher-discovery/profiles",
   "GET /teacher-discovery/profiles/{profileId}",
 ]);
@@ -27,6 +29,8 @@ const idempotencyExceptions = new Set([
   "POST /auth/google",
   "POST /auth/authorization-codes",
   "POST /auth/token",
+  "POST /auth/refresh",
+  "POST /auth/logout",
   "POST /telemetry/batch",
 ]);
 const methods = new Set(["get", "post", "put", "patch", "delete"]);
