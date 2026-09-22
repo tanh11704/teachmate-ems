@@ -8,6 +8,7 @@ import com.ems.teachmate.identity.domain.exception.InvalidPasswordException;
 import com.ems.teachmate.identity.domain.exception.InvalidPermissionAssignmentException;
 import com.ems.teachmate.identity.domain.exception.InvalidRefreshTokenException;
 import com.ems.teachmate.identity.domain.exception.PortalAccessDeniedException;
+import com.ems.teachmate.identity.domain.exception.RefreshTokenConcurrencyException;
 import com.ems.teachmate.identity.infrastructure.security.web.RefreshTokenCookieFactory;
 import com.ems.teachmate.identity.presentation.controller.AuthController;
 import com.ems.teachmate.identity.presentation.controller.RbacController;
@@ -28,6 +29,17 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RequiredArgsConstructor
 class AuthExceptionHandler {
   private final RefreshTokenCookieFactory refreshCookies;
+
+  @ExceptionHandler(RefreshTokenConcurrencyException.class)
+  ResponseEntity<ProblemDetail> refreshTokenConcurrency(HttpServletResponse response) {
+    response.addHeader(HttpHeaders.SET_COOKIE, refreshCookies.clear().toString());
+    return problem(
+        HttpStatus.CONFLICT,
+        "REFRESH_TOKEN_CONCURRENTLY_USED",
+        "Phiên đăng nhập đã được làm mới",
+        "Một yêu cầu khác vừa sử dụng refresh token này. Vui lòng đăng nhập lại.",
+        response);
+  }
 
   @ExceptionHandler(InvalidRefreshTokenException.class)
   ResponseEntity<ProblemDetail> invalidRefreshToken(HttpServletResponse response) {

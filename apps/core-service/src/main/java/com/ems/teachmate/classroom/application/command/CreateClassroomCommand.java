@@ -1,6 +1,6 @@
 package com.ems.teachmate.classroom.application.command;
 
-import java.util.UUID;
+import com.ems.teachmate.tenancy.domain.TenantContext;
 
 public record CreateClassroomCommand(
-    UUID accountId, UUID workspaceId, String name, String subject, String gradeLevel) {}
+    TenantContext tenant, String name, String subject, String gradeLevel) {}

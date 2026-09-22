@@ -1,5 +1,7 @@
 package com.ems.teachmate.classroom.presentation.exception;
 
+import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
+import com.ems.teachmate.classroom.domain.exception.JoinCodeGenerationException;
 import com.ems.teachmate.classroom.domain.exception.TeacherWorkspaceAccessDeniedException;
 import com.ems.teachmate.classroom.presentation.controller.ClassroomController;
 import jakarta.servlet.http.HttpServletResponse;
@@ -13,6 +15,28 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice(assignableTypes = ClassroomController.class)
 class ClassroomExceptionHandler {
+  @ExceptionHandler(JoinCodeGenerationException.class)
+  ResponseEntity<ProblemDetail> joinCodeGeneration(
+      JoinCodeGenerationException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "CLASSROOM_JOIN_CODE_EXHAUSTED",
+        "Không thể tạo mã lớp học",
+        exception.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(ClassroomNotFoundException.class)
+  ResponseEntity<ProblemDetail> notFound(
+      ClassroomNotFoundException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.NOT_FOUND,
+        "CLASSROOM_NOT_FOUND",
+        "Không tìm thấy lớp học",
+        exception.getMessage(),
+        response);
+  }
+
   @ExceptionHandler(TeacherWorkspaceAccessDeniedException.class)
   ResponseEntity<ProblemDetail> accessDenied(
       TeacherWorkspaceAccessDeniedException exception, HttpServletResponse response) {

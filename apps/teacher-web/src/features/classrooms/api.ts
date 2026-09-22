@@ -12,7 +12,6 @@ export type Classroom = {
 };
 
 export type CreateClassroomInput = {
-  workspaceId: string;
   name: string;
   subject: string;
   gradeLevel?: string;
@@ -23,10 +22,12 @@ export async function listClassrooms(
   session: LoginSession,
   workspaceId: string,
 ): Promise<Classroom[]> {
-  const response = await fetch(
-    `${baseUrl}/api/v1/classrooms?workspaceId=${encodeURIComponent(workspaceId)}`,
-    { headers: { Authorization: `Bearer ${session.accessToken}` } },
-  );
+  const response = await fetch(`${baseUrl}/api/v1/classrooms`, {
+    headers: {
+      Authorization: `Bearer ${session.accessToken}`,
+      "X-Tenant-Id": workspaceId,
+    },
+  });
   if (!response.ok) throw new Error("Không thể tải danh sách lớp học.");
   return (await response.json()) as Classroom[];
 }
@@ -34,6 +35,7 @@ export async function listClassrooms(
 export async function createClassroom(
   baseUrl: string,
   session: LoginSession,
+  tenantId: string,
   input: CreateClassroomInput,
 ): Promise<Classroom> {
   const response = await fetch(`${baseUrl}/api/v1/classrooms`, {
@@ -42,6 +44,7 @@ export async function createClassroom(
       Authorization: `Bearer ${session.accessToken}`,
       "Content-Type": "application/json",
       "Idempotency-Key": crypto.randomUUID(),
+      "X-Tenant-Id": tenantId,
     },
     body: JSON.stringify(input),
   });

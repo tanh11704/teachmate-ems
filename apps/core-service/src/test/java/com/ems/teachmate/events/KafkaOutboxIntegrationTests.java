@@ -1,0 +1,172 @@
+package com.ems.teachmate.events;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.events.application.port.out.DomainEventPublisher;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.test.utils.KafkaTestUtils;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.ObjectMapper;
+
+@Import(TestcontainersConfiguration.class)
+@ActiveProfiles("test")
+@SpringBootTest(
+    properties = {
+      "teachmate.events.kafka.enabled=true",
+      "teachmate.events.kafka.fixed-delay=PT0.1S"
+    })
+class KafkaOutboxIntegrationTests {
+  private static final String TOPIC = "teachmate.domain-events.v1";
+  private static final String DEAD_LETTER_TOPIC = "teachmate.domain-events.dlt.v1";
+
+  static final KafkaContainer KAFKA = kafka();
+
+  private static KafkaContainer kafka() {
+    var container = new KafkaContainer(DockerImageName.parse("apache/kafka-native:4.1.0"));
+    container.start();
+    return container;
+  }
+
+  @DynamicPropertySource
+  static void kafkaProperties(DynamicPropertyRegistry properties) {
+    properties.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+  }
+
+  @Autowired DomainEventPublisher events;
+
+  @Autowired JdbcTemplate jdbc;
+
+  @Autowired ObjectMapper json;
+
+  @Test
+  void publishesCommittedOutboxEventToKafkaWithTenantPartitionKey() throws Exception {
+    var tenantId = UUID.randomUUID();
+    var aggregateId = UUID.randomUUID();
+    var eventId = UUID.randomUUID();
+    var now = Instant.now();
+    events.publish(
+        new DomainEventEnvelope(
+            eventId,
+            "classroom.created",
+            1,
+            tenantId,
+            aggregateId,
+            now,
+            now,
+            UUID.randomUUID().toString(),
+            null,
+            "core-service",
+            Map.of(
+                "classroomId",
+                aggregateId.toString(),
+                "createdBy",
+                UUID.randomUUID().toString(),
+                "name",
+                "Kafka test")));
+
+    var properties = KafkaTestUtils.consumerProps(KAFKA.getBootstrapServers(), "outbox-test", true);
+    properties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+    try (var consumer =
+        new DefaultKafkaConsumerFactory<String, String>(
+                properties, new StringDeserializer(), new StringDeserializer())
+            .createConsumer()) {
+      consumer.subscribe(java.util.List.of(TOPIC));
+      var record = KafkaTestUtils.getSingleRecord(consumer, TOPIC, Duration.ofSeconds(20));
+      var envelope = json.readTree(record.value());
+      assertThat(record.key()).isEqualTo(tenantId.toString());
+      assertThat(envelope.path("eventId").asText()).isEqualTo(eventId.toString());
+      assertThat(envelope.path("tenantId").asText()).isEqualTo(tenantId.toString());
+    }
+
+    awaitPublished(eventId);
+  }
+
+  @Test
+  void publishesExhaustedEventToDeadLetterTopic() throws Exception {
+    var eventId = UUID.randomUUID();
+    var tenantId = UUID.randomUUID();
+    var aggregateId = UUID.randomUUID();
+    var now = Instant.now();
+    var payload =
+        json.writeValueAsString(
+            new DomainEventEnvelope(
+                eventId,
+                "classroom.created",
+                1,
+                tenantId,
+                aggregateId,
+                now,
+                now,
+                UUID.randomUUID().toString(),
+                null,
+                "core-service",
+                Map.of("classroomId", aggregateId.toString())));
+    jdbc.update(
+        """
+        INSERT INTO platform.domain_event_outbox (
+          event_id, topic, partition_key, event_type, tenant_id, aggregate_id, payload,
+          status, attempts, next_attempt_at, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', 10, ?, ?)
+        """,
+        eventId,
+        TOPIC,
+        tenantId.toString(),
+        "classroom.created",
+        tenantId,
+        aggregateId,
+        payload,
+        Timestamp.from(now),
+        Timestamp.from(now));
+
+    var properties =
+        KafkaTestUtils.consumerProps(KAFKA.getBootstrapServers(), "outbox-dlt-" + eventId, true);
+    properties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+    try (var consumer =
+        new DefaultKafkaConsumerFactory<String, String>(
+                properties, new StringDeserializer(), new StringDeserializer())
+            .createConsumer()) {
+      consumer.subscribe(java.util.List.of(DEAD_LETTER_TOPIC));
+      var record =
+          KafkaTestUtils.getSingleRecord(consumer, DEAD_LETTER_TOPIC, Duration.ofSeconds(20));
+      assertThat(record.key()).isEqualTo(tenantId.toString());
+      assertThat(json.readTree(record.value()).path("eventId").asText())
+          .isEqualTo(eventId.toString());
+    }
+
+    awaitStatus(eventId, "DEAD_LETTERED");
+  }
+
+  private void awaitPublished(UUID eventId) throws InterruptedException {
+    awaitStatus(eventId, "PUBLISHED");
+  }
+
+  private void awaitStatus(UUID eventId, String expectedStatus) throws InterruptedException {
+    for (int attempt = 0; attempt < 100; attempt++) {
+      var status =
+          jdbc.queryForObject(
+              "SELECT status FROM platform.domain_event_outbox WHERE event_id = ?",
+              String.class,
+              eventId);
+      if (expectedStatus.equals(status)) return;
+      Thread.sleep(50);
+    }
+    throw new AssertionError("Outbox event was not marked " + expectedStatus);
+  }
+}

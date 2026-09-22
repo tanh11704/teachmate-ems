@@ -1,6 +1,7 @@
 package com.ems.teachmate.identity.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.identity.application.port.out.RefreshTokenStore;
+import com.ems.teachmate.identity.domain.exception.RefreshTokenConcurrencyException;
 import com.ems.teachmate.identity.domain.model.RefreshToken;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.mapper.RefreshTokenMapper;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaRefreshTokenRepository;
@@ -29,7 +30,7 @@ class JpaRefreshTokenStore implements RefreshTokenStore {
   @Override
   public void markRotated(UUID tokenId, Instant usedAt, UUID replacementId) {
     if (repository.markRotated(tokenId, usedAt, replacementId) != 1)
-      throw new IllegalStateException("Refresh token đã được xử lý đồng thời.");
+      throw new RefreshTokenConcurrencyException();
   }
 
   @Override
