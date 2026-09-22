@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hasPermission, hasPortalAccess, isSessionValid, requestSession } from "./index";
+import {
+  hasPermission,
+  hasPortalAccess,
+  isSessionValid,
+  refreshSession,
+  requestLogout,
+  requestSession,
+} from "./index";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -68,6 +75,35 @@ describe("requestSession", () => {
         workspace: "STUDENT",
       }),
     ).rejects.toThrow("Email hoặc mật khẩu không đúng.");
+  });
+});
+
+describe("refresh-token client", () => {
+  it("uses credentialed requests without exposing a refresh token", async () => {
+    const session = {
+      accessToken: "rotated-token",
+      expiresAt: "2099-01-01T00:15:00Z",
+      user: { id: "user", email: "user@example.test", memberships: [] },
+    };
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(session) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(refreshSession("https://api.example.test")).resolves.toEqual(session);
+    expect(fetchMock).toHaveBeenCalledWith("https://api.example.test/api/v1/auth/refresh", {
+      method: "POST",
+      credentials: "include",
+    });
+  });
+
+  it("clears the server-side session through a credentialed logout", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await requestLogout("https://api.example.test");
+    expect(fetchMock).toHaveBeenCalledWith("https://api.example.test/api/v1/auth/logout", {
+      method: "POST",
+      credentials: "include",
+    });
   });
 });
 

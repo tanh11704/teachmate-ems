@@ -83,7 +83,9 @@ class SecurityConfiguration {
                         apiPrefix + "/auth/register",
                         apiPrefix + "/auth/login",
                         apiPrefix + "/auth/google",
-                        apiPrefix + "/auth/token")
+                        apiPrefix + "/auth/token",
+                        apiPrefix + "/auth/refresh",
+                        apiPrefix + "/auth/logout")
                     .permitAll()
                     .requestMatchers("/actuator/health", "/actuator/health/**", "/error")
                     .permitAll()
@@ -114,6 +116,7 @@ class SecurityConfiguration {
     config.setAllowedMethods(List.of("GET", "POST", "PUT", "OPTIONS"));
     config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-ID"));
     config.setExposedHeaders(List.of("X-Correlation-ID"));
+    config.setAllowCredentials(true);
     var source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration(apiPrefix + "/**", config);
     return source;

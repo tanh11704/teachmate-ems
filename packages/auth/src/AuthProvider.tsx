@@ -7,6 +7,8 @@ import {
   hasPortalAccess,
   availablePortals,
   portalName,
+  refreshSession,
+  requestLogout,
   type AuthMode,
   type LoginSession,
   type Workspace,
@@ -58,19 +60,49 @@ export function AuthProvider({
   );
 
   useEffect(() => {
+    const isAuthorizationCallback =
+      window.location.pathname.endsWith("/auth/callback") &&
+      new URLSearchParams(window.location.search).has("code");
+    if (isAuthorizationCallback) return;
+    let active = true;
+    void refreshSession(baseUrl)
+      .then((next) => {
+        if (!active) return;
+        if (enforcePortalAccess) ensurePortalAccess(next, workspace);
+        setSession(next);
+      })
+      .catch(() => {
+        if (active && session && Date.parse(session.expiresAt) <= Date.now()) setSession(null);
+      });
+    return () => {
+      active = false;
+    };
+    // Refresh once when this provider is mounted; scheduled rotation is handled below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baseUrl, enforcePortalAccess, workspace]);
+
+  useEffect(() => {
     if (!session) {
       window.sessionStorage.removeItem(storageKey);
       return;
     }
     window.sessionStorage.setItem(storageKey, JSON.stringify(session));
-    const remaining = Date.parse(session.expiresAt) - Date.now();
+    const applyRefreshedSession = (next: LoginSession) => {
+      if (enforcePortalAccess) ensurePortalAccess(next, workspace);
+      setSession(next);
+    };
+    const expireSession = () => setSession(null);
+    const remaining = Date.parse(session.expiresAt) - Date.now() - 30_000;
     if (remaining <= 0) {
-      setSession(null);
+      void refreshSession(baseUrl).then(applyRefreshedSession).catch(expireSession);
       return;
     }
-    const timeout = window.setTimeout(() => setSession(null), remaining);
+    const timeout = window.setTimeout(
+      () => void refreshSession(baseUrl).then(applyRefreshedSession).catch(expireSession),
+      remaining,
+    );
     return () => window.clearTimeout(timeout);
-  }, [session, storageKey]);
+  }, [baseUrl, enforcePortalAccess, session, storageKey, workspace]);
 
   async function authenticate(mode: AuthMode, email: string, password: string) {
     const next = await requestSession(baseUrl, mode, { email, password, workspace });
@@ -98,7 +130,10 @@ export function AuthProvider({
         authenticateWithGoogle,
         completeAuthorization,
         googleClientId,
-        logout: () => setSession(null),
+        logout: () => {
+          setSession(null);
+          void requestLogout(baseUrl);
+        },
       }}
     >
       {children}

@@ -119,6 +119,37 @@ class AuthJourneyTests {
   }
 
   @Test
+  void refreshTokenIsHttpOnlyRotatedAndReuseRevokesTheWholeFamily() throws Exception {
+    var email = "refresh-" + UUID.randomUUID() + "@example.test";
+    var login = post("register", body(email, "long-test-password-123", "LEARNING"));
+    var firstCookie = cookie(login);
+    assertThat(login.headers().firstValue("Set-Cookie").orElseThrow())
+        .contains("HttpOnly", "SameSite=Strict", "Path=/api/v1/auth");
+    assertThat(login.body()).doesNotContain("refreshToken", firstCookie);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM identity.refresh_tokens WHERE account_id = ?",
+                Integer.class,
+                UUID.fromString(json.readTree(login.body()).path("user").path("id").asText())))
+        .isEqualTo(1);
+
+    var refreshed = postWithCookie("refresh", firstCookie);
+    assertThat(refreshed.statusCode()).isEqualTo(200);
+    var rotatedCookie = cookie(refreshed);
+    assertThat(rotatedCookie).isNotEqualTo(firstCookie);
+
+    assertThat(postWithCookie("refresh", firstCookie).statusCode()).isEqualTo(401);
+    assertThat(postWithCookie("refresh", rotatedCookie).statusCode()).isEqualTo(401);
+
+    var freshLogin = post("login", body(email, "long-test-password-123", "LEARNING"));
+    var logoutCookie = cookie(freshLogin);
+    var logout = postWithCookie("logout", logoutCookie);
+    assertThat(logout.statusCode()).isEqualTo(204);
+    assertThat(logout.headers().firstValue("Set-Cookie").orElseThrow()).contains("Max-Age=0");
+    assertThat(postWithCookie("refresh", logoutCookie).statusCode()).isEqualTo(401);
+  }
+
+  @Test
   void systemAdministratorCanEditRoleAndAccountPermissionsStoredInDatabase() throws Exception {
     var email = "parent-rbac-" + UUID.randomUUID() + "@example.test";
     var password = "long-test-password-123";
@@ -250,6 +281,19 @@ class AuthJourneyTests {
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build();
     return client.send(request, HttpResponse.BodyHandlers.ofString());
+  }
+
+  private HttpResponse<String> postWithCookie(String endpoint, String cookie) throws Exception {
+    var request =
+        HttpRequest.newBuilder(uri(endpoint))
+            .header("Cookie", cookie)
+            .POST(HttpRequest.BodyPublishers.noBody())
+            .build();
+    return client.send(request, HttpResponse.BodyHandlers.ofString());
+  }
+
+  private String cookie(HttpResponse<String> response) {
+    return response.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
   }
 
   private HttpResponse<String> get(String endpoint, String token) throws Exception {

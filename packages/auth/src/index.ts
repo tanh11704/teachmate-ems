@@ -40,6 +40,7 @@ export async function requestSession(
   try {
     response = await fetch(`${baseUrl}/api/v1/auth/${mode}`, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
         mode === "login"
@@ -117,6 +118,7 @@ export async function requestPortalRedirect(
 ): Promise<string> {
   const response = await fetch(`${baseUrl}/api/v1/auth/authorization-codes`, {
     method: "POST",
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${accessToken}`,
@@ -135,6 +137,7 @@ export async function exchangeAuthorizationCode(
 ): Promise<LoginSession> {
   const response = await fetch(`${baseUrl}/api/v1/auth/token`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code, redirectUri }),
   });
@@ -152,9 +155,35 @@ export async function requestGoogleSession(
   }
   const response = await fetch(`${baseUrl}/api/v1/auth/google`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ credential, intent: onboardingIntent[workspace] }),
   });
   if (!response.ok) throw new Error("Không thể đăng nhập bằng Google.");
   return (await response.json()) as LoginSession;
+}
+
+const refreshRequests = new Map<string, Promise<LoginSession>>();
+
+export function refreshSession(baseUrl: string): Promise<LoginSession> {
+  const existing = refreshRequests.get(baseUrl);
+  if (existing) return existing;
+  const request = fetch(`${baseUrl}/api/v1/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+  }).then(async (response) => {
+    if (!response.ok) throw new Error("Phiên đăng nhập đã hết hạn.");
+    return (await response.json()) as LoginSession;
+  });
+  refreshRequests.set(baseUrl, request);
+  const release = () => globalThis.setTimeout(() => refreshRequests.delete(baseUrl), 1_000);
+  void request.then(release, release);
+  return request;
+}
+
+export async function requestLogout(baseUrl: string) {
+  await fetch(`${baseUrl}/api/v1/auth/logout`, {
+    method: "POST",
+    credentials: "include",
+  });
 }

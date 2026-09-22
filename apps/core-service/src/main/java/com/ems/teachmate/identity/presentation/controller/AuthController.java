@@ -9,8 +9,11 @@ import com.ems.teachmate.identity.application.port.in.AuthUseCase;
 import com.ems.teachmate.identity.application.query.AccountView;
 import com.ems.teachmate.identity.application.query.AuthSession;
 import com.ems.teachmate.identity.application.query.AuthorizationRedirect;
+import com.ems.teachmate.identity.application.query.IssuedAuthSession;
 import com.ems.teachmate.identity.domain.model.OnboardingIntent;
 import com.ems.teachmate.identity.domain.model.Portal;
+import com.ems.teachmate.identity.infrastructure.security.web.RefreshTokenCookieFactory;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -18,7 +21,9 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -34,22 +39,28 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AuthController {
   private final AuthUseCase auth;
+  private final RefreshTokenCookieFactory refreshCookies;
 
   @PostMapping("/register")
   @ResponseStatus(HttpStatus.CREATED)
-  AuthSession register(@Valid @RequestBody RegisterRequest request) {
-    return auth.register(
-        new RegisterAccountCommand(request.email(), request.password(), request.intent()));
+  ResponseEntity<AuthSession> register(@Valid @RequestBody RegisterRequest request) {
+    return response(
+        auth.register(
+            new RegisterAccountCommand(request.email(), request.password(), request.intent())),
+        HttpStatus.CREATED);
   }
 
   @PostMapping("/login")
-  AuthSession login(@Valid @RequestBody LoginRequest request) {
-    return auth.login(new LoginCommand(request.email(), request.password()));
+  ResponseEntity<AuthSession> login(@Valid @RequestBody LoginRequest request) {
+    return response(
+        auth.login(new LoginCommand(request.email(), request.password())), HttpStatus.OK);
   }
 
   @PostMapping("/google")
-  AuthSession google(@Valid @RequestBody GoogleLoginRequest request) {
-    return auth.loginWithGoogle(new GoogleLoginCommand(request.credential(), request.intent()));
+  ResponseEntity<AuthSession> google(@Valid @RequestBody GoogleLoginRequest request) {
+    return response(
+        auth.loginWithGoogle(new GoogleLoginCommand(request.credential(), request.intent())),
+        HttpStatus.OK);
   }
 
   @GetMapping("/me")
@@ -68,9 +79,33 @@ public class AuthController {
   }
 
   @PostMapping("/token")
-  AuthSession exchange(@Valid @RequestBody AuthorizationCodeExchangeRequest request) {
-    return auth.exchangeAuthorizationCode(
-        new ExchangeAuthorizationCodeCommand(request.code(), request.redirectUri()));
+  ResponseEntity<AuthSession> exchange(
+      @Valid @RequestBody AuthorizationCodeExchangeRequest request) {
+    return response(
+        auth.exchangeAuthorizationCode(
+            new ExchangeAuthorizationCodeCommand(request.code(), request.redirectUri())),
+        HttpStatus.OK);
+  }
+
+  @PostMapping("/refresh")
+  ResponseEntity<AuthSession> refresh(HttpServletRequest request) {
+    return response(auth.refresh(refreshCookies.read(request)), HttpStatus.OK);
+  }
+
+  @PostMapping("/logout")
+  ResponseEntity<Void> logout(HttpServletRequest request) {
+    auth.logout(refreshCookies.read(request));
+    return ResponseEntity.noContent()
+        .header(HttpHeaders.SET_COOKIE, refreshCookies.clear().toString())
+        .build();
+  }
+
+  private ResponseEntity<AuthSession> response(IssuedAuthSession issued, HttpStatus status) {
+    return ResponseEntity.status(status)
+        .header(
+            HttpHeaders.SET_COOKIE,
+            refreshCookies.issue(issued.refreshToken(), issued.refreshTokenExpiresAt()).toString())
+        .body(issued.session());
   }
 
   record RegisterRequest(
