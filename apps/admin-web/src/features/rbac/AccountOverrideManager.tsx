@@ -15,6 +15,7 @@ export function AccountOverrideManager({
   const [workspaceId, setWorkspaceId] = useState("");
   const [effects, setEffects] = useState<Record<string, "DEFAULT" | "GRANT" | "DENY">>({});
   const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
   const selectedWorkspace = account?.workspaces.find((workspace) => workspace.id === workspaceId);
 
   function isEffective(permissionCode: string) {
@@ -26,17 +27,29 @@ export function AccountOverrideManager({
 
   async function find(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = await searchAccounts(token, email);
-    setResults(values);
-    setNotice(values.length ? `Tìm thấy ${values.length} tài khoản.` : "Không tìm thấy tài khoản.");
+    setError("");
+    try {
+      const values = await searchAccounts(token, email);
+      setResults(values);
+      setNotice(
+        values.length ? `Tìm thấy ${values.length} tài khoản.` : "Không tìm thấy tài khoản.",
+      );
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
   }
 
   async function selectWorkspace(nextAccount: AccountTarget, nextWorkspaceId: string) {
-    setAccount(nextAccount);
-    setWorkspaceId(nextWorkspaceId);
-    const values = await getAccountOverrides(token, nextAccount.id, nextWorkspaceId);
-    setEffects(Object.fromEntries(values.map((value) => [value.permissionCode, value.effect])));
-    setNotice("Đã tải override hiện tại.");
+    setError("");
+    try {
+      setAccount(nextAccount);
+      setWorkspaceId(nextWorkspaceId);
+      const values = await getAccountOverrides(token, nextAccount.id, nextWorkspaceId);
+      setEffects(Object.fromEntries(values.map((value) => [value.permissionCode, value.effect])));
+      setNotice("Đã tải override hiện tại.");
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
   }
 
   async function save() {
@@ -47,8 +60,13 @@ export function AccountOverrideManager({
       .filter(([, effect]) => effect === "DENY")
       .map(([code]) => code);
     if (!account) return;
-    await saveAccountOverrides(token, account.id, workspaceId, grants, denies);
-    setNotice("Đã lưu override theo account và workspace.");
+    setError("");
+    try {
+      await saveAccountOverrides(token, account.id, workspaceId, grants, denies);
+      setNotice("Đã lưu override theo account và workspace.");
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
   }
 
   return (
@@ -73,6 +91,7 @@ export function AccountOverrideManager({
         </button>
       </form>
       {notice && <p className="mt-4 text-sm text-emerald-700">{notice}</p>}
+      {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
       {results.length > 0 && (
         <div className="mt-4 grid gap-3">
           {results.map((result) => (
@@ -154,4 +173,8 @@ export function AccountOverrideManager({
       </button>
     </section>
   );
+}
+
+function messageOf(reason: unknown) {
+  return reason instanceof Error ? reason.message : "Đã có lỗi xảy ra. Vui lòng thử lại.";
 }

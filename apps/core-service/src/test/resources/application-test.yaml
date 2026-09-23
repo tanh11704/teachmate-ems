@@ -1,0 +1,11 @@
+teachmate:
+  api-protection:
+    rate-limit:
+      provider: memory
+      general-capacity: 10000
+      auth-capacity: 10000
+
+management:
+  health:
+    redis:
+      enabled: false

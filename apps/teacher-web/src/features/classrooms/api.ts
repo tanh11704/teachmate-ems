@@ -1,4 +1,5 @@
 import type { LoginSession } from "@teachmate/auth";
+import { requestApi } from "@teachmate/api-client";
 
 export type Classroom = {
   id: string;
@@ -22,14 +23,12 @@ export async function listClassrooms(
   session: LoginSession,
   workspaceId: string,
 ): Promise<Classroom[]> {
-  const response = await fetch(`${baseUrl}/api/v1/classrooms`, {
+  return requestApi<Classroom[]>(baseUrl, "/api/v1/classrooms", {
     headers: {
       Authorization: `Bearer ${session.accessToken}`,
       "X-Tenant-Id": workspaceId,
     },
   });
-  if (!response.ok) throw new Error("Không thể tải danh sách lớp học.");
-  return (await response.json()) as Classroom[];
 }
 
 export async function createClassroom(
@@ -38,7 +37,7 @@ export async function createClassroom(
   tenantId: string,
   input: CreateClassroomInput,
 ): Promise<Classroom> {
-  const response = await fetch(`${baseUrl}/api/v1/classrooms`, {
+  return requestApi<Classroom>(baseUrl, "/api/v1/classrooms", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${session.accessToken}`,
@@ -48,6 +47,4 @@ export async function createClassroom(
     },
     body: JSON.stringify(input),
   });
-  if (!response.ok) throw new Error("Không thể tạo lớp học. Vui lòng kiểm tra lại thông tin.");
-  return (await response.json()) as Classroom;
 }

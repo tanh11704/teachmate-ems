@@ -16,6 +16,7 @@
     "@types/react": "^19.3.0"
   },
   "dependencies": {
+    "@teachmate/api-client": "workspace:*",
     "@fortawesome/free-solid-svg-icons": "^7.3.1",
     "@fortawesome/react-fontawesome": "^3.5.0"
   }

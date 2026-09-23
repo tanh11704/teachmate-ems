@@ -5,7 +5,7 @@ TeachMate EMS là nền tảng quản lý học tập và đánh giá, được 
 ## Công nghệ chính
 
 - Java 21, Spring Boot 4.1, Spring Modulith, Spring Security
-- PostgreSQL, Flyway, Testcontainers
+- PostgreSQL, Redis, Flyway, Testcontainers
 - Micrometer, OpenTelemetry tracing, Prometheus metrics, ECS JSON logs
 - React 19, TypeScript, Vite 7, Tailwind CSS 4
 - pnpm workspace
@@ -72,7 +72,7 @@ cd teachmate-ems
 make dev
 ```
 
-Lệnh này tạo `.env` với mật khẩu PostgreSQL ngẫu nhiên (chỉ khi chưa có), tạo cấu hình backend local không được Git theo dõi, cài dependency đúng phiên bản lockfile, đợi PostgreSQL sẵn sàng rồi chạy backend và cả ba web. Truy cập backend tại `http://localhost:8080`, teacher web tại `http://localhost:5173`, student web tại `http://localhost:5174` và parent web tại `http://localhost:5175`. Nhấn `Ctrl+C` để dừng các ứng dụng; `make down` dừng PostgreSQL nhưng giữ dữ liệu.
+Lệnh này tạo `.env` với mật khẩu PostgreSQL và Redis ngẫu nhiên (chỉ khi chưa có), tạo cấu hình backend local không được Git theo dõi, cài dependency đúng phiên bản lockfile, đợi PostgreSQL và Redis sẵn sàng rồi chạy backend cùng các web. Truy cập backend tại `http://localhost:8080`, auth web tại `http://localhost:5176`, teacher web tại `http://localhost:5173`, student web tại `http://localhost:5174`, parent web tại `http://localhost:5175` và admin web tại `http://localhost:5177`. Nhấn `Ctrl+C` để dừng các ứng dụng; `make down` dừng hạ tầng local nhưng giữ dữ liệu.
 
 Yêu cầu: JDK 21, Node.js 22+, pnpm 10.17.1, Docker Compose và Docker engine đang chạy. Nếu máy chưa có pnpm, chạy `corepack enable` hoặc cài phiên bản được khai báo trong `package.json`. Xem [hướng dẫn local](docs/14_LOCAL_ENVIRONMENT.md) để kiểm tra môi trường, cấu hình tùy chỉnh và xử lý lỗi.
 
@@ -80,7 +80,10 @@ Yêu cầu: JDK 21, Node.js 22+, pnpm 10.17.1, Docker Compose và Docker engine 
 
 Backend có health, metrics và trace/correlation ID; xem [hướng dẫn observability](docs/15_OBSERVABILITY.md) để cấu hình OTLP và bảo vệ endpoint giám sát.
 
-Để khởi động thêm Redis, Kafka, ClickHouse, MinIO, OpenSearch và bộ giám sát local, dùng `make stack`. Các dịch vụ này là profile tùy chọn và không chạy trong `make dev`; xem [hướng dẫn Compose stack](docs/16_COMPOSE_STACK.md).
+`make dev` khởi động PostgreSQL và Redis; Redis lưu rate-limit counter dùng chung. Dùng `make stack`
+khi cần chạy thêm Kafka cho transactional outbox; dùng `make stack-observability` khi cần cả Kafka,
+Prometheus, Grafana và Jaeger. ClickHouse, MinIO và OpenSearch hiện bị tắt vì chưa có feature runtime
+sử dụng chúng.
 
 ## Cài dependency cho từng web
 

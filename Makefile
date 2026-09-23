@@ -1,20 +1,23 @@
-.PHONY: bootstrap setup dev dev-infra stack stack-down backend auth-web admin-web teacher-web student-web parent-web test-backend build-web format check down
+.PHONY: bootstrap setup dev dev-infra stack stack-observability stack-down backend auth-web admin-web teacher-web student-web parent-web test-backend build-web format check down
 
 bootstrap:
 	node scripts/bootstrap-local.mjs
 
 setup: bootstrap
 	pnpm install --frozen-lockfile
-	docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache up -d --wait
 
 dev: setup
 	node scripts/run-local.mjs
 
 dev-infra: bootstrap
-	docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache up -d --wait
 
 stack: bootstrap
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability up -d --wait
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events up -d --wait
+
+stack-observability: bootstrap
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile observability up -d --wait
 
 stack-down:
 	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down

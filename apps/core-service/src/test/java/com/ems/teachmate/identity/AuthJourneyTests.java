@@ -47,9 +47,9 @@ class AuthJourneyTests {
     var password = "long-test-password-123";
     var registration = post("register", body(email.toUpperCase(), password, "TEACHING"));
     assertThat(registration.statusCode()).isEqualTo(201);
-    var registered = json.readTree(registration.body());
-    assertThat(registered.path("user").path("email").asText()).isEqualTo(email);
-    assertThat(registered.path("user").path("memberships").get(0).path("roles").get(0).asText())
+    var registered = json.readTree(registration.body()).path("data");
+    assertThat(registered.path("user").path("email").asString()).isEqualTo(email);
+    assertThat(registered.path("user").path("memberships").get(0).path("roles").get(0).asString())
         .isEqualTo("TEACHER");
     assertThat(registered.path("user").path("memberships").get(0).path("permissions").toString())
         .contains("CLASSROOM_MANAGE");
@@ -73,14 +73,15 @@ class AuthJourneyTests {
 
     var login = post("login", body(email, password, "TEACHING"));
     assertThat(login.statusCode()).isEqualTo(200);
-    var token = json.readTree(login.body()).path("accessToken").asText();
+    var token = json.readTree(login.body()).path("data").path("accessToken").asString();
     var authorization =
         postAuthenticated(
             "authorization-codes",
             "{\"portal\":\"EDUCATOR\",\"redirectUri\":\"http://localhost:5173/auth/callback\"}",
             token);
     assertThat(authorization.statusCode()).isEqualTo(200);
-    var redirectUrl = json.readTree(authorization.body()).path("redirectUrl").asText();
+    var redirectUrl =
+        json.readTree(authorization.body()).path("data").path("redirectUrl").asString();
     var code = URI.create(redirectUrl).getQuery().substring("code=".length());
     var exchange =
         post(
@@ -97,12 +98,12 @@ class AuthJourneyTests {
         .isEqualTo(401);
     var me = get("me", token);
     assertThat(me.statusCode()).isEqualTo(200);
-    assertThat(json.readTree(me.body()).path("email").asText()).isEqualTo(email);
+    assertThat(json.readTree(me.body()).path("data").path("email").asString()).isEqualTo(email);
     assertThat(get("me", null).statusCode()).isEqualTo(401);
     var tampered = get("me", token + "tampered");
     assertThat(tampered.statusCode()).isEqualTo(401);
-    assertThat(json.readTree(tampered.body()).path("title").asText()).isEqualTo("Chưa xác thực");
-    assertThat(json.readTree(tampered.body()).path("detail").asText())
+    assertThat(json.readTree(tampered.body()).path("title").asString()).isEqualTo("Chưa xác thực");
+    assertThat(json.readTree(tampered.body()).path("detail").asString())
         .contains("access token hợp lệ");
   }
 
@@ -113,8 +114,8 @@ class AuthJourneyTests {
 
     var response = get("me", token);
     assertThat(response.statusCode()).isEqualTo(403);
-    assertThat(json.readTree(response.body()).path("code").asText()).isEqualTo("ACCESS_DENIED");
-    assertThat(json.readTree(response.body()).path("title").asText())
+    assertThat(json.readTree(response.body()).path("code").asString()).isEqualTo("ACCESS_DENIED");
+    assertThat(json.readTree(response.body()).path("title").asString())
         .isEqualTo("Không có quyền truy cập");
   }
 
@@ -130,7 +131,8 @@ class AuthJourneyTests {
             jdbc.queryForObject(
                 "SELECT COUNT(*) FROM identity.refresh_tokens WHERE account_id = ?",
                 Integer.class,
-                UUID.fromString(json.readTree(login.body()).path("user").path("id").asText())))
+                UUID.fromString(
+                    json.readTree(login.body()).path("data").path("user").path("id").asString())))
         .isEqualTo(1);
 
     var refreshed = postWithCookie("refresh", firstCookie);
@@ -154,12 +156,12 @@ class AuthJourneyTests {
     var email = "parent-rbac-" + UUID.randomUUID() + "@example.test";
     var password = "long-test-password-123";
     var registration = post("register", body(email, password, "PARENTING"));
-    var registered = json.readTree(registration.body());
-    var accountId = UUID.fromString(registered.path("user").path("id").asText());
+    var registered = json.readTree(registration.body()).path("data");
+    var accountId = UUID.fromString(registered.path("user").path("id").asString());
     var workspaceId =
         UUID.fromString(
-            registered.path("user").path("memberships").get(0).path("workspaceId").asText());
-    var parentToken = registered.path("accessToken").asText();
+            registered.path("user").path("memberships").get(0).path("workspaceId").asString());
+    var parentToken = registered.path("accessToken").asString();
     assertThat(getPath("/api/v1/rbac/permissions", parentToken).statusCode()).isEqualTo(403);
 
     var adminToken =
@@ -177,8 +179,9 @@ class AuthJourneyTests {
     var currentReviewer = getPath("/api/v1/rbac/roles/REVIEWER/permissions", adminToken);
     var original = new LinkedHashSet<String>();
     json.readTree(currentReviewer.body())
+        .path("data")
         .path("permissions")
-        .forEach(value -> original.add(value.asText()));
+        .forEach(value -> original.add(value.asString()));
     var changed = new LinkedHashSet<>(original);
     changed.add("OWN_PROGRESS_READ");
     try {
@@ -214,6 +217,7 @@ class AuthJourneyTests {
     var nextLogin = post("login", body(email, password, "PARENTING"));
     var effective =
         json.readTree(nextLogin.body())
+            .path("data")
             .path("user")
             .path("memberships")
             .get(0)
@@ -228,11 +232,11 @@ class AuthJourneyTests {
     var email = "student-" + UUID.randomUUID() + "@example.test";
     var invalidPassword = post("register", body(email, "short", "LEARNING"));
     assertThat(invalidPassword.statusCode()).isEqualTo(422);
-    assertThat(json.readTree(invalidPassword.body()).path("errors").get(0).path("field").asText())
+    assertThat(json.readTree(invalidPassword.body()).path("errors").get(0).path("field").asString())
         .isEqualTo("/password");
     var invalidEmail = post("register", body("invalid", "long-test-password-123", "LEARNING"));
     assertThat(invalidEmail.statusCode()).isEqualTo(422);
-    assertThat(json.readTree(invalidEmail.body()).path("errors").get(0).path("code").asText())
+    assertThat(json.readTree(invalidEmail.body()).path("errors").get(0).path("code").asString())
         .isEqualTo("INVALID_FORMAT");
     assertThat(post("register", body(email, "long-test-password-123", "ADMIN")).statusCode())
         .isEqualTo(400);
@@ -245,22 +249,23 @@ class AuthJourneyTests {
     var unknownUser = post("login", body("unknown@example.test", "wrong-password", "LEARNING"));
     assertThat(wrongPassword.statusCode()).isEqualTo(401);
     assertThat(unknownUser.statusCode()).isEqualTo(401);
-    assertThat(json.readTree(wrongPassword.body()).path("code").asText())
+    assertThat(json.readTree(wrongPassword.body()).path("code").asString())
         .isEqualTo("INVALID_CREDENTIALS");
-    assertThat(json.readTree(wrongPassword.body()).path("title").asText())
+    assertThat(json.readTree(wrongPassword.body()).path("title").asString())
         .isEqualTo("Thông tin đăng nhập không hợp lệ");
-    assertThat(json.readTree(unknownUser.body()).path("code").asText())
+    assertThat(json.readTree(unknownUser.body()).path("code").asString())
         .isEqualTo("INVALID_CREDENTIALS");
     var otherPortal = post("login", body(email, "long-test-password-123", "PARENTING"));
     assertThat(otherPortal.statusCode()).isEqualTo(200);
     assertThat(
             json.readTree(otherPortal.body())
+                .path("data")
                 .path("user")
                 .path("memberships")
                 .get(0)
                 .path("roles")
                 .get(0)
-                .asText())
+                .asString())
         .isEqualTo("STUDENT");
   }
 

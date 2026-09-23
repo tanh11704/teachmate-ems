@@ -32,6 +32,9 @@ importers:
 
   apps/admin-web:
     dependencies:
+      '@teachmate/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@teachmate/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -363,6 +366,9 @@ importers:
       '@fortawesome/react-fontawesome':
         specifier: ^3.5.0
         version: 3.5.0(@fortawesome/fontawesome-svg-core@7.3.1)(react@19.3.0)
+      '@teachmate/api-client':
+        specifier: workspace:*
+        version: link:../api-client
       framer-motion:
         specifier: '>=13'
         version: 13.4.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

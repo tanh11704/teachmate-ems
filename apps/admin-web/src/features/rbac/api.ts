@@ -1,3 +1,5 @@
+import { requestApi } from "@teachmate/api-client";
+
 export type Portal = "EDUCATOR" | "STUDENT" | "PARENT" | "ADMIN";
 export type RoleDefinition = {
   code: string;
@@ -9,19 +11,14 @@ export type RoleDefinition = {
 export type PermissionDefinition = { code: string; name: string; description: string };
 
 async function request<T>(path: string, token: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(
-    `${import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080"}${path}`,
-    {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-        ...init?.headers,
-      },
+  return requestApi<T>(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080", path, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      ...init?.headers,
     },
-  );
-  if (!response.ok) throw new Error("Không thể cập nhật dữ liệu phân quyền.");
-  return response.json() as Promise<T>;
+  });
 }
 
 export const listRoles = (token: string) => request<RoleDefinition[]>("/api/v1/rbac/roles", token);

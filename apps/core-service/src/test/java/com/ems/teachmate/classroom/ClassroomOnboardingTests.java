@@ -36,10 +36,10 @@ class ClassroomOnboardingTests {
     var email = "first-class-" + UUID.randomUUID() + "@example.test";
     var registration = registerTeacher(email);
     assertThat(registration.statusCode()).isEqualTo(201);
-    var session = json.readTree(registration.body());
-    var token = session.path("accessToken").asText();
+    var session = json.readTree(registration.body()).path("data");
+    var token = session.path("accessToken").asString();
     var workspace = session.path("user").path("memberships").get(0);
-    var workspaceId = workspace.path("workspaceId").asText();
+    var workspaceId = workspace.path("workspaceId").asString();
     assertThat(workspace.path("roles").toString()).contains("TEACHER");
     assertThat(
             jdbc.queryForObject(
@@ -55,10 +55,10 @@ class ClassroomOnboardingTests {
             token,
             workspaceId);
     assertThat(created.statusCode()).isEqualTo(201);
-    var classroom = json.readTree(created.body());
-    assertThat(classroom.path("name").asText()).isEqualTo("Toán 12A1");
-    assertThat(classroom.path("workspaceId").asText()).isEqualTo(workspaceId);
-    assertThat(classroom.path("joinCode").asText()).matches("[A-Z2-9]{8}");
+    var classroom = json.readTree(created.body()).path("data");
+    assertThat(classroom.path("name").asString()).isEqualTo("Toán 12A1");
+    assertThat(classroom.path("workspaceId").asString()).isEqualTo(workspaceId);
+    assertThat(classroom.path("joinCode").asString()).matches("[A-Z2-9]{8}");
     assertThat(
             jdbc.queryForObject(
                 "SELECT COUNT(*) FROM classroom.classrooms WHERE workspace_id = ?::uuid",
@@ -68,20 +68,21 @@ class ClassroomOnboardingTests {
 
     var listed = get("/api/v1/classrooms", token, workspaceId);
     assertThat(listed.statusCode()).isEqualTo(200);
-    assertThat(listed.body()).contains("Toán 12A1", classroom.path("joinCode").asText());
+    assertThat(listed.body()).contains("Toán 12A1", classroom.path("joinCode").asString());
     var outboxEvent =
         jdbc.queryForMap(
             """
             SELECT event_type, tenant_id, aggregate_id, status, payload
             FROM platform.domain_event_outbox WHERE aggregate_id = ?::uuid
             """,
-            classroom.path("id").asText());
+            classroom.path("id").asString());
     assertThat(outboxEvent.get("event_type")).isEqualTo("classroom.created");
     assertThat(outboxEvent.get("tenant_id").toString()).isEqualTo(workspaceId);
-    assertThat(outboxEvent.get("aggregate_id").toString()).isEqualTo(classroom.path("id").asText());
+    assertThat(outboxEvent.get("aggregate_id").toString())
+        .isEqualTo(classroom.path("id").asString());
     assertThat(outboxEvent.get("status")).isEqualTo("PENDING");
     assertThat(outboxEvent.get("payload").toString())
-        .contains(workspaceId, classroom.path("id").asText());
+        .contains(workspaceId, classroom.path("id").asString());
   }
 
   @Test
@@ -94,16 +95,16 @@ class ClassroomOnboardingTests {
             "{\"name\":\"Lớp tenant A\",\"subject\":\"Vật lý\"}",
             first.token(),
             first.tenantId());
-    var classroomId = json.readTree(created.body()).path("id").asText();
+    var classroomId = json.readTree(created.body()).path("data").path("id").asString();
 
     var missingTenantHeader = get("/api/v1/classrooms", first.token(), null);
     assertThat(missingTenantHeader.statusCode()).isEqualTo(400);
-    assertThat(json.readTree(missingTenantHeader.body()).path("code").asText())
+    assertThat(json.readTree(missingTenantHeader.body()).path("code").asString())
         .isEqualTo("TENANT_CONTEXT_REQUIRED");
 
     var forgedTenantHeader = get("/api/v1/classrooms", first.token(), second.tenantId());
     assertThat(forgedTenantHeader.statusCode()).isEqualTo(403);
-    assertThat(json.readTree(forgedTenantHeader.body()).path("code").asText())
+    assertThat(json.readTree(forgedTenantHeader.body()).path("code").asString())
         .isEqualTo("CROSS_TENANT_ACCESS_DENIED");
 
     var directObjectReference =
@@ -123,10 +124,10 @@ class ClassroomOnboardingTests {
   }
 
   private Session session(HttpResponse<String> response) throws Exception {
-    var body = json.readTree(response.body());
+    var body = json.readTree(response.body()).path("data");
     return new Session(
-        body.path("accessToken").asText(),
-        body.path("user").path("memberships").get(0).path("workspaceId").asText());
+        body.path("accessToken").asString(),
+        body.path("user").path("memberships").get(0).path("workspaceId").asString());
   }
 
   private HttpResponse<String> post(String path, String body, String token, String tenantId)

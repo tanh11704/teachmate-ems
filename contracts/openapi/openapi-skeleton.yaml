@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: ExamTwin API
   version: 0.1.0
-  description: REST standards and operation skeletons; feature teams replace placeholder success payloads.
+  description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
 security:
@@ -26,6 +26,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         default: { $ref: "#/components/responses/Problem" }
   /auth/register:
     parameters: *correlationParams
@@ -650,6 +651,23 @@ components:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    ApiMeta:
+      type: object
+      additionalProperties: false
+      required: [timestamp, correlationId]
+      properties:
+        timestamp: { type: string, format: date-time }
+        correlationId: { type: string, minLength: 1, maxLength: 128 }
+    ApiResponse:
+      type: object
+      additionalProperties: false
+      required: [success, code, message, data, meta]
+      properties:
+        success: { type: boolean, const: true }
+        code: { type: string, description: Stable success code. }
+        message: { type: string, description: Vietnamese user-facing message. }
+        data: { description: Endpoint-specific payload. }
+        meta: { $ref: "#/components/schemas/ApiMeta" }
     Classroom:
       type: object
       additionalProperties: false
@@ -898,6 +916,10 @@ components:
           type: array
           description: Field violations for validation failures only.
           items: { $ref: "#/components/schemas/FieldError" }
+        retryAfterSeconds:
+          type: integer
+          minimum: 1
+          description: Seconds before retrying a rate-limited request.
     FieldError:
       type: object
       additionalProperties: false
@@ -922,14 +944,24 @@ components:
         Set-Cookie: { $ref: "#/components/headers/RefreshTokenCookie" }
       content:
         application/json:
-          schema: { $ref: "#/components/schemas/AuthSession" }
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AuthSession" }
     AuthUser:
       description: Current authenticated account.
       headers:
         X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
       content:
         application/json:
-          schema: { $ref: "#/components/schemas/AuthUser" }
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AuthUser" }
     Ok:
       description: Successful operation; replace placeholder with feature payload.
       headers: &correlationHeader
@@ -949,6 +981,15 @@ components:
     Problem:
       description: Error response; status is the actual HTTP status.
       headers: *correlationHeader
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyRequests:
+      description: Request rate exceeded. Retry only after the advertised delay.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
