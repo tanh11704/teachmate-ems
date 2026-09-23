@@ -43,7 +43,19 @@ describe("requestSession", () => {
         ],
       },
     };
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(session) });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ "content-type": "application/json" }),
+      json: () =>
+        Promise.resolve({
+          success: true,
+          code: "REQUEST_SUCCEEDED",
+          message: "Đăng nhập thành công.",
+          data: session,
+          meta: { timestamp: "2026-09-23T00:00:00Z" },
+        }),
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
@@ -66,7 +78,19 @@ describe("requestSession", () => {
   });
 
   it("uses a generic message for rejected credentials", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 401 }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        headers: new Headers({ "content-type": "application/problem+json" }),
+        json: () =>
+          Promise.resolve({
+            code: "INVALID_CREDENTIALS",
+            detail: "Email hoặc mật khẩu không đúng.",
+          }),
+      }),
+    );
 
     await expect(
       requestSession("https://api.example.test", "login", {
@@ -85,7 +109,19 @@ describe("refresh-token client", () => {
       expiresAt: "2099-01-01T00:15:00Z",
       user: { id: "user", email: "user@example.test", memberships: [] },
     };
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(session) });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ "content-type": "application/json" }),
+      json: () =>
+        Promise.resolve({
+          success: true,
+          code: "REQUEST_SUCCEEDED",
+          message: "Làm mới phiên thành công.",
+          data: session,
+          meta: { timestamp: "2026-09-23T00:00:00Z" },
+        }),
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(refreshSession("https://api.example.test")).resolves.toEqual(session);
@@ -96,7 +132,11 @@ describe("refresh-token client", () => {
   });
 
   it("clears the server-side session through a credentialed logout", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 204,
+      headers: new Headers(),
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     await requestLogout("https://api.example.test");

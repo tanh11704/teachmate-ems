@@ -21,13 +21,13 @@ export function RoleManager({ token }: { token: string }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    void Promise.all([listRoles(token), listPermissions(token)]).then(
-      ([nextRoles, nextPermissions]) => {
+    void Promise.all([listRoles(token), listPermissions(token)])
+      .then(([nextRoles, nextPermissions]) => {
         setRoles(nextRoles);
         setPermissions(nextPermissions);
         setSelected(nextRoles[0]?.code ?? "");
-      },
-    );
+      })
+      .catch((reason: unknown) => setError(messageOf(reason)));
   }, [token]);
   useEffect(() => {
     if (!selected) return;
@@ -35,32 +35,42 @@ export function RoleManager({ token }: { token: string }) {
     setError("");
     void getRolePermissions(token, selected)
       .then((value) => setAssigned(value.permissions))
-      .catch(() => {
+      .catch((reason: unknown) => {
         setAssigned([]);
-        setError("Không thể tải quyền của vai trò. Hãy thử tải lại trang.");
+        setError(messageOf(reason));
       })
       .finally(() => setLoadingPermissions(false));
   }, [selected, token]);
 
   async function save() {
-    const result = await saveRolePermissions(token, selected, assigned);
-    setAssigned(result.permissions);
-    setNotice("Đã lưu quyền cho role.");
+    setError("");
+    try {
+      const result = await saveRolePermissions(token, selected, assigned);
+      setAssigned(result.permissions);
+      setNotice("Đã lưu quyền cho role.");
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const created = await createRole(token, {
-      code: String(form.get("code")),
-      name: String(form.get("name")),
-      description: String(form.get("description")),
-      portal: String(form.get("portal")) as Portal,
-      permissions: [],
-    });
-    setRoles((current) => [...current, created]);
-    setSelected(created.code);
-    event.currentTarget.reset();
+    setError("");
+    try {
+      const created = await createRole(token, {
+        code: String(form.get("code")),
+        name: String(form.get("name")),
+        description: String(form.get("description")),
+        portal: String(form.get("portal")) as Portal,
+        permissions: [],
+      });
+      setRoles((current) => [...current, created]);
+      setSelected(created.code);
+      event.currentTarget.reset();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
   }
 
   return (
@@ -180,4 +190,8 @@ export function RoleManager({ token }: { token: string }) {
       </motion.section>
     </div>
   );
+}
+
+function messageOf(reason: unknown) {
+  return reason instanceof Error ? reason.message : "Đã có lỗi xảy ra. Vui lòng thử lại.";
 }

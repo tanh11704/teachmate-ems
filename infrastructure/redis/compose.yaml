@@ -2,13 +2,23 @@ services:
   redis:
     image: redis:7.4.5-alpine
     profiles: [cache]
-    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      - REDIS_PASSWORD
+    command:
+      - sh
+      - -c
+      - |
+        test -n "$${REDIS_PASSWORD}" || {
+          echo "REDIS_PASSWORD must be configured" >&2
+          exit 1
+        }
+        exec redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD}"
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - teachmate-redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", 'redis-cli -a "$${REDIS_PASSWORD}" ping | grep PONG']
       interval: 5s
       timeout: 3s
       retries: 12

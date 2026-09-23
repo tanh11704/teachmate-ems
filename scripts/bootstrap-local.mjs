@@ -15,6 +15,7 @@ if (!existsSync(envPath)) {
   let content = readFileSync(templatePath, "utf8");
   for (const key of [
     "POSTGRES_PASSWORD",
+    "REDIS_PASSWORD",
     "MINIO_ROOT_PASSWORD",
     "GRAFANA_ADMIN_PASSWORD",
     "AUTH_JWT_SECRET",
@@ -32,7 +33,12 @@ if (!existsSync(envPath)) {
     throw new Error("Set a non-empty POSTGRES_PASSWORD in the existing .env before continuing.");
   }
   let added = false;
-  for (const key of ["MINIO_ROOT_PASSWORD", "GRAFANA_ADMIN_PASSWORD", "AUTH_JWT_SECRET"]) {
+  for (const key of [
+    "REDIS_PASSWORD",
+    "MINIO_ROOT_PASSWORD",
+    "GRAFANA_ADMIN_PASSWORD",
+    "AUTH_JWT_SECRET",
+  ]) {
     const existing = content.match(new RegExp(`^${key}=(.*)$`, "m"));
     if (existing?.[1]) {
       if (!/^\S+$/.test(existing[1])) throw new Error(`${key} contains whitespace in .env`);

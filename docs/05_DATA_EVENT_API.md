@@ -1,5 +1,8 @@
 # Data / Event / API Specification
 
+The runtime response envelope, protection policies, rate limiting and upload validation are defined
+in [API protection controls](21_API_PROTECTION_CONTROLS.md).
+
 ## Standard event envelope
 
 Mọi domain/telemetry event phải có `eventId`, `eventType`, `schemaVersion`, `tenantId`, `aggregateId`, `occurredAt`, `receivedAt`, `correlationId`, `causationId`, producer và `payload`. Consumer deduplicate theo `eventId`, chịu được retry/out-of-order theo aggregate policy và không suy diễn event time từ thời điểm nhận.

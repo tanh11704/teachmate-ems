@@ -1,3 +1,5 @@
+import { requestApi } from "@teachmate/api-client";
+
 export type AuthSession = {
   accessToken: string;
   expiresAt: number;
@@ -36,34 +38,20 @@ export async function requestSession(
   if (mode === "register" && credentials.workspace === "ADMIN") {
     throw new Error("Không thể tự đăng ký tài khoản quản trị hệ thống.");
   }
-  let response: Response;
-  try {
-    response = await fetch(`${baseUrl}/api/v1/auth/${mode}`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(
-        mode === "login"
-          ? { email: credentials.email, password: credentials.password }
-          : {
-              email: credentials.email,
-              password: credentials.password,
-              intent: onboardingIntent[credentials.workspace as Exclude<Workspace, "ADMIN">],
-            },
-      ),
-    });
-  } catch {
-    throw new Error("Không thể kết nối máy chủ. Vui lòng thử lại.");
-  }
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("Email hoặc mật khẩu không đúng.");
-    if (response.status === 409) throw new Error("Không thể tạo tài khoản với email này.");
-    if (response.status === 422)
-      throw new Error("Thông tin chưa hợp lệ. Mật khẩu cần ít nhất 12 ký tự.");
-    throw new Error("Không thể xác thực lúc này. Vui lòng thử lại.");
-  }
-  const session = (await response.json()) as LoginSession;
-  return session;
+  return requestApi<LoginSession>(baseUrl, `/api/v1/auth/${mode}`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(
+      mode === "login"
+        ? { email: credentials.email, password: credentials.password }
+        : {
+            email: credentials.email,
+            password: credentials.password,
+            intent: onboardingIntent[credentials.workspace as Exclude<Workspace, "ADMIN">],
+          },
+    ),
+  });
 }
 
 export function hasPortalAccess(session: LoginSession, workspace: Workspace) {
@@ -116,17 +104,19 @@ export async function requestPortalRedirect(
   portal: Portal,
   redirectUri: string,
 ): Promise<string> {
-  const response = await fetch(`${baseUrl}/api/v1/auth/authorization-codes`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
+  const result = await requestApi<{ redirectUrl: string }>(
+    baseUrl,
+    "/api/v1/auth/authorization-codes",
+    {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ portal, redirectUri }),
     },
-    body: JSON.stringify({ portal, redirectUri }),
-  });
-  if (!response.ok) throw new Error("Không thể mở không gian đã chọn.");
-  const result = (await response.json()) as { redirectUrl: string };
+  );
   return result.redirectUrl;
 }
 
@@ -135,14 +125,12 @@ export async function exchangeAuthorizationCode(
   code: string,
   redirectUri: string,
 ): Promise<LoginSession> {
-  const response = await fetch(`${baseUrl}/api/v1/auth/token`, {
+  return requestApi<LoginSession>(baseUrl, "/api/v1/auth/token", {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code, redirectUri }),
   });
-  if (!response.ok) throw new Error("Mã đăng nhập đã hết hạn hoặc đã được sử dụng.");
-  return (await response.json()) as LoginSession;
 }
 
 export async function requestGoogleSession(
@@ -153,14 +141,12 @@ export async function requestGoogleSession(
   if (workspace === "ADMIN") {
     throw new Error("Tài khoản quản trị phải được cấp trước khi đăng nhập bằng Google.");
   }
-  const response = await fetch(`${baseUrl}/api/v1/auth/google`, {
+  return requestApi<LoginSession>(baseUrl, "/api/v1/auth/google", {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ credential, intent: onboardingIntent[workspace] }),
   });
-  if (!response.ok) throw new Error("Không thể đăng nhập bằng Google.");
-  return (await response.json()) as LoginSession;
 }
 
 const refreshRequests = new Map<string, Promise<LoginSession>>();
@@ -168,12 +154,9 @@ const refreshRequests = new Map<string, Promise<LoginSession>>();
 export function refreshSession(baseUrl: string): Promise<LoginSession> {
   const existing = refreshRequests.get(baseUrl);
   if (existing) return existing;
-  const request = fetch(`${baseUrl}/api/v1/auth/refresh`, {
+  const request = requestApi<LoginSession>(baseUrl, "/api/v1/auth/refresh", {
     method: "POST",
     credentials: "include",
-  }).then(async (response) => {
-    if (!response.ok) throw new Error("Phiên đăng nhập đã hết hạn.");
-    return (await response.json()) as LoginSession;
   });
   refreshRequests.set(baseUrl, request);
   const release = () => globalThis.setTimeout(() => refreshRequests.delete(baseUrl), 1_000);
@@ -182,7 +165,7 @@ export function refreshSession(baseUrl: string): Promise<LoginSession> {
 }
 
 export async function requestLogout(baseUrl: string) {
-  await fetch(`${baseUrl}/api/v1/auth/logout`, {
+  await requestApi<void>(baseUrl, "/api/v1/auth/logout", {
     method: "POST",
     credentials: "include",
   });

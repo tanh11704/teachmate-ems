@@ -91,8 +91,8 @@ class KafkaOutboxIntegrationTests {
       var record = KafkaTestUtils.getSingleRecord(consumer, TOPIC, Duration.ofSeconds(20));
       var envelope = json.readTree(record.value());
       assertThat(record.key()).isEqualTo(tenantId.toString());
-      assertThat(envelope.path("eventId").asText()).isEqualTo(eventId.toString());
-      assertThat(envelope.path("tenantId").asText()).isEqualTo(tenantId.toString());
+      assertThat(envelope.path("eventId").asString()).isEqualTo(eventId.toString());
+      assertThat(envelope.path("tenantId").asString()).isEqualTo(tenantId.toString());
     }
 
     awaitPublished(eventId);
@@ -146,7 +146,7 @@ class KafkaOutboxIntegrationTests {
       var record =
           KafkaTestUtils.getSingleRecord(consumer, DEAD_LETTER_TOPIC, Duration.ofSeconds(20));
       assertThat(record.key()).isEqualTo(tenantId.toString());
-      assertThat(json.readTree(record.value()).path("eventId").asText())
+      assertThat(json.readTree(record.value()).path("eventId").asString())
           .isEqualTo(eventId.toString());
     }
 

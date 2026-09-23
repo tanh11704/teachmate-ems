@@ -11,6 +11,7 @@
     "preview": "vite preview --port 4177"
   },
   "dependencies": {
+    "@teachmate/api-client": "workspace:*",
     "@teachmate/auth": "workspace:*",
     "@teachmate/ui": "workspace:*",
     "framer-motion": "^13.4.0",

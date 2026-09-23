@@ -29,9 +29,28 @@ spring:
       properties:
         enable.idempotence: true
         max.in.flight.requests.per.connection: 5
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+      timeout: ${REDIS_COMMAND_TIMEOUT:2s}
+  servlet:
+    multipart:
+      max-file-size: ${API_UPLOAD_MAX_SIZE:15MB}
+      max-request-size: ${API_UPLOAD_MAX_REQUEST_SIZE:16MB}
 teachmate:
   api:
     prefix: /api/v1
+  api-protection:
+    rate-limit:
+      provider: ${API_RATE_LIMIT_PROVIDER:redis}
+      general-capacity: ${API_RATE_LIMIT_GENERAL_CAPACITY:240}
+      auth-capacity: ${API_RATE_LIMIT_AUTH_CAPACITY:30}
+      window: ${API_RATE_LIMIT_WINDOW:PT1M}
+    upload:
+      max-bytes: ${API_UPLOAD_MAX_BYTES:15728640}
   auth:
     refresh-token-ttl: ${AUTH_REFRESH_TOKEN_TTL:P30D}
     refresh-cookie:
@@ -73,3 +92,5 @@ logging:
   structured:
     format:
       console: ecs
+server:
+  max-http-request-header-size: ${MAX_HTTP_REQUEST_HEADER_SIZE:16KB}

@@ -2,10 +2,14 @@ package com.ems.teachmate.identity.infrastructure.config;
 
 import com.ems.teachmate.identity.infrastructure.security.token.JwtAuthoritiesConverter;
 import com.ems.teachmate.identity.infrastructure.security.web.VietnameseSecurityProblemWriter;
+import com.ems.teachmate.platform.security.RateLimitFilter;
+import com.ems.teachmate.platform.security.RateLimiter;
 import com.ems.teachmate.tenancy.infrastructure.web.TenantContextFilter;
 import com.ems.teachmate.tenancy.infrastructure.web.TenantProblemWriter;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import javax.crypto.SecretKey;
@@ -28,9 +32,11 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 @EnableMethodSecurity
@@ -73,10 +79,27 @@ class SecurityConfiguration {
       VietnameseSecurityProblemWriter securityProblems,
       TenantProblemWriter tenantProblems,
       JwtAuthoritiesConverter authoritiesConverter,
+      RateLimiter rateLimiter,
+      ObjectMapper objectMapper,
+      @Value("${teachmate.api-protection.rate-limit.general-capacity:240}") int generalCapacity,
+      @Value("${teachmate.api-protection.rate-limit.auth-capacity:30}") int authCapacity,
+      @Value("${teachmate.api-protection.rate-limit.window:PT1M}") Duration rateLimitWindow,
       @Value("${teachmate.api.prefix}") String apiPrefix)
       throws Exception {
     http.csrf(csrf -> csrf.disable())
         .cors(Customizer.withDefaults())
+        .headers(
+            headers ->
+                headers
+                    .contentSecurityPolicy(
+                        csp ->
+                            csp.policyDirectives(
+                                "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"))
+                    .addHeaderWriter(new StaticHeadersWriter("Referrer-Policy", "no-referrer"))
+                    .addHeaderWriter(
+                        new StaticHeadersWriter(
+                            "Permissions-Policy",
+                            "camera=(), microphone=(), geolocation=(), payment=()")))
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
@@ -106,6 +129,15 @@ class SecurityConfiguration {
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(authoritiesConverter))
                     .authenticationEntryPoint(securityProblems)
                     .accessDeniedHandler(securityProblems))
+        .addFilterBefore(
+            new RateLimitFilter(
+                rateLimiter,
+                objectMapper,
+                apiPrefix,
+                generalCapacity,
+                authCapacity,
+                rateLimitWindow),
+            BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/classrooms", tenantProblems),
             BearerTokenAuthenticationFilter.class);
@@ -119,12 +151,29 @@ class SecurityConfiguration {
           String origins,
       @Value("${teachmate.api.prefix}") String apiPrefix) {
     var config = new CorsConfiguration();
-    config.setAllowedOrigins(List.of(origins.split(",")));
-    config.setAllowedMethods(List.of("GET", "POST", "PUT", "OPTIONS"));
+    var allowedOrigins =
+        Arrays.stream(origins.split(","))
+            .map(String::trim)
+            .filter(value -> !value.isBlank())
+            .toList();
+    if (allowedOrigins.isEmpty()
+        || allowedOrigins.stream()
+            .anyMatch(
+                value ->
+                    value.contains("*")
+                        || !(value.startsWith("https://")
+                            || value.startsWith("http://localhost")))) {
+      throw new IllegalStateException(
+          "AUTH_ALLOWED_ORIGINS phải là danh sách origin HTTPS chính xác; chỉ localhost được dùng HTTP");
+    }
+    config.setAllowedOrigins(allowedOrigins);
+    config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     config.setAllowedHeaders(
-        List.of("Authorization", "Content-Type", "X-Correlation-ID", "X-Tenant-Id"));
-    config.setExposedHeaders(List.of("X-Correlation-ID"));
+        List.of(
+            "Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-ID", "X-Tenant-Id"));
+    config.setExposedHeaders(List.of("X-Correlation-ID", "X-RateLimit-Limit", "Retry-After"));
     config.setAllowCredentials(true);
+    config.setMaxAge(3600L);
     var source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration(apiPrefix + "/**", config);
     return source;
