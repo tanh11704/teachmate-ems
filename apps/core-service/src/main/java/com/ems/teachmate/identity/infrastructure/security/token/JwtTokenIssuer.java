@@ -5,6 +5,7 @@ import com.ems.teachmate.identity.domain.model.Account;
 import com.ems.teachmate.identity.domain.model.Membership;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +30,13 @@ class JwtTokenIssuer implements TokenIssuer {
       Map<UUID, Set<String>> permissionsByWorkspace) {
     var now = Clock.systemUTC().instant();
     var expiresAt = now.plus(Duration.ofMinutes(15));
+    var scopedPermissions = new LinkedHashMap<String, List<String>>();
+    permissionsByWorkspace.entrySet().stream()
+        .sorted(Map.Entry.comparingByKey())
+        .forEach(
+            entry ->
+                scopedPermissions.put(
+                    entry.getKey().toString(), entry.getValue().stream().sorted().toList()));
     var claims =
         JwtClaimsSet.builder()
             .issuer("teachmate")
@@ -47,6 +55,7 @@ class JwtTokenIssuer implements TokenIssuer {
                     .distinct()
                     .sorted()
                     .toList())
+            .claim("permissionsByWorkspace", scopedPermissions)
             .build();
     var value =
         encoder

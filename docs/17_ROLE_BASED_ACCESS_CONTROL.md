@@ -37,8 +37,11 @@ role tùy chỉnh, chọn portal và gán permission. Membership và role-permis
 
 ## Enforcement
 
-- Khi phát JWT, backend tính permission hiệu lực từ database. `JwtAuthoritiesConverter` chỉ đọc
-  claim đã được backend ký để tạo `ROLE_*` và `PERMISSION_*`.
+- Khi phát JWT, backend tính permission hiệu lực từ database. Claim `permissionsByWorkspace` giữ
+  permission theo từng workspace; danh sách `permissions` phẳng chỉ phục vụ endpoint không có tenant
+  và khả năng tương thích. `JwtAuthoritiesConverter` đọc claim đã được backend ký để tạo authority.
+- Tenant-owned controller dùng `TenantAuthorization` để kiểm tra permission đúng workspace trước khi
+  gọi application service. Không dùng authority phẳng làm quyết định cuối cùng cho tenant API.
 - Backend bật method security và dùng `@PreAuthorize` tại application boundary.
 - Frontend dùng `hasPortalAccess` và `hasPermission`; kiểm tra có thể nhận `workspaceId` để tránh
   dùng quyền của workspace A cho workspace B.

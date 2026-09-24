@@ -28,13 +28,13 @@ public class ClassroomController {
   private final ClassroomUseCase classrooms;
 
   @GetMapping
-  @PreAuthorize("hasAuthority('PERMISSION_CLASSROOM_READ')")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CLASSROOM_READ')")
   List<ClassroomView> findByWorkspace(@RequestAttribute("tenantContext") TenantContext tenant) {
     return classrooms.findAll(tenant);
   }
 
   @GetMapping("/{classroomId}")
-  @PreAuthorize("hasAuthority('PERMISSION_CLASSROOM_READ')")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CLASSROOM_READ')")
   ClassroomView get(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID classroomId) {
     return classrooms.get(tenant, classroomId);
@@ -42,7 +42,7 @@ public class ClassroomController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('PERMISSION_CLASSROOM_MANAGE')")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CLASSROOM_MANAGE')")
   ClassroomView create(
       @RequestAttribute("tenantContext") TenantContext tenant,
       @Valid @RequestBody CreateRequest request) {
