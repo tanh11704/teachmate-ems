@@ -12,4 +12,34 @@ public record Classroom(
     String gradeLevel,
     String joinCode,
     ClassroomStatus status,
-    Instant createdAt) {}
+    Instant createdAt,
+    Instant updatedAt) {
+  public Classroom update(String nextName, String nextSubject, String nextGradeLevel, Instant now) {
+    return new Classroom(
+        id,
+        workspaceId,
+        createdBy,
+        nextName,
+        nextSubject,
+        nextGradeLevel,
+        joinCode,
+        status,
+        createdAt,
+        now);
+  }
+
+  public Classroom archive(Instant now) {
+    if (status == ClassroomStatus.ARCHIVED) return this;
+    return new Classroom(
+        id,
+        workspaceId,
+        createdBy,
+        name,
+        subject,
+        gradeLevel,
+        joinCode,
+        ClassroomStatus.ARCHIVED,
+        createdAt,
+        now);
+  }
+}

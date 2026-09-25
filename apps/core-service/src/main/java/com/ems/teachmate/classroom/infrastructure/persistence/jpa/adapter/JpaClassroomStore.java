@@ -1,6 +1,8 @@
 package com.ems.teachmate.classroom.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.classroom.application.port.out.ClassroomStore;
+import com.ems.teachmate.classroom.domain.exception.ClassroomAccessDeniedException;
+import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
 import com.ems.teachmate.classroom.domain.model.Classroom;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.mapper.ClassroomMapper;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository.JpaClassroomRepository;
@@ -20,7 +22,16 @@ class JpaClassroomStore implements ClassroomStore {
   @Override
   public Classroom create(TenantContext tenant, Classroom classroom) {
     if (!tenant.tenantId().equals(classroom.workspaceId()))
-      throw new IllegalArgumentException("Không thể lưu lớp học ngoài tenant context.");
+      throw new ClassroomAccessDeniedException();
+    return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(classroom)));
+  }
+
+  @Override
+  public Classroom save(TenantContext tenant, Classroom classroom) {
+    if (!tenant.tenantId().equals(classroom.workspaceId()))
+      throw new ClassroomAccessDeniedException();
+    if (!repository.existsByIdAndWorkspaceId(classroom.id(), tenant.tenantId()))
+      throw new ClassroomNotFoundException();
     return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(classroom)));
   }
 

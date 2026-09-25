@@ -11,5 +11,7 @@ public interface JpaClassroomRepository extends JpaRepository<ClassroomEntity, U
 
   Optional<ClassroomEntity> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
 
+  boolean existsByIdAndWorkspaceId(UUID id, UUID workspaceId);
+
   boolean existsByJoinCode(String joinCode);
 }

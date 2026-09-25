@@ -10,6 +10,7 @@ export type Classroom = {
   joinCode: string;
   status: "ACTIVE" | "ARCHIVED";
   createdAt: string;
+  updatedAt: string;
 };
 
 export type CreateClassroomInput = {
@@ -46,5 +47,60 @@ export async function createClassroom(
       "X-Tenant-Id": tenantId,
     },
     body: JSON.stringify(input),
+  });
+}
+
+export async function updateClassroom(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  input: CreateClassroomInput,
+): Promise<Classroom> {
+  return mutateClassroom(baseUrl, session, tenantId, `/api/v1/classrooms/${classroomId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function archiveClassroom(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+): Promise<Classroom> {
+  return mutateClassroom(baseUrl, session, tenantId, `/api/v1/classrooms/${classroomId}/archive`, {
+    method: "POST",
+  });
+}
+
+export async function cloneClassroom(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  name?: string,
+): Promise<Classroom> {
+  return mutateClassroom(baseUrl, session, tenantId, `/api/v1/classrooms/${classroomId}/clone`, {
+    method: "POST",
+    body: JSON.stringify({ name: name || null }),
+  });
+}
+
+function mutateClassroom(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  path: string,
+  request: { method: "POST" | "PATCH"; body?: string },
+): Promise<Classroom> {
+  return requestApi<Classroom>(baseUrl, path, {
+    ...request,
+    headers: {
+      Authorization: `Bearer ${session.accessToken}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
+      "X-Tenant-Id": tenantId,
+    },
   });
 }

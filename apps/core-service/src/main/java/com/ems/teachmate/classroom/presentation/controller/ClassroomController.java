@@ -1,6 +1,7 @@
 package com.ems.teachmate.classroom.presentation.controller;
 
 import com.ems.teachmate.classroom.application.command.CreateClassroomCommand;
+import com.ems.teachmate.classroom.application.command.UpdateClassroomCommand;
 import com.ems.teachmate.classroom.application.port.in.ClassroomUseCase;
 import com.ems.teachmate.classroom.application.query.ClassroomView;
 import com.ems.teachmate.tenancy.domain.TenantContext;
@@ -13,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
@@ -51,8 +53,54 @@ public class ClassroomController {
             tenant, request.name(), request.subject(), request.gradeLevel()));
   }
 
+  @Deprecated(forRemoval = true)
+  @PostMapping("/{classroomId}")
+  @ResponseStatus(HttpStatus.CREATED)
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CLASSROOM_MANAGE')")
+  ClassroomView createLegacy(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID classroomId,
+      @Valid @RequestBody CreateRequest request) {
+    return create(tenant, request);
+  }
+
+  @PatchMapping("/{classroomId}")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CLASSROOM_MANAGE')")
+  ClassroomView update(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID classroomId,
+      @Valid @RequestBody UpdateRequest request) {
+    return classrooms.update(
+        new UpdateClassroomCommand(
+            tenant, classroomId, request.name(), request.subject(), request.gradeLevel()));
+  }
+
+  @PostMapping("/{classroomId}/archive")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CLASSROOM_MANAGE')")
+  ClassroomView archive(
+      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID classroomId) {
+    return classrooms.archive(tenant, classroomId);
+  }
+
+  @PostMapping("/{classroomId}/clone")
+  @ResponseStatus(HttpStatus.CREATED)
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CLASSROOM_MANAGE')")
+  ClassroomView clone(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID classroomId,
+      @Valid @RequestBody CloneRequest request) {
+    return classrooms.clone(tenant, classroomId, request.name());
+  }
+
   record CreateRequest(
       @NotBlank @Size(max = 160) String name,
       @NotBlank @Size(max = 120) String subject,
       @Size(max = 80) String gradeLevel) {}
+
+  record UpdateRequest(
+      @NotBlank @Size(max = 160) String name,
+      @NotBlank @Size(max = 120) String subject,
+      @Size(max = 80) String gradeLevel) {}
+
+  record CloneRequest(@Size(max = 160) String name) {}
 }

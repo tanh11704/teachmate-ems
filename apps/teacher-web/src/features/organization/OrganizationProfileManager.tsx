@@ -210,7 +210,7 @@ function ProfileForm({
           label="Tên tổ chức"
           name="name"
           defaultValue={profile?.name}
-          placeholder="Ví dụ: Trung tâm Toán Ánh Dương"
+          placeholder="Trung tâm Toán Ánh Dương"
           hint="Tên chính thức mà giáo viên và thành viên sẽ nhìn thấy."
           disabled={disabled}
           required
@@ -220,7 +220,7 @@ function ProfileForm({
           label="Định danh URL"
           name="slug"
           defaultValue={profile?.slug}
-          placeholder="Ví dụ: trung-tam-anh-duong"
+          placeholder="trung-tam-anh-duong"
           hint="Chỉ dùng chữ thường không dấu, chữ số và dấu gạch ngang."
           title="Chỉ dùng chữ thường không dấu, chữ số và dấu gạch ngang."
           disabled={disabled}
@@ -233,7 +233,7 @@ function ProfileForm({
           name="contactEmail"
           type="email"
           defaultValue={profile?.contactEmail}
-          placeholder="Ví dụ: lienhe@anhduong.edu.vn"
+          placeholder="lienhe@anhduong.edu.vn"
           hint="Dùng để nhận thông báo và yêu cầu hỗ trợ liên quan đến tổ chức."
           disabled={disabled}
           maxLength={254}
@@ -242,7 +242,7 @@ function ProfileForm({
           label="Số điện thoại"
           name="phone"
           defaultValue={profile?.phone}
-          placeholder="Ví dụ: +84 901 234 567"
+          placeholder="+84 901 234 567"
           hint="Có thể nhập mã quốc gia, khoảng trắng, dấu chấm hoặc dấu gạch ngang."
           title="Nhập từ 7 đến 32 ký tự gồm số, mã quốc gia và ký tự phân cách."
           pattern="[0-9+(). -]{7,32}"
@@ -255,7 +255,7 @@ function ProfileForm({
           type="url"
           defaultValue={profile?.website}
           maxLength={512}
-          placeholder="Ví dụ: https://anhduong.edu.vn"
+          placeholder="https://anhduong.edu.vn"
           hint="Địa chỉ phải bắt đầu bằng https:// để bảo đảm kết nối an toàn."
           title="Website phải bắt đầu bằng https://"
           pattern="https://.+"
@@ -265,29 +265,32 @@ function ProfileForm({
           label="Địa chỉ"
           name="address"
           defaultValue={profile?.address}
-          placeholder="Ví dụ: 123 Nguyễn Trãi, Thanh Xuân, Hà Nội"
+          placeholder="123 Nguyễn Trãi, Thanh Xuân, Hà Nội"
           hint="Địa chỉ cơ sở chính hoặc nơi tiếp nhận học viên."
           disabled={disabled}
           maxLength={500}
         />
       </div>
-      <label className="mt-5 block text-sm font-semibold" htmlFor="organization-description">
-        Giới thiệu
-      </label>
-      <textarea
-        id="organization-description"
-        name="description"
-        defaultValue={profile?.description ?? ""}
-        placeholder="Ví dụ: Trung tâm chuyên luyện thi THPT với đội ngũ giáo viên giàu kinh nghiệm…"
-        maxLength={1000}
-        rows={5}
-        disabled={disabled}
-        aria-describedby="organization-description-hint"
-        className="border-line focus:border-brand mt-2 w-full resize-y rounded-xl border bg-transparent px-4 py-3 outline-none disabled:cursor-not-allowed disabled:opacity-60"
-      />
-      <p id="organization-description-hint" className="text-muted mt-2 text-xs leading-5">
-        Giới thiệu ngắn về lĩnh vực giảng dạy, đối tượng học viên hoặc điểm nổi bật của tổ chức.
-      </p>
+      <div className="relative mt-5">
+        <label className="inline-block text-sm font-semibold" htmlFor="organization-description">
+          Giới thiệu
+        </label>
+        <HelpIndicator />
+        <textarea
+          id="organization-description"
+          name="description"
+          defaultValue={profile?.description ?? ""}
+          placeholder="Trung tâm chuyên luyện thi THPT với đội ngũ giáo viên giàu kinh nghiệm…"
+          maxLength={1000}
+          rows={5}
+          disabled={disabled}
+          aria-describedby="organization-description-hint"
+          className="border-line focus:border-brand mt-2 w-full resize-y rounded-xl border bg-transparent px-4 py-3 outline-none disabled:cursor-not-allowed disabled:opacity-60"
+        />
+        <FieldTooltip id="organization-description-hint">
+          Giới thiệu ngắn về lĩnh vực giảng dạy, đối tượng học viên hoặc điểm nổi bật của tổ chức.
+        </FieldTooltip>
+      </div>
       <button
         disabled={disabled || saving}
         className="bg-brand mt-7 cursor-pointer rounded-xl px-6 py-3 font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
@@ -378,15 +381,16 @@ function Field({
   const inputId = `organization-${name}`;
   const hintId = `${inputId}-hint`;
   return (
-    <label className="block text-sm font-semibold" htmlFor={inputId}>
-      <span>
+    <div className="relative">
+      <label className="inline-block text-sm font-semibold" htmlFor={inputId}>
         {label}
         {input.required && (
           <span className="text-brand ml-1" aria-hidden="true">
             *
           </span>
         )}
-      </span>
+      </label>
+      <HelpIndicator />
       <input
         {...input}
         id={inputId}
@@ -395,10 +399,31 @@ function Field({
         aria-describedby={hintId}
         className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 font-normal outline-none disabled:cursor-not-allowed disabled:opacity-60"
       />
-      <span id={hintId} className="text-muted mt-2 block text-xs font-normal leading-5">
-        {hint}
-      </span>
-    </label>
+      <FieldTooltip id={hintId}>{hint}</FieldTooltip>
+    </div>
+  );
+}
+
+function HelpIndicator() {
+  return (
+    <span
+      aria-hidden="true"
+      className="peer/help border-line text-muted hover:border-brand hover:text-brand ml-2 inline-grid size-4 cursor-help place-items-center rounded-full border text-[10px] font-bold transition"
+    >
+      ?
+    </span>
+  );
+}
+
+function FieldTooltip({ id, children }: { id: string; children: string }) {
+  return (
+    <span
+      id={id}
+      role="tooltip"
+      className="bg-ink pointer-events-none invisible absolute left-0 top-full z-30 mt-2 w-full translate-y-1 rounded-lg px-3 py-2 text-xs font-normal leading-5 text-white opacity-0 shadow-xl transition duration-150 peer-hover/help:visible peer-hover/help:translate-y-0 peer-hover/help:opacity-100"
+    >
+      {children}
+    </span>
   );
 }
 
