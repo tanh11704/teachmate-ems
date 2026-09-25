@@ -1,5 +1,7 @@
 package com.ems.teachmate.organization.presentation.controller;
 
+import com.ems.teachmate.media.application.port.in.ProfileMediaUseCase;
+import com.ems.teachmate.media.domain.model.MediaPurpose;
 import com.ems.teachmate.organization.application.command.OrganizationProfileCommand;
 import com.ems.teachmate.organization.application.port.in.OrganizationUseCase;
 import com.ems.teachmate.organization.application.query.OrganizationView;
@@ -28,13 +30,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class OrganizationController {
   private final OrganizationUseCase organizations;
+  private final ProfileMediaUseCase profileMedia;
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize("hasAnyRole('TEACHER', 'ORG_OWNER', 'ORG_MANAGER')")
   OrganizationView create(
       JwtAuthenticationToken authentication, @Valid @RequestBody ProfileRequest request) {
-    return organizations.create(UUID.fromString(authentication.getName()), request.toCommand());
+    var accountId = UUID.fromString(authentication.getName());
+    validateLogo(accountId, null, request.logoMediaId());
+    return organizations.create(accountId, request.toCommand());
   }
 
   @GetMapping("/current")
@@ -47,9 +52,20 @@ public class OrganizationController {
   @PreAuthorize(
       "@tenantAuthorization.hasPermission(authentication, #tenant, 'ORGANIZATION_MANAGE')")
   OrganizationView update(
+      JwtAuthenticationToken authentication,
       @RequestAttribute("tenantContext") TenantContext tenant,
       @Valid @RequestBody ProfileRequest request) {
+    var current = organizations.get(tenant);
+    if (!java.util.Objects.equals(current.logoMediaId(), request.logoMediaId()))
+      validateLogo(
+          UUID.fromString(authentication.getName()), tenant.tenantId(), request.logoMediaId());
     return organizations.update(tenant, request.toCommand());
+  }
+
+  private void validateLogo(UUID accountId, UUID workspaceId, UUID mediaId) {
+    if (mediaId != null)
+      profileMedia.requireAssignable(
+          accountId, workspaceId, mediaId, MediaPurpose.ORGANIZATION_LOGO);
   }
 
   record ProfileRequest(
@@ -59,10 +75,11 @@ public class OrganizationController {
       @Email @Size(max = 254) String contactEmail,
       @Pattern(regexp = "^$|^[0-9+(). -]{7,32}$") String phone,
       @Pattern(regexp = "^$|^https://.+") @Size(max = 512) String website,
-      @Size(max = 500) String address) {
+      @Size(max = 500) String address,
+      UUID logoMediaId) {
     OrganizationProfileCommand toCommand() {
       return new OrganizationProfileCommand(
-          name, slug, description, contactEmail, phone, website, address);
+          name, slug, description, contactEmail, phone, website, address, logoMediaId);
     }
   }
 }

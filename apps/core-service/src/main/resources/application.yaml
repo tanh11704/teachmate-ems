@@ -59,6 +59,13 @@ teachmate:
       window: ${API_RATE_LIMIT_WINDOW:PT1M}
     upload:
       max-bytes: ${API_UPLOAD_MAX_BYTES:15728640}
+  media:
+    storage:
+      provider: ${MEDIA_STORAGE_PROVIDER:minio}
+      endpoint: ${MINIO_ENDPOINT:http://localhost:9001}
+      access-key: ${MINIO_ROOT_USER:teachmate-local}
+      secret-key: ${MINIO_ROOT_PASSWORD:}
+      bucket: ${MINIO_MEDIA_BUCKET:teachmate-profile-media}
   auth:
     refresh-token-ttl: ${AUTH_REFRESH_TOKEN_TTL:P30D}
     refresh-cookie:

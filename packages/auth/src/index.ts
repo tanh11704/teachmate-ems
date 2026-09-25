@@ -21,7 +21,7 @@ export type Membership = {
   portals?: Portal[];
   permissions: Permission[];
 };
-export type AuthUser = { id: string; email: string; memberships: Membership[] };
+export type AuthUser = { id: string; email: string; avatarUrl: string; memberships: Membership[] };
 export type LoginSession = { accessToken: string; expiresAt: string; user: AuthUser };
 export type AuthMode = "login" | "register";
 
@@ -170,4 +170,57 @@ export async function requestLogout(baseUrl: string) {
     method: "POST",
     credentials: "include",
   });
+}
+
+export type ProfileMedia = {
+  id: string;
+  purpose: "ACCOUNT_AVATAR" | "ORGANIZATION_LOGO";
+  url: string;
+};
+
+export async function uploadProfileImage(
+  baseUrl: string,
+  session: LoginSession,
+  purpose: ProfileMedia["purpose"],
+  file: File,
+  workspaceId?: string,
+) {
+  const body = new FormData();
+  body.set("purpose", purpose);
+  body.set("file", file);
+  return requestApi<ProfileMedia>(baseUrl, "/api/v1/media/profile-images", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${session.accessToken}`,
+      "Idempotency-Key": crypto.randomUUID(),
+      ...(workspaceId ? { "X-Tenant-Id": workspaceId } : {}),
+    },
+    body,
+  });
+}
+
+export async function updateAccountAvatar(
+  baseUrl: string,
+  session: LoginSession,
+  mediaId: string | null,
+) {
+  return requestApi<AuthUser>(baseUrl, "/api/v1/auth/me/avatar", {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${session.accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ mediaId }),
+  });
+}
+
+export async function deleteProfileImage(baseUrl: string, session: LoginSession, mediaId: string) {
+  await requestApi<void>(baseUrl, `/api/v1/media/${mediaId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${session.accessToken}` },
+  });
+}
+
+export function absoluteMediaUrl(baseUrl: string, url: string) {
+  return new URL(url, baseUrl).toString();
 }

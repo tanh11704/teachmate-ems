@@ -8,6 +8,7 @@ public record Account(
     String email,
     String passwordHash,
     String googleSubject,
+    UUID avatarMediaId,
     AccountStatus status,
     Instant createdAt,
     Instant updatedAt) {

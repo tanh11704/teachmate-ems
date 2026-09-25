@@ -116,6 +116,10 @@ class SecurityConfiguration {
                     .permitAll()
                     .requestMatchers("/actuator/health", "/actuator/health/**", "/error")
                     .permitAll()
+                    .requestMatchers(HttpMethod.GET, apiPrefix + "/media/*/content")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/profile-defaults/**")
+                    .permitAll()
                     .anyRequest()
                     .authenticated())
         .exceptionHandling(

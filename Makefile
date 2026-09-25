@@ -5,16 +5,16 @@ bootstrap:
 
 setup: bootstrap
 	pnpm install --frozen-lockfile
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache up -d --wait
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile objects up -d --wait
 
 dev: setup
 	node scripts/run-local.mjs
 
 dev-infra: bootstrap
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache up -d --wait
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile objects up -d --wait
 
 stack: bootstrap
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events up -d --wait
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile objects up -d --wait
 
 stack-observability: bootstrap
 	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile observability up -d --wait

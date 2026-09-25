@@ -1,4 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { AccountAvatarButton } from "@teachmate/auth/react";
+
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
 const items = [
   ["/", "Tổng quan"],
@@ -10,9 +13,15 @@ export function AdminLayout() {
   return (
     <div className="bg-app text-ink min-h-screen lg:grid lg:grid-cols-[264px_1fr]">
       <aside className="border-line bg-paper border-b px-5 py-5 lg:min-h-screen lg:border-b-0 lg:border-r lg:px-6 lg:py-8">
-        <a href="/" className="font-display flex items-center gap-3 text-xl font-bold no-underline">
-          <span className="twin-signal" aria-hidden="true" /> ExamTwin
-        </a>
+        <div className="flex items-center justify-between gap-3">
+          <a
+            href="/"
+            className="font-display flex items-center gap-3 text-xl font-bold no-underline"
+          >
+            <span className="twin-signal" aria-hidden="true" /> ExamTwin
+          </a>
+          <AccountAvatarButton baseUrl={apiBaseUrl} />
+        </div>
         <p className="text-muted mt-1 text-xs font-semibold uppercase tracking-[.15em]">
           Admin Console
         </p>

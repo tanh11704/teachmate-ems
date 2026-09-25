@@ -7,4 +7,5 @@ public record OrganizationProfileCommand(
     String contactEmail,
     String phone,
     String website,
-    String address) {}
+    String address,
+    java.util.UUID logoMediaId) {}

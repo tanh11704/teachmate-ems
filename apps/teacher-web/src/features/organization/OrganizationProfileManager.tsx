@@ -1,5 +1,6 @@
 import { useEffect, useState, type InputHTMLAttributes, type SyntheticEvent } from "react";
 import { hasPermission, refreshSession } from "@teachmate/auth";
+import { absoluteMediaUrl, deleteProfileImage, uploadProfileImage } from "@teachmate/auth";
 import { useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
 import { motion } from "framer-motion";
 import {
@@ -27,6 +28,8 @@ export function OrganizationProfileManager() {
   const [profile, setProfile] = useState<OrganizationProfile | null>(null);
   const [loading, setLoading] = useState(Boolean(workspace && isOrganization));
   const [saving, setSaving] = useState(false);
+  const [logoMediaId, setLogoMediaId] = useState<string | null>(null);
+  const [logoUrl, setLogoUrl] = useState("/profile-defaults/organization-logo.svg");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -40,7 +43,12 @@ export function OrganizationProfileManager() {
     setLoading(true);
     let active = true;
     void getOrganization(apiBaseUrl, session, workspace.workspaceId)
-      .then((value) => active && setProfile(value))
+      .then((value) => {
+        if (!active) return;
+        setProfile(value);
+        setLogoMediaId(value.logoMediaId);
+        setLogoUrl(value.logoUrl);
+      })
       .catch((reason: unknown) => active && setError(messageOf(reason)))
       .finally(() => active && setLoading(false));
     return () => {
@@ -61,13 +69,25 @@ export function OrganizationProfileManager() {
       phone: optional(form.get("phone")),
       website: optional(form.get("website")),
       address: optional(form.get("address")),
+      logoMediaId,
     };
     setSaving(true);
     setError("");
     setMessage("");
     try {
       if (profile && workspace) {
-        setProfile(await updateOrganization(apiBaseUrl, session!, workspace.workspaceId, input));
+        const previousLogo = profile.logoMediaId;
+        const updated = await updateOrganization(
+          apiBaseUrl,
+          session!,
+          workspace.workspaceId,
+          input,
+        );
+        setProfile(updated);
+        setLogoMediaId(updated.logoMediaId);
+        setLogoUrl(updated.logoUrl);
+        if (previousLogo && previousLogo !== updated.logoMediaId)
+          await deleteProfileImage(apiBaseUrl, session!, previousLogo);
         setMessage("Đã lưu hồ sơ tổ chức.");
       } else {
         const created = await createOrganization(apiBaseUrl, session!, input);
@@ -83,6 +103,20 @@ export function OrganizationProfileManager() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function uploadLogo(file: File) {
+    if (!session) return;
+    setError("");
+    const media = await uploadProfileImage(
+      apiBaseUrl,
+      session,
+      "ORGANIZATION_LOGO",
+      file,
+      isOrganization ? workspace?.workspaceId : undefined,
+    );
+    setLogoMediaId(media.id);
+    setLogoUrl(media.url);
   }
 
   return (
@@ -103,9 +137,11 @@ export function OrganizationProfileManager() {
       ) : (
         <div className="mt-10 grid gap-6 xl:grid-cols-[.65fr_1.35fr]">
           <aside className="border-line bg-paper rounded-2xl border p-7 shadow-sm">
-            <span className="bg-brand-soft text-brand grid size-12 place-items-center rounded-2xl text-xl font-bold">
-              {profile?.name.slice(0, 1).toUpperCase() ?? "+"}
-            </span>
+            <img
+              src={absoluteMediaUrl(apiBaseUrl, logoUrl)}
+              alt={profile ? `Logo ${profile.name}` : "Logo tổ chức mặc định"}
+              className="border-line size-16 rounded-2xl border object-cover shadow-sm"
+            />
             <h2 className="mt-6 text-2xl font-bold">{profile?.name ?? "Tạo không gian tổ chức"}</h2>
             <p className="text-muted mt-2 text-sm leading-6">
               {profile
@@ -128,6 +164,12 @@ export function OrganizationProfileManager() {
 
           <ProfileForm
             profile={profile}
+            logoUrl={absoluteMediaUrl(apiBaseUrl, logoUrl)}
+            onLogoChange={uploadLogo}
+            onLogoRemove={() => {
+              setLogoMediaId(null);
+              setLogoUrl("/profile-defaults/organization-logo.svg");
+            }}
             disabled={Boolean(profile) && !canManage}
             saving={saving}
             onSubmit={submit}
@@ -140,17 +182,29 @@ export function OrganizationProfileManager() {
 
 function ProfileForm({
   profile,
+  logoUrl,
+  onLogoChange,
+  onLogoRemove,
   disabled,
   saving,
   onSubmit,
 }: {
   profile: OrganizationProfile | null;
+  logoUrl: string;
+  onLogoChange: (file: File) => Promise<void>;
+  onLogoRemove: () => void;
   disabled: boolean;
   saving: boolean;
   onSubmit: (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => void;
 }) {
   return (
     <form className="border-line bg-paper rounded-2xl border p-7 shadow-sm" onSubmit={onSubmit}>
+      <LogoPicker
+        imageUrl={logoUrl}
+        disabled={disabled}
+        onChange={onLogoChange}
+        onRemove={onLogoRemove}
+      />
       <div className="grid gap-5 md:grid-cols-2">
         <Field
           label="Tên tổ chức"
@@ -242,6 +296,70 @@ function ProfileForm({
         {saving ? "Đang lưu…" : profile ? "Lưu thay đổi" : "Tạo tổ chức"}
       </button>
     </form>
+  );
+}
+
+function LogoPicker({
+  imageUrl,
+  disabled,
+  onChange,
+  onRemove,
+}: {
+  imageUrl: string;
+  disabled: boolean;
+  onChange: (file: File) => Promise<void>;
+  onRemove: () => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <section className="border-line mb-7 flex flex-col gap-5 rounded-2xl border p-5 sm:flex-row sm:items-center">
+      <img
+        src={imageUrl}
+        alt="Logo tổ chức"
+        className="border-line size-24 rounded-2xl border object-cover shadow-sm"
+      />
+      <div className="min-w-0 flex-1">
+        <h3 className="font-semibold">Logo trường học hoặc trung tâm</h3>
+        <p className="text-muted mt-1 text-sm leading-6">
+          PNG hoặc JPG, tối đa 15 MB. Nên dùng ảnh vuông ít nhất 512 × 512 px.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <label className="bg-brand text-paper cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+            {uploading ? "Đang tải…" : "Chọn ảnh"}
+            <input
+              className="sr-only"
+              type="file"
+              accept="image/png,image/jpeg"
+              disabled={disabled || uploading}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                setUploading(true);
+                setError("");
+                void onChange(file)
+                  .catch((reason: unknown) =>
+                    setError(reason instanceof Error ? reason.message : "Không thể tải logo lên."),
+                  )
+                  .finally(() => {
+                    setUploading(false);
+                    event.target.value = "";
+                  });
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={disabled || uploading}
+            onClick={onRemove}
+            className="border-line text-muted cursor-pointer rounded-lg border px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Dùng ảnh mặc định
+          </button>
+        </div>
+        {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+      </div>
+    </section>
   );
 }
 

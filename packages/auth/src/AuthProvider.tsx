@@ -130,6 +130,11 @@ export function AuthProvider({
         authenticateWithGoogle,
         completeAuthorization,
         googleClientId,
+        reloadSession: async () => {
+          const next = await refreshSession(baseUrl);
+          if (enforcePortalAccess) ensurePortalAccess(next, workspace);
+          setSession(next);
+        },
         logout: async () => {
           try {
             await requestLogout(baseUrl);

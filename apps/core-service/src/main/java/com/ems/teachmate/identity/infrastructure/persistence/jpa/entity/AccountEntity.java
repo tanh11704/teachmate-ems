@@ -30,6 +30,9 @@ public class AccountEntity {
   @Column(name = "google_subject", unique = true, length = 255)
   String googleSubject;
 
+  @Column(name = "avatar_media_id")
+  UUID avatarMediaId;
+
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 20)
   AccountStatus status;

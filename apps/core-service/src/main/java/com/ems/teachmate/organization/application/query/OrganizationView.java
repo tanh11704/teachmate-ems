@@ -13,6 +13,8 @@ public record OrganizationView(
     String phone,
     String website,
     String address,
+    UUID logoMediaId,
+    String logoUrl,
     Instant createdAt,
     Instant updatedAt) {
   public static OrganizationView from(Organization organization) {
@@ -25,6 +27,10 @@ public record OrganizationView(
         organization.phone(),
         organization.website(),
         organization.address(),
+        organization.logoMediaId(),
+        organization.logoMediaId() == null
+            ? "/profile-defaults/organization-logo.svg"
+            : "/api/v1/media/" + organization.logoMediaId() + "/content",
         organization.createdAt(),
         organization.updatedAt());
   }

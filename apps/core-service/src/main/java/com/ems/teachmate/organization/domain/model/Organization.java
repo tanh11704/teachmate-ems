@@ -12,5 +12,6 @@ public record Organization(
     String phone,
     String website,
     String address,
+    UUID logoMediaId,
     Instant createdAt,
     Instant updatedAt) {}

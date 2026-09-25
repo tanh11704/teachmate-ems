@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.time.Instant;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -41,8 +42,10 @@ public class ApiResponseAdvice implements ResponseBodyAdvice<Object> {
       Class<? extends HttpMessageConverter<?>> selectedConverterType,
       ServerHttpRequest serverRequest,
       ServerHttpResponse serverResponse) {
-    if (body == null || body instanceof ApiResponse<?> || body instanceof ProblemDetail)
-      return body;
+    if (body == null
+        || body instanceof ApiResponse<?>
+        || body instanceof ProblemDetail
+        || body instanceof Resource) return body;
 
     var status = HttpStatus.resolve(response.getStatus());
     if (status == null) status = HttpStatus.OK;

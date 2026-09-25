@@ -42,6 +42,9 @@ public class OrganizationEntity {
   @Column(length = 500)
   String address;
 
+  @Column(name = "logo_media_id")
+  UUID logoMediaId;
+
   @Column(name = "created_at", nullable = false)
   Instant createdAt;
 

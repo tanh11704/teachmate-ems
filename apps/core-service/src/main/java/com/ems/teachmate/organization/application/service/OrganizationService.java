@@ -43,6 +43,7 @@ public class OrganizationService implements OrganizationUseCase {
                 normalized.phone(),
                 normalized.website(),
                 normalized.address(),
+                normalized.logoMediaId(),
                 now,
                 now));
     memberships.create(
@@ -74,6 +75,7 @@ public class OrganizationService implements OrganizationUseCase {
                 normalized.phone(),
                 normalized.website(),
                 normalized.address(),
+                normalized.logoMediaId(),
                 current.createdAt(),
                 Instant.now(Clock.systemUTC()))));
   }
@@ -95,7 +97,8 @@ public class OrganizationService implements OrganizationUseCase {
         nullable(command.contactEmail()),
         nullable(command.phone()),
         nullable(command.website()),
-        nullable(command.address()));
+        nullable(command.address()),
+        command.logoMediaId());
   }
 
   private String nullable(String value) {

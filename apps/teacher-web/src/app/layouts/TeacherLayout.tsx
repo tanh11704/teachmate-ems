@@ -1,18 +1,23 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { useActiveWorkspace } from "@teachmate/auth/react";
+import { AccountAvatarButton, useActiveWorkspace } from "@teachmate/auth/react";
+
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
 export function TeacherLayout() {
   const workspace = useActiveWorkspace();
   return (
     <div className="bg-app text-ink grid min-h-screen md:grid-cols-[240px_1fr]">
       <aside className="border-line bg-paper hidden min-w-0 overflow-hidden border-r px-5 py-7 md:block">
-        <a
-          className="font-display text-ink flex items-center gap-3 text-xl font-semibold no-underline"
-          href="/"
-        >
-          <span className="twin-signal" aria-hidden="true" /> ExamTwin
-          <small className="sr-only">Educator</small>
-        </a>
+        <div className="flex items-center justify-between gap-3">
+          <a
+            className="font-display text-ink flex min-w-0 items-center gap-3 text-xl font-semibold no-underline"
+            href="/"
+          >
+            <span className="twin-signal" aria-hidden="true" /> ExamTwin
+            <small className="sr-only">Educator</small>
+          </a>
+          <AccountAvatarButton baseUrl={apiBaseUrl} />
+        </div>
         <label className="text-muted mt-8 block min-w-0 text-xs font-bold uppercase tracking-[.08em]">
           Không gian làm việc
           <select

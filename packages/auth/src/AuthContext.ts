@@ -8,6 +8,7 @@ export type AuthContextValue = {
   completeAuthorization: (code: string, redirectUri: string) => Promise<void>;
   googleClientId?: string;
   logout: () => Promise<void>;
+  reloadSession: () => Promise<void>;
 };
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

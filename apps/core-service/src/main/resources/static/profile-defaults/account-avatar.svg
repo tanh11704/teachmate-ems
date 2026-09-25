@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Ảnh đại diện mặc định">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#eef0ff"/>
+      <stop offset="1" stop-color="#d8fbf4"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="72" fill="url(#bg)"/>
+  <circle cx="128" cy="96" r="42" fill="#6268e8"/>
+  <path d="M49 226c7-51 35-78 79-78s72 27 79 78" fill="#4bbfae"/>
+  <circle cx="78" cy="53" r="9" fill="#4bbfae"/>
+  <circle cx="99" cy="53" r="9" fill="#6268e8"/>
+</svg>

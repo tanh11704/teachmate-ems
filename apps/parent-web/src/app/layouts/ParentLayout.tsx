@@ -1,4 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { AccountAvatarButton } from "@teachmate/auth/react";
+
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
 export function ParentLayout() {
   return (
@@ -12,6 +15,7 @@ export function ParentLayout() {
           <small className="text-muted font-medium">Family</small>
         </a>
         <nav className="hidden items-center gap-2 sm:flex">
+          <AccountAvatarButton baseUrl={apiBaseUrl} />
           <NavLink
             className={({ isActive }) =>
               `px-3 py-2 no-underline ${isActive ? "border-brand text-brand border-b-2 font-semibold" : "text-muted"}`

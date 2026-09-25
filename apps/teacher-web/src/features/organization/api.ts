@@ -10,13 +10,15 @@ export type OrganizationProfile = {
   phone: string | null;
   website: string | null;
   address: string | null;
+  logoMediaId: string | null;
+  logoUrl: string;
   createdAt: string;
   updatedAt: string;
 };
 
 export type OrganizationProfileInput = Pick<
   OrganizationProfile,
-  "name" | "slug" | "description" | "contactEmail" | "phone" | "website" | "address"
+  "name" | "slug" | "description" | "contactEmail" | "phone" | "website" | "address" | "logoMediaId"
 >;
 
 export function createOrganization(
