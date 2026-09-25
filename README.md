@@ -74,11 +74,11 @@ make dev
 
 Lệnh này tạo `.env` với mật khẩu PostgreSQL và Redis ngẫu nhiên (chỉ khi chưa có), tạo cấu hình backend local không được Git theo dõi, cài dependency đúng phiên bản lockfile, đợi PostgreSQL và Redis sẵn sàng rồi chạy backend cùng các web. Truy cập backend tại `http://localhost:8080`, auth web tại `http://localhost:5176`, teacher web tại `http://localhost:5173`, student web tại `http://localhost:5174`, parent web tại `http://localhost:5175` và admin web tại `http://localhost:5177`. Nhấn `Ctrl+C` để dừng các ứng dụng; `make down` dừng hạ tầng local nhưng giữ dữ liệu.
 
-Yêu cầu: JDK 21, Node.js 22+, pnpm 10.17.1, Docker Compose và Docker engine đang chạy. Nếu máy chưa có pnpm, chạy `corepack enable` hoặc cài phiên bản được khai báo trong `package.json`. Xem [hướng dẫn local](docs/14_LOCAL_ENVIRONMENT.md) để kiểm tra môi trường, cấu hình tùy chỉnh và xử lý lỗi.
+Yêu cầu: JDK 21, Node.js 22+, pnpm 10.17.1, Docker Compose và Docker engine đang chạy. Nếu máy chưa có pnpm, chạy `corepack enable` hoặc cài phiên bản được khai báo trong `package.json`. Các hướng dẫn kỹ thuật được tập trung tại [mục lục tài liệu](docs/README.md).
 
 `pnpm install --frozen-lockfile` tại thư mục gốc cài dependency cho cả ba web và liên kết các package nội bộ trong `packages/`. Backend dùng Maven Wrapper nên không cần cài Maven riêng; dependency Java được tải trong lần chạy đầu tiên.
 
-Backend có health, metrics và trace/correlation ID; xem [hướng dẫn observability](docs/15_OBSERVABILITY.md) để cấu hình OTLP và bảo vệ endpoint giám sát.
+Backend có health, metrics và trace/correlation ID; cấu hình vận hành được nhóm trong [tài liệu operations](docs/operations/devops-mlops.md).
 
 `make dev` khởi động PostgreSQL và Redis; Redis lưu rate-limit counter dùng chung. Dùng `make stack`
 khi cần chạy thêm Kafka cho transactional outbox; dùng `make stack-observability` khi cần cả Kafka,
@@ -129,7 +129,7 @@ Không chạy `npm install` riêng bên trong từng thư mục web vì project 
 
 Backend local có hai cách dùng PostgreSQL: Docker Compose cho database giữ dữ liệu giữa các lần chạy, hoặc Testcontainers cho phiên chạy tạm thời. Bảo đảm Docker Desktop hoặc OrbStack đang chạy.
 
-`make dev` tự tạo `.env` và `application-local.yaml` nếu cần. Không commit hai file này. Xem [quy ước database](docs/13_DATABASE_MIGRATIONS.md) để biết chi tiết.
+`make dev` tự tạo `.env` và `application-local.yaml` nếu cần. Không commit hai file này. Xem [kiến trúc dữ liệu](docs/architecture/data-event-api.md) để biết thêm chi tiết.
 
 ### 2. Chạy backend
 
@@ -175,7 +175,7 @@ hệ thống chuyển thẳng đến portal duy nhất mà tài khoản có quy�
 chọn portal khi tài khoản có nhiều nhóm quyền.
 
 Quyền truy cập được cấp theo membership của từng workspace và được kiểm tra ở cả API lẫn route
-frontend. Xem [ma trận role và quy tắc RBAC](docs/17_ROLE_BASED_ACCESS_CONTROL.md).
+frontend. Xem [ma trận role và quy tắc RBAC](docs/engineering/role-based-access-control.md).
 
 ### 4. Chạy đồng thời cả bốn frontend
 
@@ -329,7 +329,7 @@ CI kiểm tra:
 - Spotless/Google Java Format cho backend.
 - Maven `verify` (unit/integration tests và package) với PostgreSQL Testcontainers.
 
-`develop` và `main` yêu cầu ba status checks `Compose contracts`, `Frontend quality` và `Backend quality` thành công trước khi merge; chi tiết và cách kiểm tra cấu hình ở [CI quality gates](docs/17_CI_QUALITY_GATES.md).
+`develop` và `main` yêu cầu ba status checks `Compose contracts`, `Frontend quality` và `Backend quality` thành công trước khi merge; xem [tài liệu quality](docs/README.md#quality).
 
 Format code trước khi commit:
 
@@ -358,13 +358,14 @@ Mỗi image cũng có tag bất biến dạng `sha-<commit-sha>` để rollback.
 ## Tài liệu liên quan
 
 - Hướng dẫn đóng góp, coding và Jira: `CONTRIBUTING.md`
-- Kiến trúc: `docs/03_ARCHITECTURE.md`
-- SRS: `docs/02_SRS.md`
+- Mục lục tài liệu: `docs/README.md`
+- Kiến trúc: `docs/architecture/system-architecture.md`
+- SRS: `docs/product/software-requirements.md`
 - Danh mục chức năng và mức ưu tiên: `docs/product/FEATURE_INVENTORY.md`
 - ADR: `docs/adr/`
 - OpenAPI: `contracts/openapi/`
-- REST API và error model: `docs/12_REST_API_STANDARDS.md`
-- PostgreSQL, Flyway và schema ownership: `docs/13_DATABASE_MIGRATIONS.md`
+- REST API và error model: `contracts/openapi/openapi-skeleton.yaml`
+- Dữ liệu, event và API: `docs/architecture/data-event-api.md`
 - Event contracts: `contracts/asyncapi/` và `contracts/schemas/events/`
-- Contract test suite: `docs/23_CONTRACT_TEST_SUITE.md`
-- Quy tắc event envelope và schema: `docs/12_EVENT_SCHEMA_GOVERNANCE.md`
+- Contract test suite: `docs/quality/contract-test-suite.md`
+- Quy tắc event envelope và schema: `contracts/asyncapi/domain-events.yaml`

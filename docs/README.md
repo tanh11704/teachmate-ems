@@ -1,0 +1,42 @@
+# TeachMate documentation
+
+Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. Bắt đầu từ trang này để tránh phải tìm các file liên quan ở nhiều vị trí.
+
+## Product
+
+- [Project charter](product/project-charter.md)
+- [Software requirements](product/software-requirements.md)
+- [Feature inventory](product/FEATURE_INVENTORY.md)
+- [Business and product model](product/business-and-product.md)
+- [Roadmap and risks](product/roadmap-risks.md)
+- [Demo and thesis defense](product/demo-defense.md)
+
+## Architecture
+
+- [System architecture](architecture/system-architecture.md)
+- [Data, event and API design](architecture/data-event-api.md)
+- [Architecture decision records](adr/)
+
+## Engineering
+
+- [Role-based access control](engineering/role-based-access-control.md)
+- [Refresh token rotation](engineering/refresh-token-rotation.md)
+- [Teacher personal workspace](engineering/teacher-personal-workspace.md)
+- [Tenant context and isolation](engineering/tenant-context-and-isolation.md)
+- [API protection controls](engineering/api-protection-controls.md)
+- [Organization profile](engineering/organization-profile.md)
+- [Shared profile media](engineering/shared-profile-media.md)
+
+## Quality
+
+- [Test, security and performance strategy](quality/test-security-performance.md)
+- [Security regression tests](quality/security-regression-tests.md)
+- [Contract test suite](quality/contract-test-suite.md)
+
+## Operations and research
+
+- [DevOps and MLOps](operations/devops-mlops.md)
+- [AI research plan](research/ai-research-plan.md)
+- [Research source log](research/source-log.md)
+
+Các executable contract nằm trong `contracts/`; tài liệu Jira và script đồng bộ backlog nằm trong `docs/jira/` ở môi trường quản trị dự án.

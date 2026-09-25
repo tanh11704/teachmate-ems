@@ -37,6 +37,7 @@ describe("requestSession", () => {
           {
             workspaceId: "workspace",
             workspaceName: "Không gian cá nhân",
+            workspaceType: "PERSONAL" as const,
             roles: ["TEACHER" as const],
             permissions: ["CLASSROOM_READ" as const],
           },
@@ -158,6 +159,7 @@ describe("RBAC helpers", () => {
         {
           workspaceId: "school-a",
           workspaceName: "Trường A",
+          workspaceType: "ORGANIZATION" as const,
           roles: ["ORG_OWNER" as const],
           permissions: ["CLASSROOM_READ" as const, "MEMBERSHIP_MANAGE" as const],
         },

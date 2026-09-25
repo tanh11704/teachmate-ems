@@ -116,6 +116,10 @@ class SecurityConfiguration {
                     .permitAll()
                     .requestMatchers("/actuator/health", "/actuator/health/**", "/error")
                     .permitAll()
+                    .requestMatchers(HttpMethod.GET, apiPrefix + "/media/*/content")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/profile-defaults/**")
+                    .permitAll()
                     .anyRequest()
                     .authenticated())
         .exceptionHandling(
@@ -140,6 +144,9 @@ class SecurityConfiguration {
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/classrooms", tenantProblems),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
+            new TenantContextFilter(apiPrefix + "/organizations/", tenantProblems),
             BearerTokenAuthenticationFilter.class);
     return http.build();
   }

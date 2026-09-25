@@ -33,6 +33,8 @@ public interface RbacStore {
 
   Map<UUID, Set<String>> findEffectiveByAccountId(UUID accountId);
 
+  boolean hasEffectivePermission(UUID accountId, UUID workspaceId, String permissionCode);
+
   List<PermissionOverride> findAccountOverrides(UUID accountId, UUID workspaceId);
 
   void replaceAccountOverrides(

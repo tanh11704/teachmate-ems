@@ -22,6 +22,7 @@ const publicPaths = new Set([
   "POST /auth/logout",
   "GET /teacher-discovery/profiles",
   "GET /teacher-discovery/profiles/{profileId}",
+  "GET /media/{mediaId}/content",
 ]);
 const idempotencyExceptions = new Set([
   "POST /auth/login",

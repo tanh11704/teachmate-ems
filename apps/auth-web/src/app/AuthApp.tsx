@@ -7,7 +7,7 @@ import {
 } from "@teachmate/auth";
 import { AuthProvider, useAuthSession } from "@teachmate/auth/react";
 import { motion } from "framer-motion";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 
 const apiUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
@@ -55,6 +55,7 @@ export function AuthApp() {
             element={<IdentityPage mode="register" intent={intent} setIntent={setIntent} />}
           />
           <Route path="/choose-portal" element={<PortalChooser />} />
+          <Route path="/logout" element={<LogoutPage />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </BrowserRouter>
@@ -121,7 +122,8 @@ function IdentityPage({
 }
 
 function PortalChooser() {
-  const session = useAuthSession()?.session;
+  const auth = useAuthSession();
+  const session = auth?.session;
   const [error, setError] = useState("");
   const [opening, setOpening] = useState<Portal | null>(null);
   const available = useMemo(() => (session ? availablePortalTargets(session) : []), [session]);
@@ -170,6 +172,47 @@ function PortalChooser() {
           <p className="text-danger">Tài khoản chưa có vai trò hoạt động.</p>
         )}
         {error && <p className="text-danger mt-4">{error}</p>}
+        <button
+          className="text-muted hover:text-ink mt-8 cursor-pointer border-0 bg-transparent text-sm font-semibold underline underline-offset-4"
+          type="button"
+          onClick={() =>
+            void auth
+              ?.logout()
+              .then(() => window.location.assign("/login"))
+              .catch(() => setError("Không thể đăng xuất. Vui lòng thử lại."))
+          }
+        >
+          Đăng xuất hoàn toàn khỏi ExamTwin
+        </button>
+      </section>
+    </main>
+  );
+}
+
+function LogoutPage() {
+  const auth = useAuthSession();
+  const navigate = useNavigate();
+  const [error, setError] = useState("");
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (!auth || started.current) return;
+    started.current = true;
+    void auth
+      .logout()
+      .then(() => navigate("/login", { replace: true }))
+      .catch(() => {
+        setError("Không thể kết nối máy chủ. Vui lòng thử đăng xuất lại.");
+      });
+  }, [auth, navigate]);
+
+  return (
+    <main className="bg-app text-ink grid min-h-screen place-items-center p-6">
+      <section className="border-line bg-paper w-full max-w-md rounded-2xl border p-8 text-center shadow-sm">
+        <span className="twin-signal mx-auto" aria-hidden="true" />
+        <h1 className="mt-6 text-2xl font-bold">Đang đăng xuất…</h1>
+        <p className="text-muted mt-2">ExamTwin đang đóng phiên trên tất cả không gian làm việc.</p>
+        {error && <p className="text-danger mt-5">{error}</p>}
       </section>
     </main>
   );

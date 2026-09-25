@@ -42,6 +42,13 @@ public class FileUploadValidator {
     return new ValidatedFile(name, expectedType, file.getSize());
   }
 
+  public ValidatedFile validateImage(MultipartFile file) {
+    var validated = validate(file);
+    if (!validated.contentType().startsWith("image/"))
+      reject("IMAGE_TYPE_NOT_ALLOWED", "Ảnh hồ sơ chỉ hỗ trợ định dạng PNG, JPG hoặc JPEG.");
+    return validated;
+  }
+
   private static String safeName(String original) {
     if (original == null || original.isBlank() || original.length() > 255)
       return reject("FILE_NAME_INVALID", "Tên tệp không hợp lệ.");

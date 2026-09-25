@@ -1,4 +1,7 @@
 teachmate:
+  media:
+    storage:
+      provider: memory
   api-protection:
     rate-limit:
       provider: memory

@@ -1,7 +1,7 @@
 # Data / Event / API Specification
 
 The runtime response envelope, protection policies, rate limiting and upload validation are defined
-in [API protection controls](21_API_PROTECTION_CONTROLS.md).
+in [API protection controls](../engineering/api-protection-controls.md).
 
 ## Standard event envelope
 
@@ -9,7 +9,7 @@ Mọi domain/telemetry event phải có `eventId`, `eventType`, `schemaVersion`,
 
 Producer nghiệp vụ sử dụng transactional outbox trong PostgreSQL; không gọi Kafka trực tiếp trong transaction aggregate. Outbox relay publish at-least-once, dùng `tenantId` làm partition key, retry có backoff và chuyển event vượt ngưỡng sang dead-letter topic. Consumer bắt buộc idempotent theo `eventId`.
 
-Quy tắc chi tiết về version, compatibility, schema payload và kiểm tra CI: [Domain-event schema governance](12_EVENT_SCHEMA_GOVERNANCE.md).
+Quy tắc version, compatibility và schema payload được thực thi bởi `contracts/asyncapi/domain-events.yaml`, `contracts/schemas/events/` và [contract test suite](../quality/contract-test-suite.md).
 
 ## Event Catalog
 - `assessment.published` (Assessment) -> assessmentId, target, policy, version; consumers: Analytics, Notification
@@ -49,7 +49,7 @@ Quy tắc chi tiết về version, compatibility, schema payload và kiểm tra 
 
 ## API Groups
 
-Quy ước REST API, response lỗi và OpenAPI: [REST API standards](12_REST_API_STANDARDS.md).
+Quy ước REST API, response lỗi và versioning được định nghĩa trong `contracts/openapi/openapi-skeleton.yaml` và kiểm tra bởi [contract test suite](../quality/contract-test-suite.md).
 
 - `/api/v1/auth` - Authentication, token refresh, logout
 - `/api/v1/organizations` - Tenant, membership, invitation

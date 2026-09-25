@@ -1,0 +1,175 @@
+package com.ems.teachmate.media;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.ems.teachmate.TestcontainersConfiguration;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.ObjectMapper;
+
+@Import(TestcontainersConfiguration.class)
+@ActiveProfiles("test")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class ProfileMediaTests {
+  private static final byte[] PNG =
+      new byte[] {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
+
+  @Value("${local.server.port}")
+  int port;
+
+  @Autowired ObjectMapper json;
+
+  private final HttpClient client = HttpClient.newHttpClient();
+
+  @Test
+  void uploadsPreviewsAttachesAndDeletesReusableProfileImagesSecurely() throws Exception {
+    var owner = register("media-owner-" + UUID.randomUUID() + "@example.test");
+    assertThat(owner.body()).contains("/profile-defaults/account-avatar.svg");
+    var session = session(owner);
+
+    var avatar = upload(session.token(), null, "ACCOUNT_AVATAR", "avatar.png", "image/png", PNG);
+    assertThat(avatar.statusCode()).isEqualTo(200);
+    var avatarData = json.readTree(avatar.body()).path("data");
+    var avatarId = avatarData.path("id").asString();
+    var attached =
+        request(
+            "PUT",
+            "/api/v1/auth/me/avatar",
+            "{\"mediaId\":\"" + avatarId + "\"}",
+            session.token(),
+            null);
+    assertThat(attached.statusCode()).isEqualTo(200);
+    assertThat(attached.body()).contains("/api/v1/media/" + avatarId + "/content");
+    var content =
+        client.send(
+            get("/api/v1/media/" + avatarId + "/content"), HttpResponse.BodyHandlers.ofByteArray());
+    assertThat(content.statusCode()).isEqualTo(200);
+    assertThat(content.headers().firstValue("Content-Type")).contains("image/png");
+    assertThat(content.body()).isEqualTo(PNG);
+
+    var logo = upload(session.token(), null, "ORGANIZATION_LOGO", "school.png", "image/png", PNG);
+    var logoId = json.readTree(logo.body()).path("data").path("id").asString();
+    var organization =
+        request(
+            "POST",
+            "/api/v1/organizations",
+            "{\"name\":\"Trường Sao Mai\",\"slug\":\"sao-mai-"
+                + UUID.randomUUID().toString().substring(0, 8)
+                + "\",\"logoMediaId\":\""
+                + logoId
+                + "\"}",
+            session.token(),
+            null);
+    assertThat(organization.statusCode()).isEqualTo(201);
+    assertThat(organization.body()).contains("/api/v1/media/" + logoId + "/content");
+
+    var outsider = session(register("media-outsider-" + UUID.randomUUID() + "@example.test"));
+    var denied = request("DELETE", "/api/v1/media/" + avatarId, null, outsider.token(), null);
+    assertThat(denied.statusCode()).isEqualTo(403);
+    var deleted = request("DELETE", "/api/v1/media/" + avatarId, null, session.token(), null);
+    assertThat(deleted.statusCode()).isEqualTo(204);
+    var missing =
+        client.send(
+            get("/api/v1/media/" + avatarId + "/content"), HttpResponse.BodyHandlers.ofByteArray());
+    assertThat(missing.statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void rejectsNonImageProfileUploads() throws Exception {
+    var session = session(register("media-pdf-" + UUID.randomUUID() + "@example.test"));
+    var response =
+        upload(
+            session.token(),
+            null,
+            "ACCOUNT_AVATAR",
+            "document.pdf",
+            "application/pdf",
+            "%PDF-1.7".getBytes(StandardCharsets.US_ASCII));
+    assertThat(response.statusCode()).isEqualTo(422);
+    assertThat(response.body()).contains("IMAGE_TYPE_NOT_ALLOWED");
+  }
+
+  private HttpResponse<String> register(String email) throws Exception {
+    return request(
+        "POST",
+        "/api/v1/auth/register",
+        "{\"email\":\""
+            + email
+            + "\",\"password\":\"long-test-password-123\",\"intent\":\"TEACHING\"}",
+        null,
+        null);
+  }
+
+  private Session session(HttpResponse<String> response) throws Exception {
+    var data = json.readTree(response.body()).path("data");
+    return new Session(data.path("accessToken").asString());
+  }
+
+  private HttpResponse<String> upload(
+      String token,
+      String workspaceId,
+      String purpose,
+      String fileName,
+      String contentType,
+      byte[] bytes)
+      throws Exception {
+    var boundary = "ExamTwin" + UUID.randomUUID();
+    var prefix =
+        ("--"
+                + boundary
+                + "\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\n"
+                + purpose
+                + "\r\n--"
+                + boundary
+                + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\""
+                + fileName
+                + "\"\r\nContent-Type: "
+                + contentType
+                + "\r\n\r\n")
+            .getBytes(StandardCharsets.UTF_8);
+    var suffix = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+    var body = new byte[prefix.length + bytes.length + suffix.length];
+    System.arraycopy(prefix, 0, body, 0, prefix.length);
+    System.arraycopy(bytes, 0, body, prefix.length, bytes.length);
+    System.arraycopy(suffix, 0, body, prefix.length + bytes.length, suffix.length);
+    var builder =
+        HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/api/v1/media/profile-images"))
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+            .POST(HttpRequest.BodyPublishers.ofByteArray(body));
+    if (workspaceId != null) builder.header("X-Tenant-Id", workspaceId);
+    return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private HttpRequest get(String path) {
+    return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build();
+  }
+
+  private HttpResponse<String> request(
+      String method, String path, String body, String token, String workspaceId) throws Exception {
+    var builder =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Content-Type", "application/json");
+    if (token != null) builder.header("Authorization", "Bearer " + token);
+    if (workspaceId != null) builder.header("X-Tenant-Id", workspaceId);
+    builder.method(
+        method,
+        body == null
+            ? HttpRequest.BodyPublishers.noBody()
+            : HttpRequest.BodyPublishers.ofString(body));
+    return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private record Session(String token) {}
+}

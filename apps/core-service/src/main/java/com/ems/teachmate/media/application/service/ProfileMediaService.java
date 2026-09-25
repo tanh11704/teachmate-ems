@@ -1,0 +1,117 @@
+package com.ems.teachmate.media.application.service;
+
+import com.ems.teachmate.identity.application.port.out.RbacStore;
+import com.ems.teachmate.media.application.port.in.ProfileMediaUseCase;
+import com.ems.teachmate.media.application.port.out.MediaStore;
+import com.ems.teachmate.media.application.port.out.ObjectStorage;
+import com.ems.teachmate.media.application.query.MediaView;
+import com.ems.teachmate.media.domain.exception.MediaAccessDeniedException;
+import com.ems.teachmate.media.domain.exception.MediaNotFoundException;
+import com.ems.teachmate.media.domain.exception.MediaStorageException;
+import com.ems.teachmate.media.domain.model.MediaAsset;
+import com.ems.teachmate.media.domain.model.MediaPurpose;
+import com.ems.teachmate.platform.upload.FileUploadValidator;
+import java.io.IOException;
+import java.time.Clock;
+import java.util.Locale;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+@Service
+public class ProfileMediaService implements ProfileMediaUseCase {
+  private final MediaStore media;
+  private final ObjectStorage storage;
+  private final FileUploadValidator files;
+  private final RbacStore rbac;
+
+  public ProfileMediaService(
+      MediaStore media, ObjectStorage storage, FileUploadValidator files, RbacStore rbac) {
+    this.media = media;
+    this.storage = storage;
+    this.files = files;
+    this.rbac = rbac;
+  }
+
+  @Transactional
+  @Override
+  public MediaView upload(
+      UUID accountId, UUID workspaceId, MediaPurpose purpose, MultipartFile multipartFile) {
+    authorizeUpload(accountId, workspaceId, purpose);
+    var validated = files.validateImage(multipartFile);
+    var id = UUID.randomUUID();
+    var extension = extension(validated.fileName());
+    var objectKey = purpose.name().toLowerCase(Locale.ROOT) + "/" + id + "." + extension;
+    try (var content = multipartFile.getInputStream()) {
+      storage.put(objectKey, content, validated.size(), validated.contentType());
+    } catch (IOException exception) {
+      throw new MediaStorageException("Không thể đọc hình ảnh tải lên.", exception);
+    }
+    try {
+      return MediaView.from(
+          media.save(
+              new MediaAsset(
+                  id,
+                  accountId,
+                  workspaceId,
+                  purpose,
+                  objectKey,
+                  validated.fileName(),
+                  validated.contentType(),
+                  validated.size(),
+                  Clock.systemUTC().instant(),
+                  null)));
+    } catch (RuntimeException exception) {
+      storage.delete(objectKey);
+      throw exception;
+    }
+  }
+
+  @Transactional(readOnly = true)
+  @Override
+  public ObjectStorage.StoredObject content(UUID mediaId) {
+    var asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
+    return storage.get(asset.objectKey());
+  }
+
+  @Transactional
+  @Override
+  public void delete(UUID accountId, UUID mediaId) {
+    var asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
+    if (!canManage(accountId, asset)) throw new MediaAccessDeniedException();
+    storage.delete(asset.objectKey());
+    media.markDeleted(mediaId, Clock.systemUTC().instant());
+  }
+
+  @Transactional(readOnly = true)
+  @Override
+  public void requireAssignable(
+      UUID accountId, UUID workspaceId, UUID mediaId, MediaPurpose expectedPurpose) {
+    var asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
+    if (asset.purpose() != expectedPurpose
+        || !accountId.equals(asset.ownerAccountId())
+        || (asset.workspaceId() != null
+            && !java.util.Objects.equals(workspaceId, asset.workspaceId())))
+      throw new MediaAccessDeniedException();
+  }
+
+  private void authorizeUpload(UUID accountId, UUID workspaceId, MediaPurpose purpose) {
+    if (purpose == MediaPurpose.ACCOUNT_AVATAR && workspaceId != null)
+      throw new MediaAccessDeniedException();
+    if (purpose == MediaPurpose.ORGANIZATION_LOGO
+        && workspaceId != null
+        && !rbac.hasEffectivePermission(accountId, workspaceId, "ORGANIZATION_MANAGE"))
+      throw new MediaAccessDeniedException();
+  }
+
+  private boolean canManage(UUID accountId, MediaAsset asset) {
+    if (accountId.equals(asset.ownerAccountId())) return true;
+    return asset.workspaceId() != null
+        && rbac.hasEffectivePermission(accountId, asset.workspaceId(), "ORGANIZATION_MANAGE");
+  }
+
+  private static String extension(String fileName) {
+    return fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+  }
+}

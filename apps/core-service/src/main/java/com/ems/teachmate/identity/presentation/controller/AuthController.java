@@ -13,6 +13,8 @@ import com.ems.teachmate.identity.application.query.IssuedAuthSession;
 import com.ems.teachmate.identity.domain.model.OnboardingIntent;
 import com.ems.teachmate.identity.domain.model.Portal;
 import com.ems.teachmate.identity.infrastructure.security.web.RefreshTokenCookieFactory;
+import com.ems.teachmate.media.application.port.in.ProfileMediaUseCase;
+import com.ems.teachmate.media.domain.model.MediaPurpose;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -29,6 +31,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -40,6 +43,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
   private final AuthUseCase auth;
   private final RefreshTokenCookieFactory refreshCookies;
+  private final ProfileMediaUseCase profileMedia;
 
   @PostMapping("/register")
   @ResponseStatus(HttpStatus.CREATED)
@@ -67,6 +71,17 @@ public class AuthController {
   @PreAuthorize("hasAuthority('PERMISSION_ACCOUNT_READ')")
   AccountView me(@AuthenticationPrincipal Jwt jwt) {
     return auth.getCurrentAccount(UUID.fromString(jwt.getSubject()));
+  }
+
+  @PutMapping("/me/avatar")
+  @PreAuthorize("hasAuthority('PERMISSION_ACCOUNT_READ')")
+  AccountView updateAvatar(
+      @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody AvatarRequest request) {
+    var accountId = UUID.fromString(jwt.getSubject());
+    if (request.mediaId() != null)
+      profileMedia.requireAssignable(
+          accountId, null, request.mediaId(), MediaPurpose.ACCOUNT_AVATAR);
+    return auth.updateAvatar(accountId, request.mediaId());
   }
 
   @PostMapping("/authorization-codes")
@@ -137,4 +152,6 @@ public class AuthController {
 
   record AuthorizationCodeExchangeRequest(
       @NotBlank @Size(max = 128) String code, @NotBlank @Size(max = 512) String redirectUri) {}
+
+  record AvatarRequest(UUID mediaId) {}
 }

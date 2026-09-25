@@ -134,6 +134,7 @@ public class AuthService implements AuthUseCase {
                   current.email(),
                   current.passwordHash(),
                   identity.subject(),
+                  current.avatarMediaId(),
                   current.status(),
                   current.createdAt(),
                   now)));
@@ -148,6 +149,28 @@ public class AuthService implements AuthUseCase {
         .findById(accountId)
         .map(this::accountView)
         .orElseThrow(InvalidCredentialsException::new);
+  }
+
+  @Transactional
+  @Override
+  public AccountView updateAvatar(UUID accountId, UUID mediaId) {
+    var current =
+        accounts
+            .findById(accountId)
+            .map(AuthService::requireActive)
+            .orElseThrow(InvalidCredentialsException::new);
+    var updated =
+        accounts.save(
+            new Account(
+                current.id(),
+                current.email(),
+                current.passwordHash(),
+                current.googleSubject(),
+                mediaId,
+                current.status(),
+                current.createdAt(),
+                Clock.systemUTC().instant()));
+    return accountView(updated);
   }
 
   @Transactional
@@ -234,6 +257,7 @@ public class AuthService implements AuthUseCase {
                 email,
                 passwordHash,
                 googleSubject,
+                null,
                 AccountStatus.ACTIVE,
                 now,
                 now));
@@ -327,6 +351,7 @@ public class AuthService implements AuthUseCase {
                     new MembershipView(
                         entry.getKey(),
                         workspaceById.get(entry.getKey()).name(),
+                        workspaceById.get(entry.getKey()).type(),
                         entry.getValue(),
                         entry.getValue().stream()
                             .map(rbac::findPortalByRole)

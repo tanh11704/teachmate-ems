@@ -19,6 +19,8 @@ public interface AuthUseCase {
 
   AccountView getCurrentAccount(UUID accountId);
 
+  AccountView updateAvatar(UUID accountId, UUID mediaId);
+
   AuthorizationRedirect createAuthorizationCode(CreateAuthorizationCodeCommand command);
 
   IssuedAuthSession exchangeAuthorizationCode(ExchangeAuthorizationCodeCommand command);

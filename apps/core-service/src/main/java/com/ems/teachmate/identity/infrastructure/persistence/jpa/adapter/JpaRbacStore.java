@@ -170,6 +170,15 @@ class JpaRbacStore implements RbacStore {
   }
 
   @Override
+  public boolean hasEffectivePermission(UUID accountId, UUID workspaceId, String permissionCode) {
+    return permissions.findEffectiveByAccountId(accountId).stream()
+        .anyMatch(
+            row ->
+                row.getWorkspaceId().equals(workspaceId)
+                    && row.getPermissionCode().equals(permissionCode));
+  }
+
+  @Override
   public List<PermissionOverride> findAccountOverrides(UUID accountId, UUID workspaceId) {
     return overrides
         .findAllByIdAccountIdAndIdWorkspaceIdOrderByIdPermissionCode(accountId, workspaceId)
