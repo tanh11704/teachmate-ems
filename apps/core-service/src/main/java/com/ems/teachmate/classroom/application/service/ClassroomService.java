@@ -4,14 +4,14 @@ import com.ems.teachmate.classroom.application.command.CreateClassroomCommand;
 import com.ems.teachmate.classroom.application.port.in.ClassroomUseCase;
 import com.ems.teachmate.classroom.application.port.out.ClassroomStore;
 import com.ems.teachmate.classroom.application.query.ClassroomView;
+import com.ems.teachmate.classroom.domain.exception.ClassroomAccessDeniedException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
 import com.ems.teachmate.classroom.domain.exception.JoinCodeGenerationException;
-import com.ems.teachmate.classroom.domain.exception.TeacherWorkspaceAccessDeniedException;
 import com.ems.teachmate.classroom.domain.model.Classroom;
 import com.ems.teachmate.classroom.domain.model.ClassroomStatus;
 import com.ems.teachmate.events.DomainEventEnvelope;
 import com.ems.teachmate.events.application.port.out.DomainEventPublisher;
-import com.ems.teachmate.identity.application.port.out.MembershipStore;
+import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -26,14 +26,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class ClassroomService implements ClassroomUseCase {
   private static final char[] JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
   private final ClassroomStore classrooms;
-  private final MembershipStore memberships;
+  private final RbacStore rbac;
   private final DomainEventPublisher events;
   private final SecureRandom random = new SecureRandom();
 
-  public ClassroomService(
-      ClassroomStore classrooms, MembershipStore memberships, DomainEventPublisher events) {
+  public ClassroomService(ClassroomStore classrooms, RbacStore rbac, DomainEventPublisher events) {
     this.classrooms = classrooms;
-    this.memberships = memberships;
+    this.rbac = rbac;
     this.events = events;
   }
 
@@ -41,7 +40,7 @@ public class ClassroomService implements ClassroomUseCase {
   @Override
   public ClassroomView create(CreateClassroomCommand command) {
     var tenant = command.tenant();
-    requireTeacher(tenant);
+    requirePermission(tenant, "CLASSROOM_MANAGE");
     var now = Clock.systemUTC().instant();
     var classroom =
         new Classroom(
@@ -77,23 +76,23 @@ public class ClassroomService implements ClassroomUseCase {
   @Transactional(readOnly = true)
   @Override
   public List<ClassroomView> findAll(TenantContext tenant) {
-    requireTeacher(tenant);
+    requirePermission(tenant, "CLASSROOM_READ");
     return classrooms.findAll(tenant).stream().map(ClassroomView::from).toList();
   }
 
   @Transactional(readOnly = true)
   @Override
   public ClassroomView get(TenantContext tenant, UUID classroomId) {
-    requireTeacher(tenant);
+    requirePermission(tenant, "CLASSROOM_READ");
     return classrooms
         .findById(tenant, classroomId)
         .map(ClassroomView::from)
         .orElseThrow(ClassroomNotFoundException::new);
   }
 
-  private void requireTeacher(TenantContext tenant) {
-    if (!memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "TEACHER"))
-      throw new TeacherWorkspaceAccessDeniedException();
+  private void requirePermission(TenantContext tenant, String permission) {
+    if (!rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), permission))
+      throw new ClassroomAccessDeniedException();
   }
 
   private String uniqueJoinCode(TenantContext tenant) {

@@ -327,6 +327,7 @@ public class AuthService implements AuthUseCase {
                     new MembershipView(
                         entry.getKey(),
                         workspaceById.get(entry.getKey()).name(),
+                        workspaceById.get(entry.getKey()).type(),
                         entry.getValue(),
                         entry.getValue().stream()
                             .map(rbac::findPortalByRole)

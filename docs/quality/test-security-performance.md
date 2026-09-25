@@ -24,7 +24,7 @@
 - Refund/revoke và mọi xác nhận thanh toán thủ công phải có permission, reason và audit.
 
 Security regression đang chạy trong backend quality gate được mô tả tại
-[`22_SECURITY_REGRESSION_TESTS.md`](22_SECURITY_REGRESSION_TESTS.md). Mỗi tenant-owned API mới phải có
+[`security-regression-tests.md`](security-regression-tests.md). Mỗi tenant-owned API mới phải có
 case allowed, cross-tenant, forged tenant header và direct-object reference. Permission phải được đánh
 giá theo workspace; quan hệ business như parent-child hoặc co-teacher vẫn phải được kiểm tra độc lập.
 

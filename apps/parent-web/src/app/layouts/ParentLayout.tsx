@@ -1,8 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { useAuthSession } from "@teachmate/auth/react";
 
 export function ParentLayout() {
-  const auth = useAuthSession();
   return (
     <div className="bg-app text-ink min-h-screen">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-7">
@@ -30,7 +28,7 @@ export function ParentLayout() {
           <button
             className="border-line bg-paper text-muted cursor-pointer rounded-lg border px-3 py-2 font-semibold"
             type="button"
-            onClick={() => auth?.logout()}
+            onClick={logoutCompletely}
           >
             Đăng xuất
           </button>
@@ -41,4 +39,9 @@ export function ParentLayout() {
       </main>
     </div>
   );
+}
+
+function logoutCompletely() {
+  const authUrl = import.meta.env.VITE_AUTH_WEB_URL ?? "http://localhost:5176";
+  window.location.assign(`${authUrl}/logout`);
 }

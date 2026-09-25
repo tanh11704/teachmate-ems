@@ -72,7 +72,7 @@ export function AuthProvider({
         setSession(next);
       })
       .catch(() => {
-        if (active && session && Date.parse(session.expiresAt) <= Date.now()) setSession(null);
+        if (active) setSession(null);
       });
     return () => {
       active = false;
@@ -130,15 +130,28 @@ export function AuthProvider({
         authenticateWithGoogle,
         completeAuthorization,
         googleClientId,
-        logout: () => {
-          setSession(null);
-          void requestLogout(baseUrl);
+        logout: async () => {
+          try {
+            await requestLogout(baseUrl);
+          } finally {
+            clearLocalSessions();
+            setSession(null);
+          }
         },
       }}
     >
       {children}
     </AuthContext.Provider>
   );
+}
+
+function clearLocalSessions() {
+  if (typeof window === "undefined") return;
+  Object.keys(window.sessionStorage)
+    .filter(
+      (key) => key.startsWith("teachmate.auth.") || key.startsWith("teachmate.active-workspace."),
+    )
+    .forEach((key) => window.sessionStorage.removeItem(key));
 }
 
 function ensurePortalAccess(session: LoginSession, requested: Workspace) {

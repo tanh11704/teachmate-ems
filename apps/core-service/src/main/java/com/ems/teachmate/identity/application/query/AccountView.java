@@ -2,6 +2,7 @@ package com.ems.teachmate.identity.application.query;
 
 import com.ems.teachmate.identity.domain.model.Account;
 import com.ems.teachmate.identity.domain.model.Portal;
+import com.ems.teachmate.identity.domain.model.WorkspaceType;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -14,6 +15,7 @@ public record AccountView(UUID id, String email, List<MembershipView> membership
   public record MembershipView(
       UUID workspaceId,
       String workspaceName,
+      WorkspaceType workspaceType,
       Set<String> roles,
       Set<Portal> portals,
       Set<String> permissions) {}

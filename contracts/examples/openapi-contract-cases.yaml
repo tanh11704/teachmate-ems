@@ -27,6 +27,7 @@ cases:
             memberships:
               - workspaceId: 22222222-2222-4222-8222-222222222222
                 workspaceName: Không gian cá nhân
+                workspaceType: PERSONAL
                 roles: [TEACHER]
                 portals: [EDUCATOR]
                 permissions: [ACCOUNT_READ, CLASSROOM_MANAGE]
@@ -149,3 +150,77 @@ cases:
         meta:
           timestamp: "2026-09-25T01:45:00Z"
           correlationId: contract-permission-1
+
+  - name: create organization profile successfully
+    operationId: createOrganization
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/organization/presentation/controller/OrganizationController.java
+      symbol: OrganizationView create(
+    request:
+      mediaType: application/json
+      body: &organizationInput
+        name: Trung tâm Ánh Dương
+        slug: trung-tam-anh-duong
+        description: Không gian học tập hiện đại
+        contactEmail: lienhe@example.test
+        phone: "+84 901 234 567"
+        website: https://example.test
+        address: Hà Nội
+    response:
+      status: 201
+      mediaType: application/json
+      body: &organizationResponse
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data: &organization
+          id: 44444444-4444-4444-8444-444444444444
+          name: Trung tâm Ánh Dương
+          slug: trung-tam-anh-duong
+          description: Không gian học tập hiện đại
+          contactEmail: lienhe@example.test
+          phone: "+84 901 234 567"
+          website: https://example.test
+          address: Hà Nội
+          createdAt: "2026-09-25T01:45:00Z"
+          updatedAt: "2026-09-25T01:45:00Z"
+        meta:
+          timestamp: "2026-09-25T01:45:00Z"
+          correlationId: contract-organization-1
+
+  - name: get current organization profile successfully
+    operationId: getCurrentOrganization
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/organization/presentation/controller/OrganizationController.java
+      symbol: OrganizationView get(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *organization
+        meta:
+          timestamp: "2026-09-25T01:45:00Z"
+          correlationId: contract-organization-1
+
+  - name: update current organization profile successfully
+    operationId: updateCurrentOrganization
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/organization/presentation/controller/OrganizationController.java
+      symbol: OrganizationView update(
+    request:
+      mediaType: application/json
+      body: *organizationInput
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *organization
+        meta:
+          timestamp: "2026-09-25T01:45:00Z"
+          correlationId: contract-organization-1

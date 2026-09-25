@@ -1,8 +1,12 @@
 services:
   postgres:
     image: postgres:17.10
+    command: ["postgres", "-c", "timezone=${SYSTEM_TIME_ZONE:-Asia/Ho_Chi_Minh}"]
     env_file:
       - ../../.env
+    environment:
+      TZ: ${SYSTEM_TIME_ZONE:-Asia/Ho_Chi_Minh}
+      PGTZ: ${SYSTEM_TIME_ZONE:-Asia/Ho_Chi_Minh}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:

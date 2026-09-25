@@ -1,4 +1,3 @@
-import { useAuthSession } from "@teachmate/auth/react";
 import { NavLink, Outlet } from "react-router-dom";
 
 const items = [
@@ -8,7 +7,6 @@ const items = [
 ] as const;
 
 export function AdminLayout() {
-  const auth = useAuthSession();
   return (
     <div className="bg-app text-ink min-h-screen lg:grid lg:grid-cols-[264px_1fr]">
       <aside className="border-line bg-paper border-b px-5 py-5 lg:min-h-screen lg:border-b-0 lg:border-r lg:px-6 lg:py-8">
@@ -34,7 +32,7 @@ export function AdminLayout() {
         </nav>
         <button
           type="button"
-          onClick={() => auth?.logout()}
+          onClick={logoutCompletely}
           className="border-line text-muted mt-6 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold lg:absolute lg:bottom-8"
         >
           Đăng xuất
@@ -45,4 +43,9 @@ export function AdminLayout() {
       </main>
     </div>
   );
+}
+
+function logoutCompletely() {
+  const authUrl = import.meta.env.VITE_AUTH_WEB_URL ?? "http://localhost:5176";
+  window.location.assign(`${authUrl}/logout`);
 }

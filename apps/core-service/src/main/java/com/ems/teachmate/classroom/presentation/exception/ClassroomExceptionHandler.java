@@ -1,8 +1,8 @@
 package com.ems.teachmate.classroom.presentation.exception;
 
+import com.ems.teachmate.classroom.domain.exception.ClassroomAccessDeniedException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
 import com.ems.teachmate.classroom.domain.exception.JoinCodeGenerationException;
-import com.ems.teachmate.classroom.domain.exception.TeacherWorkspaceAccessDeniedException;
 import com.ems.teachmate.classroom.presentation.controller.ClassroomController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
@@ -37,12 +37,12 @@ class ClassroomExceptionHandler {
         response);
   }
 
-  @ExceptionHandler(TeacherWorkspaceAccessDeniedException.class)
+  @ExceptionHandler(ClassroomAccessDeniedException.class)
   ResponseEntity<ProblemDetail> accessDenied(
-      TeacherWorkspaceAccessDeniedException exception, HttpServletResponse response) {
+      ClassroomAccessDeniedException exception, HttpServletResponse response) {
     return problem(
         HttpStatus.FORBIDDEN,
-        "TEACHER_WORKSPACE_ACCESS_DENIED",
+        "CLASSROOM_ACCESS_DENIED",
         "Không có quyền quản lý lớp học",
         exception.getMessage(),
         response);

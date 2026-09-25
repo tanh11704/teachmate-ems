@@ -4,7 +4,7 @@ Tài liệu này dành cho thành viên phát triển một **feature trọn lu�
 
 ## 1. Trước khi nhận việc
 
-1. Đọc [README](README.md) để cài môi trường và chạy project. Đối chiếu yêu cầu với [SRS](docs/02_SRS.md), [feature inventory](docs/product/FEATURE_INVENTORY.md) và [kiến trúc](docs/03_ARCHITECTURE.md).
+1. Đọc [README](README.md) để cài môi trường và chạy project. Đối chiếu yêu cầu với [SRS](docs/product/software-requirements.md), [feature inventory](docs/product/FEATURE_INVENTORY.md) và [kiến trúc](docs/architecture/system-architecture.md).
 2. Chọn một Story trong Sprint/backlog Jira, kiểm tra Epic/feature, mức ưu tiên, dependencies và acceptance criteria. Nếu Story chưa đủ rõ để kiểm thử, thảo luận với người phụ trách sản phẩm và cập nhật Story trước khi code.
 3. Chỉ nhận Story khi đủ năng lực hoàn thành cả contract, backend, UI, tích hợp và test trong phạm vi Story. Nếu quá lớn, đề xuất tách thành các lát cắt nghiệp vụ độc lập, mỗi lát cắt có kết quả quan sát được.
 4. Gán chính mình làm assignee; chuyển trạng thái sang **In Progress** khi bắt đầu. Tên trạng thái thực tế có thể khác tùy workflow Jira; dùng trạng thái tương ứng trên board, không tạo trạng thái mới tùy tiện.
@@ -63,7 +63,7 @@ Chạy tối thiểu các kiểm tra liên quan; trước khi xin review, ưu ti
 make check
 ```
 
-Lệnh này kiểm tra Prettier, OpenAPI/event contracts, ESLint, TypeScript, Vitest, build web, Spotless và Maven `verify`. Backend integration test cần Docker/OrbStack cho Testcontainers. Nếu không thể chạy một bước, ghi rõ bước nào, nguyên nhân và bằng chứng kiểm tra thay thế trong PR; ba required CI checks vẫn phải đạt trước khi merge. Xem [CI quality gates](docs/17_CI_QUALITY_GATES.md).
+Lệnh này kiểm tra Prettier, OpenAPI/event contracts, ESLint, TypeScript, Vitest, build web, Spotless và Maven `verify`. Backend integration test cần Docker/OrbStack cho Testcontainers. Nếu không thể chạy một bước, ghi rõ bước nào, nguyên nhân và bằng chứng kiểm tra thay thế trong PR; ba required CI checks vẫn phải đạt trước khi merge. Xem [mục lục tài liệu](docs/README.md).
 
 Kiểm thử thủ công theo acceptance criteria trên đúng web/role. Với feature nhiều web, kiểm tra luồng end-to-end và quyền truy cập chéo. Với API/event/database, thêm test tương ứng và cập nhật tài liệu/contract trong cùng PR.
 

@@ -1,0 +1,304 @@
+import { useEffect, useState, type InputHTMLAttributes, type SyntheticEvent } from "react";
+import { hasPermission, refreshSession } from "@teachmate/auth";
+import { useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { motion } from "framer-motion";
+import {
+  createOrganization,
+  getOrganization,
+  updateOrganization,
+  type OrganizationProfile,
+  type OrganizationProfileInput,
+} from "./api";
+
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+
+export function OrganizationProfileManager() {
+  const session = useAuthSession()?.session;
+  const workspace = useActiveWorkspace()?.activeWorkspace;
+  const isOrganization =
+    workspace?.workspaceType === "ORGANIZATION" ||
+    workspace?.roles.some((role) => role === "ORG_OWNER" || role === "ORG_MANAGER");
+  const canManage = Boolean(
+    session &&
+    workspace &&
+    isOrganization &&
+    hasPermission(session, "ORGANIZATION_MANAGE", workspace.workspaceId),
+  );
+  const [profile, setProfile] = useState<OrganizationProfile | null>(null);
+  const [loading, setLoading] = useState(Boolean(workspace && isOrganization));
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setProfile(null);
+    setError("");
+    if (!session || !workspace || !isOrganization) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    let active = true;
+    void getOrganization(apiBaseUrl, session, workspace.workspaceId)
+      .then((value) => active && setProfile(value))
+      .catch((reason: unknown) => active && setError(messageOf(reason)))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [isOrganization, session, workspace]);
+
+  if (!session) return null;
+
+  async function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const input: OrganizationProfileInput = {
+      name: String(form.get("name") ?? ""),
+      slug: String(form.get("slug") ?? ""),
+      description: optional(form.get("description")),
+      contactEmail: optional(form.get("contactEmail")),
+      phone: optional(form.get("phone")),
+      website: optional(form.get("website")),
+      address: optional(form.get("address")),
+    };
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      if (profile && workspace) {
+        setProfile(await updateOrganization(apiBaseUrl, session!, workspace.workspaceId, input));
+        setMessage("Đã lưu hồ sơ tổ chức.");
+      } else {
+        const created = await createOrganization(apiBaseUrl, session!, input);
+        await refreshSession(apiBaseUrl);
+        window.sessionStorage.setItem(
+          `teachmate.active-workspace.${session!.user.id}.teacher`,
+          created.id,
+        );
+        window.location.reload();
+      }
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
+      <p className="text-brand text-xs font-bold uppercase tracking-[.18em]">Organization hub</p>
+      <h1 className="font-display mt-3 text-4xl font-bold tracking-[-.04em] md:text-6xl">
+        Hồ sơ tổ chức
+      </h1>
+      <p className="text-muted mt-4 max-w-2xl text-lg">
+        Một hồ sơ rõ ràng giúp thành viên nhận biết đúng không gian làm việc và tạo nền tảng cho
+        việc phân quyền an toàn.
+      </p>
+
+      {error && <Notice tone="error">{error}</Notice>}
+      {message && <Notice tone="success">{message}</Notice>}
+      {loading ? (
+        <p className="text-muted mt-10">Đang tải hồ sơ tổ chức…</p>
+      ) : (
+        <div className="mt-10 grid gap-6 xl:grid-cols-[.65fr_1.35fr]">
+          <aside className="border-line bg-paper rounded-2xl border p-7 shadow-sm">
+            <span className="bg-brand-soft text-brand grid size-12 place-items-center rounded-2xl text-xl font-bold">
+              {profile?.name.slice(0, 1).toUpperCase() ?? "+"}
+            </span>
+            <h2 className="mt-6 text-2xl font-bold">{profile?.name ?? "Tạo không gian tổ chức"}</h2>
+            <p className="text-muted mt-2 text-sm leading-6">
+              {profile
+                ? `exam-twin.vn/${profile.slug}`
+                : "Bạn sẽ trở thành chủ sở hữu và có thể mời người quản lý, giáo viên sau khi tạo."}
+            </p>
+            {profile && (
+              <dl className="border-line mt-7 grid gap-4 border-t pt-6 text-sm">
+                <div>
+                  <dt className="text-muted">Không gian</dt>
+                  <dd className="mt-1 font-semibold">{workspace?.workspaceName}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Quyền chỉnh sửa</dt>
+                  <dd className="mt-1 font-semibold">{canManage ? "Được phép" : "Chỉ xem"}</dd>
+                </div>
+              </dl>
+            )}
+          </aside>
+
+          <ProfileForm
+            profile={profile}
+            disabled={Boolean(profile) && !canManage}
+            saving={saving}
+            onSubmit={submit}
+          />
+        </div>
+      )}
+    </motion.section>
+  );
+}
+
+function ProfileForm({
+  profile,
+  disabled,
+  saving,
+  onSubmit,
+}: {
+  profile: OrganizationProfile | null;
+  disabled: boolean;
+  saving: boolean;
+  onSubmit: (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => void;
+}) {
+  return (
+    <form className="border-line bg-paper rounded-2xl border p-7 shadow-sm" onSubmit={onSubmit}>
+      <div className="grid gap-5 md:grid-cols-2">
+        <Field
+          label="Tên tổ chức"
+          name="name"
+          defaultValue={profile?.name}
+          placeholder="Ví dụ: Trung tâm Toán Ánh Dương"
+          hint="Tên chính thức mà giáo viên và thành viên sẽ nhìn thấy."
+          disabled={disabled}
+          required
+          maxLength={160}
+        />
+        <Field
+          label="Định danh URL"
+          name="slug"
+          defaultValue={profile?.slug}
+          placeholder="Ví dụ: trung-tam-anh-duong"
+          hint="Chỉ dùng chữ thường không dấu, chữ số và dấu gạch ngang."
+          title="Chỉ dùng chữ thường không dấu, chữ số và dấu gạch ngang."
+          disabled={disabled}
+          required
+          maxLength={80}
+          pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+        />
+        <Field
+          label="Email liên hệ"
+          name="contactEmail"
+          type="email"
+          defaultValue={profile?.contactEmail}
+          placeholder="Ví dụ: lienhe@anhduong.edu.vn"
+          hint="Dùng để nhận thông báo và yêu cầu hỗ trợ liên quan đến tổ chức."
+          disabled={disabled}
+          maxLength={254}
+        />
+        <Field
+          label="Số điện thoại"
+          name="phone"
+          defaultValue={profile?.phone}
+          placeholder="Ví dụ: +84 901 234 567"
+          hint="Có thể nhập mã quốc gia, khoảng trắng, dấu chấm hoặc dấu gạch ngang."
+          title="Nhập từ 7 đến 32 ký tự gồm số, mã quốc gia và ký tự phân cách."
+          pattern="[0-9+(). -]{7,32}"
+          disabled={disabled}
+          maxLength={32}
+        />
+        <Field
+          label="Website HTTPS"
+          name="website"
+          type="url"
+          defaultValue={profile?.website}
+          maxLength={512}
+          placeholder="Ví dụ: https://anhduong.edu.vn"
+          hint="Địa chỉ phải bắt đầu bằng https:// để bảo đảm kết nối an toàn."
+          title="Website phải bắt đầu bằng https://"
+          pattern="https://.+"
+          disabled={disabled}
+        />
+        <Field
+          label="Địa chỉ"
+          name="address"
+          defaultValue={profile?.address}
+          placeholder="Ví dụ: 123 Nguyễn Trãi, Thanh Xuân, Hà Nội"
+          hint="Địa chỉ cơ sở chính hoặc nơi tiếp nhận học viên."
+          disabled={disabled}
+          maxLength={500}
+        />
+      </div>
+      <label className="mt-5 block text-sm font-semibold" htmlFor="organization-description">
+        Giới thiệu
+      </label>
+      <textarea
+        id="organization-description"
+        name="description"
+        defaultValue={profile?.description ?? ""}
+        placeholder="Ví dụ: Trung tâm chuyên luyện thi THPT với đội ngũ giáo viên giàu kinh nghiệm…"
+        maxLength={1000}
+        rows={5}
+        disabled={disabled}
+        aria-describedby="organization-description-hint"
+        className="border-line focus:border-brand mt-2 w-full resize-y rounded-xl border bg-transparent px-4 py-3 outline-none disabled:cursor-not-allowed disabled:opacity-60"
+      />
+      <p id="organization-description-hint" className="text-muted mt-2 text-xs leading-5">
+        Giới thiệu ngắn về lĩnh vực giảng dạy, đối tượng học viên hoặc điểm nổi bật của tổ chức.
+      </p>
+      <button
+        disabled={disabled || saving}
+        className="bg-brand mt-7 cursor-pointer rounded-xl px-6 py-3 font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        type="submit"
+      >
+        {saving ? "Đang lưu…" : profile ? "Lưu thay đổi" : "Tạo tổ chức"}
+      </button>
+    </form>
+  );
+}
+
+function Field({
+  label,
+  name,
+  defaultValue,
+  hint,
+  ...input
+}: {
+  label: string;
+  name: string;
+  defaultValue?: string | null;
+  hint: string;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "defaultValue" | "name">) {
+  const inputId = `organization-${name}`;
+  const hintId = `${inputId}-hint`;
+  return (
+    <label className="block text-sm font-semibold" htmlFor={inputId}>
+      <span>
+        {label}
+        {input.required && (
+          <span className="text-brand ml-1" aria-hidden="true">
+            *
+          </span>
+        )}
+      </span>
+      <input
+        {...input}
+        id={inputId}
+        name={name}
+        defaultValue={defaultValue ?? ""}
+        aria-describedby={hintId}
+        className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 font-normal outline-none disabled:cursor-not-allowed disabled:opacity-60"
+      />
+      <span id={hintId} className="text-muted mt-2 block text-xs font-normal leading-5">
+        {hint}
+      </span>
+    </label>
+  );
+}
+
+function Notice({ children, tone }: { children: string; tone: "error" | "success" }) {
+  return (
+    <p
+      className={`mt-6 rounded-xl border px-4 py-3 text-sm ${tone === "error" ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}
+    >
+      {children}
+    </p>
+  );
+}
+
+function optional(value: FormDataEntryValue | null) {
+  const normalized = String(value ?? "").trim();
+  return normalized || null;
+}
+
+function messageOf(reason: unknown) {
+  return reason instanceof Error ? reason.message : "Đã có lỗi xảy ra. Vui lòng thử lại.";
+}

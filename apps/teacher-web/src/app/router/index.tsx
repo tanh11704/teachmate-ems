@@ -1,5 +1,6 @@
 import {
   AuthorizationCallback,
+  ActiveWorkspaceProvider,
   AuthProvider,
   CentralAuthRedirect,
   hasPermission,
@@ -8,6 +9,7 @@ import {
 } from "@teachmate/auth/react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { TeacherClassrooms } from "../../features/classrooms/TeacherClassrooms";
+import { OrganizationProfileManager } from "../../features/organization/OrganizationProfileManager";
 import { TeacherLayout } from "../layouts/TeacherLayout";
 
 export function AppRouter() {
@@ -17,23 +19,26 @@ export function AppRouter() {
       googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
       workspace="TEACHER"
     >
-      <BrowserRouter>
-        <Routes>
-          <Route
-            path="/login"
-            element={<CentralAuthRedirect authUrl={authWebUrl} path="login" />}
-          />
-          <Route
-            path="/register"
-            element={<CentralAuthRedirect authUrl={authWebUrl} path="register" />}
-          />
-          <Route path="/auth/callback" element={<AuthorizationCallback />} />
-          <Route element={<ProtectedLayout />}>
-            <Route index element={<TeacherClassrooms />} />
-            <Route path="classrooms" element={<TeacherClassrooms />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+      <ActiveWorkspaceProvider portal="TEACHER">
+        <BrowserRouter>
+          <Routes>
+            <Route
+              path="/login"
+              element={<CentralAuthRedirect authUrl={authWebUrl} path="login" />}
+            />
+            <Route
+              path="/register"
+              element={<CentralAuthRedirect authUrl={authWebUrl} path="register" />}
+            />
+            <Route path="/auth/callback" element={<AuthorizationCallback />} />
+            <Route element={<ProtectedLayout />}>
+              <Route index element={<TeacherClassrooms />} />
+              <Route path="classrooms" element={<TeacherClassrooms />} />
+              <Route path="organization" element={<OrganizationProfileManager />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </ActiveWorkspaceProvider>
     </AuthProvider>
   );
 }

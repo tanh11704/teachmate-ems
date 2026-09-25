@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.2.0
+  version: 0.3.0
   description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
@@ -401,6 +401,69 @@ paths:
     get:
       operationId: listOrganizations
       summary: List organizations
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { $ref: "#/components/responses/Page" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createOrganization
+      summary: Create an organization and make the current account its owner
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationProfileRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/OrganizationCreated" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /organizations/current:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    get:
+      operationId: getCurrentOrganization
+      summary: Get the active tenant organization profile
+      responses:
+        "200": { $ref: "#/components/responses/Organization" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateCurrentOrganization
+      summary: Update the active tenant organization profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationProfileRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Organization" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /classes:
+    parameters: *correlationParams
+    get:
+      operationId: listClasses
+      summary: List classes
       parameters: &pagination
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
@@ -410,8 +473,8 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
     post:
-      operationId: createOrganization
-      summary: Create organization
+      operationId: createClass
+      summary: Create class
       parameters: &idempotency
         - { $ref: "#/components/parameters/IdempotencyKey" }
       responses: &createdResponses
@@ -419,18 +482,6 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
-  /classes:
-    parameters: *correlationParams
-    get:
-      operationId: listClasses
-      summary: List classes
-      parameters: *pagination
-      responses: *pageResponses
-    post:
-      operationId: createClass
-      summary: Create class
-      parameters: *idempotency
-      responses: *createdResponses
   /questions:
     parameters: *correlationParams
     get:
@@ -661,6 +712,33 @@ components:
         name: { type: string, minLength: 1, maxLength: 160 }
         subject: { type: string, minLength: 1, maxLength: 120 }
         gradeLevel: { type: [string, "null"], maxLength: 80 }
+    OrganizationProfile:
+      type: object
+      additionalProperties: false
+      required: [id, name, slug, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        slug: { type: string, pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$", maxLength: 80 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        contactEmail: { type: [string, "null"], format: email, maxLength: 254 }
+        phone: { type: [string, "null"], pattern: "^[0-9+(). -]{7,32}$" }
+        website: { type: [string, "null"], format: uri, pattern: "^https://" }
+        address: { type: [string, "null"], maxLength: 500 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    OrganizationProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [name, slug]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        slug: { type: string, pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$", maxLength: 80 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        contactEmail: { type: [string, "null"], format: email, maxLength: 254 }
+        phone: { type: [string, "null"], pattern: "^[0-9+(). -]{7,32}$" }
+        website: { type: [string, "null"], format: uri, pattern: "^https://" }
+        address: { type: [string, "null"], maxLength: 500 }
     OnboardingIntent:
       type: string
       enum: [TEACHING, LEARNING, PARENTING]
@@ -796,10 +874,11 @@ components:
     Membership:
       type: object
       additionalProperties: false
-      required: [workspaceId, workspaceName, roles, portals, permissions]
+      required: [workspaceId, workspaceName, workspaceType, roles, portals, permissions]
       properties:
         workspaceId: { type: string, format: uuid }
         workspaceName: { type: string, minLength: 1, maxLength: 160 }
+        workspaceType: { type: string, enum: [PERSONAL, ORGANIZATION] }
         roles:
           type: array
           minItems: 1
@@ -934,6 +1013,30 @@ components:
               - type: object
                 properties:
                   data: { $ref: "#/components/schemas/AuthUser" }
+    Organization:
+      description: Organization profile in the selected workspace.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/OrganizationProfile" }
+    OrganizationCreated:
+      description: Organization created and owner membership assigned.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/OrganizationProfile" }
     Classroom:
       description: Classroom in the selected workspace.
       headers:

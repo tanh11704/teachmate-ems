@@ -1,6 +1,11 @@
 spring:
   application:
     name: TeachMate
+  jackson:
+    time-zone: ${SYSTEM_TIME_ZONE:Asia/Ho_Chi_Minh}
+  datasource:
+    hikari:
+      connection-init-sql: SET TIME ZONE '${SYSTEM_TIME_ZONE:Asia/Ho_Chi_Minh}'
   task:
     execution:
       propagate-context: true
@@ -14,6 +19,8 @@ spring:
     properties:
       hibernate:
         default_schema: platform
+        jdbc:
+          time_zone: ${SYSTEM_TIME_ZONE:Asia/Ho_Chi_Minh}
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -41,6 +48,7 @@ spring:
       max-file-size: ${API_UPLOAD_MAX_SIZE:15MB}
       max-request-size: ${API_UPLOAD_MAX_REQUEST_SIZE:16MB}
 teachmate:
+  time-zone: ${SYSTEM_TIME_ZONE:Asia/Ho_Chi_Minh}
   api:
     prefix: /api/v1
   api-protection:
