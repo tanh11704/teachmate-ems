@@ -1,4 +1,4 @@
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
 import { motion } from "framer-motion";
 import {
@@ -202,34 +202,36 @@ export function TeacherClassrooms() {
                     </p>
                   </div>
                   {canManage && (
-                    <div className="mt-5 flex flex-wrap gap-2">
-                      <button
-                        className="border-line hover:border-brand hover:text-brand cursor-pointer rounded-md border bg-transparent px-3 py-2 text-sm font-semibold transition disabled:opacity-50"
+                    <div
+                      aria-label={`Thao tác với lớp ${classroom.name}`}
+                      className="mt-5 flex items-center gap-2"
+                      role="group"
+                    >
+                      <ClassroomAction
+                        label="Chỉnh sửa lớp"
                         disabled={
                           busyClassroomId === classroom.id || classroom.status === "ARCHIVED"
                         }
                         onClick={() => setEditing(classroom)}
-                        type="button"
                       >
-                        Chỉnh sửa
-                      </button>
-                      <button
-                        className="border-line hover:border-brand hover:text-brand cursor-pointer rounded-md border bg-transparent px-3 py-2 text-sm font-semibold transition disabled:opacity-50"
+                        <EditIcon />
+                      </ClassroomAction>
+                      <ClassroomAction
+                        label="Nhân bản lớp"
                         disabled={busyClassroomId === classroom.id}
                         onClick={() => void clone(classroom)}
-                        type="button"
                       >
-                        Nhân bản
-                      </button>
+                        <CloneIcon />
+                      </ClassroomAction>
                       {classroom.status === "ACTIVE" && (
-                        <button
-                          className="cursor-pointer rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700 transition hover:bg-amber-100 disabled:opacity-50"
+                        <ClassroomAction
+                          label="Lưu trữ lớp"
+                          tone="warning"
                           disabled={busyClassroomId === classroom.id}
                           onClick={() => void archive(classroom)}
-                          type="button"
                         >
-                          Lưu trữ
-                        </button>
+                          <ArchiveIcon />
+                        </ClassroomAction>
                       )}
                     </div>
                   )}
@@ -413,6 +415,86 @@ function FormField({
         required={required}
       />
     </label>
+  );
+}
+
+function ClassroomAction({
+  label,
+  tone = "default",
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  tone?: "default" | "warning";
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  const toneClasses =
+    tone === "warning"
+      ? "border-amber-200 text-amber-700 hover:border-amber-300 hover:bg-amber-50"
+      : "border-line text-muted hover:border-brand hover:bg-brand-soft hover:text-brand";
+  return (
+    <span className="group/action relative inline-flex">
+      <button
+        aria-label={label}
+        className={`grid size-10 cursor-pointer place-items-center rounded-full border bg-transparent transition disabled:cursor-not-allowed disabled:opacity-40 ${toneClasses}`}
+        disabled={disabled}
+        onClick={onClick}
+        type="button"
+      >
+        {children}
+      </button>
+      <span
+        className="bg-ink pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition group-focus-within/action:visible group-focus-within/action:translate-y-0 group-focus-within/action:opacity-100 group-hover/action:visible group-hover/action:translate-y-0 group-hover/action:opacity-100"
+        role="tooltip"
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
+
+function EditIcon() {
+  return (
+    <svg aria-hidden="true" className="size-5" fill="none" viewBox="0 0 24 24">
+      <path
+        d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Zm9.5-13.5 4 4"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
+}
+
+function CloneIcon() {
+  return (
+    <svg aria-hidden="true" className="size-5" fill="none" viewBox="0 0 24 24">
+      <rect height="13" rx="2" stroke="currentColor" strokeWidth="1.8" width="13" x="8" y="8" />
+      <path
+        d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
+}
+
+function ArchiveIcon() {
+  return (
+    <svg aria-hidden="true" className="size-5" fill="none" viewBox="0 0 24 24">
+      <path
+        d="M4 7h16v13H4V7Zm-1-4h18v4H3V3Zm6 9h6"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+      />
+    </svg>
   );
 }
 
