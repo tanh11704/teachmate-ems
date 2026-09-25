@@ -71,6 +71,13 @@ jobs:
       - name: Validate OpenAPI contract
         run: pnpm validate:openapi
 
+      - name: Test contract examples and implementations
+        run: pnpm test:contracts
+
+      - name: Check OpenAPI compatibility
+        if: github.event_name == 'pull_request'
+        run: pnpm test:contracts --baseline-ref ${{ github.event.pull_request.base.sha }}
+
       - name: Lint
         run: pnpm lint:web
 

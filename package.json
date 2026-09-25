@@ -17,6 +17,8 @@
     "test:web": "vitest run",
     "validate:events": "node scripts/validate-event-schemas.mjs",
     "validate:openapi": "redocly lint 'contracts/openapi/*.yaml' && node scripts/validate-rest-standards.mjs",
+    "test:contracts": "node scripts/test-contracts.mjs",
+    "validate:contracts": "pnpm validate:openapi && pnpm validate:events && pnpm test:contracts",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
