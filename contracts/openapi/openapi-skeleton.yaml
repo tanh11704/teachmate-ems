@@ -985,7 +985,7 @@ components:
     Membership:
       type: object
       additionalProperties: false
-      required: [workspaceId, workspaceName, workspaceType, roles, portals, permissions]
+      required: [workspaceId, workspaceName, roles, portals, permissions]
       properties:
         workspaceId: { type: string, format: uuid }
         workspaceName: { type: string, minLength: 1, maxLength: 160 }
@@ -1043,7 +1043,7 @@ components:
     AuthUser:
       type: object
       additionalProperties: false
-      required: [id, email, avatarUrl, memberships]
+      required: [id, email, memberships]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, format: email }
