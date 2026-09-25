@@ -2,6 +2,8 @@
 
 Tài liệu này dành cho thành viên phát triển một **feature trọn luồng**: làm rõ yêu cầu, cập nhật contract, xây dựng backend và UI liên quan, kiểm thử, rồi bàn giao trên Jira. Không chia một Story thành việc riêng cho BE/FE chỉ để giao cho hai người khác nhau; nếu cần phối hợp, dùng subtask kỹ thuật dưới cùng một Story và giữ một người chịu trách nhiệm tích hợp.
 
+Trước khi code hoặc review, đọc và tuân thủ [Code Rules](RULES.md). `RULES.md` là chuẩn kỹ thuật bắt buộc; tài liệu này mô tả quy trình đóng góp và thực thi Story.
+
 ## 1. Trước khi nhận việc
 
 1. Đọc [README](README.md) để cài môi trường và chạy project. Đối chiếu yêu cầu với [SRS](docs/product/software-requirements.md), [feature inventory](docs/product/FEATURE_INVENTORY.md) và [kiến trúc](docs/architecture/system-architecture.md).
