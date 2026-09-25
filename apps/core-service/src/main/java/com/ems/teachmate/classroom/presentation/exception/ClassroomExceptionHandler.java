@@ -1,5 +1,6 @@
 package com.ems.teachmate.classroom.presentation.exception;
 
+import com.ems.teachmate.classroom.domain.exception.ArchivedClassroomModificationException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomAccessDeniedException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
 import com.ems.teachmate.classroom.domain.exception.JoinCodeGenerationException;
@@ -16,6 +17,17 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice(assignableTypes = ClassroomController.class)
 class ClassroomExceptionHandler {
+  @ExceptionHandler(ArchivedClassroomModificationException.class)
+  ResponseEntity<ProblemDetail> archivedModification(
+      ArchivedClassroomModificationException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "CLASSROOM_ARCHIVED",
+        "Lớp học đã được lưu trữ",
+        exception.getMessage(),
+        response);
+  }
+
   @ExceptionHandler(JoinCodeGenerationException.class)
   ResponseEntity<ProblemDetail> joinCodeGeneration(
       JoinCodeGenerationException exception, HttpServletResponse response) {

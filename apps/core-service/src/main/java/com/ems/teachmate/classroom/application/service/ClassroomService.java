@@ -1,9 +1,11 @@
 package com.ems.teachmate.classroom.application.service;
 
 import com.ems.teachmate.classroom.application.command.CreateClassroomCommand;
+import com.ems.teachmate.classroom.application.command.UpdateClassroomCommand;
 import com.ems.teachmate.classroom.application.port.in.ClassroomUseCase;
 import com.ems.teachmate.classroom.application.port.out.ClassroomStore;
 import com.ems.teachmate.classroom.application.query.ClassroomView;
+import com.ems.teachmate.classroom.domain.exception.ArchivedClassroomModificationException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomAccessDeniedException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
 import com.ems.teachmate.classroom.domain.exception.JoinCodeGenerationException;
@@ -60,6 +62,7 @@ public class ClassroomService implements ClassroomUseCase {
             normalizeOptional(command.gradeLevel()),
             uniqueJoinCode(tenant),
             ClassroomStatus.ACTIVE,
+            now,
             now);
     var created = classrooms.create(tenant, classroom);
     events.publish(
@@ -96,6 +99,57 @@ public class ClassroomService implements ClassroomUseCase {
         .findById(tenant, classroomId)
         .map(ClassroomView::from)
         .orElseThrow(ClassroomNotFoundException::new);
+  }
+
+  @Transactional
+  @Override
+  public ClassroomView update(UpdateClassroomCommand command) {
+    var tenant = command.tenant();
+    requirePermission(tenant, "CLASSROOM_MANAGE");
+    var classroom = find(tenant, command.classroomId());
+    if (classroom.status() == ClassroomStatus.ARCHIVED)
+      throw new ArchivedClassroomModificationException();
+    return ClassroomView.from(
+        classrooms.save(
+            tenant,
+            classroom.update(
+                command.name().trim(),
+                command.subject().trim(),
+                normalizeOptional(command.gradeLevel()),
+                Clock.systemUTC().instant())));
+  }
+
+  @Transactional
+  @Override
+  public ClassroomView archive(TenantContext tenant, UUID classroomId) {
+    requirePermission(tenant, "CLASSROOM_MANAGE");
+    return ClassroomView.from(
+        classrooms.save(tenant, find(tenant, classroomId).archive(Clock.systemUTC().instant())));
+  }
+
+  @Transactional
+  @Override
+  public ClassroomView clone(TenantContext tenant, UUID classroomId, String name) {
+    requirePermission(tenant, "CLASSROOM_MANAGE");
+    var source = find(tenant, classroomId);
+    var now = Clock.systemUTC().instant();
+    var cloned =
+        new Classroom(
+            UUID.randomUUID(),
+            tenant.tenantId(),
+            tenant.accountId(),
+            name == null || name.isBlank() ? "Bản sao - " + source.name() : name.trim(),
+            source.subject(),
+            source.gradeLevel(),
+            uniqueJoinCode(tenant),
+            ClassroomStatus.ACTIVE,
+            now,
+            now);
+    return ClassroomView.from(classrooms.create(tenant, cloned));
+  }
+
+  private Classroom find(TenantContext tenant, UUID classroomId) {
+    return classrooms.findById(tenant, classroomId).orElseThrow(ClassroomNotFoundException::new);
   }
 
   private void requirePermission(TenantContext tenant, String permission) {

@@ -132,6 +132,56 @@ cases:
         data: [*classroom]
         meta: *meta
 
+  - name: update classroom successfully
+    operationId: updateClassroom
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomController.java
+      symbol: ClassroomView update(
+    request:
+      mediaType: application/json
+      body:
+        name: Toán nâng cao 12A1
+        subject: Toán học
+        gradeLevel: Lớp 12
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *classroom
+        meta: *meta
+
+  - name: archive classroom successfully
+    operationId: archiveClassroom
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomController.java
+      symbol: ClassroomView archive(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *classroom
+        meta: *meta
+
+  - name: clone classroom successfully
+    operationId: cloneClassroom
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomController.java
+      symbol: ClassroomView clone(
+    request:
+      mediaType: application/json
+      body:
+        name: Bản sao - Toán 12A1
+    response:
+      status: 201
+      mediaType: application/json
+      body: *classroomResponse
+
   - name: list permission catalog successfully
     operationId: listPermissions
     implementation:

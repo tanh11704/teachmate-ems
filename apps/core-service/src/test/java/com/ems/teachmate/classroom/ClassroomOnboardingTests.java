@@ -113,6 +113,62 @@ class ClassroomOnboardingTests {
     assertThat(directObjectReference.body()).doesNotContain("Lớp tenant A", first.tenantId());
   }
 
+  @Test
+  void teacherCanEditArchiveAndCloneClassWithinTenantBoundary() throws Exception {
+    var teacher = session(registerTeacher("lifecycle-" + UUID.randomUUID() + "@example.test"));
+    var created =
+        post(
+            "/api/v1/classrooms",
+            "{\"name\":\"Toán 12A1\",\"subject\":\"Toán học\",\"gradeLevel\":\"Lớp 12\"}",
+            teacher.token(),
+            teacher.tenantId());
+    var original = json.readTree(created.body()).path("data");
+    var classroomId = original.path("id").asString();
+    var originalJoinCode = original.path("joinCode").asString();
+
+    var updated =
+        patch(
+            "/api/v1/classrooms/" + classroomId,
+            "{\"name\":\"Toán nâng cao 12A1\",\"subject\":\"Toán học\",\"gradeLevel\":\"Lớp 12\"}",
+            teacher.token(),
+            teacher.tenantId());
+    assertThat(updated.statusCode()).isEqualTo(200);
+    assertThat(updated.body()).contains("Toán nâng cao 12A1");
+
+    var archived =
+        post(
+            "/api/v1/classrooms/" + classroomId + "/archive",
+            "",
+            teacher.token(),
+            teacher.tenantId());
+    assertThat(archived.statusCode()).isEqualTo(200);
+    assertThat(json.readTree(archived.body()).path("data").path("status").asString())
+        .isEqualTo("ARCHIVED");
+
+    var rejectedEdit =
+        patch(
+            "/api/v1/classrooms/" + classroomId,
+            "{\"name\":\"Không được sửa\",\"subject\":\"Toán học\"}",
+            teacher.token(),
+            teacher.tenantId());
+    assertThat(rejectedEdit.statusCode()).isEqualTo(409);
+    assertThat(json.readTree(rejectedEdit.body()).path("code").asString())
+        .isEqualTo("CLASSROOM_ARCHIVED");
+
+    var cloned =
+        post(
+            "/api/v1/classrooms/" + classroomId + "/clone",
+            "{\"name\":\"Toán 12A2\"}",
+            teacher.token(),
+            teacher.tenantId());
+    assertThat(cloned.statusCode()).isEqualTo(201);
+    var clone = json.readTree(cloned.body()).path("data");
+    assertThat(clone.path("id").asString()).isNotEqualTo(classroomId);
+    assertThat(clone.path("joinCode").asString()).isNotEqualTo(originalJoinCode);
+    assertThat(clone.path("status").asString()).isEqualTo("ACTIVE");
+    assertThat(clone.path("name").asString()).isEqualTo("Toán 12A2");
+  }
+
   private HttpResponse<String> registerTeacher(String email) throws Exception {
     return post(
         "/api/v1/auth/register",
@@ -148,6 +204,17 @@ class ClassroomOnboardingTests {
             .header("Authorization", "Bearer " + token)
             .GET();
     if (tenantId != null) builder.header("X-Tenant-Id", tenantId);
+    return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private HttpResponse<String> patch(String path, String body, String token, String tenantId)
+      throws Exception {
+    var builder =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "application/json")
+            .header("X-Tenant-Id", tenantId)
+            .method("PATCH", HttpRequest.BodyPublishers.ofString(body));
     return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
   }
 

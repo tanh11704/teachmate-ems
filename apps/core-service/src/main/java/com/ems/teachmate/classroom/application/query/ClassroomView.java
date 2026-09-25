@@ -12,7 +12,8 @@ public record ClassroomView(
     String gradeLevel,
     String joinCode,
     String status,
-    Instant createdAt) {
+    Instant createdAt,
+    Instant updatedAt) {
   public static ClassroomView from(Classroom classroom) {
     return new ClassroomView(
         classroom.id(),
@@ -22,6 +23,7 @@ public record ClassroomView(
         classroom.gradeLevel(),
         classroom.joinCode(),
         classroom.status().name(),
-        classroom.createdAt());
+        classroom.createdAt(),
+        classroom.updatedAt());
   }
 }

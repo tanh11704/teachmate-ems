@@ -9,6 +9,8 @@ import java.util.UUID;
 public interface ClassroomStore {
   Classroom create(TenantContext tenant, Classroom classroom);
 
+  Classroom save(TenantContext tenant, Classroom classroom);
+
   List<Classroom> findAll(TenantContext tenant);
 
   Optional<Classroom> findById(TenantContext tenant, UUID classroomId);
