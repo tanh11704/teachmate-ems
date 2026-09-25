@@ -1,0 +1,151 @@
+version: 1
+cases:
+  - name: register teacher successfully
+    operationId: register
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/AuthController.java
+      symbol: '@PostMapping("/register")'
+    request:
+      mediaType: application/json
+      body:
+        email: teacher@example.test
+        password: "{{VALID_PASSWORD}}"
+        intent: TEACHING
+    response:
+      status: 201
+      mediaType: application/json
+      body: &authSession
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          accessToken: "{{ACCESS_TOKEN}}"
+          expiresAt: "2026-09-25T02:00:00Z"
+          user:
+            id: 11111111-1111-4111-8111-111111111111
+            email: teacher@example.test
+            memberships:
+              - workspaceId: 22222222-2222-4222-8222-222222222222
+                workspaceName: Không gian cá nhân
+                roles: [TEACHER]
+                portals: [EDUCATOR]
+                permissions: [ACCOUNT_READ, CLASSROOM_MANAGE]
+        meta:
+          timestamp: "2026-09-25T01:45:00Z"
+          correlationId: contract-register-1
+
+  - name: login successfully
+    operationId: login
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/AuthController.java
+      symbol: '@PostMapping("/login")'
+    request:
+      mediaType: application/json
+      body:
+        email: teacher@example.test
+        password: "{{VALID_PASSWORD}}"
+    response:
+      status: 200
+      mediaType: application/json
+      body: *authSession
+
+  - name: validation problem contains field details
+    operationId: register
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/exception/AuthExceptionHandler.java
+      symbol: MethodArgumentNotValidException
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/validation_error
+        title: Dữ liệu không hợp lệ
+        status: 422
+        detail: Vui lòng kiểm tra lại dữ liệu đã nhập.
+        code: VALIDATION_ERROR
+        correlationId: contract-validation-1
+        errors:
+          - field: /email
+            code: INVALID_FORMAT
+            message: Giá trị không đúng định dạng.
+
+  - name: create classroom successfully
+    operationId: createClassroom
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomController.java
+      symbol: create(
+    request:
+      mediaType: application/json
+      body:
+        name: Toán 12A1
+        subject: Toán học
+        gradeLevel: Lớp 12
+    response:
+      status: 201
+      mediaType: application/json
+      body: &classroomResponse
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data: &classroom
+          id: 33333333-3333-4333-8333-333333333333
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          name: Toán 12A1
+          subject: Toán học
+          gradeLevel: Lớp 12
+          joinCode: ABCD2345
+          status: ACTIVE
+          createdAt: "2026-09-25T01:45:00Z"
+        meta: &meta
+          timestamp: "2026-09-25T01:45:00Z"
+          correlationId: contract-classroom-1
+
+  - name: get classroom successfully
+    operationId: getClassroom
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomController.java
+      symbol: ClassroomView get(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *classroom
+        meta: *meta
+
+  - name: list classrooms successfully
+    operationId: listClassrooms
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomController.java
+      symbol: findByWorkspace(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: [*classroom]
+        meta: *meta
+
+  - name: list permission catalog successfully
+    operationId: listPermissions
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/RbacController.java
+      symbol: permissions()
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - code: CLASSROOM_READ
+            name: Xem lớp học
+            description: Xem lớp học trong workspace
+        meta:
+          timestamp: "2026-09-25T01:45:00Z"
+          correlationId: contract-permission-1

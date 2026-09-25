@@ -366,4 +366,5 @@ Mỗi image cũng có tag bất biến dạng `sha-<commit-sha>` để rollback.
 - REST API và error model: `docs/12_REST_API_STANDARDS.md`
 - PostgreSQL, Flyway và schema ownership: `docs/13_DATABASE_MIGRATIONS.md`
 - Event contracts: `contracts/asyncapi/` và `contracts/schemas/events/`
+- Contract test suite: `docs/23_CONTRACT_TEST_SUITE.md`
 - Quy tắc event envelope và schema: `docs/12_EVENT_SCHEMA_GOVERNANCE.md`

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.1.0
+  version: 0.2.0
   description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
@@ -150,15 +150,7 @@ paths:
       operationId: listClassrooms
       summary: List classes in an accessible teacher workspace
       responses:
-        "200":
-          description: Classes in the selected personal or organization workspace.
-          headers:
-            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/Classroom" }
+        "200": { $ref: "#/components/responses/ClassroomList" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -176,13 +168,7 @@ paths:
       operationId: getClassroom
       summary: Get a classroom strictly within the active tenant context
       responses:
-        "200":
-          description: Classroom in the active tenant.
-          headers:
-            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Classroom" }
+        "200": { $ref: "#/components/responses/Classroom" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -200,13 +186,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/CreateClassroomRequest" }
       responses:
-        "201":
-          description: Classroom created in the selected workspace.
-          headers:
-            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Classroom" }
+        "201": { $ref: "#/components/responses/Classroom" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -218,15 +198,7 @@ paths:
       operationId: listPermissions
       summary: List the database-backed permission catalog
       responses:
-        "200":
-          description: Permission catalog
-          headers:
-            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/PermissionDefinition" }
+        "200": { $ref: "#/components/responses/PermissionDefinitionList" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -962,6 +934,46 @@ components:
               - type: object
                 properties:
                   data: { $ref: "#/components/schemas/AuthUser" }
+    Classroom:
+      description: Classroom in the selected workspace.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Classroom" }
+    ClassroomList:
+      description: Classrooms in the selected workspace.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Classroom" }
+    PermissionDefinitionList:
+      description: Permission catalog.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PermissionDefinition" }
     Ok:
       description: Successful operation; replace placeholder with feature payload.
       headers: &correlationHeader
