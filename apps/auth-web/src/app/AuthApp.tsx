@@ -1,5 +1,6 @@
 import { AuthForm } from "@teachmate/auth/form";
 import {
+  acceptWorkspaceInvitation,
   requestPortalRedirect,
   type LoginSession,
   type Portal,
@@ -7,10 +8,11 @@ import {
 } from "@teachmate/auth";
 import { AuthProvider, useAuthSession } from "@teachmate/auth/react";
 import { motion } from "framer-motion";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 
 const apiUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+const pendingInvitationKey = "examtwin.pending-invitation";
 
 const portals: Record<Portal, { name: string; description: string; callback: string }> = {
   EDUCATOR: {
@@ -55,6 +57,7 @@ export function AuthApp() {
             element={<IdentityPage mode="register" intent={intent} setIntent={setIntent} />}
           />
           <Route path="/choose-portal" element={<PortalChooser />} />
+          <Route path="/invitations/accept" element={<InvitationAcceptPage />} />
           <Route path="/logout" element={<LogoutPage />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
@@ -113,10 +116,147 @@ function IdentityPage({
         )}
         <AuthForm
           mode={mode}
-          onSuccess={() => navigate("/choose-portal")}
+          onSuccess={() => {
+            const pending = window.sessionStorage.getItem(pendingInvitationKey);
+            navigate(
+              pending
+                ? `/invitations/accept?secret=${encodeURIComponent(pending)}`
+                : "/choose-portal",
+            );
+          }}
           onSwitch={() => navigate(mode === "login" ? "/register" : "/login")}
         />
       </section>
+    </main>
+  );
+}
+
+function InvitationAcceptPage() {
+  const auth = useAuthSession();
+  const navigate = useNavigate();
+  const fromUrl =
+    new URLSearchParams(window.location.search).get("token") ??
+    new URLSearchParams(window.location.search).get("secret") ??
+    "";
+  const [secret, setSecret] = useState(
+    fromUrl || window.sessionStorage.getItem(pendingInvitationKey) || "",
+  );
+  const [accepting, setAccepting] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (secret) window.sessionStorage.setItem(pendingInvitationKey, secret);
+  }, [secret]);
+
+  async function accept(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!auth?.session) return;
+    setAccepting(true);
+    setError("");
+    try {
+      await acceptWorkspaceInvitation(apiUrl, auth.session.accessToken, secret);
+      await auth.reloadSession();
+      window.sessionStorage.removeItem(pendingInvitationKey);
+      setAccepted(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Không thể chấp nhận lời mời.");
+    } finally {
+      setAccepting(false);
+    }
+  }
+
+  if (!auth?.session) {
+    return (
+      <main className="bg-app text-ink grid min-h-screen place-items-center p-6">
+        <section className="border-line bg-paper w-full max-w-lg rounded-2xl border p-8 shadow-sm">
+          <span className="text-brand text-xs font-bold uppercase tracking-[.16em]">
+            Workspace invitation
+          </span>
+          <h1 className="mt-3 text-3xl font-bold">Đăng nhập để nhận lời mời</h1>
+          <p className="text-muted mt-3 leading-7">
+            Hãy dùng đúng email đã nhận thư mời. ExamTwin sẽ kiểm tra email trước khi thêm bạn vào
+            workspace.
+          </p>
+          <div className="mt-7 grid gap-3 sm:grid-cols-2">
+            <button
+              className="bg-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white"
+              onClick={() => navigate("/login")}
+              type="button"
+            >
+              Đăng nhập
+            </button>
+            <button
+              className="border-line cursor-pointer rounded-xl border px-5 py-3 font-semibold"
+              onClick={() => navigate("/register")}
+              type="button"
+            >
+              Tạo tài khoản
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className="bg-app text-ink grid min-h-screen place-items-center p-6">
+      <motion.section
+        animate={{ opacity: 1, y: 0 }}
+        className="border-line bg-paper w-full max-w-lg rounded-2xl border p-8 shadow-sm"
+        initial={{ opacity: 0, y: 14 }}
+      >
+        <span className="twin-signal" aria-hidden="true" />
+        {accepted ? (
+          <>
+            <p className="text-brand mt-6 text-xs font-bold uppercase tracking-[.16em]">Hoàn tất</p>
+            <h1 className="mt-2 text-3xl font-bold">Bạn đã tham gia workspace</h1>
+            <p className="text-muted mt-3">
+              Vai trò mới đã được cập nhật cho {auth.session.user.email}.
+            </p>
+            <button
+              className="bg-brand mt-7 w-full cursor-pointer rounded-xl px-5 py-3 font-semibold text-white"
+              onClick={() => navigate("/choose-portal")}
+              type="button"
+            >
+              Tiếp tục vào ExamTwin
+            </button>
+          </>
+        ) : (
+          <form onSubmit={(event) => void accept(event)}>
+            <p className="text-brand mt-6 text-xs font-bold uppercase tracking-[.16em]">
+              Workspace invitation
+            </p>
+            <h1 className="mt-2 text-3xl font-bold">Chấp nhận lời mời</h1>
+            <p className="text-muted mt-3">Đang đăng nhập bằng {auth.session.user.email}</p>
+            <label className="mt-7 block text-sm font-semibold" htmlFor="invitation-secret">
+              Mã lời mời
+            </label>
+            <input
+              autoComplete="one-time-code"
+              className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 font-mono tracking-wider outline-none"
+              id="invitation-secret"
+              maxLength={128}
+              onChange={(event) => setSecret(event.target.value)}
+              placeholder="ABCD-EFGH"
+              required
+              value={secret}
+            />
+            {error && (
+              <p className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                {error}
+              </p>
+            )}
+            <button
+              className="bg-brand mt-7 w-full cursor-pointer rounded-xl px-5 py-3 font-semibold text-white disabled:cursor-wait disabled:opacity-60"
+              disabled={accepting}
+              type="submit"
+            >
+              {accepting ? "Đang xác nhận…" : "Chấp nhận lời mời"}
+            </button>
+          </form>
+        )}
+      </motion.section>
     </main>
   );
 }

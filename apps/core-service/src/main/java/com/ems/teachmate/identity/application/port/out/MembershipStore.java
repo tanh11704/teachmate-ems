@@ -10,4 +10,6 @@ public interface MembershipStore {
   List<Membership> findActiveByAccountId(UUID accountId);
 
   boolean hasActiveRole(UUID accountId, UUID workspaceId, String role);
+
+  Membership activate(UUID accountId, UUID workspaceId, String role, java.time.Instant now);
 }

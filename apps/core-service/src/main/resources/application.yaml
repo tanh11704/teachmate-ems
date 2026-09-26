@@ -36,6 +36,16 @@ spring:
       properties:
         enable.idempotence: true
         max.in.flight.requests.per.connection: 5
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      mail.smtp.starttls.required: ${SMTP_STARTTLS_REQUIRED:false}
+    test-connection: false
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -72,6 +82,12 @@ teachmate:
       name: ${AUTH_REFRESH_COOKIE_NAME:teachmate_refresh}
       secure: ${AUTH_REFRESH_COOKIE_SECURE:true}
       same-site: ${AUTH_REFRESH_COOKIE_SAME_SITE:Strict}
+  invitations:
+    ttl: ${INVITATION_TTL:P7D}
+    accept-base-url: ${INVITATION_ACCEPT_BASE_URL:http://localhost:5176/invitations/accept}
+    mail:
+      enabled: ${INVITATION_MAIL_ENABLED:false}
+      from: ${INVITATION_MAIL_FROM:no-reply@examtwin.vn}
   events:
     kafka:
       enabled: ${KAFKA_PUBLISHER_ENABLED:false}

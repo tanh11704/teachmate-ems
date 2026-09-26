@@ -1,7 +1,14 @@
 package com.ems.teachmate.organization.presentation.exception;
 
+import com.ems.teachmate.organization.domain.exception.InvitationEmailMismatchException;
+import com.ems.teachmate.organization.domain.exception.InvitationExpiredException;
+import com.ems.teachmate.organization.domain.exception.InvitationNotFoundException;
+import com.ems.teachmate.organization.domain.exception.InvitationRoleNotAllowedException;
+import com.ems.teachmate.organization.domain.exception.InvitationUnavailableException;
+import com.ems.teachmate.organization.domain.exception.MemberAlreadyExistsException;
 import com.ems.teachmate.organization.domain.exception.OrganizationNotFoundException;
 import com.ems.teachmate.organization.domain.exception.OrganizationSlugUnavailableException;
+import com.ems.teachmate.organization.presentation.controller.InvitationController;
 import com.ems.teachmate.organization.presentation.controller.OrganizationController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
@@ -13,7 +20,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = OrganizationController.class)
+@RestControllerAdvice(assignableTypes = {OrganizationController.class, InvitationController.class})
 class OrganizationExceptionHandler {
   @ExceptionHandler(OrganizationNotFoundException.class)
   ResponseEntity<ProblemDetail> notFound(
@@ -39,6 +46,78 @@ class OrganizationExceptionHandler {
         List.of());
   }
 
+  @ExceptionHandler(InvitationNotFoundException.class)
+  ResponseEntity<ProblemDetail> invitationNotFound(
+      InvitationNotFoundException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.NOT_FOUND,
+        "INVITATION_NOT_FOUND",
+        "Không tìm thấy lời mời",
+        exception.getMessage(),
+        response,
+        List.of());
+  }
+
+  @ExceptionHandler(InvitationExpiredException.class)
+  ResponseEntity<ProblemDetail> invitationExpired(
+      InvitationExpiredException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.GONE,
+        "INVITATION_EXPIRED",
+        "Lời mời đã hết hạn",
+        exception.getMessage(),
+        response,
+        List.of());
+  }
+
+  @ExceptionHandler(InvitationUnavailableException.class)
+  ResponseEntity<ProblemDetail> invitationUnavailable(
+      InvitationUnavailableException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "INVITATION_UNAVAILABLE",
+        "Lời mời không còn khả dụng",
+        exception.getMessage(),
+        response,
+        List.of());
+  }
+
+  @ExceptionHandler(InvitationEmailMismatchException.class)
+  ResponseEntity<ProblemDetail> invitationEmailMismatch(
+      InvitationEmailMismatchException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.FORBIDDEN,
+        "INVITATION_EMAIL_MISMATCH",
+        "Email không khớp",
+        exception.getMessage(),
+        response,
+        List.of());
+  }
+
+  @ExceptionHandler(InvitationRoleNotAllowedException.class)
+  ResponseEntity<ProblemDetail> invitationRoleNotAllowed(
+      InvitationRoleNotAllowedException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.FORBIDDEN,
+        "INVITATION_ROLE_NOT_ALLOWED",
+        "Vai trò không được phép",
+        exception.getMessage(),
+        response,
+        List.of());
+  }
+
+  @ExceptionHandler(MemberAlreadyExistsException.class)
+  ResponseEntity<ProblemDetail> memberAlreadyExists(
+      MemberAlreadyExistsException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "MEMBER_ALREADY_EXISTS",
+        "Thành viên đã tồn tại",
+        exception.getMessage(),
+        response,
+        List.of());
+  }
+
   @ExceptionHandler(MethodArgumentNotValidException.class)
   ResponseEntity<ProblemDetail> validation(
       MethodArgumentNotValidException exception, HttpServletResponse response) {
@@ -54,8 +133,8 @@ class OrganizationExceptionHandler {
     return problem(
         HttpStatus.UNPROCESSABLE_CONTENT,
         "VALIDATION_ERROR",
-        "Dữ liệu tổ chức không hợp lệ",
-        "Vui lòng kiểm tra lại các trường thông tin tổ chức.",
+        "Dữ liệu không hợp lệ",
+        "Vui lòng kiểm tra lại các trường thông tin.",
         response,
         errors);
   }

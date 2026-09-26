@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import { AccountAvatarButton, useActiveWorkspace } from "@teachmate/auth/react";
+import {
+  AccountAvatarButton,
+  hasPermission,
+  useActiveWorkspace,
+  useAuthSession,
+} from "@teachmate/auth/react";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
 export function TeacherLayout() {
   const workspace = useActiveWorkspace();
+  const session = useAuthSession()?.session;
   const hasMultipleWorkspaces = (workspace?.availableWorkspaces.length ?? 0) > 1;
+  const canReadMembers = Boolean(
+    session &&
+    workspace?.activeWorkspace?.workspaceType === "ORGANIZATION" &&
+    hasPermission(session, "MEMBERSHIP_READ", workspace.activeWorkspace.workspaceId),
+  );
   return (
     <div className="bg-app text-ink grid min-h-screen md:grid-cols-[240px_1fr]">
       <aside className="border-line bg-paper sticky top-0 hidden h-screen min-w-0 flex-col self-start overflow-hidden border-r px-5 py-7 md:flex">
@@ -43,6 +54,16 @@ export function TeacherLayout() {
           >
             Tổ chức
           </NavLink>
+          {canReadMembers && (
+            <NavLink
+              className={({ isActive }) =>
+                `rounded-md px-3 py-2.5 text-sm font-medium no-underline transition-colors ${isActive ? "bg-brand-soft text-brand" : "text-muted hover:bg-app hover:text-ink"}`
+              }
+              to="/members"
+            >
+              Thành viên
+            </NavLink>
+          )}
           {["Ngân hàng câu hỏi", "Bài đánh giá", "Báo cáo"].map((item) => (
             <span className="text-muted rounded-md px-3 py-2.5 text-sm" key={item}>
               {item}

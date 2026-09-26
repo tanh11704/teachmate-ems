@@ -276,3 +276,65 @@ cases:
         meta:
           timestamp: "2026-09-25T01:45:00Z"
           correlationId: contract-organization-1
+
+  - name: create organization invitation successfully
+    operationId: createOrganizationInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/organization/presentation/controller/InvitationController.java
+      symbol: IssuedInvitationView create(
+    request:
+      mediaType: application/json
+      body:
+        email: invited-teacher@example.test
+        role: TEACHER
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          invitation: &invitation
+            id: 55555555-5555-4555-8555-555555555555
+            workspaceId: 44444444-4444-4444-8444-444444444444
+            email: invited-teacher@example.test
+            role: TEACHER
+            status: PENDING
+            expiresAt: "2026-10-02T01:45:00Z"
+            createdAt: "2026-09-25T01:45:00Z"
+          code: ABCD-EFGH
+          acceptUrl: http://localhost:5176/invitations/accept?token=contract-token
+          emailDelivered: true
+        meta:
+          timestamp: "2026-09-25T01:45:00Z"
+          correlationId: contract-invitation-1
+
+  - name: accept organization invitation successfully
+    operationId: acceptOrganizationInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/organization/presentation/controller/InvitationController.java
+      symbol: InvitationView accept(
+    request:
+      mediaType: application/json
+      body:
+        secret: ABCD-EFGH
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 55555555-5555-4555-8555-555555555555
+          workspaceId: 44444444-4444-4444-8444-444444444444
+          email: invited-teacher@example.test
+          role: TEACHER
+          status: ACCEPTED
+          expiresAt: "2026-10-02T01:45:00Z"
+          createdAt: "2026-09-25T01:45:00Z"
+          acceptedAt: "2026-09-25T02:00:00Z"
+        meta:
+          timestamp: "2026-09-25T02:00:00Z"
+          correlationId: contract-invitation-accept-1
