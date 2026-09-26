@@ -105,6 +105,88 @@ class OrganizationProfileTests {
     assertThat(denied.body()).doesNotContain("Học viện Ánh Dương");
   }
 
+  @Test
+  void ownerCanInviteByCodeAndInvitationIsEmailBoundSingleUse() throws Exception {
+    var credential = "Aa1!" + UUID.randomUUID();
+    var ownerEmail = "invitation-owner-" + UUID.randomUUID() + "@example.test";
+    var invitedEmail = "invited-teacher-" + UUID.randomUUID() + "@example.test";
+    var outsiderEmail = "wrong-recipient-" + UUID.randomUUID() + "@example.test";
+    var ownerInitial = registerTeacher(ownerEmail, credential);
+    var invited = registerTeacher(invitedEmail, credential);
+    var outsider = registerTeacher(outsiderEmail, credential);
+
+    var createdOrganization =
+        request(
+            "POST",
+            "/api/v1/organizations",
+            profile("Trường Invitation", "invitation-" + shortId()),
+            ownerInitial.token(),
+            null);
+    var organizationId =
+        json.readTree(createdOrganization.body()).path("data").path("id").asString();
+    var owner = login(ownerEmail, credential, organizationId);
+
+    var createdInvitation =
+        request(
+            "POST",
+            "/api/v1/organizations/current/invitations",
+            "{\"email\":\"" + invitedEmail + "\",\"role\":\"TEACHER\"}",
+            owner.token(),
+            organizationId);
+    assertThat(createdInvitation.statusCode()).isEqualTo(201);
+    var invitationData = json.readTree(createdInvitation.body()).path("data");
+    var code = invitationData.path("code").asString();
+    assertThat(code).matches("[A-Z2-9]{4}-[A-Z2-9]{4}");
+    assertThat(invitationData.path("emailDelivered").asBoolean()).isFalse();
+    assertThat(createdInvitation.body()).doesNotContain("tokenHash", "codeHash");
+
+    var rejectedWrongAccount =
+        request(
+            "POST",
+            "/api/v1/invitations/accept",
+            "{\"secret\":\"" + code + "\"}",
+            outsider.token(),
+            null);
+    assertThat(rejectedWrongAccount.statusCode()).isEqualTo(403);
+    assertThat(json.readTree(rejectedWrongAccount.body()).path("code").asString())
+        .isEqualTo("INVITATION_EMAIL_MISMATCH");
+
+    var accepted =
+        request(
+            "POST",
+            "/api/v1/invitations/accept",
+            "{\"secret\":\"" + code.toLowerCase() + "\"}",
+            invited.token(),
+            null);
+    assertThat(accepted.statusCode()).isEqualTo(200);
+    assertThat(json.readTree(accepted.body()).path("data").path("status").asString())
+        .isEqualTo("ACCEPTED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM identity.memberships WHERE account_id = ?::uuid AND workspace_id = ?::uuid AND role = 'TEACHER' AND status = 'ACTIVE'",
+                Integer.class,
+                invited.accountId(),
+                organizationId))
+        .isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM platform.domain_event_outbox WHERE event_type = 'membership.created' AND tenant_id = ?::uuid",
+                Integer.class,
+                organizationId))
+        .isEqualTo(1);
+
+    var reused =
+        request(
+            "POST",
+            "/api/v1/invitations/accept",
+            "{\"secret\":\"" + code + "\"}",
+            invited.token(),
+            null);
+    assertThat(reused.statusCode()).isEqualTo(409);
+    assertThat(json.readTree(reused.body()).path("code").asString())
+        .isEqualTo("INVITATION_UNAVAILABLE");
+  }
+
   private Session registerTeacher(String email, String credential) throws Exception {
     var response =
         request(

@@ -9,6 +9,7 @@ import {
 } from "@teachmate/auth/react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { TeacherClassrooms } from "../../features/classrooms/TeacherClassrooms";
+import { OrganizationMembers } from "../../features/members/OrganizationMembers";
 import { OrganizationProfileManager } from "../../features/organization/OrganizationProfileManager";
 import { TeacherLayout } from "../layouts/TeacherLayout";
 
@@ -35,6 +36,7 @@ export function AppRouter() {
               <Route index element={<TeacherClassrooms />} />
               <Route path="classrooms" element={<TeacherClassrooms />} />
               <Route path="organization" element={<OrganizationProfileManager />} />
+              <Route path="members" element={<OrganizationMembers />} />
             </Route>
           </Routes>
         </BrowserRouter>

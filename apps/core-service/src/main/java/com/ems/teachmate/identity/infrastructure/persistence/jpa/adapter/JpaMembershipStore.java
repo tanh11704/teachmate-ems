@@ -33,4 +33,17 @@ class JpaMembershipStore implements MembershipStore {
     return repository.existsByAccountIdAndWorkspaceIdAndRoleAndStatus(
         accountId, workspaceId, role, MembershipStatus.ACTIVE);
   }
+
+  @Override
+  public Membership activate(UUID accountId, UUID workspaceId, String role, java.time.Instant now) {
+    var existing = repository.findByAccountIdAndWorkspaceIdAndRole(accountId, workspaceId, role);
+    if (existing.isPresent()) {
+      var entity = existing.orElseThrow();
+      entity.setStatus(MembershipStatus.ACTIVE);
+      return mapper.toDomain(repository.saveAndFlush(entity));
+    }
+    return create(
+        new Membership(
+            UUID.randomUUID(), accountId, workspaceId, role, MembershipStatus.ACTIVE, now));
+  }
 }

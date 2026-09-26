@@ -224,3 +224,26 @@ export async function deleteProfileImage(baseUrl: string, session: LoginSession,
 export function absoluteMediaUrl(baseUrl: string, url: string) {
   return new URL(url, baseUrl).toString();
 }
+
+export type AcceptedInvitation = {
+  id: string;
+  workspaceId: string;
+  email: string;
+  role: string;
+  status: "ACCEPTED";
+  expiresAt: string;
+  createdAt: string;
+  acceptedAt: string;
+};
+
+export function acceptWorkspaceInvitation(baseUrl: string, accessToken: string, secret: string) {
+  return requestApi<AcceptedInvitation>(baseUrl, "/api/v1/invitations/accept", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+    body: JSON.stringify({ secret }),
+  });
+}

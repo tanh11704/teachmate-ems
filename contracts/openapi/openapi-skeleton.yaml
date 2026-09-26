@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.4.0
+  version: 0.5.0
   description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
@@ -639,6 +639,80 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /organizations/current/invitations:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    get:
+      operationId: listOrganizationInvitations
+      summary: List invitations in the active organization workspace
+      responses:
+        "200": { $ref: "#/components/responses/InvitationList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createOrganizationInvitation
+      summary: Create and email a single-use organization invitation
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInvitationRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/IssuedInvitation" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /organizations/current/invitations/{invitationId}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: invitationId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      operationId: revokeOrganizationInvitation
+      summary: Revoke a pending invitation in the active organization workspace
+      responses:
+        "200": { $ref: "#/components/responses/Invitation" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /invitations/accept:
+    parameters: *correlationParams
+    post:
+      operationId: acceptOrganizationInvitation
+      summary: Accept an email-bound invitation using its link token or code
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AcceptInvitationRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Invitation" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "410": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /classes:
     parameters: *correlationParams
     get:
@@ -930,6 +1004,52 @@ components:
         website: { type: [string, "null"], format: uri, pattern: "^https://" }
         address: { type: [string, "null"], maxLength: 500 }
         logoMediaId: { type: [string, "null"], format: uuid }
+    InvitationRole:
+      type: string
+      enum: [ORG_MANAGER, TEACHER, REVIEWER]
+    InvitationStatus:
+      type: string
+      enum: [PENDING, ACCEPTED, REVOKED, EXPIRED]
+    Invitation:
+      type: object
+      additionalProperties: false
+      required: [id, workspaceId, email, role, status, expiresAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        workspaceId: { type: string, format: uuid }
+        email: { type: string, format: email, maxLength: 254 }
+        role: { $ref: "#/components/schemas/InvitationRole" }
+        status: { $ref: "#/components/schemas/InvitationStatus" }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        acceptedAt: { type: [string, "null"], format: date-time }
+    CreateInvitationRequest:
+      type: object
+      additionalProperties: false
+      required: [email, role]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        role: { $ref: "#/components/schemas/InvitationRole" }
+    AcceptInvitationRequest:
+      type: object
+      additionalProperties: false
+      required: [secret]
+      properties:
+        secret:
+          type: string
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+          description: Single-use link token or human-readable invitation code.
+    IssuedInvitation:
+      type: object
+      additionalProperties: false
+      required: [invitation, code, acceptUrl, emailDelivered]
+      properties:
+        invitation: { $ref: "#/components/schemas/Invitation" }
+        code: { type: string, pattern: "^[A-Z2-9]{4}-[A-Z2-9]{4}$", writeOnly: true }
+        acceptUrl: { type: string, format: uri, writeOnly: true }
+        emailDelivered: { type: boolean }
     MediaPurpose:
       type: string
       enum: [ACCOUNT_AVATAR, ORGANIZATION_LOGO]
@@ -1240,6 +1360,44 @@ components:
               - type: object
                 properties:
                   data: { $ref: "#/components/schemas/OrganizationProfile" }
+    Invitation:
+      description: Organization invitation state.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Invitation" }
+    IssuedInvitation:
+      description: Invitation created; raw link and code are returned only once.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/IssuedInvitation" }
+    InvitationList:
+      description: Invitations in the selected organization workspace.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Invitation" }
     ProfileMedia:
       description: Uploaded profile image metadata.
       headers:

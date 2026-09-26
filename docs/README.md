@@ -25,6 +25,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Tenant context and isolation](engineering/tenant-context-and-isolation.md)
 - [API protection controls](engineering/api-protection-controls.md)
 - [Organization profile](engineering/organization-profile.md)
+- [Organization member invitations](engineering/organization-member-invitations.md)
 - [Shared profile media](engineering/shared-profile-media.md)
 
 ## Quality
