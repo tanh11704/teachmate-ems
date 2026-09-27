@@ -17,6 +17,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
@@ -100,10 +101,10 @@ public class QuestionMetadataController {
       @Size(max = 4) String shortAnswer,
       @Min(4) @Max(4) Integer shortAnswerMaxLength,
       @Size(max = 10000) String gradingGuide,
-      @NotBlank @Size(max = 120) String subject,
+      @Pattern(regexp = ".*\\S.*") @Size(max = 120) String subject,
       @Min(10) @Max(7200) int expectedTimeSeconds,
       @NotNull CognitiveLevel cognitiveLevel,
-      @NotNull QuestionLifecycle lifecycle,
+      QuestionLifecycle lifecycle,
       @Size(max = 500) String source,
       @Size(max = 12) List<@NotBlank @Size(max = 120) String> concepts) {
     SaveQuestionCommand command(TenantContext tenant, UUID questionId) {

@@ -66,10 +66,10 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
             normalizeOptional(command.shortAnswer()),
             command.shortAnswerMaxLength(),
             normalizeOptional(command.gradingGuide()),
-            command.subject().trim(),
+            normalizeSubject(command.subject()),
             command.expectedTimeSeconds(),
             command.cognitiveLevel(),
-            command.lifecycle(),
+            lifecycleOrDraft(command.lifecycle()),
             normalizeOptional(command.source()),
             normalizeConcepts(command.concepts()),
             now,
@@ -92,10 +92,10 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
                 normalizeOptional(command.shortAnswer()),
                 command.shortAnswerMaxLength(),
                 normalizeOptional(command.gradingGuide()),
-                command.subject().trim(),
+                normalizeSubject(command.subject()),
                 command.expectedTimeSeconds(),
                 command.cognitiveLevel(),
-                command.lifecycle(),
+                lifecycleOrDraft(command.lifecycle()),
                 normalizeOptional(command.source()),
                 normalizeConcepts(command.concepts()),
                 Clock.systemUTC().instant())));
@@ -181,6 +181,14 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
 
   private static String normalizeOptional(String value) {
     return value == null || value.isBlank() ? null : value.trim();
+  }
+
+  private static String normalizeSubject(String subject) {
+    return subject == null || subject.isBlank() ? "Chưa phân loại" : subject.trim();
+  }
+
+  private static QuestionLifecycle lifecycleOrDraft(QuestionLifecycle lifecycle) {
+    return lifecycle == null ? QuestionLifecycle.DRAFT : lifecycle;
   }
 
   private static List<String> normalizeConcepts(List<String> concepts) {

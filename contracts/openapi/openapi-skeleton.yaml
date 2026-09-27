@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.6.0
+  version: 0.7.0
   description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
@@ -1138,12 +1138,8 @@ components:
           shortAnswer,
           shortAnswerMaxLength,
           gradingGuide,
-          subject,
           expectedTimeSeconds,
           cognitiveLevel,
-          lifecycle,
-          quality,
-          exposure,
           authorId,
           authorEmail,
           concepts,
@@ -1191,10 +1187,8 @@ components:
           shortAnswer,
           shortAnswerMaxLength,
           gradingGuide,
-          subject,
           expectedTimeSeconds,
           cognitiveLevel,
-          lifecycle,
           concepts,
         ]
       properties:
