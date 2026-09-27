@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   AccountAvatarButton,
   hasPermission,
@@ -10,84 +10,63 @@ import {
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
 export function TeacherLayout() {
+  const location = useLocation();
   const workspace = useActiveWorkspace();
   const session = useAuthSession()?.session;
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const hasMultipleWorkspaces = (workspace?.availableWorkspaces.length ?? 0) > 1;
   const canReadMembers = Boolean(
     session &&
     workspace?.activeWorkspace?.workspaceType === "ORGANIZATION" &&
     hasPermission(session, "MEMBERSHIP_READ", workspace.activeWorkspace.workspaceId),
   );
+  const canReadQuestions = Boolean(
+    session &&
+    workspace?.activeWorkspace &&
+    hasPermission(session, "CONTENT_READ", workspace.activeWorkspace.workspaceId),
+  );
+
+  useEffect(() => setMobileNavigationOpen(false), [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileNavigationOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileNavigationOpen(false);
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [mobileNavigationOpen]);
+
   return (
     <div className="bg-app text-ink grid min-h-screen md:grid-cols-[240px_1fr]">
       <aside className="border-line bg-paper sticky top-0 hidden h-screen min-w-0 flex-col self-start overflow-hidden border-r px-5 py-7 md:flex">
-        <a
-          className="font-display text-ink flex min-w-0 items-center gap-3 text-xl font-semibold no-underline"
-          href="/"
-        >
-          <span className="twin-signal" aria-hidden="true" /> ExamTwin
-          <small className="sr-only">Educator</small>
-        </a>
-        <nav className="mt-10 grid min-h-0 flex-1 content-start gap-2 overflow-y-auto">
-          <NavLink
-            className={({ isActive }) =>
-              `rounded-md px-3 py-2.5 text-sm font-medium no-underline transition-colors ${isActive ? "bg-brand-soft text-brand" : "text-muted hover:bg-app hover:text-ink"}`
-            }
-            end
-            to="/"
-          >
-            Tổng quan
-          </NavLink>
-          <NavLink
-            className={({ isActive }) =>
-              `rounded-md px-3 py-2.5 text-sm font-medium no-underline transition-colors ${isActive ? "bg-brand-soft text-brand" : "text-muted hover:bg-app hover:text-ink"}`
-            }
-            to="/classrooms"
-          >
-            Lớp học
-          </NavLink>
-          <NavLink
-            className={({ isActive }) =>
-              `rounded-md px-3 py-2.5 text-sm font-medium no-underline transition-colors ${isActive ? "bg-brand-soft text-brand" : "text-muted hover:bg-app hover:text-ink"}`
-            }
-            to="/organization"
-          >
-            Tổ chức
-          </NavLink>
-          {canReadMembers && (
-            <NavLink
-              className={({ isActive }) =>
-                `rounded-md px-3 py-2.5 text-sm font-medium no-underline transition-colors ${isActive ? "bg-brand-soft text-brand" : "text-muted hover:bg-app hover:text-ink"}`
-              }
-              to="/members"
-            >
-              Thành viên
-            </NavLink>
-          )}
-          {["Ngân hàng câu hỏi", "Bài đánh giá", "Báo cáo"].map((item) => (
-            <span className="text-muted rounded-md px-3 py-2.5 text-sm" key={item}>
-              {item}
-            </span>
-          ))}
-        </nav>
-        <button
-          className="border-line bg-paper text-muted hover:bg-app hover:text-ink mt-auto cursor-pointer rounded-md border px-3 py-2.5 text-left text-sm font-semibold transition-colors"
-          type="button"
-          onClick={logoutCompletely}
-        >
-          Đăng xuất
-        </button>
+        <TeacherNavigation canReadMembers={canReadMembers} canReadQuestions={canReadQuestions} />
       </aside>
       <div className="min-w-0">
-        <header className="border-line bg-paper/90 sticky top-0 z-40 flex h-20 items-center gap-3 border-b px-5 backdrop-blur-xl md:px-10">
+        <header className="border-line bg-paper/90 sticky top-0 z-40 flex h-16 items-center gap-2 border-b px-3 backdrop-blur-xl sm:h-20 sm:gap-3 sm:px-5 md:px-10">
+          <button
+            aria-controls="teacher-mobile-navigation"
+            aria-expanded={mobileNavigationOpen}
+            aria-label="Mở menu điều hướng"
+            className="border-line grid size-10 shrink-0 cursor-pointer place-items-center rounded-xl border md:hidden"
+            onClick={() => setMobileNavigationOpen(true)}
+            type="button"
+          >
+            <MenuIcon />
+          </button>
           <a
-            className="font-display text-ink flex items-center gap-2 text-lg font-semibold no-underline md:hidden"
+            className="font-display text-ink hidden items-center gap-2 text-lg font-semibold no-underline sm:flex md:hidden"
             href="/"
           >
             <span className="twin-signal" aria-hidden="true" /> ExamTwin
             <small className="sr-only">Educator</small>
           </a>
-          <div className="ml-auto flex min-w-0 items-center gap-3">
+          <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
             {hasMultipleWorkspaces ? (
               <WorkspaceSwitcher />
             ) : (
@@ -100,11 +79,92 @@ export function TeacherLayout() {
             <AccountAvatarButton baseUrl={apiBaseUrl} />
           </div>
         </header>
-        <main className="p-5 md:p-12 lg:p-16">
+        <main className="min-w-0 p-4 sm:p-6 md:p-10 lg:p-16">
           <Outlet key={workspace?.activeWorkspace?.workspaceId ?? "no-workspace"} />
         </main>
       </div>
+      {mobileNavigationOpen && (
+        <div className="fixed inset-0 z-50 md:hidden">
+          <button
+            aria-label="Đóng menu điều hướng"
+            className="absolute inset-0 cursor-default bg-slate-950/40 backdrop-blur-[2px]"
+            onClick={() => setMobileNavigationOpen(false)}
+            type="button"
+          />
+          <aside
+            aria-label="Điều hướng giáo viên"
+            className="border-line bg-paper relative flex h-full w-[min(84vw,320px)] flex-col overflow-hidden border-r px-5 py-6 shadow-2xl"
+            id="teacher-mobile-navigation"
+          >
+            <button
+              aria-label="Đóng menu"
+              className="border-line absolute right-4 top-5 grid size-10 cursor-pointer place-items-center rounded-xl border"
+              onClick={() => setMobileNavigationOpen(false)}
+              type="button"
+            >
+              <CloseIcon />
+            </button>
+            <TeacherNavigation
+              canReadMembers={canReadMembers}
+              canReadQuestions={canReadQuestions}
+            />
+          </aside>
+        </div>
+      )}
     </div>
+  );
+}
+
+function TeacherNavigation({
+  canReadMembers,
+  canReadQuestions,
+}: {
+  canReadMembers: boolean;
+  canReadQuestions: boolean;
+}) {
+  const links = [
+    { label: "Tổng quan", to: "/", end: true },
+    { label: "Lớp học", to: "/classrooms" },
+    { label: "Tổ chức", to: "/organization" },
+    ...(canReadMembers ? [{ label: "Thành viên", to: "/members" }] : []),
+    ...(canReadQuestions ? [{ label: "Ngân hàng câu hỏi", to: "/questions" }] : []),
+  ];
+  return (
+    <>
+      <a
+        className="font-display text-ink flex min-w-0 items-center gap-3 pr-12 text-xl font-semibold no-underline md:pr-0"
+        href="/"
+      >
+        <span className="twin-signal" aria-hidden="true" /> ExamTwin
+        <small className="sr-only">Educator</small>
+      </a>
+      <nav className="mt-10 grid min-h-0 flex-1 content-start gap-2 overflow-y-auto">
+        {links.map((link) => (
+          <NavLink
+            className={({ isActive }) =>
+              `rounded-lg px-4 py-3 text-[15px] font-medium no-underline transition-colors ${isActive ? "bg-brand-soft text-brand" : "text-muted hover:bg-app hover:text-ink"}`
+            }
+            end={link.end}
+            key={link.to}
+            to={link.to}
+          >
+            {link.label}
+          </NavLink>
+        ))}
+        {["Bài đánh giá", "Báo cáo"].map((item) => (
+          <span className="text-muted rounded-lg px-4 py-3 text-[15px]" key={item}>
+            {item}
+          </span>
+        ))}
+      </nav>
+      <button
+        className="border-line bg-paper text-muted hover:bg-app hover:text-ink mt-5 cursor-pointer rounded-lg border px-4 py-3 text-left text-[15px] font-semibold transition-colors"
+        onClick={logoutCompletely}
+        type="button"
+      >
+        Đăng xuất
+      </button>
+    </>
   );
 }
 
@@ -137,7 +197,7 @@ function WorkspaceSwitcher() {
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label="Chọn không gian làm việc"
-        className="border-line bg-paper text-ink focus:border-brand flex w-44 cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left text-[15px] font-semibold shadow-sm outline-none sm:w-60 lg:w-72"
+        className="border-line bg-paper text-ink focus:border-brand flex w-36 cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold shadow-sm outline-none sm:w-60 sm:gap-3 sm:px-4 sm:py-3 sm:text-[15px] lg:w-72"
         onClick={() => setOpen((current) => !current)}
         type="button"
       >
@@ -160,7 +220,7 @@ function WorkspaceSwitcher() {
       {open && (
         <div
           aria-label="Các không gian làm việc"
-          className="border-line bg-paper absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-xl border p-1.5 shadow-xl"
+          className="border-line bg-paper absolute right-0 top-full z-50 mt-2 w-[min(18rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border p-1.5 shadow-xl"
           role="listbox"
         >
           {workspace.availableWorkspaces.map((item) => {
@@ -200,6 +260,27 @@ function WorkspaceSwitcher() {
         </div>
       )}
     </div>
+  );
+}
+
+function MenuIcon() {
+  return (
+    <svg aria-hidden="true" className="size-5" fill="none" viewBox="0 0 24 24">
+      <path
+        d="M4 7h16M4 12h16M4 17h16"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="2"
+      />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg aria-hidden="true" className="size-5" fill="none" viewBox="0 0 24 24">
+      <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
+    </svg>
   );
 }
 

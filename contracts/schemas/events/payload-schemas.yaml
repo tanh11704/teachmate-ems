@@ -1,4 +1,4 @@
-version: 2
+version: 3
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
@@ -56,6 +56,18 @@ schemas:
   attempt.scored:
     required: [score, itemResults]
     properties: { score: *number, itemResults: *array }
+  attempt.question-result-finalized:
+    required:
+      [attemptId, questionId, eventVersion, eligible, isCorrect, score, maxScore, finalizedAt]
+    properties:
+      attemptId: *id
+      questionId: *id
+      eventVersion: { type: integer, minimum: 1 }
+      eligible: { type: boolean }
+      isCorrect: { type: boolean }
+      score: { type: [number, "null"], minimum: 0 }
+      maxScore: { type: [number, "null"], exclusiveMinimum: 0 }
+      finalizedAt: { type: string, format: date-time }
   student.state.updated:
     required: [studentId, conceptState, modelVersion]
     properties: { studentId: *id, conceptState: *object, modelVersion: *id }

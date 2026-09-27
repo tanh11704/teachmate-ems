@@ -338,3 +338,142 @@ cases:
         meta:
           timestamp: "2026-09-25T02:00:00Z"
           correlationId: contract-invitation-accept-1
+
+  - name: create question metadata successfully
+    operationId: createQuestion
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: QuestionView create(
+    request:
+      mediaType: application/json
+      body: &questionInput
+        content: Đạo hàm của x² là gì?
+        type: MULTIPLE_CHOICE
+        answerItems:
+          - { itemKey: A, content: 2x, correct: true }
+          - { itemKey: B, content: x, correct: false }
+          - { itemKey: C, content: x², correct: false }
+          - { itemKey: D, content: "2", correct: false }
+        shortAnswer: null
+        shortAnswerMaxLength: null
+        gradingGuide: null
+        expectedTimeSeconds: 45
+        cognitiveLevel: VAN_DUNG
+        source: Đề minh họa
+        concepts: [Đạo hàm, Hàm số]
+    response:
+      status: 201
+      mediaType: application/json
+      body: &questionResponse
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data: &question
+          id: 66666666-6666-4666-8666-666666666666
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          content: Đạo hàm của x² là gì?
+          type: MULTIPLE_CHOICE
+          answerItems:
+            - { itemKey: A, content: 2x, correct: true }
+            - { itemKey: B, content: x, correct: false }
+            - { itemKey: C, content: x², correct: false }
+            - { itemKey: D, content: "2", correct: false }
+          shortAnswer: null
+          shortAnswerMaxLength: null
+          gradingGuide: null
+          expectedTimeSeconds: 45
+          cognitiveLevel: VAN_DUNG
+          source: Đề minh họa
+          authorId: 11111111-1111-4111-8111-111111111111
+          authorEmail: teacher@example.test
+          concepts: [Đạo hàm, Hàm số]
+          statistics:
+            sampleSize: 0
+            correctCount: 0
+            correctRate: null
+            difficultyIndex: null
+            difficulty: INSUFFICIENT_DATA
+            updatedAt: null
+          createdAt: "2026-09-26T01:45:00Z"
+          updatedAt: "2026-09-26T01:45:00Z"
+        meta: &questionMeta
+          timestamp: "2026-09-26T01:45:00Z"
+          correlationId: contract-question-1
+
+  - name: search question metadata successfully
+    operationId: searchQuestions
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: QuestionPageView search(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          items: [*question]
+          page: 0
+          size: 20
+          totalItems: 1
+          totalPages: 1
+          hasNext: false
+        meta: *questionMeta
+
+  - name: get question metadata successfully
+    operationId: getQuestion
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: QuestionView get(
+    response:
+      status: 200
+      mediaType: application/json
+      body: *questionResponse
+
+  - name: update question metadata successfully
+    operationId: updateQuestion
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: QuestionView update(
+    request:
+      mediaType: application/json
+      body: *questionInput
+    response:
+      status: 200
+      mediaType: application/json
+      body: *questionResponse
+
+  - name: upload question image successfully
+    operationId: uploadQuestionImage
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/media/presentation/controller/ProfileMediaController.java
+      symbol: MediaView uploadQuestionImage(
+    request:
+      mediaType: multipart/form-data
+      body:
+        file: "{{PNG_BINARY}}"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 77777777-7777-4777-8777-777777777777
+          purpose: QUESTION_CONTENT
+          url: /api/v1/media/question-images/77777777-7777-4777-8777-777777777777/content
+        meta:
+          timestamp: "2026-09-26T01:50:00Z"
+          correlationId: contract-question-image-1
+
+  - name: read question image successfully
+    operationId: getQuestionImageContent
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/media/presentation/controller/ProfileMediaController.java
+      symbol: ResponseEntity<InputStreamResource> questionContent(
+    response:
+      status: 200
+      mediaType: image/png
+      body: "{{PNG_BINARY}}"

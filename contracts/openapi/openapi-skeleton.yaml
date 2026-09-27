@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.5.0
+  version: 0.6.0
   description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
@@ -193,6 +193,61 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /media/question-images:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    post:
+      operationId: uploadQuestionImage
+      summary: Upload an image for question content in the active workspace
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PNG or JPEG image, at most 15 MB.
+      responses:
+        "200": { $ref: "#/components/responses/ProfileMedia" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /media/question-images/{mediaId}/content:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: mediaId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getQuestionImageContent
+      summary: Read question image content in the active workspace
+      responses:
+        "200":
+          description: Authorized question image bytes.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /media/{mediaId}:
@@ -737,21 +792,81 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /questions:
-    parameters: *correlationParams
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
     get:
       operationId: searchQuestions
-      summary: Search question bank
+      summary: Search questions and their metadata in the active workspace
       parameters:
-        - { $ref: "#/components/parameters/Limit" }
-        - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/SearchQuery" }
-        - { $ref: "#/components/parameters/SubjectId" }
-      responses: *pageResponses
+        - name: cognitiveLevel
+          in: query
+          schema: { $ref: "#/components/schemas/CognitiveLevel" }
+        - name: page
+          in: query
+          description: Zero-based page index.
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          description: Number of questions per page.
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200": { $ref: "#/components/responses/QuestionList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createQuestion
-      summary: Create question
-      parameters: *idempotency
-      responses: *createdResponses
+      summary: Create a question with reusable metadata
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveQuestionRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/Question" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /questions/{questionId}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { $ref: "#/components/parameters/QuestionId" }
+    get:
+      operationId: getQuestion
+      summary: Get question metadata in the active workspace
+      responses:
+        "200": { $ref: "#/components/responses/Question" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateQuestion
+      summary: Update question metadata in the active workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveQuestionRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Question" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /question-imports:
     parameters: *correlationParams
     post:
@@ -902,7 +1017,6 @@ components:
       in: query
       description: Normalized free-text search.
       schema: { type: string, minLength: 1, maxLength: 200 }
-    SubjectId: { name: subjectId, in: query, schema: { type: string, minLength: 1 } }
     AreaId: { name: areaId, in: query, schema: { type: string, minLength: 1 } }
     IdempotencyKey:
       name: Idempotency-Key
@@ -920,6 +1034,11 @@ components:
     StudentId: { name: studentId, in: path, required: true, schema: { type: string, minLength: 1 } }
     PackId: { name: packId, in: path, required: true, schema: { type: string, minLength: 1 } }
     ProfileId: { name: profileId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    QuestionId:
+      name: questionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
   headers:
     CorrelationId:
       description: Validated request ID or server-generated ID; returned on every response.
@@ -945,6 +1064,117 @@ components:
         message: { type: string, description: Vietnamese user-facing message. }
         data: { description: Endpoint-specific payload. }
         meta: { $ref: "#/components/schemas/ApiMeta" }
+    EmpiricalQuestionDifficulty:
+      type: string
+      description: Phân loại dẫn xuất từ tỷ lệ đúng theo QuestionDifficultyPolicyV1.
+      enum: [INSUFFICIENT_DATA, HARD, MEDIUM, EASY]
+    CognitiveLevel:
+      type: string
+      description: Mức độ nhận thức do giáo viên xác định theo ma trận đề THPT Việt Nam.
+      enum: [NHAN_BIET, THONG_HIEU, VAN_DUNG, VAN_DUNG_CAO]
+    QuestionType:
+      type: string
+      description: Dạng câu hỏi theo cấu trúc đề thi tốt nghiệp THPT từ năm 2025.
+      enum: [MULTIPLE_CHOICE, TRUE_FALSE, SHORT_ANSWER, ESSAY]
+    AnswerItem:
+      type: object
+      additionalProperties: false
+      required: [itemKey, content, correct]
+      properties:
+        itemKey: { type: string, enum: [A, B, C, D] }
+        content: { type: string, minLength: 1, maxLength: 10000 }
+        correct: { type: boolean }
+    QuestionStatistics:
+      type: object
+      additionalProperties: false
+      required: [sampleSize, correctCount, correctRate, difficultyIndex, difficulty, updatedAt]
+      properties:
+        sampleSize: { type: integer, format: int64, minimum: 0 }
+        correctCount: { type: integer, format: int64, minimum: 0 }
+        correctRate: { type: [number, "null"], minimum: 0, maximum: 1 }
+        difficultyIndex: { type: [number, "null"], minimum: 0, maximum: 1 }
+        difficulty: { $ref: "#/components/schemas/EmpiricalQuestionDifficulty" }
+        updatedAt: { type: [string, "null"], format: date-time }
+    Question:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          workspaceId,
+          content,
+          type,
+          answerItems,
+          shortAnswer,
+          shortAnswerMaxLength,
+          gradingGuide,
+          expectedTimeSeconds,
+          cognitiveLevel,
+          authorId,
+          authorEmail,
+          concepts,
+          statistics,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        workspaceId: { type: string, format: uuid }
+        content: { type: string, minLength: 1, maxLength: 10000 }
+        type: { $ref: "#/components/schemas/QuestionType" }
+        answerItems:
+          type: array
+          maxItems: 4
+          items: { $ref: "#/components/schemas/AnswerItem" }
+        shortAnswer: { type: [string, "null"], maxLength: 4, pattern: "^-?[0-9]+(,[0-9]+)?$" }
+        shortAnswerMaxLength: { type: [integer, "null"], minimum: 4, maximum: 4 }
+        gradingGuide: { type: [string, "null"], maxLength: 10000 }
+        expectedTimeSeconds: { type: integer, minimum: 10, maximum: 7200 }
+        cognitiveLevel: { $ref: "#/components/schemas/CognitiveLevel" }
+        source: { type: [string, "null"], maxLength: 500 }
+        authorId: { type: string, format: uuid, readOnly: true }
+        authorEmail: { type: string, format: email, readOnly: true }
+        concepts:
+          type: array
+          maxItems: 12
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 120 }
+        statistics: { $ref: "#/components/schemas/QuestionStatistics" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    SaveQuestionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          content,
+          type,
+          answerItems,
+          shortAnswer,
+          shortAnswerMaxLength,
+          gradingGuide,
+          expectedTimeSeconds,
+          cognitiveLevel,
+          concepts,
+        ]
+      properties:
+        content: { type: string, minLength: 1, maxLength: 10000 }
+        type: { $ref: "#/components/schemas/QuestionType" }
+        answerItems:
+          type: array
+          maxItems: 4
+          items: { $ref: "#/components/schemas/AnswerItem" }
+        shortAnswer: { type: [string, "null"], maxLength: 4, pattern: "^-?[0-9]+(,[0-9]+)?$" }
+        shortAnswerMaxLength: { type: [integer, "null"], minimum: 4, maximum: 4 }
+        gradingGuide: { type: [string, "null"], maxLength: 10000 }
+        expectedTimeSeconds: { type: integer, minimum: 10, maximum: 7200 }
+        cognitiveLevel: { $ref: "#/components/schemas/CognitiveLevel" }
+        source: { type: [string, "null"], maxLength: 500 }
+        concepts:
+          type: array
+          maxItems: 12
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 120 }
     Classroom:
       type: object
       additionalProperties: false
@@ -1052,7 +1282,7 @@ components:
         emailDelivered: { type: boolean }
     MediaPurpose:
       type: string
-      enum: [ACCOUNT_AVATAR, ORGANIZATION_LOGO]
+      enum: [ACCOUNT_AVATAR, ORGANIZATION_LOGO, QUESTION_CONTENT]
     ProfileMedia:
       type: object
       additionalProperties: false
@@ -1436,6 +1666,42 @@ components:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/Classroom" }
+    Question:
+      description: Question and metadata in the selected workspace.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Question" }
+    QuestionList:
+      description: Paginated questions and metadata in the selected workspace.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [items, page, size, totalItems, totalPages, hasNext]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: "#/components/schemas/Question" }
+                      page: { type: integer, minimum: 0 }
+                      size: { type: integer, minimum: 1, maximum: 100 }
+                      totalItems: { type: integer, format: int64, minimum: 0 }
+                      totalPages: { type: integer, minimum: 0 }
+                      hasNext: { type: boolean }
     PermissionDefinitionList:
       description: Permission catalog.
       headers:

@@ -96,6 +96,14 @@ teachmate:
       batch-size: ${KAFKA_OUTBOX_BATCH_SIZE:50}
       max-attempts: ${KAFKA_OUTBOX_MAX_ATTEMPTS:10}
       fixed-delay: ${KAFKA_OUTBOX_FIXED_DELAY:PT2S}
+  question:
+    statistics:
+      min-sample-size: ${QUESTION_STATISTICS_MIN_SAMPLE_SIZE:30}
+      hard-upper-bound: ${QUESTION_STATISTICS_HARD_UPPER_BOUND:0.40}
+      medium-upper-bound: ${QUESTION_STATISTICS_MEDIUM_UPPER_BOUND:0.70}
+      reconciliation-enabled: ${QUESTION_STATISTICS_RECONCILIATION_ENABLED:false}
+      reconciliation-cron: ${QUESTION_STATISTICS_RECONCILIATION_CRON:0 15 3 * * *}
+      consumer-group: ${QUESTION_STATISTICS_CONSUMER_GROUP:question-statistics-v1}
 management:
   health:
     mail:

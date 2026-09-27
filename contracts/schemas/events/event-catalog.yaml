@@ -1,4 +1,4 @@
-version: 2
+version: 3
 events:
   - name: classroom.created
     domain: Classroom
@@ -48,6 +48,10 @@ events:
     domain: Assessment
     payload: "score, itemResults"
     consumers: "Student Twin, Reporting"
+  - name: attempt.question-result-finalized
+    domain: Assessment
+    payload: "attemptId, questionId, eventVersion, eligible, isCorrect, score, maxScore, finalizedAt"
+    consumers: "Question Bank"
   - name: student.state.updated
     domain: AI
     payload: "studentId, conceptState, modelVersion"

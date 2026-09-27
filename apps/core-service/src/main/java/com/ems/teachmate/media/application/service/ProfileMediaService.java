@@ -72,6 +72,19 @@ public class ProfileMediaService implements ProfileMediaUseCase {
   @Override
   public ObjectStorage.StoredObject content(UUID mediaId) {
     var asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
+    if (asset.purpose() == MediaPurpose.QUESTION_CONTENT) throw new MediaAccessDeniedException();
+    return storage.get(asset.objectKey());
+  }
+
+  @Transactional(readOnly = true)
+  @Override
+  public ObjectStorage.StoredObject questionContent(
+      UUID accountId, UUID workspaceId, UUID mediaId) {
+    var asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
+    if (asset.purpose() != MediaPurpose.QUESTION_CONTENT
+        || !java.util.Objects.equals(workspaceId, asset.workspaceId())
+        || !rbac.hasEffectivePermission(accountId, workspaceId, "CONTENT_READ"))
+      throw new MediaAccessDeniedException();
     return storage.get(asset.objectKey());
   }
 
@@ -102,6 +115,10 @@ public class ProfileMediaService implements ProfileMediaUseCase {
     if (purpose == MediaPurpose.ORGANIZATION_LOGO
         && workspaceId != null
         && !rbac.hasEffectivePermission(accountId, workspaceId, "ORGANIZATION_MANAGE"))
+      throw new MediaAccessDeniedException();
+    if (purpose == MediaPurpose.QUESTION_CONTENT
+        && (workspaceId == null
+            || !rbac.hasEffectivePermission(accountId, workspaceId, "CONTENT_AUTHOR")))
       throw new MediaAccessDeniedException();
   }
 

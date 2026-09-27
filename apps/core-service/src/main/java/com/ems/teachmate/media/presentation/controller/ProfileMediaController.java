@@ -37,11 +37,32 @@ public class ProfileMediaController {
     return media.upload(UUID.fromString(jwt.getSubject()), workspaceId, purpose, file);
   }
 
+  @PostMapping(value = "/question-images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  MediaView uploadQuestionImage(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestParam MultipartFile file,
+      @RequestHeader("X-Tenant-Id") UUID workspaceId) {
+    return media.upload(
+        UUID.fromString(jwt.getSubject()), workspaceId, MediaPurpose.QUESTION_CONTENT, file);
+  }
+
   @GetMapping("/{mediaId}/content")
   ResponseEntity<InputStreamResource> content(@PathVariable UUID mediaId) {
     var stored = media.content(mediaId);
     return ResponseEntity.ok()
         .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(7)).cachePublic())
+        .header(HttpHeaders.CONTENT_TYPE, stored.contentType())
+        .body(new InputStreamResource(stored.content()));
+  }
+
+  @GetMapping("/question-images/{mediaId}/content")
+  ResponseEntity<InputStreamResource> questionContent(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestHeader("X-Tenant-Id") UUID workspaceId,
+      @PathVariable UUID mediaId) {
+    var stored = media.questionContent(UUID.fromString(jwt.getSubject()), workspaceId, mediaId);
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
         .header(HttpHeaders.CONTENT_TYPE, stored.contentType())
         .body(new InputStreamResource(stored.content()));
   }

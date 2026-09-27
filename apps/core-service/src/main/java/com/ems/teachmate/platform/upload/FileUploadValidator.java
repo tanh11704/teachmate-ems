@@ -45,7 +45,7 @@ public class FileUploadValidator {
   public ValidatedFile validateImage(MultipartFile file) {
     var validated = validate(file);
     if (!validated.contentType().startsWith("image/"))
-      reject("IMAGE_TYPE_NOT_ALLOWED", "Ảnh hồ sơ chỉ hỗ trợ định dạng PNG, JPG hoặc JPEG.");
+      reject("IMAGE_TYPE_NOT_ALLOWED", "Hình ảnh chỉ hỗ trợ định dạng PNG, JPG hoặc JPEG.");
     return validated;
   }
 
