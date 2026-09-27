@@ -175,7 +175,7 @@ export function QuestionBank() {
         }}
       />
 
-      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1fr_.82fr]">
+      <div className="mt-6">
         <QuestionList
           loading={loading}
           questionPage={questionPage}
@@ -197,23 +197,26 @@ export function QuestionBank() {
             void load(next);
           }}
         />
-        {editing ? (
+      </div>
+      {editing ? (
+        <QuestionModal label={editing === "new" ? "Tạo câu hỏi" : "Chỉnh sửa câu hỏi"}>
           <QuestionEditor
             initial={editing === "new" ? null : editing}
             saving={saving}
             onCancel={() => setEditing(null)}
             onSave={save}
           />
-        ) : selected ? (
+        </QuestionModal>
+      ) : selected ? (
+        <QuestionModal label="Chi tiết câu hỏi">
           <QuestionDetail
             question={selected}
             canAuthor={canAuthor}
+            onClose={() => setSelected(null)}
             onEdit={() => setEditing(selected)}
           />
-        ) : (
-          <DetailEmpty canAuthor={canAuthor} onCreate={() => setEditing("new")} />
-        )}
-      </div>
+        </QuestionModal>
+      ) : null}
     </motion.section>
   );
 }
@@ -316,7 +319,10 @@ function QuestionList({
   return (
     <section className="border-line bg-paper min-w-0 rounded-2xl border p-5 shadow-sm">
       <div className="flex items-center justify-between">
-        <h2 className="text-xl font-bold">Câu hỏi</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-xl font-bold">Câu hỏi</h2>
+          <InfoTooltip text="Chọn một câu hỏi để xem đầy đủ nội dung, đáp án và metadata." />
+        </div>
         <span className="bg-brand-soft text-brand rounded-full px-3 py-1 text-sm font-bold">
           {questionPage.totalItems}
         </span>
@@ -328,7 +334,7 @@ function QuestionList({
           Chưa có câu hỏi phù hợp với bộ lọc.
         </p>
       ) : (
-        <div className="mt-5 grid gap-3">
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
           {questionPage.items.map((question) => (
             <button
               aria-pressed={selectedId === question.id}
@@ -411,10 +417,12 @@ function QuestionList({
 function QuestionDetail({
   question,
   canAuthor,
+  onClose,
   onEdit,
 }: {
   question: Question;
   canAuthor: boolean;
+  onClose: () => void;
   onEdit: () => void;
 }) {
   const session = useAuthSession()!.session!;
@@ -422,7 +430,7 @@ function QuestionDetail({
   return (
     <motion.aside
       key={question.id}
-      className="border-line bg-paper rounded-2xl border p-5 shadow-sm sm:p-7 xl:sticky xl:top-28"
+      className="border-line bg-paper rounded-2xl border p-5 shadow-xl sm:p-7"
       initial={{ opacity: 0, x: 12 }}
       animate={{ opacity: 1, x: 0 }}
     >
@@ -431,15 +439,25 @@ function QuestionDetail({
           <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">Chi tiết</p>
           <h2 className="mt-2 text-2xl font-bold">Metadata câu hỏi</h2>
         </div>
-        {canAuthor && (
+        <div className="flex items-center gap-2">
+          {canAuthor && (
+            <button
+              className="border-line hover:border-brand hover:text-brand cursor-pointer rounded-xl border px-4 py-2 text-sm font-semibold transition"
+              onClick={onEdit}
+              type="button"
+            >
+              Chỉnh sửa
+            </button>
+          )}
           <button
-            className="border-line hover:border-brand hover:text-brand cursor-pointer rounded-xl border px-4 py-2 text-sm font-semibold transition"
-            onClick={onEdit}
+            aria-label="Đóng chi tiết câu hỏi"
+            className="border-line hover:border-brand hover:text-brand grid size-10 cursor-pointer place-items-center rounded-xl border text-xl transition"
+            onClick={onClose}
             type="button"
           >
-            Chỉnh sửa
+            ×
           </button>
-        )}
+        </div>
       </div>
       <div className="question-content mt-7 text-lg leading-8">
         <QuestionContent
@@ -528,7 +546,7 @@ function QuestionEditor({
   }
   return (
     <motion.form
-      className="border-line bg-paper rounded-2xl border p-7 shadow-sm"
+      className="border-line bg-paper rounded-2xl border p-5 shadow-xl sm:p-7"
       initial={{ opacity: 0, x: 12 }}
       animate={{ opacity: 1, x: 0 }}
       onSubmit={submit}
@@ -791,24 +809,32 @@ function Field({
   );
 }
 
-function DetailEmpty({ canAuthor, onCreate }: { canAuthor: boolean; onCreate: () => void }) {
+function QuestionModal({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <aside className="border-line bg-paper rounded-2xl border p-8 text-center shadow-sm">
-      <div className="bg-brand-soft text-brand mx-auto grid size-14 place-items-center rounded-2xl">
-        <QuestionIcon />
-      </div>
-      <h2 className="mt-5 text-xl font-bold">Chọn một câu hỏi để xem chi tiết</h2>
-      <p className="text-muted mt-2 text-sm">Metadata và thông tin tác giả sẽ xuất hiện tại đây.</p>
-      {canAuthor && (
-        <button
-          className="text-brand mt-5 cursor-pointer font-semibold"
-          onClick={onCreate}
-          type="button"
-        >
-          Tạo câu hỏi đầu tiên
-        </button>
-      )}
-    </aside>
+    <div
+      aria-label={label}
+      aria-modal="true"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-sm sm:p-6"
+      role="dialog"
+    >
+      <div className="mx-auto w-full max-w-4xl py-4 sm:py-8">{children}</div>
+    </div>
+  );
+}
+
+function InfoTooltip({ text }: { text: string }) {
+  return (
+    <span className="group relative inline-flex">
+      <span
+        aria-label={text}
+        className="border-line text-muted grid size-6 cursor-help place-items-center rounded-full border text-xs font-bold"
+      >
+        ?
+      </span>
+      <span className="bg-ink pointer-events-none absolute left-1/2 top-8 z-10 hidden w-64 -translate-x-1/2 rounded-lg px-3 py-2 text-center text-xs font-medium leading-5 text-white shadow-lg group-hover:block">
+        {text}
+      </span>
+    </span>
   );
 }
 
@@ -834,19 +860,6 @@ function Badge({ children }: { children: ReactNode }) {
     <span className="bg-brand-soft text-brand rounded-full px-2.5 py-1 text-xs font-bold">
       {children}
     </span>
-  );
-}
-
-function QuestionIcon() {
-  return (
-    <svg aria-hidden="true" className="size-7" fill="none" viewBox="0 0 24 24">
-      <path
-        d="M7 4h10v16H7zM9.5 8h5M9.5 12h5M9.5 16H12"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="1.8"
-      />
-    </svg>
   );
 }
 
