@@ -29,6 +29,12 @@ const cognitiveNames: Record<CognitiveLevel, string> = {
   VAN_DUNG: "Vận dụng",
   VAN_DUNG_CAO: "Vận dụng cao",
 };
+const cognitiveBadgeClasses: Record<CognitiveLevel, string> = {
+  NHAN_BIET: "bg-blue-100 text-blue-700 ring-blue-200",
+  THONG_HIEU: "bg-teal-100 text-teal-700 ring-teal-200",
+  VAN_DUNG: "bg-amber-100 text-amber-800 ring-amber-200",
+  VAN_DUNG_CAO: "bg-rose-100 text-rose-700 ring-rose-200",
+};
 const typeNames: Record<QuestionType, string> = {
   MULTIPLE_CHOICE: "Trắc nghiệm nhiều lựa chọn",
   TRUE_FALSE: "Trắc nghiệm đúng / sai",
@@ -346,7 +352,7 @@ function QuestionList({
               <div className="flex flex-wrap items-center gap-2">
                 <Badge>{difficultyNames[question.statistics.difficulty]}</Badge>
                 <Badge>{question.type ? typeNames[question.type] : "Chưa phân loại"}</Badge>
-                <Badge>{cognitiveNames[question.cognitiveLevel]}</Badge>
+                <CognitiveBadge level={question.cognitiveLevel} />
                 <span className="text-muted ml-auto text-xs">
                   {formatDuration(question.expectedTimeSeconds)}
                 </span>
@@ -859,6 +865,16 @@ function Badge({ children }: { children: ReactNode }) {
   return (
     <span className="bg-brand-soft text-brand rounded-full px-2.5 py-1 text-xs font-bold">
       {children}
+    </span>
+  );
+}
+
+function CognitiveBadge({ level }: { level: CognitiveLevel }) {
+  return (
+    <span
+      className={`rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset ${cognitiveBadgeClasses[level]}`}
+    >
+      {cognitiveNames[level]}
     </span>
   );
 }
