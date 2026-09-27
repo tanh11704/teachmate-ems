@@ -15,6 +15,7 @@ import {
   type QuestionType,
 } from "./api";
 import { QuestionContent, QuestionContentEditor } from "./QuestionContent";
+import { QuestionTypePreview } from "./QuestionTypePreview";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 const difficultyNames: Record<EmpiricalDifficulty, string> = {
@@ -205,7 +206,10 @@ export function QuestionBank() {
         />
       </div>
       {editing ? (
-        <QuestionModal label={editing === "new" ? "Tạo câu hỏi" : "Chỉnh sửa câu hỏi"}>
+        <QuestionModal
+          label={editing === "new" ? "Tạo câu hỏi" : "Chỉnh sửa câu hỏi"}
+          onClose={() => setEditing(null)}
+        >
           <QuestionEditor
             initial={editing === "new" ? null : editing}
             saving={saving}
@@ -214,11 +218,10 @@ export function QuestionBank() {
           />
         </QuestionModal>
       ) : selected ? (
-        <QuestionModal label="Chi tiết câu hỏi">
+        <QuestionModal label="Chi tiết câu hỏi" onClose={() => setSelected(null)}>
           <QuestionDetail
             question={selected}
             canAuthor={canAuthor}
-            onClose={() => setSelected(null)}
             onEdit={() => setEditing(selected)}
           />
         </QuestionModal>
@@ -423,12 +426,10 @@ function QuestionList({
 function QuestionDetail({
   question,
   canAuthor,
-  onClose,
   onEdit,
 }: {
   question: Question;
   canAuthor: boolean;
-  onClose: () => void;
   onEdit: () => void;
 }) {
   const session = useAuthSession()!.session!;
@@ -436,7 +437,7 @@ function QuestionDetail({
   return (
     <motion.aside
       key={question.id}
-      className="border-line bg-paper rounded-2xl border p-5 shadow-xl sm:p-7"
+      className="p-5 sm:p-7"
       initial={{ opacity: 0, x: 12 }}
       animate={{ opacity: 1, x: 0 }}
     >
@@ -445,25 +446,15 @@ function QuestionDetail({
           <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">Chi tiết</p>
           <h2 className="mt-2 text-2xl font-bold">Metadata câu hỏi</h2>
         </div>
-        <div className="flex items-center gap-2">
-          {canAuthor && (
-            <button
-              className="border-line hover:border-brand hover:text-brand cursor-pointer rounded-xl border px-4 py-2 text-sm font-semibold transition"
-              onClick={onEdit}
-              type="button"
-            >
-              Chỉnh sửa
-            </button>
-          )}
+        {canAuthor && (
           <button
-            aria-label="Đóng chi tiết câu hỏi"
-            className="border-line hover:border-brand hover:text-brand grid size-10 cursor-pointer place-items-center rounded-xl border text-xl transition"
-            onClick={onClose}
+            className="border-line hover:border-brand hover:text-brand cursor-pointer rounded-xl border px-4 py-2 text-sm font-semibold transition"
+            onClick={onEdit}
             type="button"
           >
-            ×
+            Chỉnh sửa
           </button>
-        </div>
+        )}
       </div>
       <div className="question-content mt-7 text-lg leading-8">
         <QuestionContent
@@ -530,6 +521,7 @@ function QuestionEditor({
   );
   const [shortAnswer, setShortAnswer] = useState(initial?.shortAnswer ?? "");
   const [gradingGuide, setGradingGuide] = useState(initial?.gradingGuide ?? "");
+  const [previewing, setPreviewing] = useState(false);
 
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
@@ -552,13 +544,40 @@ function QuestionEditor({
   }
   return (
     <motion.form
-      className="border-line bg-paper rounded-2xl border p-5 shadow-xl sm:p-7"
+      className="p-5 sm:p-7"
       initial={{ opacity: 0, x: 12 }}
       animate={{ opacity: 1, x: 0 }}
       onSubmit={submit}
     >
-      <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">Editor</p>
-      <h2 className="mt-2 text-2xl font-bold">{initial ? "Chỉnh sửa metadata" : "Câu hỏi mới"}</h2>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">Editor</p>
+          <h2 className="mt-2 text-2xl font-bold">
+            {initial ? "Chỉnh sửa metadata" : "Câu hỏi mới"}
+          </h2>
+        </div>
+        {type !== "ESSAY" && (
+          <button
+            className="border-brand text-brand hover:bg-brand-soft cursor-pointer rounded-xl border px-4 py-2 text-sm font-semibold transition"
+            onClick={() => setPreviewing((current) => !current)}
+            type="button"
+          >
+            {previewing ? "Ẩn xem trước" : "Xem trước như học sinh"}
+          </button>
+        )}
+      </div>
+      {previewing && type !== "ESSAY" && (
+        <QuestionTypePreview
+          draft={{
+            content,
+            type,
+            answerItems,
+            shortAnswerMaxLength: type === "SHORT_ANSWER" ? 4 : null,
+          }}
+          session={session}
+          workspaceId={workspace.workspaceId}
+        />
+      )}
       <Field label="Nội dung câu hỏi" required>
         <QuestionContentEditor
           onChange={setContent}
@@ -815,15 +834,53 @@ function Field({
   );
 }
 
-function QuestionModal({ label, children }: { label: string; children: ReactNode }) {
+function QuestionModal({
+  label,
+  children,
+  onClose,
+}: {
+  label: string;
+  children: ReactNode;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [onClose]);
+
   return (
     <div
       aria-label={label}
       aria-modal="true"
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-3 backdrop-blur-sm sm:p-6"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       role="dialog"
     >
-      <div className="mx-auto w-full max-w-4xl py-4 sm:py-8">{children}</div>
+      <div className="bg-paper relative max-h-[calc(100dvh-1.5rem)] w-full max-w-4xl overflow-y-auto overscroll-contain rounded-2xl shadow-2xl sm:max-h-[calc(100dvh-3rem)]">
+        <div className="border-line bg-paper sticky top-0 z-30 flex min-h-16 items-center justify-between border-b px-5 py-3 sm:px-7">
+          <span className="text-muted text-sm font-bold">{label}</span>
+          <button
+            aria-label={`Đóng ${label.toLocaleLowerCase("vi")}`}
+            className="border-line hover:bg-brand-soft grid size-10 cursor-pointer place-items-center rounded-xl border bg-transparent text-2xl font-medium leading-none transition"
+            onClick={onClose}
+            type="button"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+        {children}
+      </div>
     </div>
   );
 }
