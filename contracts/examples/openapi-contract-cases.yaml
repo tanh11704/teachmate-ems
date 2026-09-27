@@ -357,8 +357,10 @@ cases:
         shortAnswer: null
         shortAnswerMaxLength: null
         gradingGuide: null
+        subject: Toán
         expectedTimeSeconds: 45
         cognitiveLevel: VAN_DUNG
+        lifecycle: READY
         source: Đề minh họa
         concepts: [Đạo hàm, Hàm số]
     response:
@@ -381,8 +383,12 @@ cases:
           shortAnswer: null
           shortAnswerMaxLength: null
           gradingGuide: null
+          subject: Toán
           expectedTimeSeconds: 45
           cognitiveLevel: VAN_DUNG
+          lifecycle: READY
+          quality: INSUFFICIENT_DATA
+          exposure: UNUSED
           source: Đề minh họa
           authorId: 11111111-1111-4111-8111-111111111111
           authorEmail: teacher@example.test

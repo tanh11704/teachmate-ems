@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.ObjectMapper;
 
@@ -24,6 +25,7 @@ class QuestionMetadataTests {
   int port;
 
   @Autowired ObjectMapper json;
+  @Autowired JdbcTemplate jdbc;
 
   private final HttpClient client = HttpClient.newHttpClient();
 
@@ -38,7 +40,8 @@ class QuestionMetadataTests {
             """
             {"content":"  Đạo hàm của x² là gì?  ","type":"MULTIPLE_CHOICE",\
             "answerItems":[{"itemKey":"A","content":"2x","correct":true},{"itemKey":"B","content":"x","correct":false},{"itemKey":"C","content":"x²","correct":false},{"itemKey":"D","content":"2","correct":false}],\
-            "expectedTimeSeconds":45,"cognitiveLevel":"VAN_DUNG","source":" Đề minh họa ",\
+            "subject":"Toán","expectedTimeSeconds":45,"cognitiveLevel":"VAN_DUNG",\
+            "lifecycle":"READY","source":" Đề minh họa ",\
             "concepts":["Đạo hàm","đạo hàm"," Hàm số "]}
             """,
             teacher);
@@ -50,6 +53,10 @@ class QuestionMetadataTests {
     assertThat(question.path("authorEmail").asString()).isEqualTo(email);
     assertThat(question.path("content").asString()).isEqualTo("Đạo hàm của x² là gì?");
     assertThat(question.path("type").asString()).isEqualTo("MULTIPLE_CHOICE");
+    assertThat(question.path("subject").asString()).isEqualTo("Toán");
+    assertThat(question.path("lifecycle").asString()).isEqualTo("READY");
+    assertThat(question.path("quality").asString()).isEqualTo("INSUFFICIENT_DATA");
+    assertThat(question.path("exposure").asString()).isEqualTo("UNUSED");
     assertThat(question.path("source").asString()).isEqualTo("Đề minh họa");
     assertThat(question.path("concepts").toString()).contains("Đạo hàm", "Hàm số");
     assertThat(question.path("concepts").size()).isEqualTo(2);
@@ -58,13 +65,34 @@ class QuestionMetadataTests {
     assertThat(question.path("statistics").path("sampleSize").asInt()).isZero();
 
     var search =
-        send("GET", "/api/v1/questions?q=%C4%91%E1%BA%A1o&cognitiveLevel=VAN_DUNG", null, teacher);
+        send(
+            "GET",
+            "/api/v1/questions?q=%C4%91%E1%BA%A1o&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED",
+            null,
+            teacher);
     assertThat(search.statusCode()).isEqualTo(200);
     var page = json.readTree(search.body()).path("data");
     assertThat(page.path("items").size()).isEqualTo(1);
     assertThat(page.path("totalItems").asLong()).isEqualTo(1);
     assertThat(page.path("page").asInt()).isZero();
     assertThat(page.path("size").asInt()).isEqualTo(20);
+
+    jdbc.update(
+        """
+        INSERT INTO questionbank.question_statistics
+          (question_id, sample_size, correct_count, correct_rate, difficulty_index, updated_at)
+        VALUES (?::uuid, 30, 10, 0.333333, 0.333333, now())
+        """,
+        questionId);
+    var empiricalSearch =
+        send(
+            "GET",
+            "/api/v1/questions?difficulty=HARD&quality=SUFFICIENT_SAMPLE&exposure=USED",
+            null,
+            teacher);
+    assertThat(empiricalSearch.statusCode()).isEqualTo(200);
+    assertThat(json.readTree(empiricalSearch.body()).path("data").path("items").size())
+        .isEqualTo(1);
 
     var updated =
         send(
@@ -73,7 +101,8 @@ class QuestionMetadataTests {
             """
             {"content":"Đạo hàm của x² là gì?","type":"SHORT_ANSWER",\
             "answerItems":[],"shortAnswer":"2","shortAnswerMaxLength":4,\
-            "expectedTimeSeconds":60,"cognitiveLevel":"VAN_DUNG_CAO","source":"SGK Toán 12",\
+            "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"VAN_DUNG_CAO",\
+            "lifecycle":"ARCHIVED","source":"SGK Toán 12",\
             "concepts":["Đạo hàm"]}
             """,
             teacher);
@@ -97,7 +126,8 @@ class QuestionMetadataTests {
             """
             {"content":"Câu hỏi riêng tenant A","type":"ESSAY",\
             "gradingGuide":"Chấm theo nội dung trình bày.",\
-            "expectedTimeSeconds":90,"cognitiveLevel":"VAN_DUNG_CAO","concepts":[]}
+            "subject":"Ngữ văn","expectedTimeSeconds":90,"cognitiveLevel":"VAN_DUNG_CAO",\
+            "lifecycle":"DRAFT","concepts":[]}
             """,
             first);
     var questionId = json.readTree(created.body()).path("data").path("id").asString();
@@ -116,8 +146,8 @@ class QuestionMetadataTests {
             "/api/v1/questions",
             """
             {"content":" ","type":"SHORT_ANSWER","shortAnswer":"12345",\
-            "shortAnswerMaxLength":4,"expectedTimeSeconds":5,\
-            "cognitiveLevel":"NHAN_BIET","concepts":[]}
+            "shortAnswerMaxLength":4,"subject":" ","expectedTimeSeconds":5,\
+            "cognitiveLevel":"NHAN_BIET","lifecycle":"DRAFT","concepts":[]}
             """,
             teacher);
 
@@ -125,7 +155,7 @@ class QuestionMetadataTests {
     var body = json.readTree(response.body());
     assertThat(body.path("code").asString()).isEqualTo("VALIDATION_ERROR");
     assertThat(body.path("errors").toString())
-        .contains("/content", "/expectedTimeSeconds", "không hợp lệ");
+        .contains("/content", "/subject", "/expectedTimeSeconds", "không hợp lệ");
   }
 
   private Session registerTeacher(String email) throws Exception {

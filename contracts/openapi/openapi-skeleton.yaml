@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.6.0
+  version: 0.7.0
   description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
@@ -800,9 +800,27 @@ paths:
       summary: Search questions and their metadata in the active workspace
       parameters:
         - { $ref: "#/components/parameters/SearchQuery" }
+        - name: subject
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 120 }
+        - name: concept
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 120 }
+        - name: difficulty
+          in: query
+          schema: { $ref: "#/components/schemas/EmpiricalQuestionDifficulty" }
         - name: cognitiveLevel
           in: query
           schema: { $ref: "#/components/schemas/CognitiveLevel" }
+        - name: lifecycle
+          in: query
+          schema: { $ref: "#/components/schemas/QuestionLifecycle" }
+        - name: quality
+          in: query
+          schema: { $ref: "#/components/schemas/QuestionQuality" }
+        - name: exposure
+          in: query
+          schema: { $ref: "#/components/schemas/QuestionExposure" }
         - name: page
           in: query
           description: Zero-based page index.
@@ -1076,6 +1094,18 @@ components:
       type: string
       description: Dạng câu hỏi theo cấu trúc đề thi tốt nghiệp THPT từ năm 2025.
       enum: [MULTIPLE_CHOICE, TRUE_FALSE, SHORT_ANSWER, ESSAY]
+    QuestionLifecycle:
+      type: string
+      description: Lifecycle đơn giản cho ngân hàng câu hỏi riêng của giáo viên.
+      enum: [DRAFT, READY, ARCHIVED]
+    QuestionQuality:
+      type: string
+      description: Quality gate thực nghiệm dựa trên cỡ mẫu tối thiểu của policy hiện hành.
+      enum: [INSUFFICIENT_DATA, SUFFICIENT_SAMPLE]
+    QuestionExposure:
+      type: string
+      description: Câu hỏi đã từng xuất hiện trong ít nhất một lượt làm hợp lệ hay chưa.
+      enum: [UNUSED, USED]
     AnswerItem:
       type: object
       additionalProperties: false
@@ -1129,8 +1159,12 @@ components:
         shortAnswer: { type: [string, "null"], maxLength: 4, pattern: "^-?[0-9]+(,[0-9]+)?$" }
         shortAnswerMaxLength: { type: [integer, "null"], minimum: 4, maximum: 4 }
         gradingGuide: { type: [string, "null"], maxLength: 10000 }
+        subject: { type: string, minLength: 1, maxLength: 120 }
         expectedTimeSeconds: { type: integer, minimum: 10, maximum: 7200 }
         cognitiveLevel: { $ref: "#/components/schemas/CognitiveLevel" }
+        lifecycle: { $ref: "#/components/schemas/QuestionLifecycle" }
+        quality: { $ref: "#/components/schemas/QuestionQuality", readOnly: true }
+        exposure: { $ref: "#/components/schemas/QuestionExposure", readOnly: true }
         source: { type: [string, "null"], maxLength: 500 }
         authorId: { type: string, format: uuid, readOnly: true }
         authorEmail: { type: string, format: email, readOnly: true }
@@ -1167,8 +1201,10 @@ components:
         shortAnswer: { type: [string, "null"], maxLength: 4, pattern: "^-?[0-9]+(,[0-9]+)?$" }
         shortAnswerMaxLength: { type: [integer, "null"], minimum: 4, maximum: 4 }
         gradingGuide: { type: [string, "null"], maxLength: 10000 }
+        subject: { type: string, minLength: 1, maxLength: 120 }
         expectedTimeSeconds: { type: integer, minimum: 10, maximum: 7200 }
         cognitiveLevel: { $ref: "#/components/schemas/CognitiveLevel" }
+        lifecycle: { $ref: "#/components/schemas/QuestionLifecycle" }
         source: { type: [string, "null"], maxLength: 500 }
         concepts:
           type: array

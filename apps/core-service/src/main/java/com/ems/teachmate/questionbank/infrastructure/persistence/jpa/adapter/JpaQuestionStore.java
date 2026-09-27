@@ -1,10 +1,15 @@
 package com.ems.teachmate.questionbank.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.questionbank.application.port.out.QuestionPage;
+import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
-import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
+import com.ems.teachmate.questionbank.domain.model.EmpiricalDifficulty;
 import com.ems.teachmate.questionbank.domain.model.Question;
+import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
+import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
+import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionEntity;
+import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionStatisticsEntity;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.mapper.QuestionMapper;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionRepository;
 import java.util.Locale;
@@ -21,6 +26,7 @@ import org.springframework.stereotype.Repository;
 class JpaQuestionStore implements QuestionStore {
   private final JpaQuestionRepository repository;
   private final QuestionMapper mapper;
+  private final QuestionDifficultyPolicyV1 difficultyPolicy;
 
   @Override
   public Question save(Question question) {
@@ -33,12 +39,11 @@ class JpaQuestionStore implements QuestionStore {
   }
 
   @Override
-  public QuestionPage search(
-      UUID workspaceId, String query, CognitiveLevel cognitiveLevel, int page, int size) {
+  public QuestionPage search(QuestionSearchCriteria criteria) {
     Specification<QuestionEntity> specification =
-        (root, ignored, builder) -> builder.equal(root.get("workspaceId"), workspaceId);
-    if (query != null) {
-      var pattern = "%" + query.toLowerCase(Locale.ROOT) + "%";
+        (root, ignored, builder) -> builder.equal(root.get("workspaceId"), criteria.workspaceId());
+    if (criteria.query() != null) {
+      var pattern = "%" + criteria.query().toLowerCase(Locale.ROOT) + "%";
       specification =
           specification.and(
               (root, ignored, builder) ->
@@ -47,14 +52,50 @@ class JpaQuestionStore implements QuestionStore {
                       builder.like(
                           builder.lower(builder.coalesce(root.get("source"), "")), pattern)));
     }
-    if (cognitiveLevel != null) {
+    if (criteria.subject() != null) {
       specification =
           specification.and(
               (root, ignored, builder) ->
-                  builder.equal(root.get("cognitiveLevel"), cognitiveLevel));
+                  builder.equal(
+                      builder.lower(root.get("subject")),
+                      criteria.subject().toLowerCase(Locale.ROOT)));
+    }
+    if (criteria.concept() != null) {
+      specification =
+          specification.and(
+              (root, query, builder) -> {
+                query.distinct(true);
+                return builder.equal(
+                    builder.lower(root.join("concepts")),
+                    criteria.concept().toLowerCase(Locale.ROOT));
+              });
+    }
+    if (criteria.cognitiveLevel() != null) {
+      specification =
+          specification.and(
+              (root, ignored, builder) ->
+                  builder.equal(root.get("cognitiveLevel"), criteria.cognitiveLevel()));
+    }
+    if (criteria.lifecycle() != null) {
+      specification =
+          specification.and(
+              (root, ignored, builder) ->
+                  builder.equal(root.get("lifecycle"), criteria.lifecycle()));
+    }
+    if (criteria.difficulty() != null) {
+      specification = specification.and(difficulty(criteria.difficulty()));
+    }
+    if (criteria.quality() != null) {
+      specification = specification.and(quality(criteria.quality()));
+    }
+    if (criteria.exposure() != null) {
+      specification = specification.and(exposure(criteria.exposure()));
     }
     var pageable =
-        PageRequest.of(page, size, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
+        PageRequest.of(
+            criteria.page(),
+            criteria.size(),
+            Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
     var result = repository.findAll(specification, pageable);
     return new QuestionPage(
         result.stream().map(mapper::toDomain).toList(),
@@ -63,5 +104,81 @@ class JpaQuestionStore implements QuestionStore {
         result.getTotalElements(),
         result.getTotalPages(),
         result.hasNext());
+  }
+
+  private Specification<QuestionEntity> difficulty(EmpiricalDifficulty difficulty) {
+    return (root, query, builder) -> {
+      var statistics = query.subquery(UUID.class);
+      var stats = statistics.from(QuestionStatisticsEntity.class);
+      var eligible =
+          builder.and(
+              builder.equal(stats.get("questionId"), root.get("id")),
+              builder.greaterThanOrEqualTo(
+                  stats.get("sampleSize"), (long) difficultyPolicy.minSampleSize()));
+      var classified =
+          switch (difficulty) {
+            case INSUFFICIENT_DATA ->
+                builder.not(
+                    builder.exists(statistics.select(stats.get("questionId")).where(eligible)));
+            case HARD ->
+                builder.exists(
+                    statistics
+                        .select(stats.get("questionId"))
+                        .where(
+                            eligible,
+                            builder.lessThan(
+                                stats.get("correctRate"), difficultyPolicy.hardUpperBound())));
+            case MEDIUM ->
+                builder.exists(
+                    statistics
+                        .select(stats.get("questionId"))
+                        .where(
+                            eligible,
+                            builder.greaterThanOrEqualTo(
+                                stats.get("correctRate"), difficultyPolicy.hardUpperBound()),
+                            builder.lessThanOrEqualTo(
+                                stats.get("correctRate"), difficultyPolicy.mediumUpperBound())));
+            case EASY ->
+                builder.exists(
+                    statistics
+                        .select(stats.get("questionId"))
+                        .where(
+                            eligible,
+                            builder.greaterThan(
+                                stats.get("correctRate"), difficultyPolicy.mediumUpperBound())));
+          };
+      return classified;
+    };
+  }
+
+  private Specification<QuestionEntity> quality(QuestionQuality quality) {
+    return (root, query, builder) -> {
+      var statistics = query.subquery(UUID.class);
+      var stats = statistics.from(QuestionStatisticsEntity.class);
+      var established =
+          builder.exists(
+              statistics
+                  .select(stats.get("questionId"))
+                  .where(
+                      builder.equal(stats.get("questionId"), root.get("id")),
+                      builder.greaterThanOrEqualTo(
+                          stats.get("sampleSize"), (long) difficultyPolicy.minSampleSize())));
+      return quality == QuestionQuality.SUFFICIENT_SAMPLE ? established : builder.not(established);
+    };
+  }
+
+  private static Specification<QuestionEntity> exposure(QuestionExposure exposure) {
+    return (root, query, builder) -> {
+      var statistics = query.subquery(UUID.class);
+      var stats = statistics.from(QuestionStatisticsEntity.class);
+      var used =
+          builder.exists(
+              statistics
+                  .select(stats.get("questionId"))
+                  .where(
+                      builder.equal(stats.get("questionId"), root.get("id")),
+                      builder.greaterThan(stats.get("sampleSize"), 0L)));
+      return exposure == QuestionExposure.USED ? used : builder.not(used);
+    };
   }
 }

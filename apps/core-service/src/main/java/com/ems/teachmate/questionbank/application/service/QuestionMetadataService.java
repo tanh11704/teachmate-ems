@@ -4,6 +4,7 @@ import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
+import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStatisticsStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
@@ -11,7 +12,11 @@ import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
+import com.ems.teachmate.questionbank.domain.model.EmpiricalDifficulty;
 import com.ems.teachmate.questionbank.domain.model.Question;
+import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
+import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
+import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
 import com.ems.teachmate.questionbank.domain.service.QuestionAnswerPolicy;
 import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
 import com.ems.teachmate.tenancy.domain.TenantContext;
@@ -61,8 +66,10 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
             normalizeOptional(command.shortAnswer()),
             command.shortAnswerMaxLength(),
             normalizeOptional(command.gradingGuide()),
+            normalizeSubject(command.subject()),
             command.expectedTimeSeconds(),
             command.cognitiveLevel(),
+            lifecycleOrDraft(command.lifecycle()),
             normalizeOptional(command.source()),
             normalizeConcepts(command.concepts()),
             now,
@@ -85,8 +92,10 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
                 normalizeOptional(command.shortAnswer()),
                 command.shortAnswerMaxLength(),
                 normalizeOptional(command.gradingGuide()),
+                normalizeSubject(command.subject()),
                 command.expectedTimeSeconds(),
                 command.cognitiveLevel(),
+                lifecycleOrDraft(command.lifecycle()),
                 normalizeOptional(command.source()),
                 normalizeConcepts(command.concepts()),
                 Clock.systemUTC().instant())));
@@ -102,10 +111,32 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   @Override
   @Transactional(readOnly = true)
   public QuestionPageView search(
-      TenantContext tenant, String query, CognitiveLevel cognitiveLevel, int page, int size) {
+      TenantContext tenant,
+      String query,
+      String subject,
+      String concept,
+      EmpiricalDifficulty difficulty,
+      CognitiveLevel cognitiveLevel,
+      QuestionLifecycle lifecycle,
+      QuestionQuality quality,
+      QuestionExposure exposure,
+      int page,
+      int size) {
     requirePermission(tenant, "CONTENT_READ");
     var result =
-        questions.search(tenant.tenantId(), normalizeOptional(query), cognitiveLevel, page, size);
+        questions.search(
+            new QuestionSearchCriteria(
+                tenant.tenantId(),
+                normalizeOptional(query),
+                normalizeOptional(subject),
+                normalizeOptional(concept),
+                difficulty,
+                cognitiveLevel,
+                lifecycle,
+                quality,
+                exposure,
+                page,
+                size));
     return new QuestionPageView(
         result.items().stream().map(this::view).toList(),
         result.page(),
@@ -150,6 +181,14 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
 
   private static String normalizeOptional(String value) {
     return value == null || value.isBlank() ? null : value.trim();
+  }
+
+  private static String normalizeSubject(String subject) {
+    return subject == null || subject.isBlank() ? "Chưa phân loại" : subject.trim();
+  }
+
+  private static QuestionLifecycle lifecycleOrDraft(QuestionLifecycle lifecycle) {
+    return lifecycle == null ? QuestionLifecycle.DRAFT : lifecycle;
   }
 
   private static List<String> normalizeConcepts(List<String> concepts) {

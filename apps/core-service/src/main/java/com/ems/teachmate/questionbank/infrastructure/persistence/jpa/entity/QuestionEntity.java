@@ -1,6 +1,7 @@
 package com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity;
 
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
+import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -59,12 +60,19 @@ public class QuestionEntity {
   @Column(name = "grading_guide", columnDefinition = "TEXT")
   String gradingGuide;
 
+  @Column(nullable = false, length = 120)
+  String subject;
+
   @Column(name = "expected_time_seconds", nullable = false)
   int expectedTimeSeconds;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "cognitive_level", nullable = false, length = 16)
   CognitiveLevel cognitiveLevel;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 16)
+  QuestionLifecycle lifecycle;
 
   @Column(length = 500)
   String source;
