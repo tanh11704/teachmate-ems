@@ -4,6 +4,9 @@ import { requestApi } from "@teachmate/api-client";
 export type CognitiveLevel = "NHAN_BIET" | "THONG_HIEU" | "VAN_DUNG" | "VAN_DUNG_CAO";
 export type EmpiricalDifficulty = "INSUFFICIENT_DATA" | "HARD" | "MEDIUM" | "EASY";
 export type QuestionType = "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "ESSAY";
+export type QuestionLifecycle = "DRAFT" | "READY" | "ARCHIVED";
+export type QuestionQuality = "INSUFFICIENT_DATA" | "SUFFICIENT_SAMPLE";
+export type QuestionExposure = "UNUSED" | "USED";
 export type AnswerItem = { itemKey: "A" | "B" | "C" | "D"; content: string; correct: boolean };
 
 export type QuestionStatistics = {
@@ -26,8 +29,12 @@ export type Question = {
   shortAnswer: string | null;
   shortAnswerMaxLength: number | null;
   gradingGuide: string | null;
+  subject: string;
   expectedTimeSeconds: number;
   cognitiveLevel: CognitiveLevel;
+  lifecycle: QuestionLifecycle;
+  quality: QuestionQuality;
+  exposure: QuestionExposure;
   source: string | null;
   concepts: string[];
   statistics: QuestionStatistics;
@@ -43,14 +50,22 @@ export type SaveQuestionInput = Pick<
   | "shortAnswer"
   | "shortAnswerMaxLength"
   | "gradingGuide"
+  | "subject"
   | "expectedTimeSeconds"
   | "cognitiveLevel"
+  | "lifecycle"
   | "concepts"
 > & { source?: string };
 
 export type QuestionFilters = {
   query?: string;
+  subject?: string;
+  concept?: string;
+  difficulty?: EmpiricalDifficulty;
   cognitiveLevel?: CognitiveLevel;
+  lifecycle?: QuestionLifecycle;
+  quality?: QuestionQuality;
+  exposure?: QuestionExposure;
   page?: number;
   size?: number;
 };
@@ -78,7 +93,13 @@ export async function searchQuestions(
 ): Promise<QuestionPage> {
   const query = new URLSearchParams();
   if (filters.query) query.set("q", filters.query);
+  if (filters.subject) query.set("subject", filters.subject);
+  if (filters.concept) query.set("concept", filters.concept);
+  if (filters.difficulty) query.set("difficulty", filters.difficulty);
   if (filters.cognitiveLevel) query.set("cognitiveLevel", filters.cognitiveLevel);
+  if (filters.lifecycle) query.set("lifecycle", filters.lifecycle);
+  if (filters.quality) query.set("quality", filters.quality);
+  if (filters.exposure) query.set("exposure", filters.exposure);
   query.set("page", String(filters.page ?? 0));
   query.set("size", String(filters.size ?? 20));
   const suffix = query.size ? `?${query.toString()}` : "";

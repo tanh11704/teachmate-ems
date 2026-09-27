@@ -7,10 +7,13 @@ import {
   updateQuestion,
   type CognitiveLevel,
   type EmpiricalDifficulty,
+  type QuestionExposure,
   type AnswerItem,
   type Question,
   type QuestionFilters,
   type QuestionPage,
+  type QuestionLifecycle,
+  type QuestionQuality,
   type SaveQuestionInput,
   type QuestionType,
 } from "./api";
@@ -42,6 +45,19 @@ const typeNames: Record<QuestionType, string> = {
   SHORT_ANSWER: "Trả lời ngắn",
   ESSAY: "Tự luận",
 };
+const lifecycleNames: Record<QuestionLifecycle, string> = {
+  DRAFT: "Nháp",
+  READY: "Sẵn sàng",
+  ARCHIVED: "Đã lưu trữ",
+};
+const qualityNames: Record<QuestionQuality, string> = {
+  INSUFFICIENT_DATA: "Chưa đủ dữ liệu",
+  SUFFICIENT_SAMPLE: "Đủ cỡ mẫu thực nghiệm",
+};
+const exposureNames: Record<QuestionExposure, string> = {
+  UNUSED: "Chưa sử dụng",
+  USED: "Đã có lượt làm",
+};
 const defaultPageSize = 20;
 
 function filtersFromUrl(): QuestionFilters {
@@ -51,7 +67,13 @@ function filtersFromUrl(): QuestionFilters {
   const cognitiveLevel = params.get("cognitiveLevel") as CognitiveLevel | null;
   return {
     query: params.get("q") || undefined,
+    subject: params.get("subject") || undefined,
+    concept: params.get("concept") || undefined,
+    difficulty: (params.get("difficulty") as EmpiricalDifficulty | null) || undefined,
     cognitiveLevel: cognitiveLevel || undefined,
+    lifecycle: (params.get("lifecycle") as QuestionLifecycle | null) || undefined,
+    quality: (params.get("quality") as QuestionQuality | null) || undefined,
+    exposure: (params.get("exposure") as QuestionExposure | null) || undefined,
     page: Number.isInteger(page) && page >= 0 ? page : 0,
     size: [20, 50, 100].includes(size) ? size : defaultPageSize,
   };
@@ -60,7 +82,13 @@ function filtersFromUrl(): QuestionFilters {
 function syncFiltersToUrl(filters: QuestionFilters) {
   const params = new URLSearchParams();
   if (filters.query) params.set("q", filters.query);
+  if (filters.subject) params.set("subject", filters.subject);
+  if (filters.concept) params.set("concept", filters.concept);
+  if (filters.difficulty) params.set("difficulty", filters.difficulty);
   if (filters.cognitiveLevel) params.set("cognitiveLevel", filters.cognitiveLevel);
+  if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
+  if (filters.quality) params.set("quality", filters.quality);
+  if (filters.exposure) params.set("exposure", filters.exposure);
   if ((filters.page ?? 0) > 0) params.set("page", String(filters.page));
   if ((filters.size ?? defaultPageSize) !== defaultPageSize)
     params.set("size", String(filters.size));
@@ -242,42 +270,125 @@ function QuestionFiltersForm({
     const form = new FormData(event.currentTarget);
     onApply({
       query: String(form.get("query") ?? "").trim() || undefined,
+      subject: String(form.get("subject") ?? "").trim() || undefined,
+      concept: String(form.get("concept") ?? "").trim() || undefined,
+      difficulty: (String(form.get("difficulty") ?? "") || undefined) as
+        EmpiricalDifficulty | undefined,
       cognitiveLevel: (String(form.get("cognitiveLevel") ?? "") || undefined) as
         CognitiveLevel | undefined,
+      lifecycle: (String(form.get("lifecycle") ?? "") || undefined) as
+        QuestionLifecycle | undefined,
+      quality: (String(form.get("quality") ?? "") || undefined) as QuestionQuality | undefined,
+      exposure: (String(form.get("exposure") ?? "") || undefined) as QuestionExposure | undefined,
     });
   }
+  const hasAdvancedFilters = Boolean(
+    filters.subject ||
+    filters.concept ||
+    filters.difficulty ||
+    filters.cognitiveLevel ||
+    filters.lifecycle ||
+    filters.quality ||
+    filters.exposure,
+  );
   return (
-    <form
-      className="border-line bg-paper mt-9 grid gap-3 rounded-2xl border p-4 shadow-sm md:grid-cols-[1fr_220px_auto]"
-      onSubmit={submit}
-    >
-      <label className="sr-only" htmlFor="question-query">
-        Tìm câu hỏi
-      </label>
-      <input
-        className="border-line focus:border-brand rounded-xl border bg-transparent px-4 py-3 outline-none"
-        defaultValue={filters.query}
-        id="question-query"
-        name="query"
-        placeholder="Tìm theo nội dung hoặc nguồn"
-      />
-      <FilterSelect
-        defaultValue={filters.cognitiveLevel}
-        name="cognitiveLevel"
-        label="Mức độ nhận thức"
-      >
-        {Object.entries(cognitiveNames).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </FilterSelect>
-      <button
-        className="bg-ink cursor-pointer rounded-xl px-5 py-3 font-semibold text-white"
-        type="submit"
-      >
-        Lọc
-      </button>
+    <form className="border-line bg-paper mt-9 rounded-2xl border p-4 shadow-sm" onSubmit={submit}>
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <label className="sr-only" htmlFor="question-query">
+          Tìm câu hỏi
+        </label>
+        <input
+          className="border-line focus:border-brand min-w-0 rounded-xl border bg-transparent px-4 py-3 outline-none"
+          defaultValue={filters.query}
+          id="question-query"
+          name="query"
+          placeholder="Tìm theo nội dung hoặc nguồn"
+        />
+        <button
+          className="bg-ink cursor-pointer rounded-xl px-6 py-3 font-semibold text-white"
+          type="submit"
+        >
+          Tìm kiếm
+        </button>
+      </div>
+      <details className="mt-3" open={hasAdvancedFilters}>
+        <summary className="text-brand cursor-pointer py-2 text-sm font-bold">
+          Bộ lọc nâng cao
+        </summary>
+        <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <input
+            aria-label="Môn học"
+            className="border-line focus:border-brand min-w-0 rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={filters.subject}
+            name="subject"
+            placeholder="Môn học, ví dụ: Toán"
+          />
+          <input
+            aria-label="Khái niệm"
+            className="border-line focus:border-brand min-w-0 rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={filters.concept}
+            name="concept"
+            placeholder="Khái niệm, ví dụ: Đạo hàm"
+          />
+          <FilterSelect defaultValue={filters.difficulty} name="difficulty" label="Độ khó">
+            {Object.entries(difficultyNames).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect
+            defaultValue={filters.cognitiveLevel}
+            name="cognitiveLevel"
+            label="Mức độ nhận thức"
+          >
+            {Object.entries(cognitiveNames).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect defaultValue={filters.lifecycle} name="lifecycle" label="Trạng thái">
+            {Object.entries(lifecycleNames).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect defaultValue={filters.quality} name="quality" label="Chất lượng">
+            {Object.entries(qualityNames).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect defaultValue={filters.exposure} name="exposure" label="Mức sử dụng">
+            {Object.entries(exposureNames).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </FilterSelect>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            className="bg-brand cursor-pointer rounded-xl px-5 py-3 text-sm font-semibold text-white"
+            type="submit"
+          >
+            Áp dụng bộ lọc
+          </button>
+          <button
+            className="border-line cursor-pointer rounded-xl border px-5 py-3 text-sm font-semibold"
+            onClick={(event) => {
+              event.currentTarget.form?.reset();
+              onApply({});
+            }}
+            type="button"
+          >
+            Xóa bộ lọc
+          </button>
+        </div>
+      </details>
     </form>
   );
 }
@@ -354,12 +465,14 @@ function QuestionList({
             >
               <div className="flex flex-wrap items-center gap-2">
                 <Badge>{difficultyNames[question.statistics.difficulty]}</Badge>
-                <Badge>{question.type ? typeNames[question.type] : "Chưa phân loại"}</Badge>
                 <CognitiveBadge level={question.cognitiveLevel} />
                 <span className="text-muted ml-auto text-xs">
                   {formatDuration(question.expectedTimeSeconds)}
                 </span>
               </div>
+              <p className="text-brand mt-3 text-xs font-bold uppercase tracking-wide">
+                {question.subject} · {lifecycleNames[question.lifecycle]}
+              </p>
               <div className="question-content question-card-content mt-3 font-semibold leading-6">
                 <QuestionContent
                   session={session}
@@ -464,6 +577,8 @@ function QuestionDetail({
         />
       </div>
       <dl className="mt-7 grid gap-4 sm:grid-cols-2">
+        <Metadata label="Môn học" value={question.subject} />
+        <Metadata label="Trạng thái" value={lifecycleNames[question.lifecycle]} />
         <Metadata
           label="Loại câu hỏi"
           value={question.type ? typeNames[question.type] : "Chưa phân loại"}
@@ -475,6 +590,8 @@ function QuestionDetail({
           value={difficultyNames[question.statistics.difficulty]}
         />
         <Metadata label="Cỡ mẫu" value={`${question.statistics.sampleSize} lượt làm hợp lệ`} />
+        <Metadata label="Chất lượng" value={qualityNames[question.quality]} />
+        <Metadata label="Mức sử dụng" value={exposureNames[question.exposure]} />
         {question.statistics.correctRate !== null && (
           <Metadata
             label="Tỷ lệ trả lời đúng"
@@ -533,8 +650,10 @@ function QuestionEditor({
       shortAnswer: type === "SHORT_ANSWER" ? shortAnswer : null,
       shortAnswerMaxLength: type === "SHORT_ANSWER" ? 4 : null,
       gradingGuide: type === "ESSAY" ? gradingGuide : null,
+      subject: String(form.get("subject") ?? ""),
       expectedTimeSeconds: Number(form.get("expectedTimeSeconds")),
       cognitiveLevel: String(form.get("cognitiveLevel")) as CognitiveLevel,
+      lifecycle: String(form.get("lifecycle")) as QuestionLifecycle,
       source: String(form.get("source") ?? ""),
       concepts: String(form.get("concepts") ?? "")
         .split(",")
@@ -632,6 +751,16 @@ function QuestionEditor({
           />
         </Field>
       )}
+      <Field label="Môn học" required>
+        <input
+          className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+          defaultValue={initial?.subject ?? ""}
+          maxLength={120}
+          name="subject"
+          placeholder="Toán, Ngữ văn, Vật lý..."
+          required
+        />
+      </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Thời gian dự kiến (giây)" required>
           <input
@@ -652,6 +781,19 @@ function QuestionEditor({
           name="cognitiveLevel"
         >
           {Object.entries(cognitiveNames).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Trạng thái" required>
+        <select
+          className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
+          defaultValue={initial?.lifecycle ?? "DRAFT"}
+          name="lifecycle"
+        >
+          {Object.entries(lifecycleNames).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>

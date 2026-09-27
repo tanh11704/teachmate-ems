@@ -6,6 +6,10 @@ import com.ems.teachmate.questionbank.application.query.QuestionPageView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.domain.model.AnswerItem;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
+import com.ems.teachmate.questionbank.domain.model.EmpiricalDifficulty;
+import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
+import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
+import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
@@ -41,10 +45,27 @@ public class QuestionMetadataController {
   QuestionPageView search(
       @RequestAttribute("tenantContext") TenantContext tenant,
       @RequestParam(required = false) @Size(max = 200) String q,
+      @RequestParam(required = false) @Size(max = 120) String subject,
+      @RequestParam(required = false) @Size(max = 120) String concept,
+      @RequestParam(required = false) EmpiricalDifficulty difficulty,
       @RequestParam(required = false) CognitiveLevel cognitiveLevel,
+      @RequestParam(required = false) QuestionLifecycle lifecycle,
+      @RequestParam(required = false) QuestionQuality quality,
+      @RequestParam(required = false) QuestionExposure exposure,
       @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-    return questions.search(tenant, q, cognitiveLevel, page, size);
+    return questions.search(
+        tenant,
+        q,
+        subject,
+        concept,
+        difficulty,
+        cognitiveLevel,
+        lifecycle,
+        quality,
+        exposure,
+        page,
+        size);
   }
 
   @GetMapping("/{questionId}")
@@ -79,8 +100,10 @@ public class QuestionMetadataController {
       @Size(max = 4) String shortAnswer,
       @Min(4) @Max(4) Integer shortAnswerMaxLength,
       @Size(max = 10000) String gradingGuide,
+      @NotBlank @Size(max = 120) String subject,
       @Min(10) @Max(7200) int expectedTimeSeconds,
       @NotNull CognitiveLevel cognitiveLevel,
+      @NotNull QuestionLifecycle lifecycle,
       @Size(max = 500) String source,
       @Size(max = 12) List<@NotBlank @Size(max = 120) String> concepts) {
     SaveQuestionCommand command(TenantContext tenant, UUID questionId) {
@@ -95,8 +118,10 @@ public class QuestionMetadataController {
           shortAnswer,
           shortAnswerMaxLength,
           gradingGuide,
+          subject,
           expectedTimeSeconds,
           cognitiveLevel,
+          lifecycle,
           source,
           concepts == null ? List.of() : concepts);
     }

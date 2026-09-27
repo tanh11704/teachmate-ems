@@ -27,8 +27,10 @@ const input = {
   shortAnswer: null,
   shortAnswerMaxLength: null,
   gradingGuide: null,
+  subject: "Toán",
   expectedTimeSeconds: 45,
   cognitiveLevel: "VAN_DUNG" as const,
+  lifecycle: "READY" as const,
   source: "Đề minh họa",
   concepts: ["Đạo hàm"],
 };
@@ -39,6 +41,8 @@ const question: Question = {
   authorId: "author-1",
   authorEmail: "teacher@example.test",
   ...input,
+  quality: "INSUFFICIENT_DATA",
+  exposure: "UNUSED",
   statistics: {
     sampleSize: 0,
     correctCount: 0,
@@ -68,11 +72,17 @@ describe("question metadata API", () => {
     await expect(
       searchQuestions("http://localhost:8080", session, "workspace-1", {
         query: "đạo hàm",
+        subject: "Toán",
+        concept: "Đạo hàm",
+        difficulty: "INSUFFICIENT_DATA",
         cognitiveLevel: "VAN_DUNG",
+        lifecycle: "READY",
+        quality: "INSUFFICIENT_DATA",
+        exposure: "UNUSED",
       }),
     ).resolves.toEqual(page);
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:8080/api/v1/questions?q=%C4%91%E1%BA%A1o+h%C3%A0m&cognitiveLevel=VAN_DUNG&page=0&size=20",
+      "http://localhost:8080/api/v1/questions?q=%C4%91%E1%BA%A1o+h%C3%A0m&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&page=0&size=20",
       {
         headers: {
           Authorization: "Bearer test-access-token",

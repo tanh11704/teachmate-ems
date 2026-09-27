@@ -4,6 +4,9 @@ import com.ems.teachmate.questionbank.domain.model.AnswerItem;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
 import com.ems.teachmate.questionbank.domain.model.EmpiricalDifficulty;
 import com.ems.teachmate.questionbank.domain.model.Question;
+import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
+import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
+import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
 import com.ems.teachmate.questionbank.domain.model.QuestionStatistics;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
 import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
@@ -22,8 +25,12 @@ public record QuestionView(
     String shortAnswer,
     Integer shortAnswerMaxLength,
     String gradingGuide,
+    String subject,
     int expectedTimeSeconds,
     CognitiveLevel cognitiveLevel,
+    QuestionLifecycle lifecycle,
+    QuestionQuality quality,
+    QuestionExposure exposure,
     String source,
     List<String> concepts,
     StatisticsView statistics,
@@ -45,8 +52,16 @@ public record QuestionView(
         question.shortAnswer(),
         question.shortAnswerMaxLength(),
         question.gradingGuide(),
+        question.subject(),
         question.expectedTimeSeconds(),
         question.cognitiveLevel(),
+        question.lifecycle(),
+        statistics == null || statistics.sampleSize() < policy.minSampleSize()
+            ? QuestionQuality.INSUFFICIENT_DATA
+            : QuestionQuality.SUFFICIENT_SAMPLE,
+        statistics == null || statistics.sampleSize() == 0
+            ? QuestionExposure.UNUSED
+            : QuestionExposure.USED,
         question.source(),
         question.concepts(),
         StatisticsView.from(statistics, policy),

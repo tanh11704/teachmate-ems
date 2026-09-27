@@ -30,4 +30,12 @@ public class QuestionDifficultyPolicyV1 {
   public int minSampleSize() {
     return minSampleSize;
   }
+
+  public double hardUpperBound() {
+    return hardUpperBound;
+  }
+
+  public double mediumUpperBound() {
+    return mediumUpperBound;
+  }
 }
