@@ -1,0 +1,157 @@
+import type { LoginSession } from "@teachmate/auth";
+import { requestApi } from "@teachmate/api-client";
+
+export type CognitiveLevel = "NHAN_BIET" | "THONG_HIEU" | "VAN_DUNG" | "VAN_DUNG_CAO";
+export type EmpiricalDifficulty = "INSUFFICIENT_DATA" | "HARD" | "MEDIUM" | "EASY";
+export type QuestionType = "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "ESSAY";
+export type AnswerItem = { itemKey: "A" | "B" | "C" | "D"; content: string; correct: boolean };
+
+export type QuestionStatistics = {
+  sampleSize: number;
+  correctCount: number;
+  correctRate: number | null;
+  difficultyIndex: number | null;
+  difficulty: EmpiricalDifficulty;
+  updatedAt: string | null;
+};
+
+export type Question = {
+  id: string;
+  workspaceId: string;
+  authorId: string;
+  authorEmail: string;
+  content: string;
+  type: QuestionType;
+  answerItems: AnswerItem[];
+  shortAnswer: string | null;
+  shortAnswerMaxLength: number | null;
+  gradingGuide: string | null;
+  expectedTimeSeconds: number;
+  cognitiveLevel: CognitiveLevel;
+  source: string | null;
+  concepts: string[];
+  statistics: QuestionStatistics;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SaveQuestionInput = Pick<
+  Question,
+  | "content"
+  | "type"
+  | "answerItems"
+  | "shortAnswer"
+  | "shortAnswerMaxLength"
+  | "gradingGuide"
+  | "expectedTimeSeconds"
+  | "cognitiveLevel"
+  | "concepts"
+> & { source?: string };
+
+export type QuestionFilters = {
+  query?: string;
+  cognitiveLevel?: CognitiveLevel;
+  page?: number;
+  size?: number;
+};
+
+export type QuestionPage = {
+  items: Question[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+  hasNext: boolean;
+};
+
+export type QuestionImage = {
+  id: string;
+  purpose: "QUESTION_CONTENT";
+  url: string;
+};
+
+export async function searchQuestions(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  filters: QuestionFilters = {},
+): Promise<QuestionPage> {
+  const query = new URLSearchParams();
+  if (filters.query) query.set("q", filters.query);
+  if (filters.cognitiveLevel) query.set("cognitiveLevel", filters.cognitiveLevel);
+  query.set("page", String(filters.page ?? 0));
+  query.set("size", String(filters.size ?? 20));
+  const suffix = query.size ? `?${query.toString()}` : "";
+  return requestApi<QuestionPage>(baseUrl, `/api/v1/questions${suffix}`, {
+    headers: headers(session, workspaceId),
+  });
+}
+
+export function createQuestion(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  input: SaveQuestionInput,
+): Promise<Question> {
+  return requestApi<Question>(baseUrl, "/api/v1/questions", {
+    method: "POST",
+    headers: {
+      ...headers(session, workspaceId),
+      "Content-Type": "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateQuestion(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+  input: SaveQuestionInput,
+): Promise<Question> {
+  return requestApi<Question>(baseUrl, `/api/v1/questions/${questionId}`, {
+    method: "PATCH",
+    headers: { ...headers(session, workspaceId), "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function uploadQuestionImage(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  file: File,
+): Promise<QuestionImage> {
+  const body = new FormData();
+  body.set("file", file);
+  return requestApi<QuestionImage>(baseUrl, "/api/v1/media/question-images", {
+    method: "POST",
+    headers: {
+      ...headers(session, workspaceId),
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+    body,
+  });
+}
+
+export async function loadQuestionImage(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  path: string,
+): Promise<Blob> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    headers: headers(session, workspaceId),
+  });
+  if (!response.ok) throw new Error("Không thể tải hình minh họa câu hỏi.");
+  return response.blob();
+}
+
+function headers(session: LoginSession, workspaceId: string) {
+  return {
+    Authorization: `Bearer ${session.accessToken}`,
+    "X-Tenant-Id": workspaceId,
+  };
+}

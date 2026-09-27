@@ -122,10 +122,10 @@ export function OrganizationProfileManager() {
   return (
     <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
       <p className="text-brand text-xs font-bold uppercase tracking-[.18em]">Organization hub</p>
-      <h1 className="font-display mt-3 text-4xl font-bold tracking-[-.04em] md:text-6xl">
+      <h1 className="font-display mt-3 text-3xl font-bold tracking-[-.04em] sm:text-4xl md:text-6xl">
         Hồ sơ tổ chức
       </h1>
-      <p className="text-muted mt-4 max-w-2xl text-lg">
+      <p className="text-muted mt-4 max-w-2xl text-base sm:text-lg">
         Một hồ sơ rõ ràng giúp thành viên nhận biết đúng không gian làm việc và tạo nền tảng cho
         việc phân quyền an toàn.
       </p>
@@ -136,7 +136,7 @@ export function OrganizationProfileManager() {
         <p className="text-muted mt-10">Đang tải hồ sơ tổ chức…</p>
       ) : (
         <div className="mt-10 grid gap-6 xl:grid-cols-[.65fr_1.35fr]">
-          <aside className="border-line bg-paper rounded-2xl border p-7 shadow-sm">
+          <aside className="border-line bg-paper rounded-2xl border p-5 shadow-sm sm:p-7">
             <img
               src={absoluteMediaUrl(apiBaseUrl, logoUrl)}
               alt={profile ? `Logo ${profile.name}` : "Logo tổ chức mặc định"}

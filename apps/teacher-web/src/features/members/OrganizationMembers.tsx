@@ -111,10 +111,10 @@ export function OrganizationMembers() {
   return (
     <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
       <p className="text-brand text-xs font-bold uppercase tracking-[.18em]">Organization access</p>
-      <h1 className="font-display mt-3 text-4xl font-bold tracking-[-.04em] md:text-6xl">
+      <h1 className="font-display mt-3 text-3xl font-bold tracking-[-.04em] sm:text-4xl md:text-6xl">
         Thành viên & lời mời
       </h1>
-      <p className="text-muted mt-4 max-w-2xl text-lg">
+      <p className="text-muted mt-4 max-w-2xl text-base sm:text-lg">
         Mời đúng người, đúng vai trò. Mỗi lời mời chỉ dùng một lần và tự hết hạn sau 7 ngày.
       </p>
 
@@ -123,7 +123,10 @@ export function OrganizationMembers() {
 
       <div className="mt-10 grid items-start gap-6 xl:grid-cols-[.72fr_1.28fr]">
         {canManage ? (
-          <form className="border-line bg-paper rounded-2xl border p-7 shadow-sm" onSubmit={submit}>
+          <form
+            className="border-line bg-paper rounded-2xl border p-5 shadow-sm sm:p-7"
+            onSubmit={submit}
+          >
             <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">Lời mời mới</p>
             <h2 className="mt-2 text-2xl font-bold">Mời vào {workspace.workspaceName}</h2>
             <label className="mt-6 block text-sm font-semibold" htmlFor="invitation-email">
@@ -171,7 +174,7 @@ export function OrganizationMembers() {
           </aside>
         )}
 
-        <section className="border-line bg-paper min-w-0 rounded-2xl border p-7 shadow-sm">
+        <section className="border-line bg-paper min-w-0 rounded-2xl border p-5 shadow-sm sm:p-7">
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">Lịch sử</p>

@@ -7,11 +7,18 @@ import {
   hasPortalAccess,
   useAuthSession,
 } from "@teachmate/auth/react";
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { TeacherClassrooms } from "../../features/classrooms/TeacherClassrooms";
 import { OrganizationMembers } from "../../features/members/OrganizationMembers";
 import { OrganizationProfileManager } from "../../features/organization/OrganizationProfileManager";
 import { TeacherLayout } from "../layouts/TeacherLayout";
+
+const QuestionBank = lazy(() =>
+  import("../../features/questions/QuestionBank").then((module) => ({
+    default: module.QuestionBank,
+  })),
+);
 
 export function AppRouter() {
   return (
@@ -37,6 +44,18 @@ export function AppRouter() {
               <Route path="classrooms" element={<TeacherClassrooms />} />
               <Route path="organization" element={<OrganizationProfileManager />} />
               <Route path="members" element={<OrganizationMembers />} />
+              <Route
+                path="questions"
+                element={
+                  <Suspense
+                    fallback={
+                      <p className="text-muted py-12 text-center">Đang mở trình soạn câu hỏi…</p>
+                    }
+                  >
+                    <QuestionBank />
+                  </Suspense>
+                }
+              />
             </Route>
           </Routes>
         </BrowserRouter>

@@ -99,6 +99,26 @@ class ProfileMediaTests {
     assertThat(response.body()).contains("IMAGE_TYPE_NOT_ALLOWED");
   }
 
+  @Test
+  void teacherUploadsQuestionImageInsideCurrentWorkspace() throws Exception {
+    var session = session(register("question-image-" + UUID.randomUUID() + "@example.test"));
+    var response = uploadQuestionImage(session, "graph.png", "image/png", PNG);
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    var data = json.readTree(response.body()).path("data");
+    assertThat(data.path("purpose").asString()).isEqualTo("QUESTION_CONTENT");
+    assertThat(data.path("url").asString()).contains("/api/v1/media/question-images/");
+    var contentRequest =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + data.path("url").asString()))
+            .header("Authorization", "Bearer " + session.token())
+            .header("X-Tenant-Id", session.tenantId())
+            .GET()
+            .build();
+    var content = client.send(contentRequest, HttpResponse.BodyHandlers.ofByteArray());
+    assertThat(content.statusCode()).isEqualTo(200);
+    assertThat(content.body()).isEqualTo(PNG);
+  }
+
   private HttpResponse<String> register(String email) throws Exception {
     return request(
         "POST",
@@ -112,7 +132,38 @@ class ProfileMediaTests {
 
   private Session session(HttpResponse<String> response) throws Exception {
     var data = json.readTree(response.body()).path("data");
-    return new Session(data.path("accessToken").asString());
+    return new Session(
+        data.path("accessToken").asString(),
+        data.path("user").path("memberships").get(0).path("workspaceId").asString());
+  }
+
+  private HttpResponse<String> uploadQuestionImage(
+      Session session, String fileName, String contentType, byte[] bytes) throws Exception {
+    var boundary = "ExamTwin" + UUID.randomUUID();
+    var prefix =
+        ("--"
+                + boundary
+                + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\""
+                + fileName
+                + "\"\r\nContent-Type: "
+                + contentType
+                + "\r\n\r\n")
+            .getBytes(StandardCharsets.UTF_8);
+    var suffix = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+    var body = new byte[prefix.length + bytes.length + suffix.length];
+    System.arraycopy(prefix, 0, body, 0, prefix.length);
+    System.arraycopy(bytes, 0, body, prefix.length, bytes.length);
+    System.arraycopy(suffix, 0, body, prefix.length + bytes.length, suffix.length);
+    var request =
+        HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/api/v1/media/question-images"))
+            .header("Authorization", "Bearer " + session.token())
+            .header("X-Tenant-Id", session.tenantId())
+            .header("Idempotency-Key", UUID.randomUUID().toString())
+            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+            .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+            .build();
+    return client.send(request, HttpResponse.BodyHandlers.ofString());
   }
 
   private HttpResponse<String> upload(
@@ -171,5 +222,5 @@ class ProfileMediaTests {
     return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
   }
 
-  private record Session(String token) {}
+  private record Session(String token, String tenantId) {}
 }

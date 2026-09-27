@@ -11,5 +11,5 @@ it("renders teacher navigation", () => {
   );
 
   expect(html).toContain("Educator");
-  expect(html).toContain("Ngân hàng câu hỏi");
+  expect(html).toContain("Lớp học");
 });

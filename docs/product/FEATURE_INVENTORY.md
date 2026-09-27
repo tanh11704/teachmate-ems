@@ -65,10 +65,11 @@ Tài liệu này tổng hợp phạm vi từ Project Charter, SRS, Architecture,
 
 - Câu hỏi multiple choice, true/false và short answer; boundary mở rộng loại câu hỏi.
 - Question editor, preview và validation.
-- Metadata: difficulty, expected time, cognitive level, source, author và concept.
+- Metadata do giáo viên khai báo: expected time, cognitive level, source, author và concept.
+- Độ khó thực nghiệm được dẫn xuất từ kết quả FINALIZED hợp lệ; trước 30 mẫu hiển thị "Chưa đủ dữ liệu".
 - Versioning; teacher-private dùng Draft → Ready → Archived, còn platform/marketplace dùng lifecycle review/calibration đầy đủ.
 - Content review: submit, approve, reject và comment.
-- Psychometric parameters và item statistics.
+- Psychometric parameters và raw item statistics; nhãn difficulty được dẫn xuất từ policy có phiên bản.
 - Search/filter theo subject, concept, difficulty, status, quality và exposure.
 - Usage/exposure tracking.
 - Ownership/visibility: teacher-private, organization-shared, platform-owned và licensed; giữ provenance tới tài liệu, đề, batch, trang và version nguồn.

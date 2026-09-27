@@ -35,7 +35,7 @@
 ### Question Bank
 - **FR-QB-01** - Tạo câu hỏi multiple choice, true/false, short answer; kiến trúc mở cho loại khác.
 - **FR-QB-02** - Hỗ trợ versioning và lifecycle theo ownership: teacher-private dùng Draft > Ready > Archived; organization/platform/marketplace dùng Draft > Review > Approved > Pilot > Calibrated > Production > Retired.
-- **FR-QB-03** - Lưu metadata: difficulty, expected time, cognitive level, source, author, concept.
+- **FR-QB-03** - Lưu metadata do giáo viên khai báo: expected time, cognitive level, source, author, concept; difficulty thực nghiệm được dẫn xuất từ kết quả làm bài.
 - **FR-QB-04** - Lưu psychometric parameters và item statistics sau khi đủ dữ liệu.
 - **FR-QB-05** - Tìm kiếm/lọc theo subject, concept, difficulty, status, quality, exposure.
 - **FR-QB-06** - Import question source và có bước human review trước production.

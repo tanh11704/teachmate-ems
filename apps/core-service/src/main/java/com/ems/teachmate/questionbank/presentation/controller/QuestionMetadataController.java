@@ -1,0 +1,113 @@
+package com.ems.teachmate.questionbank.presentation.controller;
+
+import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
+import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
+import com.ems.teachmate.questionbank.application.query.QuestionPageView;
+import com.ems.teachmate.questionbank.application.query.QuestionView;
+import com.ems.teachmate.questionbank.domain.model.AnswerItem;
+import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
+import com.ems.teachmate.questionbank.domain.model.QuestionType;
+import com.ems.teachmate.tenancy.domain.TenantContext;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("${teachmate.api.prefix}/questions")
+@RequiredArgsConstructor
+public class QuestionMetadataController {
+  private final QuestionMetadataUseCase questions;
+
+  @GetMapping
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
+  QuestionPageView search(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @RequestParam(required = false) @Size(max = 200) String q,
+      @RequestParam(required = false) CognitiveLevel cognitiveLevel,
+      @RequestParam(defaultValue = "0") @Min(0) int page,
+      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+    return questions.search(tenant, q, cognitiveLevel, page, size);
+  }
+
+  @GetMapping("/{questionId}")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
+  QuestionView get(
+      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID questionId) {
+    return questions.get(tenant, questionId);
+  }
+
+  @PostMapping
+  @ResponseStatus(HttpStatus.CREATED)
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
+  QuestionView create(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @Valid @RequestBody SaveQuestionRequest request) {
+    return questions.create(request.command(tenant, null));
+  }
+
+  @PatchMapping("/{questionId}")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
+  QuestionView update(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID questionId,
+      @Valid @RequestBody SaveQuestionRequest request) {
+    return questions.update(request.command(tenant, questionId));
+  }
+
+  record SaveQuestionRequest(
+      @NotBlank @Size(max = 10000) String content,
+      @NotNull QuestionType type,
+      @Size(max = 4) List<@Valid AnswerItemRequest> answerItems,
+      @Size(max = 4) String shortAnswer,
+      @Min(4) @Max(4) Integer shortAnswerMaxLength,
+      @Size(max = 10000) String gradingGuide,
+      @Min(10) @Max(7200) int expectedTimeSeconds,
+      @NotNull CognitiveLevel cognitiveLevel,
+      @Size(max = 500) String source,
+      @Size(max = 12) List<@NotBlank @Size(max = 120) String> concepts) {
+    SaveQuestionCommand command(TenantContext tenant, UUID questionId) {
+      return new SaveQuestionCommand(
+          tenant,
+          questionId,
+          content,
+          type,
+          answerItems == null
+              ? List.of()
+              : answerItems.stream().map(AnswerItemRequest::toDomain).toList(),
+          shortAnswer,
+          shortAnswerMaxLength,
+          gradingGuide,
+          expectedTimeSeconds,
+          cognitiveLevel,
+          source,
+          concepts == null ? List.of() : concepts);
+    }
+  }
+
+  record AnswerItemRequest(
+      @NotBlank @Size(min = 1, max = 1) String itemKey,
+      @NotBlank @Size(max = 10000) String content,
+      boolean correct) {
+    AnswerItem toDomain() {
+      return new AnswerItem(itemKey, content, correct);
+    }
+  }
+}

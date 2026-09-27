@@ -138,10 +138,10 @@ export function TeacherClassrooms() {
       </p>
       <div className="mt-3 flex flex-wrap items-end justify-between gap-5">
         <div>
-          <h1 className="font-display text-ink text-4xl font-bold tracking-[-.04em] md:text-6xl">
+          <h1 className="font-display text-ink text-3xl font-bold tracking-[-.04em] sm:text-4xl md:text-6xl">
             Lớp học của bạn
           </h1>
-          <p className="text-muted mt-4 max-w-2xl text-lg">
+          <p className="text-muted mt-4 max-w-2xl text-base sm:text-lg">
             Bắt đầu ngay trong không gian cá nhân. Bạn chưa cần tạo tổ chức hay thiết lập thanh
             toán.
           </p>
@@ -172,14 +172,14 @@ export function TeacherClassrooms() {
             <div className="grid gap-4 sm:grid-cols-2">
               {classrooms.map((classroom, index) => (
                 <motion.article
-                  className="border-line bg-paper rounded-xl border p-6 shadow-sm"
+                  className="border-line bg-paper rounded-xl border p-5 shadow-sm sm:p-6"
                   key={classroom.id}
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.05 }}
                   whileHover={{ y: -3 }}
                 >
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
                     <div>
                       <p className="text-brand text-xs font-bold uppercase tracking-[.12em]">
                         {classroom.subject}

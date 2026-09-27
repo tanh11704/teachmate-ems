@@ -1,0 +1,862 @@
+import { useCallback, useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
+import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { motion } from "framer-motion";
+import {
+  createQuestion,
+  searchQuestions,
+  updateQuestion,
+  type CognitiveLevel,
+  type EmpiricalDifficulty,
+  type AnswerItem,
+  type Question,
+  type QuestionFilters,
+  type QuestionPage,
+  type SaveQuestionInput,
+  type QuestionType,
+} from "./api";
+import { QuestionContent, QuestionContentEditor } from "./QuestionContent";
+
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+const difficultyNames: Record<EmpiricalDifficulty, string> = {
+  INSUFFICIENT_DATA: "Chưa đủ dữ liệu",
+  HARD: "Khó",
+  MEDIUM: "Trung bình",
+  EASY: "Dễ",
+};
+const cognitiveNames: Record<CognitiveLevel, string> = {
+  NHAN_BIET: "Nhận biết",
+  THONG_HIEU: "Thông hiểu",
+  VAN_DUNG: "Vận dụng",
+  VAN_DUNG_CAO: "Vận dụng cao",
+};
+const typeNames: Record<QuestionType, string> = {
+  MULTIPLE_CHOICE: "Trắc nghiệm nhiều lựa chọn",
+  TRUE_FALSE: "Trắc nghiệm đúng / sai",
+  SHORT_ANSWER: "Trả lời ngắn",
+  ESSAY: "Tự luận",
+};
+const defaultPageSize = 20;
+
+function filtersFromUrl(): QuestionFilters {
+  const params = new URLSearchParams(window.location.search);
+  const page = Number(params.get("page") ?? 0);
+  const size = Number(params.get("size") ?? defaultPageSize);
+  const cognitiveLevel = params.get("cognitiveLevel") as CognitiveLevel | null;
+  return {
+    query: params.get("q") || undefined,
+    cognitiveLevel: cognitiveLevel || undefined,
+    page: Number.isInteger(page) && page >= 0 ? page : 0,
+    size: [20, 50, 100].includes(size) ? size : defaultPageSize,
+  };
+}
+
+function syncFiltersToUrl(filters: QuestionFilters) {
+  const params = new URLSearchParams();
+  if (filters.query) params.set("q", filters.query);
+  if (filters.cognitiveLevel) params.set("cognitiveLevel", filters.cognitiveLevel);
+  if ((filters.page ?? 0) > 0) params.set("page", String(filters.page));
+  if ((filters.size ?? defaultPageSize) !== defaultPageSize)
+    params.set("size", String(filters.size));
+  const search = params.toString();
+  window.history.replaceState(null, "", `${window.location.pathname}${search ? `?${search}` : ""}`);
+}
+
+export function QuestionBank() {
+  const session = useAuthSession()?.session;
+  const workspace = useActiveWorkspace()?.activeWorkspace;
+  const canAuthor = Boolean(
+    session && workspace && hasPermission(session, "CONTENT_AUTHOR", workspace.workspaceId),
+  );
+  const [questionPage, setQuestionPage] = useState<QuestionPage>({
+    items: [],
+    page: 0,
+    size: defaultPageSize,
+    totalItems: 0,
+    totalPages: 0,
+    hasNext: false,
+  });
+  const [selected, setSelected] = useState<Question | null>(null);
+  const [editing, setEditing] = useState<Question | "new" | null>(null);
+  const [filters, setFilters] = useState<QuestionFilters>(filtersFromUrl);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(
+    async (nextFilters: QuestionFilters) => {
+      if (!session || !workspace) return;
+      setLoading(true);
+      setError("");
+      try {
+        const result = await searchQuestions(
+          apiBaseUrl,
+          session,
+          workspace.workspaceId,
+          nextFilters,
+        );
+        setQuestionPage(result);
+        setSelected((current) => result.items.find((item) => item.id === current?.id) ?? null);
+        syncFiltersToUrl(nextFilters);
+      } catch (reason) {
+        setError(messageOf(reason));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [session, workspace],
+  );
+
+  useEffect(() => {
+    setQuestionPage((current) => ({ ...current, items: [], totalItems: 0, totalPages: 0 }));
+    setSelected(null);
+    setEditing(null);
+    const initialFilters = filtersFromUrl();
+    setFilters(initialFilters);
+    void load(initialFilters);
+  }, [load]);
+
+  if (!session || !workspace) return null;
+
+  async function save(input: SaveQuestionInput) {
+    setSaving(true);
+    setError("");
+    try {
+      const saved =
+        editing === "new"
+          ? await createQuestion(apiBaseUrl, session!, workspace!.workspaceId, input)
+          : await updateQuestion(apiBaseUrl, session!, workspace!.workspaceId, editing!.id, input);
+      await load({ ...filters, page: 0 });
+      setSelected(saved);
+      setEditing(null);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
+      <div className="flex flex-wrap items-end justify-between gap-5">
+        <div>
+          <p className="text-brand text-xs font-bold uppercase tracking-[.18em]">
+            {workspace.workspaceName}
+          </p>
+          <h1 className="font-display mt-3 text-3xl font-bold tracking-[-.04em] sm:text-4xl md:text-6xl">
+            Ngân hàng câu hỏi
+          </h1>
+          <p className="text-muted mt-4 max-w-2xl text-base sm:text-lg">
+            Chuẩn hóa metadata để tìm lại và tái sử dụng câu hỏi đáng tin cậy khi tạo bài đánh giá.
+          </p>
+        </div>
+        {canAuthor && (
+          <button
+            className="bg-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white shadow-sm transition hover:opacity-90"
+            onClick={() => setEditing("new")}
+            type="button"
+          >
+            Tạo câu hỏi
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <p className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      <QuestionFiltersForm
+        filters={filters}
+        onApply={(next) => {
+          const applied = { ...next, page: 0, size: filters.size ?? defaultPageSize };
+          setFilters(applied);
+          void load(applied);
+        }}
+      />
+
+      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1fr_.82fr]">
+        <QuestionList
+          loading={loading}
+          questionPage={questionPage}
+          selectedId={selected?.id}
+          onSelect={(question) => {
+            setSelected((current) => (current?.id === question.id ? null : question));
+            setEditing(null);
+          }}
+          onPageChange={(page) => {
+            const next = { ...filters, page };
+            setFilters(next);
+            setSelected(null);
+            void load(next);
+          }}
+          onPageSizeChange={(size) => {
+            const next = { ...filters, page: 0, size };
+            setFilters(next);
+            setSelected(null);
+            void load(next);
+          }}
+        />
+        {editing ? (
+          <QuestionEditor
+            initial={editing === "new" ? null : editing}
+            saving={saving}
+            onCancel={() => setEditing(null)}
+            onSave={save}
+          />
+        ) : selected ? (
+          <QuestionDetail
+            question={selected}
+            canAuthor={canAuthor}
+            onEdit={() => setEditing(selected)}
+          />
+        ) : (
+          <DetailEmpty canAuthor={canAuthor} onCreate={() => setEditing("new")} />
+        )}
+      </div>
+    </motion.section>
+  );
+}
+
+function QuestionFiltersForm({
+  filters,
+  onApply,
+}: {
+  filters: QuestionFilters;
+  onApply: (filters: QuestionFilters) => void;
+}) {
+  function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    onApply({
+      query: String(form.get("query") ?? "").trim() || undefined,
+      cognitiveLevel: (String(form.get("cognitiveLevel") ?? "") || undefined) as
+        CognitiveLevel | undefined,
+    });
+  }
+  return (
+    <form
+      className="border-line bg-paper mt-9 grid gap-3 rounded-2xl border p-4 shadow-sm md:grid-cols-[1fr_220px_auto]"
+      onSubmit={submit}
+    >
+      <label className="sr-only" htmlFor="question-query">
+        Tìm câu hỏi
+      </label>
+      <input
+        className="border-line focus:border-brand rounded-xl border bg-transparent px-4 py-3 outline-none"
+        defaultValue={filters.query}
+        id="question-query"
+        name="query"
+        placeholder="Tìm theo nội dung hoặc nguồn"
+      />
+      <FilterSelect
+        defaultValue={filters.cognitiveLevel}
+        name="cognitiveLevel"
+        label="Mức độ nhận thức"
+      >
+        {Object.entries(cognitiveNames).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </FilterSelect>
+      <button
+        className="bg-ink cursor-pointer rounded-xl px-5 py-3 font-semibold text-white"
+        type="submit"
+      >
+        Lọc
+      </button>
+    </form>
+  );
+}
+
+function FilterSelect({
+  defaultValue,
+  name,
+  label,
+  children,
+}: {
+  defaultValue?: string;
+  name: string;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <label>
+      <span className="sr-only">{label}</span>
+      <select
+        className="border-line focus:border-brand h-full w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
+        defaultValue={defaultValue ?? ""}
+        name={name}
+      >
+        <option value="">{label}: Tất cả</option>
+        {children}
+      </select>
+    </label>
+  );
+}
+
+function QuestionList({
+  loading,
+  questionPage,
+  selectedId,
+  onSelect,
+  onPageChange,
+  onPageSizeChange,
+}: {
+  loading: boolean;
+  questionPage: QuestionPage;
+  selectedId?: string;
+  onSelect: (question: Question) => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
+}) {
+  const session = useAuthSession()!.session!;
+  const workspace = useActiveWorkspace()!.activeWorkspace!;
+  return (
+    <section className="border-line bg-paper min-w-0 rounded-2xl border p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-bold">Câu hỏi</h2>
+        <span className="bg-brand-soft text-brand rounded-full px-3 py-1 text-sm font-bold">
+          {questionPage.totalItems}
+        </span>
+      </div>
+      {loading ? (
+        <p className="text-muted py-12 text-center">Đang tải câu hỏi…</p>
+      ) : questionPage.items.length === 0 ? (
+        <p className="text-muted mt-5 rounded-xl bg-slate-50 p-6 text-center text-sm">
+          Chưa có câu hỏi phù hợp với bộ lọc.
+        </p>
+      ) : (
+        <div className="mt-5 grid gap-3">
+          {questionPage.items.map((question) => (
+            <button
+              aria-pressed={selectedId === question.id}
+              className={`cursor-pointer rounded-xl border p-5 text-left transition ${selectedId === question.id ? "border-brand bg-brand-soft" : "border-line hover:border-brand/40"}`}
+              key={question.id}
+              onClick={() => onSelect(question)}
+              type="button"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge>{difficultyNames[question.statistics.difficulty]}</Badge>
+                <Badge>{question.type ? typeNames[question.type] : "Chưa phân loại"}</Badge>
+                <Badge>{cognitiveNames[question.cognitiveLevel]}</Badge>
+                <span className="text-muted ml-auto text-xs">
+                  {formatDuration(question.expectedTimeSeconds)}
+                </span>
+              </div>
+              <div className="question-content question-card-content mt-3 font-semibold leading-6">
+                <QuestionContent
+                  session={session}
+                  value={question.content}
+                  workspaceId={workspace.workspaceId}
+                />
+              </div>
+              {question.concepts.length > 0 && (
+                <p className="text-muted mt-3 truncate text-xs">{question.concepts.join(" · ")}</p>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      {!loading && questionPage.totalItems > 0 && (
+        <div className="border-line mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+          <p className="text-muted text-sm">
+            {questionPage.page * questionPage.size + 1}–
+            {Math.min((questionPage.page + 1) * questionPage.size, questionPage.totalItems)} /{" "}
+            {questionPage.totalItems} câu hỏi
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-muted flex items-center gap-2 text-sm">
+              Mỗi trang
+              <select
+                aria-label="Số câu hỏi mỗi trang"
+                className="border-line rounded-lg border bg-transparent px-2 py-2"
+                onChange={(event) => onPageSizeChange(Number(event.currentTarget.value))}
+                value={questionPage.size}
+              >
+                {[20, 50, 100].map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="border-line disabled:text-muted cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold disabled:cursor-not-allowed"
+              disabled={questionPage.page === 0}
+              onClick={() => onPageChange(questionPage.page - 1)}
+              type="button"
+            >
+              Trước
+            </button>
+            <span className="text-sm font-semibold">
+              {questionPage.page + 1}/{Math.max(questionPage.totalPages, 1)}
+            </span>
+            <button
+              className="border-line disabled:text-muted cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold disabled:cursor-not-allowed"
+              disabled={!questionPage.hasNext}
+              onClick={() => onPageChange(questionPage.page + 1)}
+              type="button"
+            >
+              Sau
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function QuestionDetail({
+  question,
+  canAuthor,
+  onEdit,
+}: {
+  question: Question;
+  canAuthor: boolean;
+  onEdit: () => void;
+}) {
+  const session = useAuthSession()!.session!;
+  const workspace = useActiveWorkspace()!.activeWorkspace!;
+  return (
+    <motion.aside
+      key={question.id}
+      className="border-line bg-paper rounded-2xl border p-5 shadow-sm sm:p-7 xl:sticky xl:top-28"
+      initial={{ opacity: 0, x: 12 }}
+      animate={{ opacity: 1, x: 0 }}
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">Chi tiết</p>
+          <h2 className="mt-2 text-2xl font-bold">Metadata câu hỏi</h2>
+        </div>
+        {canAuthor && (
+          <button
+            className="border-line hover:border-brand hover:text-brand cursor-pointer rounded-xl border px-4 py-2 text-sm font-semibold transition"
+            onClick={onEdit}
+            type="button"
+          >
+            Chỉnh sửa
+          </button>
+        )}
+      </div>
+      <div className="question-content mt-7 text-lg leading-8">
+        <QuestionContent
+          session={session}
+          value={question.content}
+          workspaceId={workspace.workspaceId}
+        />
+      </div>
+      <dl className="mt-7 grid gap-4 sm:grid-cols-2">
+        <Metadata
+          label="Loại câu hỏi"
+          value={question.type ? typeNames[question.type] : "Chưa phân loại"}
+          wide
+        />
+        <AnswerConfiguration question={question} />
+        <Metadata
+          label="Độ khó thực nghiệm"
+          value={difficultyNames[question.statistics.difficulty]}
+        />
+        <Metadata label="Cỡ mẫu" value={`${question.statistics.sampleSize} lượt làm hợp lệ`} />
+        {question.statistics.correctRate !== null && (
+          <Metadata
+            label="Tỷ lệ trả lời đúng"
+            value={`${Math.round(question.statistics.correctRate * 100)}%`}
+          />
+        )}
+        <Metadata label="Thời gian dự kiến" value={formatDuration(question.expectedTimeSeconds)} />
+        <Metadata label="Mức độ nhận thức" value={cognitiveNames[question.cognitiveLevel]} />
+        <Metadata label="Tác giả" value={question.authorEmail} wide />
+        <Metadata label="Nguồn" value={question.source || "Không khai báo"} wide />
+        <Metadata
+          label="Khái niệm"
+          value={question.concepts.length ? question.concepts.join(", ") : "Chưa gắn khái niệm"}
+          wide
+        />
+      </dl>
+    </motion.aside>
+  );
+}
+
+function QuestionEditor({
+  initial,
+  saving,
+  onCancel,
+  onSave,
+}: {
+  initial: Question | null;
+  saving: boolean;
+  onCancel: () => void;
+  onSave: (input: SaveQuestionInput) => Promise<void>;
+}) {
+  const session = useAuthSession()!.session!;
+  const workspace = useActiveWorkspace()!.activeWorkspace!;
+  const [content, setContent] = useState(initial?.content ?? "");
+  const [type, setType] = useState<QuestionType>(initial?.type ?? "MULTIPLE_CHOICE");
+  const [answerItems, setAnswerItems] = useState<AnswerItem[]>(
+    initial?.answerItems?.length
+      ? initial.answerItems
+      : (["A", "B", "C", "D"] as const).map((itemKey, index) => ({
+          itemKey,
+          content: "",
+          correct: index === 0,
+        })),
+  );
+  const [shortAnswer, setShortAnswer] = useState(initial?.shortAnswer ?? "");
+  const [gradingGuide, setGradingGuide] = useState(initial?.gradingGuide ?? "");
+
+  function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    void onSave({
+      content,
+      type,
+      answerItems: type === "MULTIPLE_CHOICE" || type === "TRUE_FALSE" ? answerItems : [],
+      shortAnswer: type === "SHORT_ANSWER" ? shortAnswer : null,
+      shortAnswerMaxLength: type === "SHORT_ANSWER" ? 4 : null,
+      gradingGuide: type === "ESSAY" ? gradingGuide : null,
+      expectedTimeSeconds: Number(form.get("expectedTimeSeconds")),
+      cognitiveLevel: String(form.get("cognitiveLevel")) as CognitiveLevel,
+      source: String(form.get("source") ?? ""),
+      concepts: String(form.get("concepts") ?? "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean),
+    });
+  }
+  return (
+    <motion.form
+      className="border-line bg-paper rounded-2xl border p-7 shadow-sm"
+      initial={{ opacity: 0, x: 12 }}
+      animate={{ opacity: 1, x: 0 }}
+      onSubmit={submit}
+    >
+      <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">Editor</p>
+      <h2 className="mt-2 text-2xl font-bold">{initial ? "Chỉnh sửa metadata" : "Câu hỏi mới"}</h2>
+      <Field label="Nội dung câu hỏi" required>
+        <QuestionContentEditor
+          onChange={setContent}
+          session={session}
+          value={content}
+          workspaceId={workspace.workspaceId}
+        />
+      </Field>
+      <Field label="Loại câu hỏi" required>
+        <select
+          className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
+          onChange={(event) => setType(event.target.value as QuestionType)}
+          value={type}
+        >
+          {Object.entries(typeNames).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {(type === "MULTIPLE_CHOICE" || type === "TRUE_FALSE") && (
+        <AnswerItemsEditor items={answerItems} onChange={setAnswerItems} type={type} />
+      )}
+      {type === "SHORT_ANSWER" && (
+        <Field
+          label="Đáp án ngắn"
+          required
+          hint="Nhập từ 1 đến 4 ký tự, bắt đầu từ ô bên trái; các ô bên phải có thể để trống. Dấu trừ và dấu phẩy cũng chiếm một ô."
+        >
+          <input
+            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+            inputMode="decimal"
+            maxLength={4}
+            onChange={(event) => setShortAnswer(event.target.value)}
+            pattern="-?[0-9]+(,[0-9]+)?"
+            placeholder="1,5"
+            required
+            value={shortAnswer}
+          />
+        </Field>
+      )}
+      {type === "ESSAY" && (
+        <Field label="Hướng dẫn chấm / rubric" required>
+          <textarea
+            className="border-line focus:border-brand mt-2 min-h-36 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+            maxLength={10000}
+            onChange={(event) => setGradingGuide(event.target.value)}
+            placeholder="Nêu các ý bắt buộc, thang điểm và tiêu chí đánh giá"
+            required
+            value={gradingGuide}
+          />
+        </Field>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Thời gian dự kiến (giây)" required>
+          <input
+            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={initial?.expectedTimeSeconds ?? 60}
+            max={7200}
+            min={10}
+            name="expectedTimeSeconds"
+            required
+            type="number"
+          />
+        </Field>
+      </div>
+      <Field label="Mức độ nhận thức" required>
+        <select
+          className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
+          defaultValue={initial?.cognitiveLevel ?? "THONG_HIEU"}
+          name="cognitiveLevel"
+        >
+          {Object.entries(cognitiveNames).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Nguồn">
+        <input
+          className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+          defaultValue={initial?.source ?? ""}
+          maxLength={500}
+          name="source"
+          placeholder="Tên đề, sách, tài liệu hoặc đường dẫn tham khảo"
+        />
+      </Field>
+      <Field label="Khái niệm" hint="Phân tách tối đa 12 khái niệm bằng dấu phẩy.">
+        <input
+          className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+          defaultValue={initial?.concepts.join(", ") ?? ""}
+          name="concepts"
+          placeholder="Hàm số, đạo hàm, cực trị"
+        />
+      </Field>
+      <div className="mt-7 flex flex-wrap gap-3">
+        <button
+          className="bg-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white disabled:cursor-wait disabled:opacity-60"
+          disabled={saving || !content.trim()}
+          type="submit"
+        >
+          {saving ? "Đang lưu…" : "Lưu câu hỏi"}
+        </button>
+        <button
+          className="border-line cursor-pointer rounded-xl border px-5 py-3 font-semibold"
+          onClick={onCancel}
+          type="button"
+        >
+          Hủy
+        </button>
+      </div>
+    </motion.form>
+  );
+}
+
+function AnswerItemsEditor({
+  items,
+  onChange,
+  type,
+}: {
+  items: AnswerItem[];
+  onChange: (items: AnswerItem[]) => void;
+  type: "MULTIPLE_CHOICE" | "TRUE_FALSE";
+}) {
+  return (
+    <fieldset className="border-line mt-5 rounded-xl border p-4">
+      <legend className="px-2 text-sm font-semibold">
+        {type === "MULTIPLE_CHOICE" ? "Bốn phương án và một đáp án đúng" : "Bốn ý đúng / sai"}
+      </legend>
+      <div className="grid gap-3">
+        {items.map((item, index) => (
+          <div
+            className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+            key={item.itemKey}
+          >
+            <strong>{item.itemKey}</strong>
+            <input
+              className="border-line focus:border-brand min-w-0 rounded-xl border bg-transparent px-4 py-3 outline-none"
+              maxLength={10000}
+              onChange={(event) =>
+                onChange(
+                  items.map((value, i) =>
+                    i === index ? { ...value, content: event.target.value } : value,
+                  ),
+                )
+              }
+              placeholder={
+                type === "TRUE_FALSE" ? `Nội dung ý ${item.itemKey}` : `Phương án ${item.itemKey}`
+              }
+              required
+              value={item.content}
+            />
+            {type === "MULTIPLE_CHOICE" ? (
+              <label className="col-start-2 flex items-center gap-2 text-sm sm:col-start-auto">
+                <input
+                  checked={item.correct}
+                  name="correct-option"
+                  onChange={() =>
+                    onChange(items.map((value, i) => ({ ...value, correct: i === index })))
+                  }
+                  type="radio"
+                />
+                Đúng
+              </label>
+            ) : (
+              <select
+                aria-label={`Đáp án ý ${item.itemKey}`}
+                className="border-line col-start-2 rounded-lg border bg-transparent px-3 py-2 sm:col-start-auto"
+                onChange={(event) =>
+                  onChange(
+                    items.map((value, i) =>
+                      i === index ? { ...value, correct: event.target.value === "true" } : value,
+                    ),
+                  )
+                }
+                value={String(item.correct)}
+              >
+                <option value="true">Đúng</option>
+                <option value="false">Sai</option>
+              </select>
+            )}
+          </div>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function AnswerConfiguration({ question }: { question: Question }) {
+  if (!question.type) {
+    return (
+      <Metadata
+        label="Cấu hình đáp án"
+        value="Câu hỏi được tạo trước khi hệ thống hỗ trợ loại câu hỏi. Hãy chọn Chỉnh sửa để bổ sung."
+        wide
+      />
+    );
+  }
+  if (question.type === "SHORT_ANSWER") {
+    return (
+      <Metadata
+        label="Đáp án"
+        value={`${question.shortAnswer} (tối đa ${question.shortAnswerMaxLength} ký tự)`}
+        wide
+      />
+    );
+  }
+  if (question.type === "ESSAY") {
+    return <Metadata label="Hướng dẫn chấm / rubric" value={question.gradingGuide ?? ""} wide />;
+  }
+  return (
+    <div className="rounded-xl bg-slate-50 p-4 sm:col-span-2">
+      <dt className="text-muted text-xs font-bold uppercase tracking-wide">Đáp án</dt>
+      <dd className="mt-3 grid gap-2">
+        {(question.answerItems ?? []).map((item) => (
+          <div className="flex gap-2" key={item.itemKey}>
+            <strong>{item.itemKey}.</strong>
+            <span className="flex-1">{item.content}</span>
+            <span className={item.correct ? "text-emerald-700" : "text-muted"}>
+              {question.type === "TRUE_FALSE"
+                ? item.correct
+                  ? "Đúng"
+                  : "Sai"
+                : item.correct
+                  ? "Đáp án đúng"
+                  : ""}
+            </span>
+          </div>
+        ))}
+      </dd>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  hint,
+  required = false,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  required?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <label className="mt-5 block text-sm font-semibold">
+      {label} {required && <span className="text-brand">*</span>}
+      {children}
+      {hint && <span className="text-muted mt-2 block text-xs font-normal">{hint}</span>}
+    </label>
+  );
+}
+
+function DetailEmpty({ canAuthor, onCreate }: { canAuthor: boolean; onCreate: () => void }) {
+  return (
+    <aside className="border-line bg-paper rounded-2xl border p-8 text-center shadow-sm">
+      <div className="bg-brand-soft text-brand mx-auto grid size-14 place-items-center rounded-2xl">
+        <QuestionIcon />
+      </div>
+      <h2 className="mt-5 text-xl font-bold">Chọn một câu hỏi để xem chi tiết</h2>
+      <p className="text-muted mt-2 text-sm">Metadata và thông tin tác giả sẽ xuất hiện tại đây.</p>
+      {canAuthor && (
+        <button
+          className="text-brand mt-5 cursor-pointer font-semibold"
+          onClick={onCreate}
+          type="button"
+        >
+          Tạo câu hỏi đầu tiên
+        </button>
+      )}
+    </aside>
+  );
+}
+
+function Metadata({
+  label,
+  value,
+  wide = false,
+}: {
+  label: string;
+  value: string;
+  wide?: boolean;
+}) {
+  return (
+    <div className={`rounded-xl bg-slate-50 p-4 ${wide ? "sm:col-span-2" : ""}`}>
+      <dt className="text-muted text-xs font-bold uppercase tracking-wide">{label}</dt>
+      <dd className="mt-2 break-words font-semibold">{value}</dd>
+    </div>
+  );
+}
+
+function Badge({ children }: { children: ReactNode }) {
+  return (
+    <span className="bg-brand-soft text-brand rounded-full px-2.5 py-1 text-xs font-bold">
+      {children}
+    </span>
+  );
+}
+
+function QuestionIcon() {
+  return (
+    <svg aria-hidden="true" className="size-7" fill="none" viewBox="0 0 24 24">
+      <path
+        d="M7 4h10v16H7zM9.5 8h5M9.5 12h5M9.5 16H12"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
+}
+
+function formatDuration(seconds: number) {
+  if (seconds < 60) return `${seconds} giây`;
+  const minutes = Math.floor(seconds / 60);
+  const remaining = seconds % 60;
+  return remaining ? `${minutes} phút ${remaining} giây` : `${minutes} phút`;
+}
+
+function messageOf(reason: unknown) {
+  return reason instanceof Error ? reason.message : "Không thể xử lý yêu cầu lúc này.";
+}
