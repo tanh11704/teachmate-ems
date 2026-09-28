@@ -348,6 +348,7 @@ Sau khi CI trên `main` thành công, CD build và publish các image sau lên G
 
 ```text
 ghcr.io/<github-owner>/teachmate-core-service:latest
+ghcr.io/<github-owner>/teachmate-auth-web:latest
 ghcr.io/<github-owner>/teachmate-teacher-web:latest
 ghcr.io/<github-owner>/teachmate-student-web:latest
 ghcr.io/<github-owner>/teachmate-parent-web:latest

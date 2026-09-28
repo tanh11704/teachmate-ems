@@ -29,6 +29,10 @@ jobs:
             context: apps/core-service
             dockerfile: apps/core-service/Dockerfile
             build_args: ""
+          - image: auth-web
+            context: .
+            dockerfile: infrastructure/docker/frontend.Dockerfile
+            build_args: APP_NAME=auth-web
           - image: teacher-web
             context: .
             dockerfile: infrastructure/docker/frontend.Dockerfile
