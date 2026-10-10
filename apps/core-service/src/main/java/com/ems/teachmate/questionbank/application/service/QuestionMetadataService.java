@@ -4,19 +4,24 @@ import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
+import com.ems.teachmate.questionbank.application.port.out.QuestionAuditStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStatisticsStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
+import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
+import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibilityException;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
 import com.ems.teachmate.questionbank.domain.model.EmpiricalDifficulty;
 import com.ems.teachmate.questionbank.domain.model.Question;
 import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
 import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
+import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
 import com.ems.teachmate.questionbank.domain.service.QuestionAnswerPolicy;
 import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
 import com.ems.teachmate.tenancy.domain.TenantContext;
@@ -35,18 +40,21 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   private final RbacStore rbac;
   private final QuestionStatisticsStore statistics;
   private final QuestionDifficultyPolicyV1 difficultyPolicy;
+  private final QuestionAuditStore audit;
 
   public QuestionMetadataService(
       QuestionStore questions,
       AccountStore accounts,
       RbacStore rbac,
       QuestionStatisticsStore statistics,
-      QuestionDifficultyPolicyV1 difficultyPolicy) {
+      QuestionDifficultyPolicyV1 difficultyPolicy,
+      QuestionAuditStore audit) {
     this.questions = questions;
     this.accounts = accounts;
     this.rbac = rbac;
     this.statistics = statistics;
     this.difficultyPolicy = difficultyPolicy;
+    this.audit = audit;
   }
 
   @Override
@@ -54,6 +62,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   public QuestionView create(SaveQuestionCommand command) {
     requirePermission(command.tenant(), "CONTENT_AUTHOR");
     validateAnswer(command);
+    rejectUserManagedLicensedVisibility(command.visibility());
     var now = Clock.systemUTC().instant();
     var question =
         new Question(
@@ -70,11 +79,20 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
             command.expectedTimeSeconds(),
             command.cognitiveLevel(),
             lifecycleOrDraft(command.lifecycle()),
+            command.visibility() == null ? QuestionVisibility.PRIVATE : command.visibility(),
             normalizeOptional(command.source()),
+            normalizeOptional(command.sourceDocument()),
+            normalizeOptional(command.sourceVersion()),
+            normalizeOptional(command.sourceExam()),
+            normalizeOptional(command.importBatch()),
+            command.sourcePage(),
+            1,
             normalizeConcepts(command.concepts()),
             now,
             now);
-    return view(questions.save(question));
+    var saved = questions.save(question);
+    audit.append(saved, command.tenant().accountId(), "CREATED");
+    return view(saved);
   }
 
   @Override
@@ -82,8 +100,23 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   public QuestionView update(SaveQuestionCommand command) {
     requirePermission(command.tenant(), "CONTENT_AUTHOR");
     validateAnswer(command);
-    var existing = find(command.tenant(), command.questionId());
-    return view(
+    rejectUserManagedLicensedVisibility(command.visibility());
+    var existing =
+        questions
+            .findForUpdate(command.tenant().tenantId(), command.questionId())
+            .filter(
+                question ->
+                    question.visibility() != QuestionVisibility.LICENSED
+                        && (question.visibility() != QuestionVisibility.PRIVATE
+                            || question.authorId().equals(command.tenant().accountId())))
+            .orElseThrow(QuestionNotFoundException::new);
+    if (!existing.authorId().equals(command.tenant().accountId())) {
+      throw new QuestionAccessDeniedException();
+    }
+    if (command.expectedVersion() == null || command.expectedVersion() != existing.version()) {
+      throw new QuestionVersionConflictException();
+    }
+    var saved =
         questions.save(
             existing.updateMetadata(
                 command.content().trim(),
@@ -96,9 +129,17 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
                 command.expectedTimeSeconds(),
                 command.cognitiveLevel(),
                 lifecycleOrDraft(command.lifecycle()),
+                command.visibility() == null ? existing.visibility() : command.visibility(),
                 normalizeOptional(command.source()),
+                normalizeOptional(command.sourceDocument()),
+                normalizeOptional(command.sourceVersion()),
+                normalizeOptional(command.sourceExam()),
+                normalizeOptional(command.importBatch()),
+                command.sourcePage(),
                 normalizeConcepts(command.concepts()),
-                Clock.systemUTC().instant())));
+                Clock.systemUTC().instant()));
+    audit.append(saved, command.tenant().accountId(), "UPDATED");
+    return view(saved);
   }
 
   @Override
@@ -106,6 +147,14 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   public QuestionView get(TenantContext tenant, UUID questionId) {
     requirePermission(tenant, "CONTENT_READ");
     return view(find(tenant, questionId));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<QuestionAuditView> audit(TenantContext tenant, UUID questionId) {
+    requirePermission(tenant, "CONTENT_READ");
+    find(tenant, questionId);
+    return audit.history(tenant.tenantId(), questionId);
   }
 
   @Override
@@ -120,6 +169,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
       QuestionLifecycle lifecycle,
       QuestionQuality quality,
       QuestionExposure exposure,
+      QuestionVisibility visibility,
       int page,
       int size) {
     requirePermission(tenant, "CONTENT_READ");
@@ -127,6 +177,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
         questions.search(
             new QuestionSearchCriteria(
                 tenant.tenantId(),
+                tenant.accountId(),
                 normalizeOptional(query),
                 normalizeOptional(subject),
                 normalizeOptional(concept),
@@ -135,6 +186,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
                 lifecycle,
                 quality,
                 exposure,
+                visibility,
                 page,
                 size));
     return new QuestionPageView(
@@ -149,6 +201,11 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   private Question find(TenantContext tenant, UUID questionId) {
     return questions
         .findById(tenant.tenantId(), questionId)
+        .filter(
+            question ->
+                question.visibility() != QuestionVisibility.LICENSED
+                    && (question.visibility() != QuestionVisibility.PRIVATE
+                        || question.authorId().equals(tenant.accountId())))
         .orElseThrow(QuestionNotFoundException::new);
   }
 
@@ -177,6 +234,12 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
         command.shortAnswer(),
         command.shortAnswerMaxLength(),
         command.gradingGuide());
+  }
+
+  private static void rejectUserManagedLicensedVisibility(QuestionVisibility visibility) {
+    if (visibility == QuestionVisibility.LICENSED) {
+      throw new UnsupportedQuestionVisibilityException();
+    }
   }
 
   private static String normalizeOptional(String value) {

@@ -7,7 +7,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,7 +45,9 @@ class QuestionMetadataTests {
             {"content":"  Đạo hàm của x² là gì?  ","type":"MULTIPLE_CHOICE",\
             "answerItems":[{"itemKey":"A","content":"2x","correct":true},{"itemKey":"B","content":"x","correct":false},{"itemKey":"C","content":"x²","correct":false},{"itemKey":"D","content":"2","correct":false}],\
             "subject":"Toán","expectedTimeSeconds":45,"cognitiveLevel":"VAN_DUNG",\
-            "lifecycle":"READY","source":" Đề minh họa ",\
+            "lifecycle":"READY","visibility":"PLATFORM","source":" Đề minh họa ",\
+            "sourceDocument":"Tài liệu Bộ GDĐT","sourceVersion":"2026.1","sourceExam":"Đề minh họa 2026",\
+            "importBatch":"batch-2026-01","sourcePage":12,\
             "concepts":["Đạo hàm","đạo hàm"," Hàm số "]}
             """,
             teacher);
@@ -58,6 +64,11 @@ class QuestionMetadataTests {
     assertThat(question.path("quality").asString()).isEqualTo("INSUFFICIENT_DATA");
     assertThat(question.path("exposure").asString()).isEqualTo("UNUSED");
     assertThat(question.path("source").asString()).isEqualTo("Đề minh họa");
+    assertThat(question.path("visibility").asString()).isEqualTo("PLATFORM");
+    assertThat(question.path("sourceDocument").asString()).isEqualTo("Tài liệu Bộ GDĐT");
+    assertThat(question.path("sourceVersion").asString()).isEqualTo("2026.1");
+    assertThat(question.path("sourcePage").asInt()).isEqualTo(12);
+    assertThat(question.path("version").asInt()).isEqualTo(1);
     assertThat(question.path("concepts").toString()).contains("Đạo hàm", "Hàm số");
     assertThat(question.path("concepts").size()).isEqualTo(2);
     assertThat(question.path("statistics").path("difficulty").asString())
@@ -67,7 +78,7 @@ class QuestionMetadataTests {
     var search =
         send(
             "GET",
-            "/api/v1/questions?q=%C4%91%E1%BA%A1o&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED",
+            "/api/v1/questions?q=%C4%91%E1%BA%A1o&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PLATFORM",
             null,
             teacher);
     assertThat(search.statusCode()).isEqualTo(200);
@@ -102,13 +113,20 @@ class QuestionMetadataTests {
             {"content":"Đạo hàm của x² là gì?","type":"SHORT_ANSWER",\
             "answerItems":[],"shortAnswer":"2","shortAnswerMaxLength":4,\
             "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"VAN_DUNG_CAO",\
-            "lifecycle":"ARCHIVED","source":"SGK Toán 12",\
+            "lifecycle":"ARCHIVED","source":"SGK Toán 12","expectedVersion":1,\
             "concepts":["Đạo hàm"]}
             """,
             teacher);
     assertThat(updated.statusCode()).isEqualTo(200);
     assertThat(json.readTree(updated.body()).path("data").path("authorEmail").asString())
         .isEqualTo(email);
+    assertThat(json.readTree(updated.body()).path("data").path("version").asInt()).isEqualTo(2);
+
+    var audit = send("GET", "/api/v1/questions/" + questionId + "/audit", null, teacher);
+    assertThat(audit.statusCode()).isEqualTo(200);
+    assertThat(json.readTree(audit.body()).path("data").size()).isEqualTo(2);
+    assertThat(json.readTree(audit.body()).path("data").get(0).path("version").asInt())
+        .isEqualTo(2);
 
     var detail = send("GET", "/api/v1/questions/" + questionId, null, teacher);
     assertThat(detail.statusCode()).isEqualTo(200);
@@ -135,6 +153,240 @@ class QuestionMetadataTests {
     var idor = send("GET", "/api/v1/questions/" + questionId, null, second);
     assertThat(idor.statusCode()).isEqualTo(404);
     assertThat(idor.body()).doesNotContain("Câu hỏi riêng tenant A", first.tenantId());
+    assertThat(send("GET", "/api/v1/questions/" + questionId + "/audit", null, second).statusCode())
+        .isEqualTo(404);
+  }
+
+  @Test
+  void privateQuestionsAreHiddenFromWorkspacePeersUntilShared() throws Exception {
+    var author = registerTeacher("ownership-author-" + UUID.randomUUID() + "@example.test");
+    var peerEmail = "ownership-peer-" + UUID.randomUUID() + "@example.test";
+    registerTeacher(peerEmail);
+    jdbc.update(
+        "INSERT INTO identity.memberships (id, account_id, workspace_id, role, status) "
+            + "SELECT ?::uuid, id, ?::uuid, 'TEACHER', 'ACTIVE' FROM identity.accounts WHERE email = ?",
+        UUID.randomUUID().toString(),
+        author.tenantId(),
+        peerEmail);
+    var peer = loginTeacher(peerEmail, author.tenantId());
+    var input =
+        """
+        {"content":"Ownership test","type":"ESSAY","gradingGuide":"Guide",\
+        "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
+        "visibility":"PRIVATE","sourceDocument":"Document","sourcePage":7,"concepts":[]}
+        """;
+    var created = send("POST", "/api/v1/questions", input, author);
+    assertThat(created.statusCode()).isEqualTo(201);
+    var id = json.readTree(created.body()).path("data").path("id").asString();
+    assertThat(send("GET", "/api/v1/questions/" + id, null, peer).statusCode()).isEqualTo(404);
+    assertThat(send("GET", "/api/v1/questions/" + id + "/audit", null, peer).statusCode())
+        .isEqualTo(404);
+    var hidden = send("GET", "/api/v1/questions?visibility=PRIVATE", null, peer);
+    assertThat(hidden.statusCode()).isEqualTo(200);
+    assertThat(json.readTree(hidden.body()).path("data").path("totalItems").asLong()).isZero();
+    assertThat(send("PATCH", "/api/v1/questions/" + id, input, peer).statusCode()).isEqualTo(404);
+
+    var sharedInput =
+        input
+            .replace("PRIVATE", "ORGANIZATION")
+            .replace("\"concepts\":[]", "\"expectedVersion\":1,\"concepts\":[]");
+    assertThat(send("PATCH", "/api/v1/questions/" + id, sharedInput, author).statusCode())
+        .isEqualTo(200);
+    assertThat(send("GET", "/api/v1/questions/" + id, null, peer).statusCode()).isEqualTo(200);
+    assertThat(send("PATCH", "/api/v1/questions/" + id, sharedInput, peer).statusCode())
+        .isEqualTo(403);
+    var visible = send("GET", "/api/v1/questions?visibility=ORGANIZATION", null, peer);
+    assertThat(json.readTree(visible.body()).path("data").path("totalItems").asLong()).isEqualTo(1);
+
+    var history = send("GET", "/api/v1/questions/" + id + "/audit", null, peer);
+    assertThat(history.statusCode()).isEqualTo(200);
+    assertThat(json.readTree(history.body()).path("data").size()).isEqualTo(2);
+    assertThat(json.readTree(history.body()).path("data").get(1).path("sourcePage").asInt())
+        .isEqualTo(7);
+    var stale = send("PATCH", "/api/v1/questions/" + id, sharedInput, author);
+    assertThat(stale.statusCode()).isEqualTo(409);
+    assertThat(json.readTree(stale.body()).path("code").asString())
+        .isEqualTo("QUESTION_VERSION_CONFLICT");
+    var invalidPage =
+        send(
+            "PATCH",
+            "/api/v1/questions/" + id,
+            sharedInput
+                .replace("\"sourcePage\":7", "\"sourcePage\":0")
+                .replace("\"expectedVersion\":1", "\"expectedVersion\":2"),
+            author);
+    assertThat(invalidPage.statusCode()).isEqualTo(422);
+    assertThat(
+            json.readTree(send("GET", "/api/v1/questions/" + id + "/audit", null, author).body())
+                .path("data")
+                .size())
+        .isEqualTo(2);
+
+    jdbc.update(
+        "UPDATE identity.memberships SET status = 'SUSPENDED' "
+            + "WHERE account_id = (SELECT id FROM identity.accounts WHERE email = ?) "
+            + "AND workspace_id = ?::uuid",
+        peerEmail,
+        author.tenantId());
+    assertThat(send("GET", "/api/v1/questions/" + id, null, peer).statusCode()).isEqualTo(403);
+  }
+
+  @Test
+  void teacherCannotSelfAssignLicensedVisibility() throws Exception {
+    var teacher = registerTeacher("licensed-" + UUID.randomUUID() + "@example.test");
+    var response =
+        send(
+            "POST",
+            "/api/v1/questions",
+            """
+            {"content":"Licensed content","type":"ESSAY","gradingGuide":"Guide",\
+            "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
+            "visibility":"LICENSED","concepts":[]}
+            """,
+            teacher);
+    assertThat(response.statusCode()).isEqualTo(422);
+    assertThat(json.readTree(response.body()).path("code").asString())
+        .isEqualTo("LICENSE_ENTITLEMENT_REQUIRED");
+  }
+
+  @Test
+  void concurrentUpdates_onlyOneSucceeds() throws Exception {
+    var teacher = registerTeacher("concurrent-" + UUID.randomUUID() + "@example.test");
+    var questionId = createQuestionAtVersionFive(teacher);
+    var ready = new CountDownLatch(2);
+    var start = new CountDownLatch(1);
+
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      var first =
+          executor.submit(
+              () -> {
+                ready.countDown();
+                start.await();
+                return send(
+                    "PATCH",
+                    "/api/v1/questions/" + questionId,
+                    essayPayload("Concurrent A", "source-A", 5),
+                    teacher);
+              });
+      var second =
+          executor.submit(
+              () -> {
+                ready.countDown();
+                start.await();
+                return send(
+                    "PATCH",
+                    "/api/v1/questions/" + questionId,
+                    essayPayload("Concurrent B", "source-B", 5),
+                    teacher);
+              });
+
+      assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+      start.countDown();
+      var responses = List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+      assertThat(responses)
+          .extracting(HttpResponse::statusCode)
+          .containsExactlyInAnyOrder(200, 409);
+      var conflict =
+          responses.stream()
+              .filter(response -> response.statusCode() == 409)
+              .findFirst()
+              .orElseThrow();
+      assertThat(json.readTree(conflict.body()).path("code").asString())
+          .isEqualTo("QUESTION_VERSION_CONFLICT");
+      var successful =
+          responses.stream()
+              .filter(response -> response.statusCode() == 200)
+              .findFirst()
+              .orElseThrow();
+      var successfulQuestion = json.readTree(successful.body()).path("data");
+
+      var persisted =
+          json.readTree(send("GET", "/api/v1/questions/" + questionId, null, teacher).body())
+              .path("data");
+      assertThat(persisted.path("version").asInt()).isEqualTo(6);
+      assertThat(persisted.path("content").asString())
+          .isEqualTo(successfulQuestion.path("content").asString());
+      assertThat(persisted.path("sourceDocument").asString())
+          .isEqualTo(successfulQuestion.path("sourceDocument").asString());
+      assertThat(persisted.path("content").asString().endsWith("A"))
+          .isEqualTo(persisted.path("sourceDocument").asString().endsWith("A"));
+
+      var audit =
+          json.readTree(
+                  send("GET", "/api/v1/questions/" + questionId + "/audit", null, teacher).body())
+              .path("data");
+      assertThat(audit.size()).isEqualTo(6);
+      assertThat(audit.get(0).path("action").asString()).isEqualTo("UPDATED");
+      assertThat(audit.get(0).path("version").asInt()).isEqualTo(6);
+    }
+  }
+
+  @Test
+  void auditInsertFailure_rollsBackQuestionUpdate() throws Exception {
+    var teacher = registerTeacher("audit-rollback-" + UUID.randomUUID() + "@example.test");
+    var questionId = createQuestionAtVersionFive(teacher);
+    jdbc.execute(
+        """
+        CREATE OR REPLACE FUNCTION questionbank.fail_updated_question_audit()
+        RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          RAISE EXCEPTION 'intentional audit failure for integration test';
+        END;
+        $$
+        """);
+    jdbc.execute(
+        """
+        CREATE TRIGGER fail_updated_question_audit
+        BEFORE INSERT ON questionbank.question_audit
+        FOR EACH ROW WHEN (NEW.action = 'UPDATED')
+        EXECUTE FUNCTION questionbank.fail_updated_question_audit()
+        """);
+
+    HttpResponse<String> failed;
+    try {
+      failed =
+          send(
+              "PATCH",
+              "/api/v1/questions/" + questionId,
+              essayPayload("Must roll back", "rollback-source", 5),
+              teacher);
+    } finally {
+      jdbc.execute(
+          "DROP TRIGGER IF EXISTS fail_updated_question_audit ON questionbank.question_audit");
+      jdbc.execute("DROP FUNCTION IF EXISTS questionbank.fail_updated_question_audit()");
+    }
+
+    assertThat(failed.statusCode()).isEqualTo(500);
+    assertThat(json.readTree(failed.body()).path("code").asString()).isEqualTo("INTERNAL_ERROR");
+    assertThat(failed.body())
+        .doesNotContain("intentional audit failure", "SQLException", "question_audit");
+    var rolledBack =
+        json.readTree(send("GET", "/api/v1/questions/" + questionId, null, teacher).body())
+            .path("data");
+    assertThat(rolledBack.path("version").asInt()).isEqualTo(5);
+    assertThat(rolledBack.path("content").asString()).isEqualTo("Baseline v5");
+    assertThat(rolledBack.path("sourceDocument").asString()).isEqualTo("baseline-source-v5");
+    assertThat(
+            json.readTree(
+                    send("GET", "/api/v1/questions/" + questionId + "/audit", null, teacher).body())
+                .path("data")
+                .size())
+        .isEqualTo(5);
+
+    var recovered =
+        send(
+            "PATCH",
+            "/api/v1/questions/" + questionId,
+            essayPayload("Recovered", "recovered-source", 5),
+            teacher);
+    assertThat(recovered.statusCode()).isEqualTo(200);
+    assertThat(json.readTree(recovered.body()).path("data").path("version").asInt()).isEqualTo(6);
+    assertThat(
+            json.readTree(
+                    send("GET", "/api/v1/questions/" + questionId + "/audit", null, teacher).body())
+                .path("data")
+                .size())
+        .isEqualTo(6);
   }
 
   @Test
@@ -174,6 +426,54 @@ class QuestionMetadataTests {
     return new Session(
         data.path("accessToken").asString(),
         data.path("user").path("memberships").get(0).path("workspaceId").asString());
+  }
+
+  private String createQuestionAtVersionFive(Session teacher) throws Exception {
+    var created =
+        send(
+            "POST",
+            "/api/v1/questions",
+            essayPayload("Baseline v1", "baseline-source-v1", null),
+            teacher);
+    assertThat(created.statusCode()).isEqualTo(201);
+    var questionId = json.readTree(created.body()).path("data").path("id").asString();
+    for (int version = 1; version < 5; version++) {
+      var nextVersion = version + 1;
+      var updated =
+          send(
+              "PATCH",
+              "/api/v1/questions/" + questionId,
+              essayPayload("Baseline v" + nextVersion, "baseline-source-v" + nextVersion, version),
+              teacher);
+      assertThat(updated.statusCode()).isEqualTo(200);
+      assertThat(json.readTree(updated.body()).path("data").path("version").asInt())
+          .isEqualTo(nextVersion);
+    }
+    return questionId;
+  }
+
+  private String essayPayload(String content, String sourceDocument, Integer expectedVersion) {
+    var versionField = expectedVersion == null ? "" : ",\"expectedVersion\":" + expectedVersion;
+    return """
+        {"content":"%s","type":"ESSAY","gradingGuide":"Guide",\
+        "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
+        "visibility":"PRIVATE","sourceDocument":"%s"%s,"concepts":[]}
+        """
+        .formatted(content, sourceDocument, versionField);
+  }
+
+  private Session loginTeacher(String email, String tenantId) throws Exception {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/login"))
+            .header("Content-Type", "application/json")
+            .POST(
+                HttpRequest.BodyPublishers.ofString(
+                    "{\"email\":\"" + email + "\",\"password\":\"long-test-password-123\"}"))
+            .build();
+    var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    assertThat(response.statusCode()).isEqualTo(200);
+    return new Session(
+        json.readTree(response.body()).path("data").path("accessToken").asString(), tenantId);
   }
 
   private HttpResponse<String> send(String method, String path, String body, Session session)
