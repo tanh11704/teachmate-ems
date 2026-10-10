@@ -3,6 +3,7 @@ package com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
 import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
+import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -74,8 +75,30 @@ public class QuestionEntity {
   @Column(nullable = false, length = 16)
   QuestionLifecycle lifecycle;
 
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 16)
+  QuestionVisibility visibility;
+
   @Column(length = 500)
   String source;
+
+  @Column(name = "source_document", length = 500)
+  String sourceDocument;
+
+  @Column(name = "source_version", length = 200)
+  String sourceVersion;
+
+  @Column(name = "source_exam", length = 500)
+  String sourceExam;
+
+  @Column(name = "import_batch", length = 200)
+  String importBatch;
+
+  @Column(name = "source_page")
+  Integer sourcePage;
+
+  @Column(nullable = false)
+  int version;
 
   @ElementCollection(fetch = FetchType.EAGER)
   @CollectionTable(

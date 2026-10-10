@@ -2,6 +2,7 @@ import type { LoginSession } from "@teachmate/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createQuestion,
+  getQuestionAudit,
   loadQuestionImage,
   searchQuestions,
   updateQuestion,
@@ -31,7 +32,13 @@ const input = {
   expectedTimeSeconds: 45,
   cognitiveLevel: "VAN_DUNG" as const,
   lifecycle: "READY" as const,
+  visibility: "PRIVATE" as const,
   source: "Đề minh họa",
+  sourceDocument: "Tài liệu minh họa",
+  sourceVersion: "2026.1",
+  sourceExam: "Đề thi 2026",
+  importBatch: "batch-2026-01",
+  sourcePage: 12,
   concepts: ["Đạo hàm"],
 };
 
@@ -43,6 +50,7 @@ const question: Question = {
   ...input,
   quality: "INSUFFICIENT_DATA",
   exposure: "UNUSED",
+  version: 1,
   statistics: {
     sampleSize: 0,
     correctCount: 0,
@@ -58,6 +66,17 @@ const question: Question = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("question metadata API", () => {
+  it("loads audit history with the current tenant and bearer token", async () => {
+    const entries = [{ version: 1, visibility: "PRIVATE", sourceDocument: "Document" }];
+    const fetchMock = successfulFetch(entries);
+    await expect(
+      getQuestionAudit("http://localhost:8080", session, "workspace-1", "question-1"),
+    ).resolves.toEqual(entries);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/v1/questions/question-1/audit",
+      { headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" } },
+    );
+  });
   it("searches with metadata filters in the active tenant", async () => {
     const page = {
       items: [question],
@@ -79,10 +98,11 @@ describe("question metadata API", () => {
         lifecycle: "READY",
         quality: "INSUFFICIENT_DATA",
         exposure: "UNUSED",
+        visibility: "PRIVATE",
       }),
     ).resolves.toEqual(page);
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:8080/api/v1/questions?q=%C4%91%E1%BA%A1o+h%C3%A0m&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&page=0&size=20",
+      "http://localhost:8080/api/v1/questions?q=%C4%91%E1%BA%A1o+h%C3%A0m&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PRIVATE&page=0&size=20",
       {
         headers: {
           Authorization: "Bearer test-access-token",

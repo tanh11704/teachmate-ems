@@ -7,6 +7,7 @@ import com.ems.teachmate.questionbank.domain.model.EmpiricalDifficulty;
 import com.ems.teachmate.questionbank.domain.model.Question;
 import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
 import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
+import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
 import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionEntity;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionStatisticsEntity;
@@ -39,9 +40,20 @@ class JpaQuestionStore implements QuestionStore {
   }
 
   @Override
+  public Optional<Question> findForUpdate(UUID workspaceId, UUID questionId) {
+    return repository.findForUpdate(workspaceId, questionId).map(mapper::toDomain);
+  }
+
+  @Override
   public QuestionPage search(QuestionSearchCriteria criteria) {
     Specification<QuestionEntity> specification =
-        (root, ignored, builder) -> builder.equal(root.get("workspaceId"), criteria.workspaceId());
+        (root, ignored, builder) ->
+            builder.and(
+                builder.equal(root.get("workspaceId"), criteria.workspaceId()),
+                builder.notEqual(root.get("visibility"), QuestionVisibility.LICENSED),
+                builder.or(
+                    builder.notEqual(root.get("visibility"), QuestionVisibility.PRIVATE),
+                    builder.equal(root.get("authorId"), criteria.accountId())));
     if (criteria.query() != null) {
       var pattern = "%" + criteria.query().toLowerCase(Locale.ROOT) + "%";
       specification =
@@ -90,6 +102,12 @@ class JpaQuestionStore implements QuestionStore {
     }
     if (criteria.exposure() != null) {
       specification = specification.and(exposure(criteria.exposure()));
+    }
+    if (criteria.visibility() != null) {
+      specification =
+          specification.and(
+              (root, ignored, builder) ->
+                  builder.equal(root.get("visibility"), criteria.visibility()));
     }
     var pageable =
         PageRequest.of(

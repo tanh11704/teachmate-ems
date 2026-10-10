@@ -3,6 +3,8 @@ package com.ems.teachmate.questionbank.presentation.exception;
 import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionAnswerException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
+import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibilityException;
 import com.ems.teachmate.questionbank.presentation.controller.QuestionMetadataController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
@@ -47,6 +49,28 @@ class QuestionExceptionHandler {
         HttpStatus.FORBIDDEN,
         "QUESTION_ACCESS_DENIED",
         "Không có quyền với ngân hàng câu hỏi",
+        exception.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(QuestionVersionConflictException.class)
+  ResponseEntity<ProblemDetail> versionConflict(
+      QuestionVersionConflictException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "QUESTION_VERSION_CONFLICT",
+        "Câu hỏi đã thay đổi",
+        exception.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(UnsupportedQuestionVisibilityException.class)
+  ResponseEntity<ProblemDetail> unsupportedVisibility(
+      UnsupportedQuestionVisibilityException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.UNPROCESSABLE_CONTENT,
+        "LICENSE_ENTITLEMENT_REQUIRED",
+        "Không thể tự cấp nội dung có bản quyền",
         exception.getMessage(),
         response);
   }

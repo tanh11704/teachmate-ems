@@ -7,6 +7,7 @@ export type QuestionType = "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "
 export type QuestionLifecycle = "DRAFT" | "READY" | "ARCHIVED";
 export type QuestionQuality = "INSUFFICIENT_DATA" | "SUFFICIENT_SAMPLE";
 export type QuestionExposure = "UNUSED" | "USED";
+export type QuestionVisibility = "PRIVATE" | "ORGANIZATION" | "PLATFORM" | "LICENSED";
 export type AnswerItem = { itemKey: "A" | "B" | "C" | "D"; content: string; correct: boolean };
 
 export type QuestionStatistics = {
@@ -35,7 +36,14 @@ export type Question = {
   lifecycle: QuestionLifecycle;
   quality: QuestionQuality;
   exposure: QuestionExposure;
+  visibility: QuestionVisibility;
   source: string | null;
+  sourceDocument: string | null;
+  sourceVersion: string | null;
+  sourceExam: string | null;
+  importBatch: string | null;
+  sourcePage: number | null;
+  version: number;
   concepts: string[];
   statistics: QuestionStatistics;
   createdAt: string;
@@ -54,8 +62,17 @@ export type SaveQuestionInput = Pick<
   | "expectedTimeSeconds"
   | "cognitiveLevel"
   | "lifecycle"
+  | "visibility"
   | "concepts"
-> & { source?: string };
+> & {
+  source?: string;
+  sourceDocument?: string;
+  sourceVersion?: string;
+  sourceExam?: string;
+  importBatch?: string;
+  sourcePage?: number | null;
+  expectedVersion?: number;
+};
 
 export type QuestionFilters = {
   query?: string;
@@ -66,6 +83,7 @@ export type QuestionFilters = {
   lifecycle?: QuestionLifecycle;
   quality?: QuestionQuality;
   exposure?: QuestionExposure;
+  visibility?: QuestionVisibility;
   page?: number;
   size?: number;
 };
@@ -85,6 +103,31 @@ export type QuestionImage = {
   url: string;
 };
 
+export type QuestionAuditEntry = {
+  actorId: string;
+  action: "CREATED" | "UPDATED";
+  version: number;
+  visibility: QuestionVisibility;
+  source: string | null;
+  sourceDocument: string | null;
+  sourceVersion: string | null;
+  sourceExam: string | null;
+  importBatch: string | null;
+  sourcePage: number | null;
+  occurredAt: string;
+};
+
+export function getQuestionAudit(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+): Promise<QuestionAuditEntry[]> {
+  return requestApi<QuestionAuditEntry[]>(baseUrl, `/api/v1/questions/${questionId}/audit`, {
+    headers: headers(session, workspaceId),
+  });
+}
+
 export async function searchQuestions(
   baseUrl: string,
   session: LoginSession,
@@ -100,6 +143,7 @@ export async function searchQuestions(
   if (filters.lifecycle) query.set("lifecycle", filters.lifecycle);
   if (filters.quality) query.set("quality", filters.quality);
   if (filters.exposure) query.set("exposure", filters.exposure);
+  if (filters.visibility) query.set("visibility", filters.visibility);
   query.set("page", String(filters.page ?? 0));
   query.set("size", String(filters.size ?? 20));
   const suffix = query.size ? `?${query.toString()}` : "";
