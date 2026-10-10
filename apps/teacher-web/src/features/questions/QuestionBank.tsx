@@ -3,6 +3,7 @@ import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/au
 import { motion } from "framer-motion";
 import {
   createQuestion,
+  getQuestionAudit,
   searchQuestions,
   updateQuestion,
   type CognitiveLevel,
@@ -14,6 +15,8 @@ import {
   type QuestionPage,
   type QuestionLifecycle,
   type QuestionQuality,
+  type QuestionVisibility,
+  type QuestionAuditEntry,
   type SaveQuestionInput,
   type QuestionType,
 } from "./api";
@@ -58,6 +61,13 @@ const exposureNames: Record<QuestionExposure, string> = {
   UNUSED: "Chưa sử dụng",
   USED: "Đã có lượt làm",
 };
+const visibilityNames: Record<QuestionVisibility, string> = {
+  PRIVATE: "Riêng tư",
+  ORGANIZATION: "Tổ chức",
+  PLATFORM: "Nền tảng",
+  LICENSED: "Nội dung cấp phép",
+};
+const userManagedVisibilities: QuestionVisibility[] = ["PRIVATE", "ORGANIZATION", "PLATFORM"];
 const defaultPageSize = 20;
 
 function filtersFromUrl(): QuestionFilters {
@@ -74,6 +84,7 @@ function filtersFromUrl(): QuestionFilters {
     lifecycle: (params.get("lifecycle") as QuestionLifecycle | null) || undefined,
     quality: (params.get("quality") as QuestionQuality | null) || undefined,
     exposure: (params.get("exposure") as QuestionExposure | null) || undefined,
+    visibility: (params.get("visibility") as QuestionVisibility | null) || undefined,
     page: Number.isInteger(page) && page >= 0 ? page : 0,
     size: [20, 50, 100].includes(size) ? size : defaultPageSize,
   };
@@ -89,6 +100,7 @@ function syncFiltersToUrl(filters: QuestionFilters) {
   if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
   if (filters.quality) params.set("quality", filters.quality);
   if (filters.exposure) params.set("exposure", filters.exposure);
+  if (filters.visibility) params.set("visibility", filters.visibility);
   if ((filters.page ?? 0) > 0) params.set("page", String(filters.page));
   if ((filters.size ?? defaultPageSize) !== defaultPageSize)
     params.set("size", String(filters.size));
@@ -280,6 +292,8 @@ function QuestionFiltersForm({
         QuestionLifecycle | undefined,
       quality: (String(form.get("quality") ?? "") || undefined) as QuestionQuality | undefined,
       exposure: (String(form.get("exposure") ?? "") || undefined) as QuestionExposure | undefined,
+      visibility: (String(form.get("visibility") ?? "") || undefined) as
+        QuestionVisibility | undefined,
     });
   }
   const hasAdvancedFilters = Boolean(
@@ -289,7 +303,8 @@ function QuestionFiltersForm({
     filters.cognitiveLevel ||
     filters.lifecycle ||
     filters.quality ||
-    filters.exposure,
+    filters.exposure ||
+    filters.visibility,
   );
   return (
     <form className="border-line bg-paper mt-9 rounded-2xl border p-4 shadow-sm" onSubmit={submit}>
@@ -366,6 +381,13 @@ function QuestionFiltersForm({
             {Object.entries(exposureNames).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect defaultValue={filters.visibility} name="visibility" label="Phạm vi sở hữu">
+            {userManagedVisibilities.map((value) => (
+              <option key={value} value={value}>
+                {visibilityNames[value]}
               </option>
             ))}
           </FilterSelect>
@@ -464,6 +486,7 @@ function QuestionList({
               type="button"
             >
               <div className="flex flex-wrap items-center gap-2">
+                <Badge>{visibilityNames[question.visibility]}</Badge>
                 <Badge>{difficultyNames[question.statistics.difficulty]}</Badge>
                 <CognitiveBadge level={question.cognitiveLevel} />
                 <span className="text-muted ml-auto text-xs">
@@ -547,6 +570,30 @@ function QuestionDetail({
 }) {
   const session = useAuthSession()!.session!;
   const workspace = useActiveWorkspace()!.activeWorkspace!;
+  const [audit, setAudit] = useState<QuestionAuditEntry[]>([]);
+  const [auditError, setAuditError] = useState("");
+  const [auditLoading, setAuditLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    void getQuestionAudit(apiBaseUrl, session, workspace.workspaceId, question.id)
+      .then((items) => {
+        if (active) {
+          setAudit(items);
+          setAuditError("");
+          setAuditLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAudit([]);
+          setAuditError("Không thể tải lịch sử sở hữu và nguồn gốc.");
+          setAuditLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [question.id, session, workspace.workspaceId]);
   return (
     <motion.aside
       key={question.id}
@@ -559,7 +606,7 @@ function QuestionDetail({
           <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">Chi tiết</p>
           <h2 className="mt-2 text-2xl font-bold">Metadata câu hỏi</h2>
         </div>
-        {canAuthor && (
+        {canAuthor && question.authorId === session.user.id && (
           <button
             className="border-line hover:border-brand hover:text-brand cursor-pointer rounded-xl border px-4 py-2 text-sm font-semibold transition"
             onClick={onEdit}
@@ -601,13 +648,55 @@ function QuestionDetail({
         <Metadata label="Thời gian dự kiến" value={formatDuration(question.expectedTimeSeconds)} />
         <Metadata label="Mức độ nhận thức" value={cognitiveNames[question.cognitiveLevel]} />
         <Metadata label="Tác giả" value={question.authorEmail} wide />
+        <Metadata label="Phạm vi sở hữu" value={visibilityNames[question.visibility]} />
+        <Metadata label="Phiên bản" value={`v${question.version}`} />
         <Metadata label="Nguồn" value={question.source || "Không khai báo"} wide />
+        <Metadata label="Tài liệu gốc" value={question.sourceDocument || "Không khai báo"} wide />
+        <Metadata label="Phiên bản nguồn" value={question.sourceVersion || "Không khai báo"} />
+        <Metadata label="Đề thi nguồn" value={question.sourceExam || "Không khai báo"} wide />
+        <Metadata label="Lô nhập" value={question.importBatch || "Không khai báo"} />
+        <Metadata
+          label="Trang"
+          value={question.sourcePage ? String(question.sourcePage) : "Không khai báo"}
+        />
         <Metadata
           label="Khái niệm"
           value={question.concepts.length ? question.concepts.join(", ") : "Chưa gắn khái niệm"}
           wide
         />
       </dl>
+      <p className="text-muted mt-5 text-sm" role="status">
+        {auditLoading
+          ? "Đang tải lịch sử…"
+          : auditError || (audit.length === 0 ? "Chưa có lịch sử." : "")}
+      </p>
+      {audit.length > 0 && (
+        <section className="border-line mt-7 border-t pt-5">
+          <h3 className="font-bold">Lịch sử sở hữu và nguồn gốc</h3>
+          <ol className="mt-3 space-y-2 text-sm">
+            {audit.map((entry) => (
+              <li className="border-line rounded-lg border p-3" key={entry.version}>
+                <strong>v{entry.version}</strong> ·{" "}
+                {entry.action === "CREATED" ? "Tạo" : "Cập nhật"} ·{" "}
+                {visibilityNames[entry.visibility]}
+                <div className="text-muted mt-1">
+                  {new Date(entry.occurredAt).toLocaleString("vi-VN", {
+                    timeZone: "Asia/Ho_Chi_Minh",
+                  })}
+                  {` · ${question.authorEmail}`}
+                </div>
+                <div className="text-muted mt-1">
+                  {entry.sourceDocument || "Không có tài liệu"}
+                  {entry.source ? ` · ${entry.source}` : ""}
+                  {entry.sourceExam ? ` · ${entry.sourceExam}` : ""}
+                  {entry.sourcePage ? ` · trang ${entry.sourcePage}` : ""}
+                  {entry.importBatch ? ` · lô ${entry.importBatch}` : ""}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
     </motion.aside>
   );
 }
@@ -654,7 +743,14 @@ function QuestionEditor({
       expectedTimeSeconds: Number(form.get("expectedTimeSeconds")),
       cognitiveLevel: String(form.get("cognitiveLevel")) as CognitiveLevel,
       lifecycle: String(form.get("lifecycle")) as QuestionLifecycle,
+      visibility: String(form.get("visibility")) as QuestionVisibility,
       source: String(form.get("source") ?? ""),
+      sourceDocument: String(form.get("sourceDocument") ?? ""),
+      sourceVersion: String(form.get("sourceVersion") ?? ""),
+      sourceExam: String(form.get("sourceExam") ?? ""),
+      importBatch: String(form.get("importBatch") ?? ""),
+      sourcePage: form.get("sourcePage") ? Number(form.get("sourcePage")) : null,
+      expectedVersion: initial?.version,
       concepts: String(form.get("concepts") ?? "")
         .split(",")
         .map((value) => value.trim())
@@ -809,6 +905,66 @@ function QuestionEditor({
           placeholder="Tên đề, sách, tài liệu hoặc đường dẫn tham khảo"
         />
       </Field>
+      <Field label="Phạm vi sở hữu" required>
+        <select
+          className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
+          defaultValue={initial?.visibility ?? "PRIVATE"}
+          name="visibility"
+        >
+          {userManagedVisibilities.map((value) => (
+            <option key={value} value={value}>
+              {visibilityNames[value]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Tài liệu gốc">
+          <input
+            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={initial?.sourceDocument ?? ""}
+            maxLength={500}
+            name="sourceDocument"
+            placeholder="Tên hoặc mã tài liệu"
+          />
+        </Field>
+        <Field label="Phiên bản nguồn">
+          <input
+            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={initial?.sourceVersion ?? ""}
+            maxLength={200}
+            name="sourceVersion"
+            placeholder="Ví dụ: 2026.1 hoặc SHA-256"
+          />
+        </Field>
+        <Field label="Đề thi nguồn">
+          <input
+            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={initial?.sourceExam ?? ""}
+            maxLength={500}
+            name="sourceExam"
+            placeholder="Tên hoặc mã đề"
+          />
+        </Field>
+        <Field label="Lô nhập">
+          <input
+            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={initial?.importBatch ?? ""}
+            maxLength={200}
+            name="importBatch"
+            placeholder="Mã lô nhập"
+          />
+        </Field>
+        <Field label="Trang">
+          <input
+            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={initial?.sourcePage ?? ""}
+            min={1}
+            name="sourcePage"
+            type="number"
+          />
+        </Field>
+      </div>
       <Field label="Khái niệm" hint="Phân tách tối đa 12 khái niệm bằng dấu phẩy.">
         <input
           className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"

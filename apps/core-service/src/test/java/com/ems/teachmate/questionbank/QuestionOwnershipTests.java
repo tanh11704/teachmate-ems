@@ -1,0 +1,208 @@
+package com.ems.teachmate.questionbank;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+import com.ems.teachmate.identity.application.port.out.AccountStore;
+import com.ems.teachmate.identity.application.port.out.RbacStore;
+import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
+import com.ems.teachmate.questionbank.application.port.out.*;
+import com.ems.teachmate.questionbank.application.service.QuestionMetadataService;
+import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
+import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibilityException;
+import com.ems.teachmate.questionbank.domain.model.*;
+import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
+import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
+
+class QuestionOwnershipTests {
+  private final QuestionStore questions = mock(QuestionStore.class);
+  private final QuestionAuditStore audit = mock(QuestionAuditStore.class);
+  private final RbacStore rbac = mock(RbacStore.class);
+  private final TenantContext owner =
+      new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test");
+  private final TenantContext peer = new TenantContext(owner.tenantId(), UUID.randomUUID(), "test");
+  private final QuestionMetadataService service =
+      new QuestionMetadataService(
+          questions,
+          mock(AccountStore.class),
+          rbac,
+          mock(QuestionStatisticsStore.class),
+          new QuestionDifficultyPolicyV1(30, 0.4, 0.7),
+          audit);
+
+  @BeforeEach
+  void permissions() {
+    when(rbac.hasEffectivePermission(any(), any(), any())).thenReturn(true);
+    when(questions.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+  }
+
+  @Test
+  void privateDetailsAndAuditAreHiddenFromPeers() {
+    var question = question(QuestionVisibility.PRIVATE);
+    when(questions.findById(owner.tenantId(), question.id())).thenReturn(Optional.of(question));
+    assertThatThrownBy(() -> service.get(peer, question.id()))
+        .isInstanceOf(QuestionNotFoundException.class);
+    assertThatThrownBy(() -> service.audit(peer, question.id()))
+        .isInstanceOf(QuestionNotFoundException.class);
+    verifyNoInteractions(audit);
+    assertThat(service.get(owner, question.id()).id()).isEqualTo(question.id());
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = QuestionVisibility.class,
+      names = {"ORGANIZATION", "PLATFORM"})
+  void sharedReferencesAreReadableButOnlyAuthorCanEdit(QuestionVisibility visibility) {
+    var question = question(visibility);
+    when(questions.findById(owner.tenantId(), question.id())).thenReturn(Optional.of(question));
+    when(questions.findForUpdate(owner.tenantId(), question.id()))
+        .thenReturn(Optional.of(question));
+    assertThat(service.get(peer, question.id()).visibility()).isEqualTo(visibility);
+    assertThatThrownBy(() -> service.update(command(peer, question.id(), visibility)))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    verify(questions, never()).save(any());
+    verifyNoInteractions(audit);
+  }
+
+  @Test
+  void licensedContentIsHiddenWithoutMarketplaceEntitlementAndCannotBeSelfAssigned() {
+    var question = question(QuestionVisibility.LICENSED);
+    when(questions.findById(owner.tenantId(), question.id())).thenReturn(Optional.of(question));
+    assertThatThrownBy(() -> service.get(owner, question.id()))
+        .isInstanceOf(QuestionNotFoundException.class);
+    assertThatThrownBy(() -> service.create(command(owner, null, QuestionVisibility.LICENSED)))
+        .isInstanceOf(UnsupportedQuestionVisibilityException.class);
+    verify(questions, never()).save(any());
+  }
+
+  @Test
+  void staleUpdateIsRejectedWithoutSavingOrAuditing() {
+    var question = question(QuestionVisibility.PRIVATE);
+    when(questions.findForUpdate(owner.tenantId(), question.id()))
+        .thenReturn(Optional.of(question));
+    var stale = command(owner, question.id(), QuestionVisibility.PRIVATE, question.version() - 1);
+    assertThatThrownBy(() -> service.update(stale))
+        .isInstanceOf(QuestionVersionConflictException.class);
+    verify(questions, never()).save(any());
+    verifyNoInteractions(audit);
+  }
+
+  @Test
+  void searchCarriesAccountAndWorkspaceBoundariesBeforePagination() {
+    when(questions.search(any())).thenReturn(new QuestionPage(List.of(), 0, 20, 0, 0, false));
+    service.search(
+        peer, null, null, null, null, null, null, null, null, QuestionVisibility.PRIVATE, 0, 20);
+    var criteria = ArgumentCaptor.forClass(QuestionSearchCriteria.class);
+    verify(questions).search(criteria.capture());
+    assertThat(criteria.getValue().accountId()).isEqualTo(peer.accountId());
+    assertThat(criteria.getValue().workspaceId()).isEqualTo(owner.tenantId());
+    assertThat(criteria.getValue().visibility()).isEqualTo(QuestionVisibility.PRIVATE);
+  }
+
+  @Test
+  void savesNormalizedProvenanceAndAuditAtSuccessiveVersions() {
+    var created = service.create(command(owner, null, null));
+    assertThat(created.visibility()).isEqualTo(QuestionVisibility.PRIVATE);
+    assertThat(created.version()).isEqualTo(1);
+    assertThat(created.sourceDocument()).isEqualTo("Document");
+    var snapshot = ArgumentCaptor.forClass(Question.class);
+    verify(audit).append(snapshot.capture(), eq(owner.accountId()), eq("CREATED"));
+    var existing = snapshot.getValue();
+    when(questions.findForUpdate(owner.tenantId(), existing.id()))
+        .thenReturn(Optional.of(existing));
+    var updated = service.update(command(owner, existing.id(), QuestionVisibility.ORGANIZATION));
+    assertThat(updated.version()).isEqualTo(2);
+    assertThat(updated.visibility()).isEqualTo(QuestionVisibility.ORGANIZATION);
+    assertThat(updated.authorId()).isEqualTo(owner.accountId());
+    assertThat(updated.sourceExam()).isEqualTo("Exam");
+    assertThat(updated.importBatch()).isEqualTo("Batch");
+    assertThat(updated.sourcePage()).isEqualTo(7);
+    verify(audit).append(snapshot.capture(), eq(owner.accountId()), eq("UPDATED"));
+    assertThat(snapshot.getValue().version()).isEqualTo(2);
+    assertThat(existing.version()).isEqualTo(1);
+  }
+
+  @Test
+  void deniedPermissionPreventsReadsWritesAndAudit() {
+    when(rbac.hasEffectivePermission(any(), any(), any())).thenReturn(false);
+    assertThatThrownBy(() -> service.create(command(owner, null, QuestionVisibility.PRIVATE)))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    assertThatThrownBy(() -> service.audit(owner, UUID.randomUUID()))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    verifyNoInteractions(questions, audit);
+  }
+
+  private Question question(QuestionVisibility visibility) {
+    var now = Instant.now();
+    return new Question(
+        UUID.randomUUID(),
+        owner.tenantId(),
+        owner.accountId(),
+        "Content",
+        QuestionType.ESSAY,
+        List.of(),
+        null,
+        null,
+        "Guide",
+        "Subject",
+        60,
+        CognitiveLevel.NHAN_BIET,
+        QuestionLifecycle.DRAFT,
+        visibility,
+        "Source",
+        "Document",
+        "source-v1",
+        "Exam",
+        "Batch",
+        7,
+        1,
+        List.of(),
+        now,
+        now);
+  }
+
+  private SaveQuestionCommand command(
+      TenantContext tenant, UUID id, QuestionVisibility visibility) {
+    return command(tenant, id, visibility, id == null ? null : 1);
+  }
+
+  private SaveQuestionCommand command(
+      TenantContext tenant, UUID id, QuestionVisibility visibility, Integer expectedVersion) {
+    return new SaveQuestionCommand(
+        tenant,
+        id,
+        "Content",
+        QuestionType.ESSAY,
+        List.of(),
+        null,
+        null,
+        "Guide",
+        "Subject",
+        60,
+        CognitiveLevel.NHAN_BIET,
+        QuestionLifecycle.DRAFT,
+        visibility,
+        " Source ",
+        " Document ",
+        " source-v1 ",
+        " Exam ",
+        " Batch ",
+        7,
+        expectedVersion,
+        List.of());
+  }
+}

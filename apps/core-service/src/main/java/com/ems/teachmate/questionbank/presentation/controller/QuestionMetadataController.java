@@ -2,6 +2,7 @@ package com.ems.teachmate.questionbank.presentation.controller;
 
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
+import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.domain.model.AnswerItem;
@@ -11,6 +12,7 @@ import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
 import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
+import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -53,6 +55,7 @@ public class QuestionMetadataController {
       @RequestParam(required = false) QuestionLifecycle lifecycle,
       @RequestParam(required = false) QuestionQuality quality,
       @RequestParam(required = false) QuestionExposure exposure,
+      @RequestParam(required = false) QuestionVisibility visibility,
       @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
     return questions.search(
@@ -65,6 +68,7 @@ public class QuestionMetadataController {
         lifecycle,
         quality,
         exposure,
+        visibility,
         page,
         size);
   }
@@ -74,6 +78,13 @@ public class QuestionMetadataController {
   QuestionView get(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID questionId) {
     return questions.get(tenant, questionId);
+  }
+
+  @GetMapping("/{questionId}/audit")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
+  List<QuestionAuditView> audit(
+      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID questionId) {
+    return questions.audit(tenant, questionId);
   }
 
   @PostMapping
@@ -105,7 +116,14 @@ public class QuestionMetadataController {
       @Min(10) @Max(7200) int expectedTimeSeconds,
       @NotNull CognitiveLevel cognitiveLevel,
       QuestionLifecycle lifecycle,
+      QuestionVisibility visibility,
       @Size(max = 500) String source,
+      @Size(max = 500) String sourceDocument,
+      @Size(max = 200) String sourceVersion,
+      @Size(max = 500) String sourceExam,
+      @Size(max = 200) String importBatch,
+      @Min(1) Integer sourcePage,
+      @Min(1) Integer expectedVersion,
       @Size(max = 12) List<@NotBlank @Size(max = 120) String> concepts) {
     SaveQuestionCommand command(TenantContext tenant, UUID questionId) {
       return new SaveQuestionCommand(
@@ -123,7 +141,14 @@ public class QuestionMetadataController {
           expectedTimeSeconds,
           cognitiveLevel,
           lifecycle,
+          visibility,
           source,
+          sourceDocument,
+          sourceVersion,
+          sourceExam,
+          importBatch,
+          sourcePage,
+          expectedVersion,
           concepts == null ? List.of() : concepts);
     }
   }

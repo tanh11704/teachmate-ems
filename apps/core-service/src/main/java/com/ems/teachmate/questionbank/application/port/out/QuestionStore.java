@@ -9,5 +9,7 @@ public interface QuestionStore {
 
   Optional<Question> findById(UUID workspaceId, UUID questionId);
 
+  Optional<Question> findForUpdate(UUID workspaceId, UUID questionId);
+
   QuestionPage search(QuestionSearchCriteria criteria);
 }

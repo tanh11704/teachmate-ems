@@ -9,6 +9,7 @@ import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
 import com.ems.teachmate.questionbank.domain.model.QuestionStatistics;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
+import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
 import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
 import java.time.Instant;
 import java.util.List;
@@ -31,7 +32,14 @@ public record QuestionView(
     QuestionLifecycle lifecycle,
     QuestionQuality quality,
     QuestionExposure exposure,
+    QuestionVisibility visibility,
     String source,
+    String sourceDocument,
+    String sourceVersion,
+    String sourceExam,
+    String importBatch,
+    Integer sourcePage,
+    int version,
     List<String> concepts,
     StatisticsView statistics,
     Instant createdAt,
@@ -62,7 +70,14 @@ public record QuestionView(
         statistics == null || statistics.sampleSize() == 0
             ? QuestionExposure.UNUSED
             : QuestionExposure.USED,
+        question.visibility(),
         question.source(),
+        question.sourceDocument(),
+        question.sourceVersion(),
+        question.sourceExam(),
+        question.importBatch(),
+        question.sourcePage(),
+        question.version(),
         question.concepts(),
         StatisticsView.from(statistics, policy),
         question.createdAt(),
