@@ -32,6 +32,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 ## Process
 
 - [Working agreement — Jira, DoR/DoD](process/working-agreement.md)
+- [Decision register — Jira backlog](process/decision-register.md)
 
 ## Quality
 
