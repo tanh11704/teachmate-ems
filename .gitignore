@@ -8,3 +8,8 @@ node_modules/
 dist/
 coverage/
 *.log
+
+.agents
+
+/AGENTS.md
+/CLAUDE.md
