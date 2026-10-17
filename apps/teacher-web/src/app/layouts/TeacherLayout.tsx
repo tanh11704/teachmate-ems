@@ -125,6 +125,7 @@ function TeacherNavigation({
   const links = [
     { label: "Tổng quan", to: "/", end: true },
     { label: "Lớp học", to: "/classrooms" },
+    { label: "Chẩn đoán", to: "/diagnostics" },
     { label: "Tổ chức", to: "/organization" },
     ...(canReadMembers ? [{ label: "Thành viên", to: "/members" }] : []),
     ...(canReadQuestions ? [{ label: "Ngân hàng câu hỏi", to: "/questions" }] : []),

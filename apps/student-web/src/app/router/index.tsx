@@ -1,4 +1,5 @@
 import {
+  ActiveWorkspaceProvider,
   AuthorizationCallback,
   AuthProvider,
   CentralAuthRedirect,
@@ -8,6 +9,7 @@ import {
 } from "@teachmate/auth/react";
 import { motion } from "framer-motion";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { StudentDiagnostics } from "../../features/diagnostics/StudentDiagnostics";
 import { StudentLayout } from "../layouts/StudentLayout";
 
 function Dashboard() {
@@ -40,22 +42,25 @@ export function AppRouter() {
       googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
       workspace="STUDENT"
     >
-      <BrowserRouter>
-        <Routes>
-          <Route
-            path="/login"
-            element={<CentralAuthRedirect authUrl={authWebUrl} path="login" />}
-          />
-          <Route
-            path="/register"
-            element={<CentralAuthRedirect authUrl={authWebUrl} path="register" />}
-          />
-          <Route path="/auth/callback" element={<AuthorizationCallback />} />
-          <Route element={<ProtectedLayout />}>
-            <Route index element={<Dashboard />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+      <ActiveWorkspaceProvider portal="STUDENT">
+        <BrowserRouter>
+          <Routes>
+            <Route
+              path="/login"
+              element={<CentralAuthRedirect authUrl={authWebUrl} path="login" />}
+            />
+            <Route
+              path="/register"
+              element={<CentralAuthRedirect authUrl={authWebUrl} path="register" />}
+            />
+            <Route path="/auth/callback" element={<AuthorizationCallback />} />
+            <Route element={<ProtectedLayout />}>
+              <Route index element={<Dashboard />} />
+              <Route path="diagnostics" element={<StudentDiagnostics />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </ActiveWorkspaceProvider>
     </AuthProvider>
   );
 }

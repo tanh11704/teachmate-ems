@@ -1,9 +1,10 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { AccountAvatarButton } from "@teachmate/auth/react";
+import { AccountAvatarButton, useActiveWorkspace } from "@teachmate/auth/react";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
 export function StudentLayout() {
+  const workspace = useActiveWorkspace()?.activeWorkspace;
   return (
     <div className="bg-app text-ink min-h-screen">
       <header className="border-line mx-auto flex max-w-6xl items-center justify-between border-b px-6 py-5">
@@ -24,7 +25,9 @@ export function StudentLayout() {
           >
             Hôm nay
           </NavLink>
-          <span className="text-muted rounded-md px-4 py-2">Bài tập</span>
+          <NavLink to="/diagnostics" className="text-muted rounded-md px-4 py-2">
+            Chẩn đoán
+          </NavLink>
           <span className="text-muted rounded-md px-4 py-2">Tiến độ</span>
           <button
             className="border-line bg-paper text-muted cursor-pointer rounded-md border px-4 py-2 font-semibold"
@@ -36,7 +39,7 @@ export function StudentLayout() {
         </nav>
       </header>
       <main className="grid min-h-[calc(100vh-90px)] place-items-center p-6">
-        <Outlet />
+        <Outlet key={workspace?.workspaceId ?? "no-workspace"} />
       </main>
     </div>
   );

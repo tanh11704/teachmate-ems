@@ -10,6 +10,7 @@ import {
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { TeacherClassrooms } from "../../features/classrooms/TeacherClassrooms";
+import { TeacherDiagnostics } from "../../features/diagnostics/TeacherDiagnostics";
 import { OrganizationMembers } from "../../features/members/OrganizationMembers";
 import { OrganizationProfileManager } from "../../features/organization/OrganizationProfileManager";
 import { TeacherLayout } from "../layouts/TeacherLayout";
@@ -41,6 +42,7 @@ export function AppRouter() {
             <Route path="/auth/callback" element={<AuthorizationCallback />} />
             <Route element={<ProtectedLayout />}>
               <Route index element={<TeacherClassrooms />} />
+              <Route path="diagnostics" element={<TeacherDiagnostics />} />
               <Route path="classrooms" element={<TeacherClassrooms />} />
               <Route path="organization" element={<OrganizationProfileManager />} />
               <Route path="members" element={<OrganizationMembers />} />

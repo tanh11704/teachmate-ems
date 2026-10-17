@@ -522,3 +522,166 @@ cases:
       status: 200
       mediaType: image/png
       body: "{{PNG_BINARY}}"
+  - name: listDiagnostics optional classroom diagnostic
+    operationId: listDiagnostics
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/DiagnosticController.java
+      symbol: "List<View> list"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { correlationId: diagnostic-test, timestamp: "2026-10-06T00:00:00Z" }
+        data: []
+  - name: startDiagnostic optional classroom diagnostic
+    operationId: startDiagnostic
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/DiagnosticController.java
+      symbol: "View start"
+    request:
+      mediaType: application/json
+      body:
+        classroomId: 44444444-4444-4444-8444-444444444444
+        studentEmail: student@example.test
+        subject: Toán
+        concepts: [Hàm số]
+        scopeConfirmed: true
+        questionIds:
+          [
+            11111111-1111-4111-8111-111111111111,
+            11111111-1111-4111-8111-111111111112,
+            11111111-1111-4111-8111-111111111113,
+          ]
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Thành công.
+        meta: { correlationId: diagnostic-test, timestamp: "2026-10-06T00:00:00Z" }
+        data:
+          id: 22222222-2222-4222-8222-222222222222
+          studentId: 33333333-3333-4333-8333-333333333333
+          studentEmail: student@example.test
+          subject: Toán
+          concepts: [Hàm số]
+          items:
+            - &diagnosticExampleQuestion
+              id: 11111111-1111-4111-8111-111111111111
+              content: Giá trị của hàm số tại x = 0?
+              concepts: [Hàm số]
+              options:
+                - { key: A, content: "0" }
+                - { key: B, content: "1" }
+                - { key: C, content: "2" }
+                - { key: D, content: "3" }
+            - id: 11111111-1111-4111-8111-111111111112
+              content: Giá trị của hàm số tại x = 0?
+              concepts: [Hàm số]
+              options:
+                - { key: A, content: "0" }
+                - { key: B, content: "1" }
+                - { key: C, content: "2" }
+                - { key: D, content: "3" }
+            - id: 11111111-1111-4111-8111-111111111113
+              content: Giá trị của hàm số tại x = 0?
+              concepts: [Hàm số]
+              options:
+                - { key: A, content: "0" }
+                - { key: B, content: "1" }
+                - { key: C, content: "2" }
+                - { key: D, content: "3" }
+          classroomId: 44444444-4444-4444-8444-444444444444
+          scopeConfirmedBy: 55555555-5555-4555-8555-555555555555
+          scopeConfirmedAt: "2026-10-06T00:00:00Z"
+          evidence: [{ concept: Hàm số, samples: 0, correct: 0, reviewQuestionIds: [] }]
+          createdAt: "2026-10-06T00:00:00Z"
+          completedAt: null
+  - name: submitDiagnostic optional classroom diagnostic
+    operationId: submitDiagnostic
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/DiagnosticController.java
+      symbol: "View submit"
+    request:
+      mediaType: application/json
+      body:
+        answers:
+          "11111111-1111-4111-8111-111111111111": A
+          "11111111-1111-4111-8111-111111111112": A
+          "11111111-1111-4111-8111-111111111113": A
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { correlationId: diagnostic-test, timestamp: "2026-10-06T00:00:00Z" }
+        data:
+          id: 22222222-2222-4222-8222-222222222222
+          studentId: 33333333-3333-4333-8333-333333333333
+          studentEmail: student@example.test
+          subject: Toán
+          concepts: [Hàm số]
+          items:
+            - *diagnosticExampleQuestion
+            - id: 11111111-1111-4111-8111-111111111112
+              content: Giá trị của hàm số tại x = 0?
+              concepts: [Hàm số]
+              options:
+                - { key: A, content: "0" }
+                - { key: B, content: "1" }
+                - { key: C, content: "2" }
+                - { key: D, content: "3" }
+            - id: 11111111-1111-4111-8111-111111111113
+              content: Giá trị của hàm số tại x = 0?
+              concepts: [Hàm số]
+              options:
+                - { key: A, content: "0" }
+                - { key: B, content: "1" }
+                - { key: C, content: "2" }
+                - { key: D, content: "3" }
+          classroomId: 44444444-4444-4444-8444-444444444444
+          scopeConfirmedBy: 55555555-5555-4555-8555-555555555555
+          scopeConfirmedAt: "2026-10-06T00:00:00Z"
+          evidence: [{ concept: Hàm số, samples: 3, correct: 3, reviewQuestionIds: [] }]
+          createdAt: "2026-10-06T00:00:00Z"
+          completedAt: "2026-10-06T00:05:00Z"
+  - name: diagnostic context honestly reports enrollment integration pending
+    operationId: getDiagnosticContext
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/DiagnosticController.java
+      symbol: "DiagnosticContext context"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { correlationId: diagnostic-test, timestamp: "2026-10-17T00:00:00Z" }
+        data:
+          {
+            assignmentAvailable: false,
+            unavailableReason: ENROLLMENT_INTEGRATION_PENDING,
+            classrooms: [],
+          }
+  - name: assignment cannot assume enrollment from workspace membership
+    operationId: startDiagnostic
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/application/service/DiagnosticService.java
+      symbol: "requireEnrollmentIntegration()"
+    response:
+      status: 503
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/enrollment_integration_pending
+        title: Không thể thực hiện chẩn đoán
+        status: 503
+        code: ENROLLMENT_INTEGRATION_PENDING
+        correlationId: diagnostic-test
+        detail: Chức năng xác thực học sinh tham gia lớp chưa sẵn sàng.

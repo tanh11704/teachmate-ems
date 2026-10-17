@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.8.0
+  version: 0.9.0
   description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
@@ -791,6 +791,90 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /diagnostics/context:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    get:
+      operationId: getDiagnosticContext
+      summary: List classes created by the current active teacher and report assignment availability
+      description: PARTIAL until TM-37 supplies a live ClassroomEnrollmentQuery implementation. Never assumes enrollment from workspace membership.
+      tags: [Diagnostics]
+      responses:
+        "200": { $ref: "#/components/responses/DiagnosticContext" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /diagnostics:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    get:
+      operationId: listDiagnostics
+      summary: List authorized classroom diagnostics; students only see their own
+      tags: [Diagnostics]
+      responses:
+        "200": { $ref: "#/components/responses/DiagnosticList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: startDiagnostic
+      summary: Optionally assign teacher-selected questions within confirmed taught concepts
+      tags: [Diagnostics]
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartDiagnosticRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/Diagnostic" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /diagnostics/{id}/submissions:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: submitDiagnostic
+      summary: Submit all answers as the assigned student
+      tags: [Diagnostics]
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubmitDiagnosticRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Diagnostic" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
   /questions:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -1085,6 +1169,102 @@ components:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    DiagnosticContext:
+      type: object
+      additionalProperties: false
+      required: [assignmentAvailable, unavailableReason, classrooms]
+      properties:
+        assignmentAvailable: { type: boolean }
+        unavailableReason: { type: [string, "null"], enum: [ENROLLMENT_INTEGRATION_PENDING, null] }
+        classrooms: { type: array, items: { $ref: "#/components/schemas/Classroom" } }
+    StartDiagnosticRequest:
+      type: object
+      additionalProperties: false
+      required: [classroomId, studentEmail, subject, concepts, scopeConfirmed, questionIds]
+      properties:
+        classroomId: { type: string, format: uuid }
+        scopeConfirmed: { type: boolean, const: true }
+        questionIds:
+          type: array
+          minItems: 1
+          maxItems: 36
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        studentEmail: { type: string, format: email, maxLength: 254 }
+        subject: { type: string, minLength: 1, maxLength: 120 }
+        concepts:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items: { type: string, minLength: 1, maxLength: 120 }
+    SubmitDiagnosticRequest:
+      type: object
+      required: [answers]
+      properties:
+        answers:
+          type: object
+          minProperties: 1
+          maxProperties: 36
+          propertyNames: { type: string, format: uuid }
+          additionalProperties: { type: string, enum: [A, B, C, D] }
+    DiagnosticItem:
+      type: object
+      additionalProperties: false
+      required: [id, content, concepts, options]
+      properties:
+        id: { type: string, format: uuid }
+        content: { type: string }
+        concepts: { type: array, items: { type: string } }
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, content]
+            properties:
+              key: { type: string, enum: [A, B, C, D] }
+              content: { type: string }
+    Diagnostic:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          classroomId,
+          studentId,
+          subject,
+          concepts,
+          scopeConfirmedBy,
+          scopeConfirmedAt,
+          items,
+          evidence,
+          createdAt,
+          completedAt,
+        ]
+      description: Observations within this optional assignment only; no maturity, confidence or personalization eligibility is inferred.
+      properties:
+        id: { type: string, format: uuid }
+        classroomId: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        studentEmail: { type: string, format: email }
+        subject: { type: string }
+        concepts: { type: array, items: { type: string } }
+        scopeConfirmedBy: { type: string, format: uuid }
+        scopeConfirmedAt: { type: string, format: date-time }
+        items: { type: array, items: { $ref: "#/components/schemas/DiagnosticItem" } }
+        evidence:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [concept, samples, correct, reviewQuestionIds]
+            properties:
+              concept: { type: string }
+              samples: { type: integer, minimum: 0 }
+              correct: { type: integer, minimum: 0 }
+              reviewQuestionIds: { type: array, items: { type: string, format: uuid } }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: [string, "null"], format: date-time }
     ApiMeta:
       type: object
       additionalProperties: false
@@ -1854,3 +2034,41 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    Diagnostic:
+      description: Optional scoped diagnostic observations.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Diagnostic" }
+    DiagnosticList:
+      description: Optional scoped diagnostic observations.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Diagnostic" }
+    DiagnosticContext:
+      description: Authorized classroom choices and availability of live enrollment verification.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/DiagnosticContext" }
