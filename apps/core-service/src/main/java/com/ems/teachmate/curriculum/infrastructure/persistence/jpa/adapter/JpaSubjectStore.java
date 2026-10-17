@@ -13,9 +13,9 @@ import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -24,7 +24,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 class JpaSubjectStore implements SubjectStore {
-  private static final String UNIQUE_NAME = "uq_subjects_workspace_name_grade_framework";
+  private static final Set<String> UNIQUE_NAME =
+      Set.of("uq_subjects_workspace_name_grade_framework");
   private final JpaSubjectRepository repository;
   private final SubjectMapper mapper;
 
@@ -78,15 +79,9 @@ class JpaSubjectStore implements SubjectStore {
     try {
       return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(subject)));
     } catch (DataIntegrityViolationException exception) {
-      if (UNIQUE_NAME.equals(constraintName(exception)))
+      if (CurriculumConstraints.violates(exception, UNIQUE_NAME))
         throw new InvalidCurriculumDataException(CurriculumErrorCode.NAME_DUPLICATE, "/name");
       throw exception;
     }
-  }
-
-  private static String constraintName(DataIntegrityViolationException exception) {
-    return exception.getCause() instanceof ConstraintViolationException violation
-        ? violation.getConstraintName()
-        : null;
   }
 }
