@@ -29,8 +29,13 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Shared profile media](engineering/shared-profile-media.md)
 - [Question metadata](engineering/question-metadata.md)
 
+## Process
+
+- [Working agreement — Jira, DoR/DoD](process/working-agreement.md)
+
 ## Quality
 
+- [Sprint 1 report — Jira/code review, 17/10/2026](quality/sprint-1-report-2026-10-17.md)
 - [Test, security and performance strategy](quality/test-security-performance.md)
 - [Security regression tests](quality/security-regression-tests.md)
 - [Contract test suite](quality/contract-test-suite.md)
