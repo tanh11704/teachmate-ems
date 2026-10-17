@@ -22,14 +22,18 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class JwtTokenIssuer implements TokenIssuer {
+  static final String SESSION_CLAIM = "sid";
+
   private final JwtEncoder encoder;
+  private final Clock clock;
 
   @Override
   public IssuedToken issue(
       Account account,
+      UUID sessionId,
       List<Membership> memberships,
       Map<UUID, Set<String>> permissionsByWorkspace) {
-    Instant now = Clock.systemUTC().instant();
+    Instant now = clock.instant();
     Instant expiresAt = now.plus(Duration.ofMinutes(15));
     LinkedHashMap<String, List<String>> scopedPermissions =
         new LinkedHashMap<String, List<String>>();
@@ -46,6 +50,7 @@ class JwtTokenIssuer implements TokenIssuer {
             .issuedAt(now)
             .expiresAt(expiresAt)
             .id(UUID.randomUUID().toString())
+            .claim(SESSION_CLAIM, sessionId.toString())
             .claim(
                 "memberships",
                 memberships.stream().map(Membership::workspaceId).map(UUID::toString).toList())

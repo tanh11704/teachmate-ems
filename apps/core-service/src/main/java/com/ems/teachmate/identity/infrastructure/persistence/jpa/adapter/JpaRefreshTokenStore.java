@@ -2,6 +2,7 @@ package com.ems.teachmate.identity.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.identity.application.port.out.RefreshTokenStore;
 import com.ems.teachmate.identity.domain.exception.RefreshTokenConcurrencyException;
+import com.ems.teachmate.identity.domain.model.AccountStatus;
 import com.ems.teachmate.identity.domain.model.RefreshToken;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.mapper.RefreshTokenMapper;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaRefreshTokenRepository;
@@ -36,5 +37,10 @@ class JpaRefreshTokenStore implements RefreshTokenStore {
   @Override
   public void revokeFamily(UUID familyId, Instant revokedAt) {
     repository.revokeFamily(familyId, revokedAt);
+  }
+
+  @Override
+  public boolean isSessionActive(UUID familyId, UUID accountId) {
+    return repository.isSessionActive(familyId, accountId, AccountStatus.ACTIVE);
   }
 }

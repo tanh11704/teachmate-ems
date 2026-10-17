@@ -78,6 +78,7 @@ teachmate:
       bucket: ${MINIO_MEDIA_BUCKET:teachmate-profile-media}
   auth:
     refresh-token-ttl: ${AUTH_REFRESH_TOKEN_TTL:P30D}
+    refresh-reuse-grace: ${AUTH_REFRESH_REUSE_GRACE:PT10S}
     refresh-cookie:
       name: ${AUTH_REFRESH_COOKIE_NAME:teachmate_refresh}
       secure: ${AUTH_REFRESH_COOKIE_SECURE:true}

@@ -32,12 +32,12 @@ class AuthExceptionHandler {
 
   @ExceptionHandler(RefreshTokenConcurrencyException.class)
   ResponseEntity<ProblemDetail> refreshTokenConcurrency(HttpServletResponse response) {
-    response.addHeader(HttpHeaders.SET_COOKIE, refreshCookies.clear().toString());
+    // Không xóa cookie: request song song vừa thắng đã gửi cookie mới cho trình duyệt.
     return problem(
         HttpStatus.CONFLICT,
         "REFRESH_TOKEN_CONCURRENTLY_USED",
         "Phiên đăng nhập đã được làm mới",
-        "Một yêu cầu khác vừa sử dụng refresh token này. Vui lòng đăng nhập lại.",
+        "Một yêu cầu khác vừa làm mới phiên này. Vui lòng thử lại.",
         response);
   }
 
