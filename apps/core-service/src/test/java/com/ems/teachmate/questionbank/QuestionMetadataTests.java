@@ -6,11 +6,14 @@ import com.ems.teachmate.TestcontainersConfiguration;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.Builder;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Import(TestcontainersConfiguration.class)
@@ -35,9 +39,9 @@ class QuestionMetadataTests {
 
   @Test
   void teacherCanCreateSearchViewAndUpdateQuestionMetadata() throws Exception {
-    var email = "question-author-" + UUID.randomUUID() + "@example.test";
-    var teacher = registerTeacher(email);
-    var created =
+    String email = "question-author-" + UUID.randomUUID() + "@example.test";
+    Session teacher = registerTeacher(email);
+    HttpResponse<String> created =
         send(
             "POST",
             "/api/v1/questions",
@@ -53,8 +57,8 @@ class QuestionMetadataTests {
             teacher);
 
     assertThat(created.statusCode()).isEqualTo(201);
-    var question = json.readTree(created.body()).path("data");
-    var questionId = question.path("id").asString();
+    JsonNode question = json.readTree(created.body()).path("data");
+    String questionId = question.path("id").asString();
     assertThat(question.path("workspaceId").asString()).isEqualTo(teacher.tenantId());
     assertThat(question.path("authorEmail").asString()).isEqualTo(email);
     assertThat(question.path("content").asString()).isEqualTo("Đạo hàm của x² là gì?");
@@ -75,14 +79,14 @@ class QuestionMetadataTests {
         .isEqualTo("INSUFFICIENT_DATA");
     assertThat(question.path("statistics").path("sampleSize").asInt()).isZero();
 
-    var search =
+    HttpResponse<String> search =
         send(
             "GET",
             "/api/v1/questions?q=%C4%91%E1%BA%A1o&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PLATFORM",
             null,
             teacher);
     assertThat(search.statusCode()).isEqualTo(200);
-    var page = json.readTree(search.body()).path("data");
+    JsonNode page = json.readTree(search.body()).path("data");
     assertThat(page.path("items").size()).isEqualTo(1);
     assertThat(page.path("totalItems").asLong()).isEqualTo(1);
     assertThat(page.path("page").asInt()).isZero();
@@ -95,7 +99,7 @@ class QuestionMetadataTests {
         VALUES (?::uuid, 30, 10, 0.333333, 0.333333, now())
         """,
         questionId);
-    var empiricalSearch =
+    HttpResponse<String> empiricalSearch =
         send(
             "GET",
             "/api/v1/questions?difficulty=HARD&quality=SUFFICIENT_SAMPLE&exposure=USED",
@@ -105,7 +109,7 @@ class QuestionMetadataTests {
     assertThat(json.readTree(empiricalSearch.body()).path("data").path("items").size())
         .isEqualTo(1);
 
-    var updated =
+    HttpResponse<String> updated =
         send(
             "PATCH",
             "/api/v1/questions/" + questionId,
@@ -122,22 +126,23 @@ class QuestionMetadataTests {
         .isEqualTo(email);
     assertThat(json.readTree(updated.body()).path("data").path("version").asInt()).isEqualTo(2);
 
-    var audit = send("GET", "/api/v1/questions/" + questionId + "/audit", null, teacher);
+    HttpResponse<String> audit =
+        send("GET", "/api/v1/questions/" + questionId + "/audit", null, teacher);
     assertThat(audit.statusCode()).isEqualTo(200);
     assertThat(json.readTree(audit.body()).path("data").size()).isEqualTo(2);
     assertThat(json.readTree(audit.body()).path("data").get(0).path("version").asInt())
         .isEqualTo(2);
 
-    var detail = send("GET", "/api/v1/questions/" + questionId, null, teacher);
+    HttpResponse<String> detail = send("GET", "/api/v1/questions/" + questionId, null, teacher);
     assertThat(detail.statusCode()).isEqualTo(200);
     assertThat(detail.body()).contains("SGK Toán 12", "VAN_DUNG_CAO");
   }
 
   @Test
   void questionReferencesAreHiddenAcrossTenants() throws Exception {
-    var first = registerTeacher("question-a-" + UUID.randomUUID() + "@example.test");
-    var second = registerTeacher("question-b-" + UUID.randomUUID() + "@example.test");
-    var created =
+    Session first = registerTeacher("question-a-" + UUID.randomUUID() + "@example.test");
+    Session second = registerTeacher("question-b-" + UUID.randomUUID() + "@example.test");
+    HttpResponse<String> created =
         send(
             "POST",
             "/api/v1/questions",
@@ -148,9 +153,9 @@ class QuestionMetadataTests {
             "lifecycle":"DRAFT","concepts":[]}
             """,
             first);
-    var questionId = json.readTree(created.body()).path("data").path("id").asString();
+    String questionId = json.readTree(created.body()).path("data").path("id").asString();
 
-    var idor = send("GET", "/api/v1/questions/" + questionId, null, second);
+    HttpResponse<String> idor = send("GET", "/api/v1/questions/" + questionId, null, second);
     assertThat(idor.statusCode()).isEqualTo(404);
     assertThat(idor.body()).doesNotContain("Câu hỏi riêng tenant A", first.tenantId());
     assertThat(send("GET", "/api/v1/questions/" + questionId + "/audit", null, second).statusCode())
@@ -159,8 +164,8 @@ class QuestionMetadataTests {
 
   @Test
   void privateQuestionsAreHiddenFromWorkspacePeersUntilShared() throws Exception {
-    var author = registerTeacher("ownership-author-" + UUID.randomUUID() + "@example.test");
-    var peerEmail = "ownership-peer-" + UUID.randomUUID() + "@example.test";
+    Session author = registerTeacher("ownership-author-" + UUID.randomUUID() + "@example.test");
+    String peerEmail = "ownership-peer-" + UUID.randomUUID() + "@example.test";
     registerTeacher(peerEmail);
     jdbc.update(
         "INSERT INTO identity.memberships (id, account_id, workspace_id, role, status) "
@@ -168,25 +173,25 @@ class QuestionMetadataTests {
         UUID.randomUUID().toString(),
         author.tenantId(),
         peerEmail);
-    var peer = loginTeacher(peerEmail, author.tenantId());
-    var input =
+    Session peer = loginTeacher(peerEmail, author.tenantId());
+    String input =
         """
         {"content":"Ownership test","type":"ESSAY","gradingGuide":"Guide",\
         "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
         "visibility":"PRIVATE","sourceDocument":"Document","sourcePage":7,"concepts":[]}
         """;
-    var created = send("POST", "/api/v1/questions", input, author);
+    HttpResponse<String> created = send("POST", "/api/v1/questions", input, author);
     assertThat(created.statusCode()).isEqualTo(201);
-    var id = json.readTree(created.body()).path("data").path("id").asString();
+    String id = json.readTree(created.body()).path("data").path("id").asString();
     assertThat(send("GET", "/api/v1/questions/" + id, null, peer).statusCode()).isEqualTo(404);
     assertThat(send("GET", "/api/v1/questions/" + id + "/audit", null, peer).statusCode())
         .isEqualTo(404);
-    var hidden = send("GET", "/api/v1/questions?visibility=PRIVATE", null, peer);
+    HttpResponse<String> hidden = send("GET", "/api/v1/questions?visibility=PRIVATE", null, peer);
     assertThat(hidden.statusCode()).isEqualTo(200);
     assertThat(json.readTree(hidden.body()).path("data").path("totalItems").asLong()).isZero();
     assertThat(send("PATCH", "/api/v1/questions/" + id, input, peer).statusCode()).isEqualTo(404);
 
-    var sharedInput =
+    String sharedInput =
         input
             .replace("PRIVATE", "ORGANIZATION")
             .replace("\"concepts\":[]", "\"expectedVersion\":1,\"concepts\":[]");
@@ -195,19 +200,20 @@ class QuestionMetadataTests {
     assertThat(send("GET", "/api/v1/questions/" + id, null, peer).statusCode()).isEqualTo(200);
     assertThat(send("PATCH", "/api/v1/questions/" + id, sharedInput, peer).statusCode())
         .isEqualTo(403);
-    var visible = send("GET", "/api/v1/questions?visibility=ORGANIZATION", null, peer);
+    HttpResponse<String> visible =
+        send("GET", "/api/v1/questions?visibility=ORGANIZATION", null, peer);
     assertThat(json.readTree(visible.body()).path("data").path("totalItems").asLong()).isEqualTo(1);
 
-    var history = send("GET", "/api/v1/questions/" + id + "/audit", null, peer);
+    HttpResponse<String> history = send("GET", "/api/v1/questions/" + id + "/audit", null, peer);
     assertThat(history.statusCode()).isEqualTo(200);
     assertThat(json.readTree(history.body()).path("data").size()).isEqualTo(2);
     assertThat(json.readTree(history.body()).path("data").get(1).path("sourcePage").asInt())
         .isEqualTo(7);
-    var stale = send("PATCH", "/api/v1/questions/" + id, sharedInput, author);
+    HttpResponse<String> stale = send("PATCH", "/api/v1/questions/" + id, sharedInput, author);
     assertThat(stale.statusCode()).isEqualTo(409);
     assertThat(json.readTree(stale.body()).path("code").asString())
         .isEqualTo("QUESTION_VERSION_CONFLICT");
-    var invalidPage =
+    HttpResponse<String> invalidPage =
         send(
             "PATCH",
             "/api/v1/questions/" + id,
@@ -233,8 +239,8 @@ class QuestionMetadataTests {
 
   @Test
   void teacherCannotSelfAssignLicensedVisibility() throws Exception {
-    var teacher = registerTeacher("licensed-" + UUID.randomUUID() + "@example.test");
-    var response =
+    Session teacher = registerTeacher("licensed-" + UUID.randomUUID() + "@example.test");
+    HttpResponse<String> response =
         send(
             "POST",
             "/api/v1/questions",
@@ -251,13 +257,13 @@ class QuestionMetadataTests {
 
   @Test
   void concurrentUpdates_onlyOneSucceeds() throws Exception {
-    var teacher = registerTeacher("concurrent-" + UUID.randomUUID() + "@example.test");
-    var questionId = createQuestionAtVersionFive(teacher);
-    var ready = new CountDownLatch(2);
-    var start = new CountDownLatch(1);
+    Session teacher = registerTeacher("concurrent-" + UUID.randomUUID() + "@example.test");
+    String questionId = createQuestionAtVersionFive(teacher);
+    CountDownLatch ready = new CountDownLatch(2);
+    CountDownLatch start = new CountDownLatch(1);
 
-    try (var executor = Executors.newFixedThreadPool(2)) {
-      var first =
+    try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+      Future<HttpResponse<String>> first =
           executor.submit(
               () -> {
                 ready.countDown();
@@ -268,7 +274,7 @@ class QuestionMetadataTests {
                     essayPayload("Concurrent A", "source-A", 5),
                     teacher);
               });
-      var second =
+      Future<HttpResponse<String>> second =
           executor.submit(
               () -> {
                 ready.countDown();
@@ -282,25 +288,26 @@ class QuestionMetadataTests {
 
       assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
       start.countDown();
-      var responses = List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+      List<HttpResponse<String>> responses =
+          List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
       assertThat(responses)
           .extracting(HttpResponse::statusCode)
           .containsExactlyInAnyOrder(200, 409);
-      var conflict =
+      HttpResponse<String> conflict =
           responses.stream()
               .filter(response -> response.statusCode() == 409)
               .findFirst()
               .orElseThrow();
       assertThat(json.readTree(conflict.body()).path("code").asString())
           .isEqualTo("QUESTION_VERSION_CONFLICT");
-      var successful =
+      HttpResponse<String> successful =
           responses.stream()
               .filter(response -> response.statusCode() == 200)
               .findFirst()
               .orElseThrow();
-      var successfulQuestion = json.readTree(successful.body()).path("data");
+      JsonNode successfulQuestion = json.readTree(successful.body()).path("data");
 
-      var persisted =
+      JsonNode persisted =
           json.readTree(send("GET", "/api/v1/questions/" + questionId, null, teacher).body())
               .path("data");
       assertThat(persisted.path("version").asInt()).isEqualTo(6);
@@ -311,7 +318,7 @@ class QuestionMetadataTests {
       assertThat(persisted.path("content").asString().endsWith("A"))
           .isEqualTo(persisted.path("sourceDocument").asString().endsWith("A"));
 
-      var audit =
+      JsonNode audit =
           json.readTree(
                   send("GET", "/api/v1/questions/" + questionId + "/audit", null, teacher).body())
               .path("data");
@@ -323,8 +330,8 @@ class QuestionMetadataTests {
 
   @Test
   void auditInsertFailure_rollsBackQuestionUpdate() throws Exception {
-    var teacher = registerTeacher("audit-rollback-" + UUID.randomUUID() + "@example.test");
-    var questionId = createQuestionAtVersionFive(teacher);
+    Session teacher = registerTeacher("audit-rollback-" + UUID.randomUUID() + "@example.test");
+    String questionId = createQuestionAtVersionFive(teacher);
     jdbc.execute(
         """
         CREATE OR REPLACE FUNCTION questionbank.fail_updated_question_audit()
@@ -360,7 +367,7 @@ class QuestionMetadataTests {
     assertThat(json.readTree(failed.body()).path("code").asString()).isEqualTo("INTERNAL_ERROR");
     assertThat(failed.body())
         .doesNotContain("intentional audit failure", "SQLException", "question_audit");
-    var rolledBack =
+    JsonNode rolledBack =
         json.readTree(send("GET", "/api/v1/questions/" + questionId, null, teacher).body())
             .path("data");
     assertThat(rolledBack.path("version").asInt()).isEqualTo(5);
@@ -373,7 +380,7 @@ class QuestionMetadataTests {
                 .size())
         .isEqualTo(5);
 
-    var recovered =
+    HttpResponse<String> recovered =
         send(
             "PATCH",
             "/api/v1/questions/" + questionId,
@@ -391,8 +398,8 @@ class QuestionMetadataTests {
 
   @Test
   void rejectsInvalidMetadataWithVietnameseFieldErrors() throws Exception {
-    var teacher = registerTeacher("question-validation-" + UUID.randomUUID() + "@example.test");
-    var response =
+    Session teacher = registerTeacher("question-validation-" + UUID.randomUUID() + "@example.test");
+    HttpResponse<String> response =
         send(
             "POST",
             "/api/v1/questions",
@@ -404,14 +411,14 @@ class QuestionMetadataTests {
             teacher);
 
     assertThat(response.statusCode()).isEqualTo(422);
-    var body = json.readTree(response.body());
+    JsonNode body = json.readTree(response.body());
     assertThat(body.path("code").asString()).isEqualTo("VALIDATION_ERROR");
     assertThat(body.path("errors").toString())
         .contains("/content", "/subject", "/expectedTimeSeconds", "không hợp lệ");
   }
 
   private Session registerTeacher(String email) throws Exception {
-    var request =
+    HttpRequest request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/register"))
             .header("Content-Type", "application/json")
             .POST(
@@ -420,26 +427,26 @@ class QuestionMetadataTests {
                         + email
                         + "\",\"password\":\"long-test-password-123\",\"intent\":\"TEACHING\"}"))
             .build();
-    var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
     assertThat(response.statusCode()).isEqualTo(201);
-    var data = json.readTree(response.body()).path("data");
+    JsonNode data = json.readTree(response.body()).path("data");
     return new Session(
         data.path("accessToken").asString(),
         data.path("user").path("memberships").get(0).path("workspaceId").asString());
   }
 
   private String createQuestionAtVersionFive(Session teacher) throws Exception {
-    var created =
+    HttpResponse<String> created =
         send(
             "POST",
             "/api/v1/questions",
             essayPayload("Baseline v1", "baseline-source-v1", null),
             teacher);
     assertThat(created.statusCode()).isEqualTo(201);
-    var questionId = json.readTree(created.body()).path("data").path("id").asString();
+    String questionId = json.readTree(created.body()).path("data").path("id").asString();
     for (int version = 1; version < 5; version++) {
-      var nextVersion = version + 1;
-      var updated =
+      int nextVersion = version + 1;
+      HttpResponse<String> updated =
           send(
               "PATCH",
               "/api/v1/questions/" + questionId,
@@ -453,7 +460,7 @@ class QuestionMetadataTests {
   }
 
   private String essayPayload(String content, String sourceDocument, Integer expectedVersion) {
-    var versionField = expectedVersion == null ? "" : ",\"expectedVersion\":" + expectedVersion;
+    String versionField = expectedVersion == null ? "" : ",\"expectedVersion\":" + expectedVersion;
     return """
         {"content":"%s","type":"ESSAY","gradingGuide":"Guide",\
         "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
@@ -463,14 +470,14 @@ class QuestionMetadataTests {
   }
 
   private Session loginTeacher(String email, String tenantId) throws Exception {
-    var request =
+    HttpRequest request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/login"))
             .header("Content-Type", "application/json")
             .POST(
                 HttpRequest.BodyPublishers.ofString(
                     "{\"email\":\"" + email + "\",\"password\":\"long-test-password-123\"}"))
             .build();
-    var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
     assertThat(response.statusCode()).isEqualTo(200);
     return new Session(
         json.readTree(response.body()).path("data").path("accessToken").asString(), tenantId);
@@ -478,7 +485,7 @@ class QuestionMetadataTests {
 
   private HttpResponse<String> send(String method, String path, String body, Session session)
       throws Exception {
-    var builder =
+    Builder builder =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Authorization", "Bearer " + session.token())
             .header("X-Tenant-Id", session.tenantId());

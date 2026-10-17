@@ -6,6 +6,7 @@ import com.ems.teachmate.TestcontainersConfiguration;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.Builder;
 import java.net.http.HttpResponse;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Import(TestcontainersConfiguration.class)
@@ -31,11 +33,11 @@ class OrganizationProfileTests {
 
   @Test
   void ownerCanCreateReadAndUpdateOrganizationWithoutCrossTenantAccess() throws Exception {
-    var email = "organization-" + UUID.randomUUID() + "@example.test";
-    var credential = "Aa1!" + UUID.randomUUID();
-    var initial = registerTeacher(email, credential);
+    String email = "organization-" + UUID.randomUUID() + "@example.test";
+    String credential = "Aa1!" + UUID.randomUUID();
+    Session initial = registerTeacher(email, credential);
 
-    var created =
+    HttpResponse<String> created =
         request(
             "POST",
             "/api/v1/organizations",
@@ -43,8 +45,8 @@ class OrganizationProfileTests {
             initial.token(),
             null);
     assertThat(created.statusCode()).isEqualTo(201);
-    var organization = json.readTree(created.body()).path("data");
-    var organizationId = organization.path("id").asString();
+    JsonNode organization = json.readTree(created.body()).path("data");
+    String organizationId = organization.path("id").asString();
     assertThat(organization.path("name").asString()).isEqualTo("Trung tâm Ánh Dương");
     assertThat(
             jdbc.queryForObject(
@@ -54,13 +56,13 @@ class OrganizationProfileTests {
                 organizationId))
         .isEqualTo("ORG_OWNER");
 
-    var owner = login(email, credential, organizationId);
-    var found =
+    Session owner = login(email, credential, organizationId);
+    HttpResponse<String> found =
         request("GET", "/api/v1/organizations/current", null, owner.token(), organizationId);
     assertThat(found.statusCode()).isEqualTo(200);
     assertThat(found.body()).contains("Trung tâm Ánh Dương", organizationId);
 
-    var updated =
+    HttpResponse<String> updated =
         request(
             "PUT",
             "/api/v1/organizations/current",
@@ -71,14 +73,14 @@ class OrganizationProfileTests {
     assertThat(json.readTree(updated.body()).path("data").path("name").asString())
         .isEqualTo("Học viện Ánh Dương");
 
-    var firstClassroom =
+    HttpResponse<String> firstClassroom =
         request(
             "POST",
             "/api/v1/classrooms",
             "{\"name\":\"Toán 12A1\",\"subject\":\"Toán học\",\"gradeLevel\":\"Lớp 12\"}",
             owner.token(),
             organizationId);
-    var secondClassroom =
+    HttpResponse<String> secondClassroom =
         request(
             "POST",
             "/api/v1/classrooms",
@@ -87,7 +89,7 @@ class OrganizationProfileTests {
             organizationId);
     assertThat(firstClassroom.statusCode()).isEqualTo(201);
     assertThat(secondClassroom.statusCode()).isEqualTo(201);
-    var organizationClassrooms =
+    HttpResponse<String> organizationClassrooms =
         request("GET", "/api/v1/classrooms", null, owner.token(), organizationId);
     assertThat(organizationClassrooms.statusCode()).isEqualTo(200);
     assertThat(organizationClassrooms.body()).contains("Toán 12A1", "Vật lý 11A2");
@@ -98,8 +100,9 @@ class OrganizationProfileTests {
                 organizationId))
         .isEqualTo(2);
 
-    var outsider = registerTeacher("outsider-" + UUID.randomUUID() + "@example.test", credential);
-    var denied =
+    Session outsider =
+        registerTeacher("outsider-" + UUID.randomUUID() + "@example.test", credential);
+    HttpResponse<String> denied =
         request("GET", "/api/v1/organizations/current", null, outsider.token(), organizationId);
     assertThat(denied.statusCode()).isEqualTo(403);
     assertThat(denied.body()).doesNotContain("Học viện Ánh Dương");
@@ -107,26 +110,26 @@ class OrganizationProfileTests {
 
   @Test
   void ownerCanInviteByCodeAndInvitationIsEmailBoundSingleUse() throws Exception {
-    var credential = "Aa1!" + UUID.randomUUID();
-    var ownerEmail = "invitation-owner-" + UUID.randomUUID() + "@example.test";
-    var invitedEmail = "invited-teacher-" + UUID.randomUUID() + "@example.test";
-    var outsiderEmail = "wrong-recipient-" + UUID.randomUUID() + "@example.test";
-    var ownerInitial = registerTeacher(ownerEmail, credential);
-    var invited = registerTeacher(invitedEmail, credential);
-    var outsider = registerTeacher(outsiderEmail, credential);
+    String credential = "Aa1!" + UUID.randomUUID();
+    String ownerEmail = "invitation-owner-" + UUID.randomUUID() + "@example.test";
+    String invitedEmail = "invited-teacher-" + UUID.randomUUID() + "@example.test";
+    String outsiderEmail = "wrong-recipient-" + UUID.randomUUID() + "@example.test";
+    Session ownerInitial = registerTeacher(ownerEmail, credential);
+    Session invited = registerTeacher(invitedEmail, credential);
+    Session outsider = registerTeacher(outsiderEmail, credential);
 
-    var createdOrganization =
+    HttpResponse<String> createdOrganization =
         request(
             "POST",
             "/api/v1/organizations",
             profile("Trường Invitation", "invitation-" + shortId()),
             ownerInitial.token(),
             null);
-    var organizationId =
+    String organizationId =
         json.readTree(createdOrganization.body()).path("data").path("id").asString();
-    var owner = login(ownerEmail, credential, organizationId);
+    Session owner = login(ownerEmail, credential, organizationId);
 
-    var createdInvitation =
+    HttpResponse<String> createdInvitation =
         request(
             "POST",
             "/api/v1/organizations/current/invitations",
@@ -134,13 +137,13 @@ class OrganizationProfileTests {
             owner.token(),
             organizationId);
     assertThat(createdInvitation.statusCode()).isEqualTo(201);
-    var invitationData = json.readTree(createdInvitation.body()).path("data");
-    var code = invitationData.path("code").asString();
+    JsonNode invitationData = json.readTree(createdInvitation.body()).path("data");
+    String code = invitationData.path("code").asString();
     assertThat(code).matches("[A-Z2-9]{4}-[A-Z2-9]{4}");
     assertThat(invitationData.path("emailDelivered").asBoolean()).isFalse();
     assertThat(createdInvitation.body()).doesNotContain("tokenHash", "codeHash");
 
-    var rejectedWrongAccount =
+    HttpResponse<String> rejectedWrongAccount =
         request(
             "POST",
             "/api/v1/invitations/accept",
@@ -151,7 +154,7 @@ class OrganizationProfileTests {
     assertThat(json.readTree(rejectedWrongAccount.body()).path("code").asString())
         .isEqualTo("INVITATION_EMAIL_MISMATCH");
 
-    var accepted =
+    HttpResponse<String> accepted =
         request(
             "POST",
             "/api/v1/invitations/accept",
@@ -175,7 +178,7 @@ class OrganizationProfileTests {
                 organizationId))
         .isEqualTo(1);
 
-    var reused =
+    HttpResponse<String> reused =
         request(
             "POST",
             "/api/v1/invitations/accept",
@@ -188,7 +191,7 @@ class OrganizationProfileTests {
   }
 
   private Session registerTeacher(String email, String credential) throws Exception {
-    var response =
+    HttpResponse<String> response =
         request(
             "POST",
             "/api/v1/auth/register",
@@ -205,27 +208,27 @@ class OrganizationProfileTests {
 
   private Session login(String email, String credential, String expectedWorkspace)
       throws Exception {
-    var response =
+    HttpResponse<String> response =
         request(
             "POST",
             "/api/v1/auth/login",
             "{\"email\":\"" + email + "\",\"password\":\"" + credential + "\"}",
             null,
             null);
-    var result = session(response);
+    Session result = session(response);
     assertThat(response.body()).contains(expectedWorkspace, "ORGANIZATION_MANAGE");
     return result;
   }
 
   private Session session(HttpResponse<String> response) throws Exception {
-    var data = json.readTree(response.body()).path("data");
+    JsonNode data = json.readTree(response.body()).path("data");
     return new Session(
         data.path("accessToken").asString(), data.path("user").path("id").asString());
   }
 
   private HttpResponse<String> request(
       String method, String path, String body, String token, String tenantId) throws Exception {
-    var builder =
+    Builder builder =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json")
             .header("Idempotency-Key", UUID.randomUUID().toString());

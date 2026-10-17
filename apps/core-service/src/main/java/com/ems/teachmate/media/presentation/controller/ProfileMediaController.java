@@ -1,6 +1,7 @@
 package com.ems.teachmate.media.presentation.controller;
 
 import com.ems.teachmate.media.application.port.in.ProfileMediaUseCase;
+import com.ems.teachmate.media.application.port.out.ObjectStorage.StoredObject;
 import com.ems.teachmate.media.application.query.MediaView;
 import com.ems.teachmate.media.domain.model.MediaPurpose;
 import java.util.UUID;
@@ -48,7 +49,7 @@ public class ProfileMediaController {
 
   @GetMapping("/{mediaId}/content")
   ResponseEntity<InputStreamResource> content(@PathVariable UUID mediaId) {
-    var stored = media.content(mediaId);
+    StoredObject stored = media.content(mediaId);
     return ResponseEntity.ok()
         .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(7)).cachePublic())
         .header(HttpHeaders.CONTENT_TYPE, stored.contentType())
@@ -60,7 +61,8 @@ public class ProfileMediaController {
       @AuthenticationPrincipal Jwt jwt,
       @RequestHeader("X-Tenant-Id") UUID workspaceId,
       @PathVariable UUID mediaId) {
-    var stored = media.questionContent(UUID.fromString(jwt.getSubject()), workspaceId, mediaId);
+    StoredObject stored =
+        media.questionContent(UUID.fromString(jwt.getSubject()), workspaceId, mediaId);
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
         .header(HttpHeaders.CONTENT_TYPE, stored.contentType())

@@ -6,6 +6,7 @@ import com.ems.teachmate.TestcontainersConfiguration;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.Builder;
 import java.net.http.HttpResponse;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Import(TestcontainersConfiguration.class)
@@ -32,17 +34,19 @@ class TenantSecurityRegressionTests {
 
   @Test
   void coTeacherCanUseSharedWorkspaceButCannotUseItToReadAnotherTenant() throws Exception {
-    var owner = register("TEACHING");
-    var coTeacher = register("TEACHING");
+    Account owner = register("TEACHING");
+    Account coTeacher = register("TEACHING");
     addMembership(coTeacher.accountId(), owner.workspaceId(), "TEACHER", "ACTIVE");
     coTeacher = login(coTeacher);
-    var classroomId = createClassroom(owner, "Lớp chia sẻ an toàn");
+    UUID classroomId = createClassroom(owner, "Lớp chia sẻ an toàn");
 
-    var shared = get("/api/v1/classrooms/" + classroomId, coTeacher, owner.workspaceId());
+    HttpResponse<String> shared =
+        get("/api/v1/classrooms/" + classroomId, coTeacher, owner.workspaceId());
     assertThat(shared.statusCode()).isEqualTo(200);
     assertThat(shared.body()).contains("Lớp chia sẻ an toàn", owner.workspaceId().toString());
 
-    var idor = get("/api/v1/classrooms/" + classroomId, coTeacher, coTeacher.workspaceId());
+    HttpResponse<String> idor =
+        get("/api/v1/classrooms/" + classroomId, coTeacher, coTeacher.workspaceId());
     assertThat(idor.statusCode()).isEqualTo(404);
     assertThat(idor.body()).doesNotContain("Lớp chia sẻ an toàn", owner.workspaceId().toString());
 
@@ -54,7 +58,7 @@ class TenantSecurityRegressionTests {
 
   @Test
   void tenantHeaderCannotBeMissingMalformedOrForged() throws Exception {
-    var teacher = register("TEACHING");
+    Account teacher = register("TEACHING");
 
     assertProblem(get("/api/v1/classrooms", teacher, null), 400, "TENANT_CONTEXT_REQUIRED");
     assertProblem(get("/api/v1/classrooms", teacher, "not-a-uuid"), 400, "TENANT_CONTEXT_REQUIRED");
@@ -64,11 +68,11 @@ class TenantSecurityRegressionTests {
 
   @Test
   void unlinkedParentCannotReadClassroomEvenWhenAnActionPermissionIsGranted() throws Exception {
-    var teacher = register("TEACHING");
-    var parent = register("PARENTING");
+    Account teacher = register("TEACHING");
+    Account parent = register("PARENTING");
     addMembership(parent.accountId(), teacher.workspaceId(), "PARENT", "ACTIVE");
     parent = login(parent);
-    var classroomId = createClassroom(teacher, "Lớp dữ liệu trẻ em");
+    UUID classroomId = createClassroom(teacher, "Lớp dữ liệu trẻ em");
 
     assertProblem(
         get("/api/v1/classrooms/" + classroomId, parent, teacher.workspaceId()),
@@ -77,7 +81,7 @@ class TenantSecurityRegressionTests {
 
     overridePermission(parent.accountId(), teacher.workspaceId(), "CLASSROOM_READ", "GRANT");
     parent = login(parent);
-    var relationshipBoundary =
+    HttpResponse<String> relationshipBoundary =
         get("/api/v1/classrooms/" + classroomId, parent, teacher.workspaceId());
     assertProblem(relationshipBoundary, 403, "TEACHER_WORKSPACE_ACCESS_DENIED");
     assertThat(relationshipBoundary.body()).doesNotContain("Lớp dữ liệu trẻ em");
@@ -85,8 +89,8 @@ class TenantSecurityRegressionTests {
 
   @Test
   void workspaceDenyCannotBeBypassedByPermissionFromAnotherWorkspace() throws Exception {
-    var owner = register("TEACHING");
-    var coTeacher = register("TEACHING");
+    Account owner = register("TEACHING");
+    Account coTeacher = register("TEACHING");
     addMembership(coTeacher.accountId(), owner.workspaceId(), "TEACHER", "ACTIVE");
     overridePermission(coTeacher.accountId(), owner.workspaceId(), "CLASSROOM_READ", "DENY");
     coTeacher = login(coTeacher);
@@ -98,8 +102,8 @@ class TenantSecurityRegressionTests {
 
   @Test
   void suspendedCoTeacherIsRejectedEvenWithAnAccessTokenIssuedBeforeSuspension() throws Exception {
-    var owner = register("TEACHING");
-    var coTeacher = register("TEACHING");
+    Account owner = register("TEACHING");
+    Account coTeacher = register("TEACHING");
     addMembership(coTeacher.accountId(), owner.workspaceId(), "TEACHER", "ACTIVE");
     coTeacher = login(coTeacher);
 
@@ -119,9 +123,9 @@ class TenantSecurityRegressionTests {
 
   @Test
   void nonAdministratorRolesCannotReachRbacAdministration() throws Exception {
-    var teacher = register("TEACHING");
-    var student = register("LEARNING");
-    var parent = register("PARENTING");
+    Account teacher = register("TEACHING");
+    Account student = register("LEARNING");
+    Account parent = register("PARENTING");
 
     assertProblem(get("/api/v1/rbac/permissions", teacher, null), 403, "ACCESS_DENIED");
     assertProblem(get("/api/v1/rbac/permissions", student, null), 403, "ACCESS_DENIED");
@@ -129,10 +133,10 @@ class TenantSecurityRegressionTests {
   }
 
   private Account register(String intent) throws Exception {
-    var marker = UUID.randomUUID();
-    var email = "security-" + marker + "@example.test";
-    var password = marker.toString();
-    var response =
+    UUID marker = UUID.randomUUID();
+    String email = "security-" + marker + "@example.test";
+    String password = marker.toString();
+    HttpResponse<String> response =
         post(
             "/api/v1/auth/register",
             "{\"email\":\""
@@ -145,7 +149,7 @@ class TenantSecurityRegressionTests {
             null,
             null);
     assertThat(response.statusCode()).isEqualTo(201);
-    var data = json.readTree(response.body()).path("data");
+    JsonNode data = json.readTree(response.body()).path("data");
     return new Account(
         UUID.fromString(data.path("user").path("id").asString()),
         email,
@@ -156,7 +160,7 @@ class TenantSecurityRegressionTests {
   }
 
   private Account login(Account account) throws Exception {
-    var response =
+    HttpResponse<String> response =
         post(
             "/api/v1/auth/login",
             "{\"email\":\"" + account.email() + "\",\"password\":\"" + account.password() + "\"}",
@@ -168,7 +172,7 @@ class TenantSecurityRegressionTests {
   }
 
   private UUID createClassroom(Account teacher, String name) throws Exception {
-    var response =
+    HttpResponse<String> response =
         post(
             "/api/v1/classrooms",
             "{\"name\":\"" + name + "\",\"subject\":\"Bảo mật\"}",
@@ -215,7 +219,7 @@ class TenantSecurityRegressionTests {
   }
 
   private HttpResponse<String> get(String path, Account account, Object tenantId) throws Exception {
-    var builder =
+    Builder builder =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Authorization", "Bearer " + account.token())
             .GET();
@@ -225,7 +229,7 @@ class TenantSecurityRegressionTests {
 
   private HttpResponse<String> post(String path, String body, Account account, UUID tenantId)
       throws Exception {
-    var builder =
+    Builder builder =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json")
             .header("Idempotency-Key", UUID.randomUUID().toString())

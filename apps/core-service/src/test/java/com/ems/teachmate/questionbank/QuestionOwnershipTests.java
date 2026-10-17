@@ -10,12 +10,15 @@ import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.out.*;
+import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
+import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.application.service.QuestionMetadataService;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibilityException;
 import com.ems.teachmate.questionbank.domain.model.*;
+import com.ems.teachmate.questionbank.domain.model.Question;
 import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Instant;
@@ -52,7 +55,7 @@ class QuestionOwnershipTests {
 
   @Test
   void privateDetailsAndAuditAreHiddenFromPeers() {
-    var question = question(QuestionVisibility.PRIVATE);
+    Question question = question(QuestionVisibility.PRIVATE);
     when(questions.findById(owner.tenantId(), question.id())).thenReturn(Optional.of(question));
     assertThatThrownBy(() -> service.get(peer, question.id()))
         .isInstanceOf(QuestionNotFoundException.class);
@@ -67,7 +70,7 @@ class QuestionOwnershipTests {
       value = QuestionVisibility.class,
       names = {"ORGANIZATION", "PLATFORM"})
   void sharedReferencesAreReadableButOnlyAuthorCanEdit(QuestionVisibility visibility) {
-    var question = question(visibility);
+    Question question = question(visibility);
     when(questions.findById(owner.tenantId(), question.id())).thenReturn(Optional.of(question));
     when(questions.findForUpdate(owner.tenantId(), question.id()))
         .thenReturn(Optional.of(question));
@@ -80,7 +83,7 @@ class QuestionOwnershipTests {
 
   @Test
   void licensedContentIsHiddenWithoutMarketplaceEntitlementAndCannotBeSelfAssigned() {
-    var question = question(QuestionVisibility.LICENSED);
+    Question question = question(QuestionVisibility.LICENSED);
     when(questions.findById(owner.tenantId(), question.id())).thenReturn(Optional.of(question));
     assertThatThrownBy(() -> service.get(owner, question.id()))
         .isInstanceOf(QuestionNotFoundException.class);
@@ -91,10 +94,11 @@ class QuestionOwnershipTests {
 
   @Test
   void staleUpdateIsRejectedWithoutSavingOrAuditing() {
-    var question = question(QuestionVisibility.PRIVATE);
+    Question question = question(QuestionVisibility.PRIVATE);
     when(questions.findForUpdate(owner.tenantId(), question.id()))
         .thenReturn(Optional.of(question));
-    var stale = command(owner, question.id(), QuestionVisibility.PRIVATE, question.version() - 1);
+    SaveQuestionCommand stale =
+        command(owner, question.id(), QuestionVisibility.PRIVATE, question.version() - 1);
     assertThatThrownBy(() -> service.update(stale))
         .isInstanceOf(QuestionVersionConflictException.class);
     verify(questions, never()).save(any());
@@ -106,7 +110,8 @@ class QuestionOwnershipTests {
     when(questions.search(any())).thenReturn(new QuestionPage(List.of(), 0, 20, 0, 0, false));
     service.search(
         peer, null, null, null, null, null, null, null, null, QuestionVisibility.PRIVATE, 0, 20);
-    var criteria = ArgumentCaptor.forClass(QuestionSearchCriteria.class);
+    ArgumentCaptor<QuestionSearchCriteria> criteria =
+        ArgumentCaptor.forClass(QuestionSearchCriteria.class);
     verify(questions).search(criteria.capture());
     assertThat(criteria.getValue().accountId()).isEqualTo(peer.accountId());
     assertThat(criteria.getValue().workspaceId()).isEqualTo(owner.tenantId());
@@ -115,16 +120,17 @@ class QuestionOwnershipTests {
 
   @Test
   void savesNormalizedProvenanceAndAuditAtSuccessiveVersions() {
-    var created = service.create(command(owner, null, null));
+    QuestionView created = service.create(command(owner, null, null));
     assertThat(created.visibility()).isEqualTo(QuestionVisibility.PRIVATE);
     assertThat(created.version()).isEqualTo(1);
     assertThat(created.sourceDocument()).isEqualTo("Document");
-    var snapshot = ArgumentCaptor.forClass(Question.class);
+    ArgumentCaptor<Question> snapshot = ArgumentCaptor.forClass(Question.class);
     verify(audit).append(snapshot.capture(), eq(owner.accountId()), eq("CREATED"));
-    var existing = snapshot.getValue();
+    Question existing = snapshot.getValue();
     when(questions.findForUpdate(owner.tenantId(), existing.id()))
         .thenReturn(Optional.of(existing));
-    var updated = service.update(command(owner, existing.id(), QuestionVisibility.ORGANIZATION));
+    QuestionView updated =
+        service.update(command(owner, existing.id(), QuestionVisibility.ORGANIZATION));
     assertThat(updated.version()).isEqualTo(2);
     assertThat(updated.visibility()).isEqualTo(QuestionVisibility.ORGANIZATION);
     assertThat(updated.authorId()).isEqualTo(owner.accountId());
@@ -147,7 +153,7 @@ class QuestionOwnershipTests {
   }
 
   private Question question(QuestionVisibility visibility) {
-    var now = Instant.now();
+    Instant now = Instant.now();
     return new Question(
         UUID.randomUUID(),
         owner.tenantId(),

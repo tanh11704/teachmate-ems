@@ -30,7 +30,7 @@ public class InMemoryRateLimiter implements RateLimiter {
   public Decision acquire(String key, int capacity, Duration window) {
     long now = clock.millis();
     long duration = window.toMillis();
-    var current =
+    Window current =
         windows.compute(
             key,
             (ignored, previous) ->

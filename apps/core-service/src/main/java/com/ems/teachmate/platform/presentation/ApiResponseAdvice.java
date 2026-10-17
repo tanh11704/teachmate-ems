@@ -47,11 +47,11 @@ public class ApiResponseAdvice implements ResponseBodyAdvice<Object> {
         || body instanceof ProblemDetail
         || body instanceof Resource) return body;
 
-    var status = HttpStatus.resolve(response.getStatus());
+    HttpStatus status = HttpStatus.resolve(response.getStatus());
     if (status == null) status = HttpStatus.OK;
-    var created = status == HttpStatus.CREATED;
-    var code = created ? "RESOURCE_CREATED" : "REQUEST_SUCCEEDED";
-    var message = created ? "Tạo dữ liệu thành công." : "Yêu cầu đã được xử lý thành công.";
+    boolean created = status == HttpStatus.CREATED;
+    String code = created ? "RESOURCE_CREATED" : "REQUEST_SUCCEEDED";
+    String message = created ? "Tạo dữ liệu thành công." : "Yêu cầu đã được xử lý thành công.";
     return new ApiResponse<>(
         true,
         code,

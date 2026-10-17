@@ -1,6 +1,7 @@
 package com.ems.teachmate.platform.security;
 
 import com.ems.teachmate.observability.CorrelationIdFilter;
+import com.ems.teachmate.platform.security.RateLimiter.Decision;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,7 +51,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     boolean authentication = request.getRequestURI().startsWith(apiPrefix + "/auth/");
     String group = authentication ? "auth" : "api";
     int capacity = authentication ? authCapacity : generalCapacity;
-    var decision = limiter.acquire(group + ":" + request.getRemoteAddr(), capacity, window);
+    Decision decision = limiter.acquire(group + ":" + request.getRemoteAddr(), capacity, window);
     response.setHeader("X-RateLimit-Limit", Integer.toString(capacity));
     if (decision.allowed()) {
       chain.doFilter(request, response);
@@ -60,7 +61,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
     response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
     response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(decision.retryAfterSeconds()));
-    var problem =
+    ProblemDetail problem =
         ProblemDetail.forStatusAndDetail(
             HttpStatus.TOO_MANY_REQUESTS,
             "Bạn đã gửi quá nhiều yêu cầu. Vui lòng chờ rồi thử lại.");

@@ -68,7 +68,8 @@ class SecurityConfiguration {
 
   @Bean
   JwtDecoder jwtDecoder(SecretKey key) {
-    var decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
+    NimbusJwtDecoder decoder =
+        NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
     decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer("teachmate"));
     return decoder;
   }
@@ -160,8 +161,8 @@ class SecurityConfiguration {
               "${AUTH_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176}")
           String origins,
       @Value("${teachmate.api.prefix}") String apiPrefix) {
-    var config = new CorsConfiguration();
-    var allowedOrigins =
+    CorsConfiguration config = new CorsConfiguration();
+    List<String> allowedOrigins =
         Arrays.stream(origins.split(","))
             .map(String::trim)
             .filter(value -> !value.isBlank())
@@ -184,7 +185,7 @@ class SecurityConfiguration {
     config.setExposedHeaders(List.of("X-Correlation-ID", "X-RateLimit-Limit", "Retry-After"));
     config.setAllowCredentials(true);
     config.setMaxAge(3600L);
-    var source = new UrlBasedCorsConfigurationSource();
+    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration(apiPrefix + "/**", config);
     return source;
   }

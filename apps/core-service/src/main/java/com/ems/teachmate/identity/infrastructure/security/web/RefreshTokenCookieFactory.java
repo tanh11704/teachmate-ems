@@ -40,7 +40,7 @@ public class RefreshTokenCookieFactory {
   }
 
   public ResponseCookie issue(String token, Instant expiresAt) {
-    var maxAge = Duration.between(Instant.now(), expiresAt);
+    Duration maxAge = Duration.between(Instant.now(), expiresAt);
     return base().value(token).maxAge(maxAge.isNegative() ? Duration.ZERO : maxAge).build();
   }
 

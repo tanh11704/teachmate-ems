@@ -36,7 +36,7 @@ public class RbacService implements RbacUseCase {
   @Override
   @Transactional(readOnly = true)
   public List<AdminAccountTarget> searchAccounts(String email) {
-    var normalized = email == null ? "" : email.trim();
+    String normalized = email == null ? "" : email.trim();
     if (normalized.length() < 3)
       throw new InvalidPermissionAssignmentException(
           "Vui lòng nhập ít nhất 3 ký tự email để tìm kiếm.");
@@ -47,8 +47,8 @@ public class RbacService implements RbacUseCase {
   @Transactional
   public RoleDefinition createRole(
       String code, String name, String description, Portal portal, Set<String> permissionCodes) {
-    var normalized = code.trim().toUpperCase(java.util.Locale.ROOT);
-    var created =
+    String normalized = code.trim().toUpperCase(java.util.Locale.ROOT);
+    RoleDefinition created =
         rbac.createRole(
             new RoleDefinition(normalized, name.trim(), description.trim(), portal, false));
     rbac.replaceRolePermissions(normalized, Set.copyOf(permissionCodes));
@@ -58,7 +58,7 @@ public class RbacService implements RbacUseCase {
   @Override
   @Transactional
   public RoleDefinition updateRole(String code, String name, String description, Portal portal) {
-    var current =
+    RoleDefinition current =
         rbac.findAllRoles().stream()
             .filter(role -> role.code().equals(code))
             .findFirst()

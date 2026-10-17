@@ -5,6 +5,7 @@ import com.ems.teachmate.platform.upload.InvalidFileUploadException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.net.URI;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -61,7 +62,7 @@ public class ApiProtectionExceptionHandler {
   @ExceptionHandler(ConstraintViolationException.class)
   ResponseEntity<ProblemDetail> constraintViolation(
       ConstraintViolationException exception, HttpServletRequest request) {
-    var errors =
+    List<FieldViolation> errors =
         exception.getConstraintViolations().stream()
             .map(
                 violation ->
@@ -70,7 +71,7 @@ public class ApiProtectionExceptionHandler {
                         "INVALID_VALUE",
                         "Giá trị không hợp lệ."))
             .toList();
-    var response =
+    ResponseEntity<ProblemDetail> response =
         problem(
             HttpStatus.UNPROCESSABLE_CONTENT,
             "VALIDATION_ERROR",
@@ -107,7 +108,7 @@ public class ApiProtectionExceptionHandler {
 
   private ResponseEntity<ProblemDetail> problem(
       HttpStatus status, String code, String title, String detail, HttpServletRequest request) {
-    var problem = ProblemDetail.forStatusAndDetail(status, detail);
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
     problem.setType(URI.create("https://teachmate.example/problems/" + code.toLowerCase()));
     problem.setTitle(title);
     problem.setProperty("code", code);

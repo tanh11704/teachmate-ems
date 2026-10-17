@@ -25,11 +25,12 @@ class TeachMateApplicationTests {
 
   @Test
   void healthIsPublicAndEchoesCorrelationId() throws Exception {
-    var request =
+    HttpRequest request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/actuator/health"))
             .header("X-Correlation-ID", "health-check-1")
             .build();
-    var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    HttpResponse<String> response =
+        HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(response.headers().firstValue("X-Correlation-ID")).hasValue("health-check-1");
     assertThat(response.body()).contains("UP");
@@ -37,10 +38,11 @@ class TeachMateApplicationTests {
 
   @Test
   void metricsAreNotPublic() throws Exception {
-    var request =
+    HttpRequest request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/actuator/prometheus"))
             .build();
-    var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding());
+    HttpResponse<Void> response =
+        HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding());
     assertThat(response.statusCode()).isEqualTo(401);
   }
 }

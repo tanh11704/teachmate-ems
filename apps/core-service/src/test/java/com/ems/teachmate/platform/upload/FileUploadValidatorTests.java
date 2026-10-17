@@ -3,6 +3,7 @@ package com.ems.teachmate.platform.upload;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.ems.teachmate.platform.upload.FileUploadValidator.ValidatedFile;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -11,11 +12,11 @@ class FileUploadValidatorTests {
 
   @Test
   void acceptsPdfOnlyWhenExtensionMimeAndSignatureAgree() {
-    var file =
+    MockMultipartFile file =
         new MockMultipartFile(
             "file", "de-thi.pdf", "application/pdf", "%PDF-1.7 content".getBytes());
 
-    var result = validator.validate(file);
+    ValidatedFile result = validator.validate(file);
 
     assertThat(result.fileName()).isEqualTo("de-thi.pdf");
     assertThat(result.contentType()).isEqualTo("application/pdf");
@@ -23,9 +24,9 @@ class FileUploadValidatorTests {
 
   @Test
   void rejectsPathTraversalAndSpoofedContent() {
-    var traversal =
+    MockMultipartFile traversal =
         new MockMultipartFile("file", "../de-thi.pdf", "application/pdf", "%PDF-1.7".getBytes());
-    var spoofed =
+    MockMultipartFile spoofed =
         new MockMultipartFile("file", "de-thi.pdf", "application/pdf", "not-a-pdf".getBytes());
 
     assertThatThrownBy(() -> validator.validate(traversal))

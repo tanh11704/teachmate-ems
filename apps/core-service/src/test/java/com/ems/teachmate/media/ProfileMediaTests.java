@@ -6,6 +6,7 @@ import com.ems.teachmate.TestcontainersConfiguration;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.Builder;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Import(TestcontainersConfiguration.class)
@@ -33,15 +35,16 @@ class ProfileMediaTests {
 
   @Test
   void uploadsPreviewsAttachesAndDeletesReusableProfileImagesSecurely() throws Exception {
-    var owner = register("media-owner-" + UUID.randomUUID() + "@example.test");
+    HttpResponse<String> owner = register("media-owner-" + UUID.randomUUID() + "@example.test");
     assertThat(owner.body()).contains("/profile-defaults/account-avatar.svg");
-    var session = session(owner);
+    Session session = session(owner);
 
-    var avatar = upload(session.token(), null, "ACCOUNT_AVATAR", "avatar.png", "image/png", PNG);
+    HttpResponse<String> avatar =
+        upload(session.token(), null, "ACCOUNT_AVATAR", "avatar.png", "image/png", PNG);
     assertThat(avatar.statusCode()).isEqualTo(200);
-    var avatarData = json.readTree(avatar.body()).path("data");
-    var avatarId = avatarData.path("id").asString();
-    var attached =
+    JsonNode avatarData = json.readTree(avatar.body()).path("data");
+    String avatarId = avatarData.path("id").asString();
+    HttpResponse<String> attached =
         request(
             "PUT",
             "/api/v1/auth/me/avatar",
@@ -50,16 +53,17 @@ class ProfileMediaTests {
             null);
     assertThat(attached.statusCode()).isEqualTo(200);
     assertThat(attached.body()).contains("/api/v1/media/" + avatarId + "/content");
-    var content =
+    HttpResponse<byte[]> content =
         client.send(
             get("/api/v1/media/" + avatarId + "/content"), HttpResponse.BodyHandlers.ofByteArray());
     assertThat(content.statusCode()).isEqualTo(200);
     assertThat(content.headers().firstValue("Content-Type")).contains("image/png");
     assertThat(content.body()).isEqualTo(PNG);
 
-    var logo = upload(session.token(), null, "ORGANIZATION_LOGO", "school.png", "image/png", PNG);
-    var logoId = json.readTree(logo.body()).path("data").path("id").asString();
-    var organization =
+    HttpResponse<String> logo =
+        upload(session.token(), null, "ORGANIZATION_LOGO", "school.png", "image/png", PNG);
+    String logoId = json.readTree(logo.body()).path("data").path("id").asString();
+    HttpResponse<String> organization =
         request(
             "POST",
             "/api/v1/organizations",
@@ -73,12 +77,14 @@ class ProfileMediaTests {
     assertThat(organization.statusCode()).isEqualTo(201);
     assertThat(organization.body()).contains("/api/v1/media/" + logoId + "/content");
 
-    var outsider = session(register("media-outsider-" + UUID.randomUUID() + "@example.test"));
-    var denied = request("DELETE", "/api/v1/media/" + avatarId, null, outsider.token(), null);
+    Session outsider = session(register("media-outsider-" + UUID.randomUUID() + "@example.test"));
+    HttpResponse<String> denied =
+        request("DELETE", "/api/v1/media/" + avatarId, null, outsider.token(), null);
     assertThat(denied.statusCode()).isEqualTo(403);
-    var deleted = request("DELETE", "/api/v1/media/" + avatarId, null, session.token(), null);
+    HttpResponse<String> deleted =
+        request("DELETE", "/api/v1/media/" + avatarId, null, session.token(), null);
     assertThat(deleted.statusCode()).isEqualTo(204);
-    var missing =
+    HttpResponse<byte[]> missing =
         client.send(
             get("/api/v1/media/" + avatarId + "/content"), HttpResponse.BodyHandlers.ofByteArray());
     assertThat(missing.statusCode()).isEqualTo(404);
@@ -86,8 +92,8 @@ class ProfileMediaTests {
 
   @Test
   void rejectsNonImageProfileUploads() throws Exception {
-    var session = session(register("media-pdf-" + UUID.randomUUID() + "@example.test"));
-    var response =
+    Session session = session(register("media-pdf-" + UUID.randomUUID() + "@example.test"));
+    HttpResponse<String> response =
         upload(
             session.token(),
             null,
@@ -101,20 +107,21 @@ class ProfileMediaTests {
 
   @Test
   void teacherUploadsQuestionImageInsideCurrentWorkspace() throws Exception {
-    var session = session(register("question-image-" + UUID.randomUUID() + "@example.test"));
-    var response = uploadQuestionImage(session, "graph.png", "image/png", PNG);
+    Session session = session(register("question-image-" + UUID.randomUUID() + "@example.test"));
+    HttpResponse<String> response = uploadQuestionImage(session, "graph.png", "image/png", PNG);
 
     assertThat(response.statusCode()).isEqualTo(200);
-    var data = json.readTree(response.body()).path("data");
+    JsonNode data = json.readTree(response.body()).path("data");
     assertThat(data.path("purpose").asString()).isEqualTo("QUESTION_CONTENT");
     assertThat(data.path("url").asString()).contains("/api/v1/media/question-images/");
-    var contentRequest =
+    HttpRequest contentRequest =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + data.path("url").asString()))
             .header("Authorization", "Bearer " + session.token())
             .header("X-Tenant-Id", session.tenantId())
             .GET()
             .build();
-    var content = client.send(contentRequest, HttpResponse.BodyHandlers.ofByteArray());
+    HttpResponse<byte[]> content =
+        client.send(contentRequest, HttpResponse.BodyHandlers.ofByteArray());
     assertThat(content.statusCode()).isEqualTo(200);
     assertThat(content.body()).isEqualTo(PNG);
   }
@@ -131,7 +138,7 @@ class ProfileMediaTests {
   }
 
   private Session session(HttpResponse<String> response) throws Exception {
-    var data = json.readTree(response.body()).path("data");
+    JsonNode data = json.readTree(response.body()).path("data");
     return new Session(
         data.path("accessToken").asString(),
         data.path("user").path("memberships").get(0).path("workspaceId").asString());
@@ -139,8 +146,8 @@ class ProfileMediaTests {
 
   private HttpResponse<String> uploadQuestionImage(
       Session session, String fileName, String contentType, byte[] bytes) throws Exception {
-    var boundary = "ExamTwin" + UUID.randomUUID();
-    var prefix =
+    String boundary = "ExamTwin" + UUID.randomUUID();
+    byte[] prefix =
         ("--"
                 + boundary
                 + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\""
@@ -149,12 +156,12 @@ class ProfileMediaTests {
                 + contentType
                 + "\r\n\r\n")
             .getBytes(StandardCharsets.UTF_8);
-    var suffix = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
-    var body = new byte[prefix.length + bytes.length + suffix.length];
+    byte[] suffix = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+    byte[] body = new byte[prefix.length + bytes.length + suffix.length];
     System.arraycopy(prefix, 0, body, 0, prefix.length);
     System.arraycopy(bytes, 0, body, prefix.length, bytes.length);
     System.arraycopy(suffix, 0, body, prefix.length + bytes.length, suffix.length);
-    var request =
+    HttpRequest request =
         HttpRequest.newBuilder(
                 URI.create("http://localhost:" + port + "/api/v1/media/question-images"))
             .header("Authorization", "Bearer " + session.token())
@@ -174,8 +181,8 @@ class ProfileMediaTests {
       String contentType,
       byte[] bytes)
       throws Exception {
-    var boundary = "ExamTwin" + UUID.randomUUID();
-    var prefix =
+    String boundary = "ExamTwin" + UUID.randomUUID();
+    byte[] prefix =
         ("--"
                 + boundary
                 + "\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\n"
@@ -188,12 +195,12 @@ class ProfileMediaTests {
                 + contentType
                 + "\r\n\r\n")
             .getBytes(StandardCharsets.UTF_8);
-    var suffix = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
-    var body = new byte[prefix.length + bytes.length + suffix.length];
+    byte[] suffix = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+    byte[] body = new byte[prefix.length + bytes.length + suffix.length];
     System.arraycopy(prefix, 0, body, 0, prefix.length);
     System.arraycopy(bytes, 0, body, prefix.length, bytes.length);
     System.arraycopy(suffix, 0, body, prefix.length + bytes.length, suffix.length);
-    var builder =
+    Builder builder =
         HttpRequest.newBuilder(
                 URI.create("http://localhost:" + port + "/api/v1/media/profile-images"))
             .header("Authorization", "Bearer " + token)
@@ -209,7 +216,7 @@ class ProfileMediaTests {
 
   private HttpResponse<String> request(
       String method, String path, String body, String token, String workspaceId) throws Exception {
-    var builder =
+    Builder builder =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json");
     if (token != null) builder.header("Authorization", "Bearer " + token);

@@ -39,7 +39,7 @@ public class RedisRateLimiter implements RateLimiter {
   @Override
   public Decision acquire(String key, int capacity, Duration window) {
     try {
-      var result =
+      List<?> result =
           redis.execute(
               ACQUIRE,
               List.of("teachmate:rate-limit:" + digest(key)),

@@ -11,7 +11,9 @@ import com.ems.teachmate.media.domain.exception.MediaStorageException;
 import com.ems.teachmate.media.domain.model.MediaAsset;
 import com.ems.teachmate.media.domain.model.MediaPurpose;
 import com.ems.teachmate.platform.upload.FileUploadValidator;
+import com.ems.teachmate.platform.upload.FileUploadValidator.ValidatedFile;
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.Clock;
 import java.util.Locale;
 import java.util.UUID;
@@ -39,11 +41,11 @@ public class ProfileMediaService implements ProfileMediaUseCase {
   public MediaView upload(
       UUID accountId, UUID workspaceId, MediaPurpose purpose, MultipartFile multipartFile) {
     authorizeUpload(accountId, workspaceId, purpose);
-    var validated = files.validateImage(multipartFile);
-    var id = UUID.randomUUID();
-    var extension = extension(validated.fileName());
-    var objectKey = purpose.name().toLowerCase(Locale.ROOT) + "/" + id + "." + extension;
-    try (var content = multipartFile.getInputStream()) {
+    ValidatedFile validated = files.validateImage(multipartFile);
+    UUID id = UUID.randomUUID();
+    String extension = extension(validated.fileName());
+    String objectKey = purpose.name().toLowerCase(Locale.ROOT) + "/" + id + "." + extension;
+    try (InputStream content = multipartFile.getInputStream()) {
       storage.put(objectKey, content, validated.size(), validated.contentType());
     } catch (IOException exception) {
       throw new MediaStorageException("Không thể đọc hình ảnh tải lên.", exception);
@@ -71,7 +73,7 @@ public class ProfileMediaService implements ProfileMediaUseCase {
   @Transactional(readOnly = true)
   @Override
   public ObjectStorage.StoredObject content(UUID mediaId) {
-    var asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
+    MediaAsset asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
     if (asset.purpose() == MediaPurpose.QUESTION_CONTENT) throw new MediaAccessDeniedException();
     return storage.get(asset.objectKey());
   }
@@ -80,7 +82,7 @@ public class ProfileMediaService implements ProfileMediaUseCase {
   @Override
   public ObjectStorage.StoredObject questionContent(
       UUID accountId, UUID workspaceId, UUID mediaId) {
-    var asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
+    MediaAsset asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
     if (asset.purpose() != MediaPurpose.QUESTION_CONTENT
         || !java.util.Objects.equals(workspaceId, asset.workspaceId())
         || !rbac.hasEffectivePermission(accountId, workspaceId, "CONTENT_READ"))
@@ -91,7 +93,7 @@ public class ProfileMediaService implements ProfileMediaUseCase {
   @Transactional
   @Override
   public void delete(UUID accountId, UUID mediaId) {
-    var asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
+    MediaAsset asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
     if (!canManage(accountId, asset)) throw new MediaAccessDeniedException();
     storage.delete(asset.objectKey());
     media.markDeleted(mediaId, Clock.systemUTC().instant());
@@ -101,7 +103,7 @@ public class ProfileMediaService implements ProfileMediaUseCase {
   @Override
   public void requireAssignable(
       UUID accountId, UUID workspaceId, UUID mediaId, MediaPurpose expectedPurpose) {
-    var asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
+    MediaAsset asset = media.findActiveById(mediaId).orElseThrow(MediaNotFoundException::new);
     if (asset.purpose() != expectedPurpose
         || !accountId.equals(asset.ownerAccountId())
         || (asset.workspaceId() != null

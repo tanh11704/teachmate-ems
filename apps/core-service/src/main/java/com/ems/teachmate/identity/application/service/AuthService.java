@@ -9,12 +9,14 @@ import com.ems.teachmate.identity.application.port.in.AuthUseCase;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.AuthorizationCodeStore;
 import com.ems.teachmate.identity.application.port.out.ExternalIdentityVerifier;
+import com.ems.teachmate.identity.application.port.out.ExternalIdentityVerifier.VerifiedIdentity;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.PasswordHasher;
 import com.ems.teachmate.identity.application.port.out.PortalRedirectPolicy;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.identity.application.port.out.RefreshTokenStore;
 import com.ems.teachmate.identity.application.port.out.TokenIssuer;
+import com.ems.teachmate.identity.application.port.out.TokenIssuer.IssuedToken;
 import com.ems.teachmate.identity.application.port.out.WorkspaceStore;
 import com.ems.teachmate.identity.application.query.AccountView;
 import com.ems.teachmate.identity.application.query.AccountView.MembershipView;
@@ -48,6 +50,9 @@ import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -97,7 +102,7 @@ public class AuthService implements AuthUseCase {
   @Transactional
   @Override
   public IssuedAuthSession register(RegisterAccountCommand command) {
-    var normalized = normalize(command.email());
+    String normalized = normalize(command.email());
     validatePassword(command.password());
     if (accounts.findByEmail(normalized).isPresent()) throw new DuplicateAccountException();
     return provision(normalized, passwords.hash(command.password()), null, command.intent());
@@ -106,9 +111,10 @@ public class AuthService implements AuthUseCase {
   @Transactional
   @Override
   public IssuedAuthSession login(LoginCommand command) {
-    var account = accounts.findByEmail(normalize(command.email()));
-    var hash = account.map(Account::passwordHash).filter(value -> value != null).orElse(dummyHash);
-    var valid = passwords.matches(command.password(), hash);
+    Optional<Account> account = accounts.findByEmail(normalize(command.email()));
+    String hash =
+        account.map(Account::passwordHash).filter(value -> value != null).orElse(dummyHash);
+    boolean valid = passwords.matches(command.password(), hash);
     if (!valid || account.isEmpty() || account.get().status() != AccountStatus.ACTIVE)
       throw new InvalidCredentialsException();
     return session(account.get());
@@ -117,16 +123,16 @@ public class AuthService implements AuthUseCase {
   @Transactional
   @Override
   public IssuedAuthSession loginWithGoogle(GoogleLoginCommand command) {
-    var identity = externalIdentities.verifyGoogle(command.credential());
+    VerifiedIdentity identity = externalIdentities.verifyGoogle(command.credential());
     if (!identity.emailVerified()) throw new InvalidExternalIdentityException();
-    var bySubject = accounts.findByGoogleSubject(identity.subject());
+    Optional<Account> bySubject = accounts.findByGoogleSubject(identity.subject());
     if (bySubject.isPresent()) return session(requireActive(bySubject.get()));
 
-    var email = normalize(identity.email());
-    var existing = accounts.findByEmail(email);
+    String email = normalize(identity.email());
+    Optional<Account> existing = accounts.findByEmail(email);
     if (existing.isPresent()) {
-      var current = requireActive(existing.get());
-      var now = Clock.systemUTC().instant();
+      Account current = requireActive(existing.get());
+      Instant now = Clock.systemUTC().instant();
       return session(
           accounts.save(
               new Account(
@@ -154,12 +160,12 @@ public class AuthService implements AuthUseCase {
   @Transactional
   @Override
   public AccountView updateAvatar(UUID accountId, UUID mediaId) {
-    var current =
+    Account current =
         accounts
             .findById(accountId)
             .map(AuthService::requireActive)
             .orElseThrow(InvalidCredentialsException::new);
-    var updated =
+    Account updated =
         accounts.save(
             new Account(
                 current.id(),
@@ -178,14 +184,14 @@ public class AuthService implements AuthUseCase {
   public AuthorizationRedirect createAuthorizationCode(CreateAuthorizationCodeCommand command) {
     if (!portalRedirects.allows(command.portal(), command.redirectUri()))
       throw new PortalAccessDeniedException();
-    var activeMemberships = memberships.findActiveByAccountId(command.accountId());
+    List<Membership> activeMemberships = memberships.findActiveByAccountId(command.accountId());
     if (activeMemberships.stream()
         .noneMatch(value -> rbac.roleAllowsPortal(value.role(), command.portal())))
       throw new PortalAccessDeniedException();
     byte[] bytes = new byte[32];
     new SecureRandom().nextBytes(bytes);
     String rawCode = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    var now = Clock.systemUTC().instant();
+    Instant now = Clock.systemUTC().instant();
     authorizationCodes.create(
         new AuthorizationCode(
             UUID.randomUUID(),
@@ -201,11 +207,11 @@ public class AuthService implements AuthUseCase {
   @Transactional
   @Override
   public IssuedAuthSession exchangeAuthorizationCode(ExchangeAuthorizationCodeCommand command) {
-    var code =
+    AuthorizationCode code =
         authorizationCodes
             .consume(hashCode(command.code()), command.redirectUri(), Clock.systemUTC().instant())
             .orElseThrow(InvalidAuthorizationCodeException::new);
-    var account =
+    Account account =
         accounts
             .findById(code.accountId())
             .map(AuthService::requireActive)
@@ -217,8 +223,8 @@ public class AuthService implements AuthUseCase {
   @Override
   public IssuedAuthSession refresh(String rawToken) {
     if (rawToken == null || rawToken.isBlank()) throw new InvalidRefreshTokenException();
-    var now = Clock.systemUTC().instant();
-    var current =
+    Instant now = Clock.systemUTC().instant();
+    RefreshToken current =
         refreshTokens
             .findByHashForUpdate(hashCode(rawToken))
             .orElseThrow(InvalidRefreshTokenException::new);
@@ -226,12 +232,12 @@ public class AuthService implements AuthUseCase {
       refreshTokens.revokeFamily(current.familyId(), now);
       throw new InvalidRefreshTokenException();
     }
-    var account =
+    Account account =
         accounts
             .findById(current.accountId())
             .map(AuthService::requireActive)
             .orElseThrow(InvalidRefreshTokenException::new);
-    var replacement = createRefreshToken(account.id(), current.familyId(), now);
+    RawRefreshToken replacement = createRefreshToken(account.id(), current.familyId(), now);
     refreshTokens.save(replacement.token());
     refreshTokens.markRotated(current.id(), now, replacement.token().id());
     return buildIssuedSession(account, replacement);
@@ -250,7 +256,7 @@ public class AuthService implements AuthUseCase {
   private IssuedAuthSession provision(
       String email, String passwordHash, String googleSubject, OnboardingIntent intent) {
     Instant now = Clock.systemUTC().instant();
-    var account =
+    Account account =
         accounts.create(
             new Account(
                 UUID.randomUUID(),
@@ -261,7 +267,7 @@ public class AuthService implements AuthUseCase {
                 AccountStatus.ACTIVE,
                 now,
                 now));
-    var workspace =
+    WorkspaceProfile workspace =
         workspaces.create(
             new WorkspaceProfile(
                 UUID.randomUUID(), "Không gian cá nhân", WorkspaceType.PERSONAL, now));
@@ -277,16 +283,16 @@ public class AuthService implements AuthUseCase {
   }
 
   private IssuedAuthSession session(Account account) {
-    var now = Clock.systemUTC().instant();
-    var refreshToken = createRefreshToken(account.id(), UUID.randomUUID(), now);
+    Instant now = Clock.systemUTC().instant();
+    RawRefreshToken refreshToken = createRefreshToken(account.id(), UUID.randomUUID(), now);
     refreshTokens.save(refreshToken.token());
     return buildIssuedSession(account, refreshToken);
   }
 
   private IssuedAuthSession buildIssuedSession(Account account, RawRefreshToken refreshToken) {
-    var activeMemberships = memberships.findActiveByAccountId(account.id());
-    var effectivePermissions = rbac.findEffectiveByAccountId(account.id());
-    var token = tokens.issue(account, activeMemberships, effectivePermissions);
+    List<Membership> activeMemberships = memberships.findActiveByAccountId(account.id());
+    Map<UUID, Set<String>> effectivePermissions = rbac.findEffectiveByAccountId(account.id());
+    IssuedToken token = tokens.issue(account, activeMemberships, effectivePermissions);
     return new IssuedAuthSession(
         new AuthSession(
             token.value(),
@@ -299,7 +305,7 @@ public class AuthService implements AuthUseCase {
   private RawRefreshToken createRefreshToken(UUID accountId, UUID familyId, Instant now) {
     byte[] bytes = new byte[32];
     new SecureRandom().nextBytes(bytes);
-    var raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     return new RawRefreshToken(
         raw,
         new RefreshToken(
@@ -333,9 +339,9 @@ public class AuthService implements AuthUseCase {
       Account account,
       List<Membership> activeMemberships,
       java.util.Map<UUID, java.util.Set<String>> effectivePermissions) {
-    var workspaceById =
+    Map<UUID, WorkspaceProfile> workspaceById =
         workspaces.findByIds(activeMemberships.stream().map(Membership::workspaceId).toList());
-    var views =
+    List<MembershipView> views =
         activeMemberships.stream()
             .collect(
                 java.util.stream.Collectors.groupingBy(

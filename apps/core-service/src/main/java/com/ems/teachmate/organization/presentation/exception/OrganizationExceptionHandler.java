@@ -121,7 +121,7 @@ class OrganizationExceptionHandler {
   @ExceptionHandler(MethodArgumentNotValidException.class)
   ResponseEntity<ProblemDetail> validation(
       MethodArgumentNotValidException exception, HttpServletResponse response) {
-    var errors =
+    List<FieldViolation> errors =
         exception.getBindingResult().getFieldErrors().stream()
             .map(
                 error ->
@@ -146,7 +146,7 @@ class OrganizationExceptionHandler {
       String message,
       HttpServletResponse response,
       List<FieldViolation> errors) {
-    var detail = ProblemDetail.forStatusAndDetail(status, message);
+    ProblemDetail detail = ProblemDetail.forStatusAndDetail(status, message);
     detail.setType(URI.create("https://teachmate.example/problems/" + code.toLowerCase()));
     detail.setTitle(title);
     detail.setProperty("code", code);

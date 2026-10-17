@@ -6,13 +6,14 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 class JwtAuthoritiesConverterTests {
   private final JwtAuthoritiesConverter converter = new JwtAuthoritiesConverter();
 
   @Test
   void convertsRolesAndDatabaseResolvedPermissionsFromSignedToken() {
-    var authentication = converter.convert(jwt(List.of("TEACHER")));
+    JwtAuthenticationToken authentication = converter.convert(jwt(List.of("TEACHER")));
 
     assertThat(authentication.getAuthorities())
         .extracting("authority")
@@ -22,7 +23,7 @@ class JwtAuthoritiesConverterTests {
 
   @Test
   void acceptsDatabaseBackedRoleCodesFromSignedToken() {
-    var authentication = converter.convert(jwt(List.of("FUTURE_ROLE")));
+    JwtAuthenticationToken authentication = converter.convert(jwt(List.of("FUTURE_ROLE")));
 
     assertThat(authentication.getAuthorities())
         .extracting("authority")
@@ -30,7 +31,7 @@ class JwtAuthoritiesConverterTests {
   }
 
   private Jwt jwt(List<String> roles) {
-    var now = Instant.now();
+    Instant now = Instant.now();
     return Jwt.withTokenValue("test")
         .header("alg", "HS256")
         .subject("account-id")

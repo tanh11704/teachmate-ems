@@ -6,7 +6,9 @@ import com.ems.teachmate.TestcontainersConfiguration;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.Builder;
 import java.net.http.HttpResponse;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Import(TestcontainersConfiguration.class)
@@ -33,13 +36,13 @@ class ClassroomOnboardingTests {
   @Test
   void teacherCanCreateFirstClassInPersonalWorkspaceWithoutOrganizationOrBilling()
       throws Exception {
-    var email = "first-class-" + UUID.randomUUID() + "@example.test";
-    var registration = registerTeacher(email);
+    String email = "first-class-" + UUID.randomUUID() + "@example.test";
+    HttpResponse<String> registration = registerTeacher(email);
     assertThat(registration.statusCode()).isEqualTo(201);
-    var session = json.readTree(registration.body()).path("data");
-    var token = session.path("accessToken").asString();
-    var workspace = session.path("user").path("memberships").get(0);
-    var workspaceId = workspace.path("workspaceId").asString();
+    JsonNode session = json.readTree(registration.body()).path("data");
+    String token = session.path("accessToken").asString();
+    JsonNode workspace = session.path("user").path("memberships").get(0);
+    String workspaceId = workspace.path("workspaceId").asString();
     assertThat(workspace.path("roles").toString()).contains("TEACHER");
     assertThat(
             jdbc.queryForObject(
@@ -48,14 +51,14 @@ class ClassroomOnboardingTests {
                 workspaceId))
         .isEqualTo("PERSONAL");
 
-    var created =
+    HttpResponse<String> created =
         post(
             "/api/v1/classrooms",
             "{\"name\":\"Toán 12A1\",\"subject\":\"Toán học\",\"gradeLevel\":\"Lớp 12\"}",
             token,
             workspaceId);
     assertThat(created.statusCode()).isEqualTo(201);
-    var classroom = json.readTree(created.body()).path("data");
+    JsonNode classroom = json.readTree(created.body()).path("data");
     assertThat(classroom.path("name").asString()).isEqualTo("Toán 12A1");
     assertThat(classroom.path("workspaceId").asString()).isEqualTo(workspaceId);
     assertThat(classroom.path("joinCode").asString()).matches("[A-Z2-9]{8}");
@@ -66,10 +69,10 @@ class ClassroomOnboardingTests {
                 workspaceId))
         .isEqualTo(1);
 
-    var listed = get("/api/v1/classrooms", token, workspaceId);
+    HttpResponse<String> listed = get("/api/v1/classrooms", token, workspaceId);
     assertThat(listed.statusCode()).isEqualTo(200);
     assertThat(listed.body()).contains("Toán 12A1", classroom.path("joinCode").asString());
-    var outboxEvent =
+    Map<String, Object> outboxEvent =
         jdbc.queryForMap(
             """
             SELECT event_type, tenant_id, aggregate_id, status, payload
@@ -87,27 +90,28 @@ class ClassroomOnboardingTests {
 
   @Test
   void rejectsCrossTenantHeadersAndHidesDirectObjectReferences() throws Exception {
-    var first = session(registerTeacher("tenant-a-" + UUID.randomUUID() + "@example.test"));
-    var second = session(registerTeacher("tenant-b-" + UUID.randomUUID() + "@example.test"));
-    var created =
+    Session first = session(registerTeacher("tenant-a-" + UUID.randomUUID() + "@example.test"));
+    Session second = session(registerTeacher("tenant-b-" + UUID.randomUUID() + "@example.test"));
+    HttpResponse<String> created =
         post(
             "/api/v1/classrooms",
             "{\"name\":\"Lớp tenant A\",\"subject\":\"Vật lý\"}",
             first.token(),
             first.tenantId());
-    var classroomId = json.readTree(created.body()).path("data").path("id").asString();
+    String classroomId = json.readTree(created.body()).path("data").path("id").asString();
 
-    var missingTenantHeader = get("/api/v1/classrooms", first.token(), null);
+    HttpResponse<String> missingTenantHeader = get("/api/v1/classrooms", first.token(), null);
     assertThat(missingTenantHeader.statusCode()).isEqualTo(400);
     assertThat(json.readTree(missingTenantHeader.body()).path("code").asString())
         .isEqualTo("TENANT_CONTEXT_REQUIRED");
 
-    var forgedTenantHeader = get("/api/v1/classrooms", first.token(), second.tenantId());
+    HttpResponse<String> forgedTenantHeader =
+        get("/api/v1/classrooms", first.token(), second.tenantId());
     assertThat(forgedTenantHeader.statusCode()).isEqualTo(403);
     assertThat(json.readTree(forgedTenantHeader.body()).path("code").asString())
         .isEqualTo("CROSS_TENANT_ACCESS_DENIED");
 
-    var directObjectReference =
+    HttpResponse<String> directObjectReference =
         get("/api/v1/classrooms/" + classroomId, second.token(), second.tenantId());
     assertThat(directObjectReference.statusCode()).isEqualTo(404);
     assertThat(directObjectReference.body()).doesNotContain("Lớp tenant A", first.tenantId());
@@ -115,18 +119,18 @@ class ClassroomOnboardingTests {
 
   @Test
   void teacherCanEditArchiveAndCloneClassWithinTenantBoundary() throws Exception {
-    var teacher = session(registerTeacher("lifecycle-" + UUID.randomUUID() + "@example.test"));
-    var created =
+    Session teacher = session(registerTeacher("lifecycle-" + UUID.randomUUID() + "@example.test"));
+    HttpResponse<String> created =
         post(
             "/api/v1/classrooms",
             "{\"name\":\"Toán 12A1\",\"subject\":\"Toán học\",\"gradeLevel\":\"Lớp 12\"}",
             teacher.token(),
             teacher.tenantId());
-    var original = json.readTree(created.body()).path("data");
-    var classroomId = original.path("id").asString();
-    var originalJoinCode = original.path("joinCode").asString();
+    JsonNode original = json.readTree(created.body()).path("data");
+    String classroomId = original.path("id").asString();
+    String originalJoinCode = original.path("joinCode").asString();
 
-    var updated =
+    HttpResponse<String> updated =
         patch(
             "/api/v1/classrooms/" + classroomId,
             "{\"name\":\"Toán nâng cao 12A1\",\"subject\":\"Toán học\",\"gradeLevel\":\"Lớp 12\"}",
@@ -135,7 +139,7 @@ class ClassroomOnboardingTests {
     assertThat(updated.statusCode()).isEqualTo(200);
     assertThat(updated.body()).contains("Toán nâng cao 12A1");
 
-    var archived =
+    HttpResponse<String> archived =
         post(
             "/api/v1/classrooms/" + classroomId + "/archive",
             "",
@@ -145,7 +149,7 @@ class ClassroomOnboardingTests {
     assertThat(json.readTree(archived.body()).path("data").path("status").asString())
         .isEqualTo("ARCHIVED");
 
-    var rejectedEdit =
+    HttpResponse<String> rejectedEdit =
         patch(
             "/api/v1/classrooms/" + classroomId,
             "{\"name\":\"Không được sửa\",\"subject\":\"Toán học\"}",
@@ -155,14 +159,14 @@ class ClassroomOnboardingTests {
     assertThat(json.readTree(rejectedEdit.body()).path("code").asString())
         .isEqualTo("CLASSROOM_ARCHIVED");
 
-    var cloned =
+    HttpResponse<String> cloned =
         post(
             "/api/v1/classrooms/" + classroomId + "/clone",
             "{\"name\":\"Toán 12A2\"}",
             teacher.token(),
             teacher.tenantId());
     assertThat(cloned.statusCode()).isEqualTo(201);
-    var clone = json.readTree(cloned.body()).path("data");
+    JsonNode clone = json.readTree(cloned.body()).path("data");
     assertThat(clone.path("id").asString()).isNotEqualTo(classroomId);
     assertThat(clone.path("joinCode").asString()).isNotEqualTo(originalJoinCode);
     assertThat(clone.path("status").asString()).isEqualTo("ACTIVE");
@@ -180,7 +184,7 @@ class ClassroomOnboardingTests {
   }
 
   private Session session(HttpResponse<String> response) throws Exception {
-    var body = json.readTree(response.body()).path("data");
+    JsonNode body = json.readTree(response.body()).path("data");
     return new Session(
         body.path("accessToken").asString(),
         body.path("user").path("memberships").get(0).path("workspaceId").asString());
@@ -188,7 +192,7 @@ class ClassroomOnboardingTests {
 
   private HttpResponse<String> post(String path, String body, String token, String tenantId)
       throws Exception {
-    var builder =
+    Builder builder =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json")
             .header("Idempotency-Key", UUID.randomUUID().toString())
@@ -199,7 +203,7 @@ class ClassroomOnboardingTests {
   }
 
   private HttpResponse<String> get(String path, String token, String tenantId) throws Exception {
-    var builder =
+    Builder builder =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Authorization", "Bearer " + token)
             .GET();
@@ -209,7 +213,7 @@ class ClassroomOnboardingTests {
 
   private HttpResponse<String> patch(String path, String body, String token, String tenantId)
       throws Exception {
-    var builder =
+    Builder builder =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Authorization", "Bearer " + token)
             .header("Content-Type", "application/json")

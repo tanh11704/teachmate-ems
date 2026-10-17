@@ -9,7 +9,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +25,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Import(TestcontainersConfiguration.class)
@@ -39,7 +42,8 @@ class KafkaOutboxIntegrationTests {
   static final KafkaContainer KAFKA = kafka();
 
   private static KafkaContainer kafka() {
-    var container = new KafkaContainer(DockerImageName.parse("apache/kafka-native:4.1.0"));
+    KafkaContainer container =
+        new KafkaContainer(DockerImageName.parse("apache/kafka-native:4.1.0"));
     container.start();
     return container;
   }
@@ -57,10 +61,10 @@ class KafkaOutboxIntegrationTests {
 
   @Test
   void publishesCommittedOutboxEventToKafkaWithTenantPartitionKey() throws Exception {
-    var tenantId = UUID.randomUUID();
-    var aggregateId = UUID.randomUUID();
-    var eventId = UUID.randomUUID();
-    var now = Instant.now();
+    UUID tenantId = UUID.randomUUID();
+    UUID aggregateId = UUID.randomUUID();
+    UUID eventId = UUID.randomUUID();
+    Instant now = Instant.now();
     events.publish(
         new DomainEventEnvelope(
             eventId,
@@ -81,15 +85,17 @@ class KafkaOutboxIntegrationTests {
                 "name",
                 "Kafka test")));
 
-    var properties = KafkaTestUtils.consumerProps(KAFKA.getBootstrapServers(), "outbox-test", true);
+    Map<String, Object> properties =
+        KafkaTestUtils.consumerProps(KAFKA.getBootstrapServers(), "outbox-test", true);
     properties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
-    try (var consumer =
+    try (Consumer<String, String> consumer =
         new DefaultKafkaConsumerFactory<String, String>(
                 properties, new StringDeserializer(), new StringDeserializer())
             .createConsumer()) {
       consumer.subscribe(java.util.List.of(TOPIC));
-      var record = KafkaTestUtils.getSingleRecord(consumer, TOPIC, Duration.ofSeconds(20));
-      var envelope = json.readTree(record.value());
+      ConsumerRecord<String, String> record =
+          KafkaTestUtils.getSingleRecord(consumer, TOPIC, Duration.ofSeconds(20));
+      JsonNode envelope = json.readTree(record.value());
       assertThat(record.key()).isEqualTo(tenantId.toString());
       assertThat(envelope.path("eventId").asString()).isEqualTo(eventId.toString());
       assertThat(envelope.path("tenantId").asString()).isEqualTo(tenantId.toString());
@@ -100,11 +106,11 @@ class KafkaOutboxIntegrationTests {
 
   @Test
   void publishesExhaustedEventToDeadLetterTopic() throws Exception {
-    var eventId = UUID.randomUUID();
-    var tenantId = UUID.randomUUID();
-    var aggregateId = UUID.randomUUID();
-    var now = Instant.now();
-    var payload =
+    UUID eventId = UUID.randomUUID();
+    UUID tenantId = UUID.randomUUID();
+    UUID aggregateId = UUID.randomUUID();
+    Instant now = Instant.now();
+    String payload =
         json.writeValueAsString(
             new DomainEventEnvelope(
                 eventId,
@@ -135,15 +141,15 @@ class KafkaOutboxIntegrationTests {
         Timestamp.from(now),
         Timestamp.from(now));
 
-    var properties =
+    Map<String, Object> properties =
         KafkaTestUtils.consumerProps(KAFKA.getBootstrapServers(), "outbox-dlt-" + eventId, true);
     properties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
-    try (var consumer =
+    try (Consumer<String, String> consumer =
         new DefaultKafkaConsumerFactory<String, String>(
                 properties, new StringDeserializer(), new StringDeserializer())
             .createConsumer()) {
       consumer.subscribe(java.util.List.of(DEAD_LETTER_TOPIC));
-      var record =
+      ConsumerRecord<String, String> record =
           KafkaTestUtils.getSingleRecord(consumer, DEAD_LETTER_TOPIC, Duration.ofSeconds(20));
       assertThat(record.key()).isEqualTo(tenantId.toString());
       assertThat(json.readTree(record.value()).path("eventId").asString())
@@ -159,7 +165,7 @@ class KafkaOutboxIntegrationTests {
 
   private void awaitStatus(UUID eventId, String expectedStatus) throws InterruptedException {
     for (int attempt = 0; attempt < 100; attempt++) {
-      var status =
+      String status =
           jdbc.queryForObject(
               "SELECT status FROM platform.domain_event_outbox WHERE event_id = ?",
               String.class,

@@ -5,6 +5,7 @@ import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
 import com.ems.teachmate.questionbank.application.port.out.QuestionAuditStore;
+import com.ems.teachmate.questionbank.application.port.out.QuestionPage;
 import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStatisticsStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
@@ -26,6 +27,7 @@ import com.ems.teachmate.questionbank.domain.service.QuestionAnswerPolicy;
 import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -63,8 +65,8 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     requirePermission(command.tenant(), "CONTENT_AUTHOR");
     validateAnswer(command);
     rejectUserManagedLicensedVisibility(command.visibility());
-    var now = Clock.systemUTC().instant();
-    var question =
+    Instant now = Clock.systemUTC().instant();
+    Question question =
         new Question(
             UUID.randomUUID(),
             command.tenant().tenantId(),
@@ -90,7 +92,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
             normalizeConcepts(command.concepts()),
             now,
             now);
-    var saved = questions.save(question);
+    Question saved = questions.save(question);
     audit.append(saved, command.tenant().accountId(), "CREATED");
     return view(saved);
   }
@@ -101,7 +103,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     requirePermission(command.tenant(), "CONTENT_AUTHOR");
     validateAnswer(command);
     rejectUserManagedLicensedVisibility(command.visibility());
-    var existing =
+    Question existing =
         questions
             .findForUpdate(command.tenant().tenantId(), command.questionId())
             .filter(
@@ -116,7 +118,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     if (command.expectedVersion() == null || command.expectedVersion() != existing.version()) {
       throw new QuestionVersionConflictException();
     }
-    var saved =
+    Question saved =
         questions.save(
             existing.updateMetadata(
                 command.content().trim(),
@@ -173,7 +175,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
       int page,
       int size) {
     requirePermission(tenant, "CONTENT_READ");
-    var result =
+    QuestionPage result =
         questions.search(
             new QuestionSearchCriteria(
                 tenant.tenantId(),
@@ -210,7 +212,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   }
 
   private QuestionView view(Question question) {
-    var authorEmail =
+    String authorEmail =
         accounts
             .findById(question.authorId())
             .map(account -> account.email())
@@ -255,7 +257,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   }
 
   private static List<String> normalizeConcepts(List<String> concepts) {
-    var unique = new LinkedHashMap<String, String>();
+    LinkedHashMap<String, String> unique = new LinkedHashMap<String, String>();
     if (concepts != null) {
       concepts.stream()
           .filter(value -> value != null && !value.isBlank())

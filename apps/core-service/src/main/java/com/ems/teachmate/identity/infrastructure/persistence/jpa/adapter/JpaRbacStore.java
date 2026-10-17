@@ -3,14 +3,19 @@ package com.ems.teachmate.identity.infrastructure.persistence.jpa.adapter;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.identity.domain.exception.InvalidPermissionAssignmentException;
 import com.ems.teachmate.identity.domain.model.AdminAccountTarget;
+import com.ems.teachmate.identity.domain.model.AdminAccountTarget.Workspace;
 import com.ems.teachmate.identity.domain.model.MembershipStatus;
 import com.ems.teachmate.identity.domain.model.PermissionDefinition;
 import com.ems.teachmate.identity.domain.model.PermissionOverride;
 import com.ems.teachmate.identity.domain.model.PermissionOverride.Effect;
 import com.ems.teachmate.identity.domain.model.Portal;
 import com.ems.teachmate.identity.domain.model.RoleDefinition;
+import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.AccountEntity;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.AccountPermissionOverrideEntity;
+import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.MembershipEntity;
+import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.RoleEntity;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.RolePermissionEntity;
+import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.WorkspaceEntity;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.mapper.RbacMapper;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaAccountPermissionOverrideRepository;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaAccountRepository;
@@ -56,19 +61,22 @@ class JpaRbacStore implements RbacStore {
 
   @Override
   public List<AdminAccountTarget> searchAccountsByEmail(String email) {
-    var matched = accounts.findTop20ByEmailContainingIgnoreCaseOrderByEmail(email);
+    List<AccountEntity> matched = accounts.findTop20ByEmailContainingIgnoreCaseOrderByEmail(email);
     if (matched.isEmpty()) return List.of();
-    var accountIds = matched.stream().map(value -> value.getId()).toList();
-    var active = memberships.findByAccountIdInAndStatus(accountIds, MembershipStatus.ACTIVE);
-    var workspaceIds = active.stream().map(value -> value.getWorkspaceId()).distinct().toList();
-    var workspaceById =
+    List<UUID> accountIds = matched.stream().map(value -> value.getId()).toList();
+    List<MembershipEntity> active =
+        memberships.findByAccountIdInAndStatus(accountIds, MembershipStatus.ACTIVE);
+    List<UUID> workspaceIds =
+        active.stream().map(value -> value.getWorkspaceId()).distinct().toList();
+    Map<UUID, WorkspaceEntity> workspaceById =
         workspaces.findAllById(workspaceIds).stream()
             .collect(java.util.stream.Collectors.toMap(value -> value.getId(), value -> value));
     return matched.stream()
         .map(
             account -> {
-              var effectivePermissions = findEffectiveByAccountId(account.getId());
-              var targets =
+              Map<UUID, Set<String>> effectivePermissions =
+                  findEffectiveByAccountId(account.getId());
+              List<Workspace> targets =
                   active.stream()
                       .filter(value -> value.getAccountId().equals(account.getId()))
                       .collect(
@@ -109,7 +117,7 @@ class JpaRbacStore implements RbacStore {
 
   @Override
   public RoleDefinition updateRole(RoleDefinition role) {
-    var current =
+    RoleEntity current =
         roles
             .findById(role.code())
             .orElseThrow(() -> new InvalidPermissionAssignmentException("Role không tồn tại."));
@@ -140,7 +148,7 @@ class JpaRbacStore implements RbacStore {
 
   @Override
   public Set<String> findPermissionsByRole(String roleCode) {
-    var result = new LinkedHashSet<String>();
+    LinkedHashSet<String> result = new LinkedHashSet<String>();
     rolePermissions.findAllByIdRoleCodeOrderByIdPermissionCode(roleCode).stream()
         .map(value -> value.getId().getPermissionCode())
         .forEach(result::add);
@@ -158,7 +166,7 @@ class JpaRbacStore implements RbacStore {
 
   @Override
   public Map<UUID, Set<String>> findEffectiveByAccountId(UUID accountId) {
-    var result = new LinkedHashMap<UUID, Set<String>>();
+    LinkedHashMap<UUID, Set<String>> result = new LinkedHashMap<UUID, Set<String>>();
     permissions
         .findEffectiveByAccountId(accountId)
         .forEach(
@@ -190,12 +198,12 @@ class JpaRbacStore implements RbacStore {
   @Override
   public void replaceAccountOverrides(
       UUID accountId, UUID workspaceId, Set<String> grants, Set<String> denies) {
-    var overlap = new LinkedHashSet<>(grants);
+    LinkedHashSet<String> overlap = new LinkedHashSet<>(grants);
     overlap.retainAll(denies);
     if (!overlap.isEmpty())
       throw new InvalidPermissionAssignmentException(
           "Một quyền không thể đồng thời được cấp và từ chối.");
-    var all = new LinkedHashSet<>(grants);
+    LinkedHashSet<String> all = new LinkedHashSet<>(grants);
     all.addAll(denies);
     validate(all);
     if (!memberships.existsByAccountIdAndWorkspaceIdAndStatus(
@@ -203,7 +211,8 @@ class JpaRbacStore implements RbacStore {
       throw new InvalidPermissionAssignmentException(
           "Tài khoản không có membership hoạt động trong workspace này.");
     overrides.deleteAllByIdAccountIdAndIdWorkspaceId(accountId, workspaceId);
-    var values = new ArrayList<AccountPermissionOverrideEntity>();
+    ArrayList<AccountPermissionOverrideEntity> values =
+        new ArrayList<AccountPermissionOverrideEntity>();
     grants.forEach(
         code ->
             values.add(
@@ -221,7 +230,7 @@ class JpaRbacStore implements RbacStore {
   }
 
   private void validate(Set<String> permissionCodes) {
-    var unknown = new LinkedHashSet<>(permissionCodes);
+    LinkedHashSet<String> unknown = new LinkedHashSet<>(permissionCodes);
     unknown.removeAll(
         permissions.findAllById(permissionCodes).stream().map(value -> value.getCode()).toList());
     if (!unknown.isEmpty())

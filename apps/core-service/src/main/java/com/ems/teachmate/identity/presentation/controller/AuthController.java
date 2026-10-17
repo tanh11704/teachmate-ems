@@ -77,7 +77,7 @@ public class AuthController {
   @PreAuthorize("hasAuthority('PERMISSION_ACCOUNT_READ')")
   AccountView updateAvatar(
       @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody AvatarRequest request) {
-    var accountId = UUID.fromString(jwt.getSubject());
+    UUID accountId = UUID.fromString(jwt.getSubject());
     if (request.mediaId() != null)
       profileMedia.requireAssignable(
           accountId, null, request.mediaId(), MediaPurpose.ACCOUNT_AVATAR);

@@ -35,14 +35,14 @@ class EventTracePropagationTests {
             return ContextPropagators.create(W3CTraceContextPropagator.getInstance());
           }
         };
-    var propagation = new EventTracePropagation(telemetry);
-    var spanContext =
+    EventTracePropagation propagation = new EventTracePropagation(telemetry);
+    SpanContext spanContext =
         SpanContext.createFromRemoteParent(
             "0123456789abcdef0123456789abcdef",
             "0123456789abcdef",
             TraceFlags.getSampled(),
             TraceState.getDefault());
-    var headers = new HashMap<String, String>();
+    HashMap<String, String> headers = new HashMap<String, String>();
 
     try (Scope ignored = Context.root().with(Span.wrap(spanContext)).makeCurrent()) {
       propagation.inject(headers);

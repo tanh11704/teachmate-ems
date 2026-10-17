@@ -3,9 +3,11 @@ package com.ems.teachmate.identity.infrastructure.persistence.jpa.adapter;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.domain.model.Membership;
 import com.ems.teachmate.identity.domain.model.MembershipStatus;
+import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.MembershipEntity;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.mapper.MembershipMapper;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaMembershipRepository;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -36,9 +38,10 @@ class JpaMembershipStore implements MembershipStore {
 
   @Override
   public Membership activate(UUID accountId, UUID workspaceId, String role, java.time.Instant now) {
-    var existing = repository.findByAccountIdAndWorkspaceIdAndRole(accountId, workspaceId, role);
+    Optional<MembershipEntity> existing =
+        repository.findByAccountIdAndWorkspaceIdAndRole(accountId, workspaceId, role);
     if (existing.isPresent()) {
-      var entity = existing.orElseThrow();
+      MembershipEntity entity = existing.orElseThrow();
       entity.setStatus(MembershipStatus.ACTIVE);
       return mapper.toDomain(repository.saveAndFlush(entity));
     }
