@@ -64,6 +64,30 @@ Nếu máy chưa có pnpm:
 npm install --global pnpm@10.17.1
 ```
 
+### Chuẩn bị theo hệ điều hành
+
+Trên macOS, `make` có sẵn sau khi cài Xcode Command Line Tools:
+
+```bash
+xcode-select --install
+```
+
+Trên Windows, cài GNU Make bằng `winget`:
+
+```powershell
+winget install GnuWin32.Make
+```
+
+Sau khi cài, thêm `C:\Program Files (x86)\GnuWin32\bin` vào biến môi trường `Path`, đóng và mở lại terminal, rồi kiểm tra:
+
+```powershell
+make --version
+java -version
+javac -version
+```
+
+`java` và `javac` phải cùng là phiên bản 21. Nếu `JAVA_HOME` đã trỏ tới JDK 21 nhưng terminal vẫn chọn Java cũ, đặt `%JAVA_HOME%\bin` lên trước các đường dẫn Java khác trong `Path`. Không cần cài WSL; script local tự chọn `mvnw.cmd` và Windows command shell, còn macOS/Linux tiếp tục dùng `./mvnw`.
+
 ## Khởi động local trong một lệnh
 
 ```bash

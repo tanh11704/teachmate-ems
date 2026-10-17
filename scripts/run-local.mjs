@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const mode = process.argv[2] ?? "all";
+const isWindows = process.platform === "win32";
 if (!["all", "backend"].includes(mode)) throw new Error(`Unknown mode: ${mode}`);
 
 const variables = {};
@@ -37,7 +38,9 @@ function assertPortAvailable(port, label) {
         reject(
           new Error(
             `${label} cannot start because port ${port} is already in use. ` +
-              `Inspect it with: lsof -nP -iTCP:${port} -sTCP:LISTEN`,
+              (isWindows
+                ? `Inspect it with: netstat -ano | findstr :${port}`
+                : `Inspect it with: lsof -nP -iTCP:${port} -sTCP:LISTEN`),
           ),
         );
         return;
@@ -52,23 +55,25 @@ function stop(signal = "SIGTERM") {
   if (stopping) return;
   stopping = true;
   for (const child of children) {
-    if (child.exitCode !== null) continue;
+    if (child.pid == null || child.exitCode !== null || child.signalCode !== null) continue;
     try {
-      if (process.platform === "win32") child.kill(signal);
+      if (isWindows) child.kill(signal);
       else process.kill(-child.pid, signal);
     } catch (error) {
-      if (error.code !== "ESRCH") throw error;
+      if (!["ESRCH", "EINVAL"].includes(error.code)) throw error;
     }
   }
 }
 
 function start(label, command, args, cwd) {
   console.log(`Starting ${label}...`);
-  const child = spawn(command, args, {
+  const executable = isWindows ? (process.env.ComSpec ?? "cmd.exe") : command;
+  const executableArgs = isWindows ? ["/d", "/s", "/c", command, ...args] : args;
+  const child = spawn(executable, executableArgs, {
     cwd,
     env: environment,
     stdio: "inherit",
-    detached: process.platform !== "win32",
+    detached: !isWindows,
   });
   children.push(child);
   child.on("error", (error) => {
@@ -113,7 +118,7 @@ try {
 
 start(
   "core-service",
-  "./mvnw",
+  isWindows ? "mvnw.cmd" : "./mvnw",
   ["spring-boot:run", "-Dspring-boot.run.profiles=local"],
   resolve(root, "apps/core-service"),
 );
