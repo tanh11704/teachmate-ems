@@ -157,6 +157,99 @@ class AuthJourneyTests {
   }
 
   @Test
+  void anotherAllowedPortalCanRefreshTheSharedApiCookie() throws Exception {
+    HttpResponse<String> registration =
+        post(
+            "register",
+            body(
+                "shared-" + UUID.randomUUID() + "@example.test",
+                "long-test-password-123",
+                "LEARNING"));
+    for (String origin : List.of("http://localhost:5173", "http://localhost:5174")) {
+      HttpRequest request =
+          HttpRequest.newBuilder(uri("refresh"))
+              .header("Origin", origin)
+              .header("Cookie", cookie(registration))
+              .POST(HttpRequest.BodyPublishers.noBody())
+              .build();
+      HttpResponse<String> refreshed = client.send(request, HttpResponse.BodyHandlers.ofString());
+      assertThat(refreshed.statusCode()).isEqualTo(200);
+      assertThat(refreshed.headers().firstValue("Access-Control-Allow-Origin")).contains(origin);
+      assertThat(refreshed.headers().firstValue("Access-Control-Allow-Credentials"))
+          .contains("true");
+      registration = refreshed;
+    }
+  }
+
+  @Test
+  void expiredAccessTokenCanBeReplacedUsingOnlyTheRefreshCookie() throws Exception {
+    HttpResponse<String> registration =
+        post(
+            "register",
+            body(
+                "expired-access-" + UUID.randomUUID() + "@example.test",
+                "long-test-password-123",
+                "LEARNING"));
+    String accountId =
+        json.readTree(registration.body()).path("data").path("user").path("id").asString();
+    Instant now = Instant.now();
+    JwtClaimsSet claims =
+        JwtClaimsSet.builder()
+            .issuer("teachmate")
+            .subject(accountId)
+            .issuedAt(now.minusSeconds(300))
+            .expiresAt(now.minusSeconds(120))
+            .claim("permissions", List.of("ACCOUNT_READ"))
+            .build();
+    String expiredAccessToken =
+        jwtEncoder
+            .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+            .getTokenValue();
+    assertThat(get("me", expiredAccessToken).statusCode()).isEqualTo(401);
+
+    HttpResponse<String> refreshed = postWithCookie("refresh", cookie(registration));
+    assertThat(refreshed.statusCode()).isEqualTo(200);
+    String accessToken =
+        json.readTree(refreshed.body()).path("data").path("accessToken").asString();
+    assertThat(accessToken).isNotBlank().isNotEqualTo(expiredAccessToken);
+    assertThat(get("me", accessToken).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void missingForgedAndExpiredRefreshCookiesAreRejected() throws Exception {
+    HttpResponse<String> missing = post("refresh", "");
+    assertThat(missing.statusCode()).isEqualTo(401);
+    assertThat(missing.headers().firstValue("Content-Type").orElseThrow())
+        .contains("application/problem+json");
+    assertThat(json.readTree(missing.body()).path("code").asString())
+        .isEqualTo("INVALID_REFRESH_TOKEN");
+    assertThat(json.readTree(missing.body()).path("correlationId").asString()).isNotBlank();
+    assertThat(postWithCookie("refresh", "teachmate_refresh=forged-test-token").statusCode())
+        .isEqualTo(401);
+
+    HttpResponse<String> registration =
+        post(
+            "register",
+            body(
+                "expired-" + UUID.randomUUID() + "@example.test",
+                "long-test-password-123",
+                "LEARNING"));
+    UUID accountId =
+        UUID.fromString(
+            json.readTree(registration.body()).path("data").path("user").path("id").asString());
+    jdbc.update(
+        "UPDATE identity.refresh_tokens SET expires_at = created_at WHERE account_id = ?",
+        accountId);
+    assertThat(postWithCookie("refresh", cookie(registration)).statusCode()).isEqualTo(401);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM identity.refresh_tokens WHERE account_id = ? AND revoked_at IS NULL",
+                Integer.class,
+                accountId))
+        .isZero();
+  }
+
+  @Test
   void systemAdministratorCanEditRoleAndAccountPermissionsStoredInDatabase() throws Exception {
     String email = "parent-rbac-" + UUID.randomUUID() + "@example.test";
     String password = "long-test-password-123";

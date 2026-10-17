@@ -160,16 +160,24 @@ export function refreshSession(baseUrl: string): Promise<LoginSession> {
     credentials: "include",
   });
   refreshRequests.set(baseUrl, request);
-  const release = () => globalThis.setTimeout(() => refreshRequests.delete(baseUrl), 1_000);
+  const release = () =>
+    globalThis.setTimeout(() => {
+      if (refreshRequests.get(baseUrl) === request) refreshRequests.delete(baseUrl);
+    }, 1_000);
   void request.then(release, release);
   return request;
 }
 
 export async function requestLogout(baseUrl: string) {
-  await requestApi<void>(baseUrl, "/api/v1/auth/logout", {
-    method: "POST",
-    credentials: "include",
-  });
+  refreshRequests.delete(baseUrl);
+  try {
+    await requestApi<void>(baseUrl, "/api/v1/auth/logout", {
+      method: "POST",
+      credentials: "include",
+    });
+  } finally {
+    refreshRequests.delete(baseUrl);
+  }
 }
 
 export type ProfileMedia = {
