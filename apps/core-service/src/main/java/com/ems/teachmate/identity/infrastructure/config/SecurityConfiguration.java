@@ -161,6 +161,9 @@ class SecurityConfiguration {
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/assessments", tenantProblems),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
+            new TenantContextFilter(apiPrefix + "/curriculum/", tenantProblems),
             BearerTokenAuthenticationFilter.class);
     return http.build();
   }

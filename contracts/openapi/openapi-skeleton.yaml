@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.13.0
+  version: 0.14.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -519,6 +519,103 @@ paths:
             schema: { $ref: "#/components/schemas/CloneClassroomRequest" }
       responses:
         "201": { $ref: "#/components/responses/Classroom" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/subjects:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    get:
+      operationId: listCurriculumSubjects
+      summary: List curriculum subjects of the active workspace, sorted by name
+      parameters:
+        - { $ref: "#/components/parameters/SearchQuery" }
+        - name: gradeLevel
+          in: query
+          description: Exact grade level, case-insensitive.
+          schema: { type: string, minLength: 1, maxLength: 80 }
+        - name: status
+          in: query
+          schema: { type: string, enum: [ACTIVE, ARCHIVED] }
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumSubjectList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createCurriculumSubject
+      summary: Create a subject as the root of a curriculum hierarchy
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveCurriculumSubjectRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/CurriculumSubject" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/subjects/{subjectId}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: subjectId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCurriculumSubject
+      summary: Get a subject strictly within the active workspace
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumSubject" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateCurriculumSubject
+      summary: Update an active subject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveCurriculumSubjectRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumSubject" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/subjects/{subjectId}/archive:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: subjectId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: archiveCurriculumSubject
+      summary: Archive a subject idempotently; its hierarchy becomes read-only
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumSubject" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -2052,6 +2149,28 @@ components:
       additionalProperties: false
       properties:
         name: { type: [string, "null"], minLength: 1, maxLength: 160 }
+    CurriculumSubject:
+      type: object
+      additionalProperties: false
+      required: [id, workspaceId, name, gradeLevel, status, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        workspaceId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        gradeLevel: { type: string, minLength: 1, maxLength: 80 }
+        framework: { type: [string, "null"], maxLength: 120 }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    SaveCurriculumSubjectRequest:
+      type: object
+      additionalProperties: false
+      required: [name, gradeLevel]
+      description: Text is trimmed; a blank framework is stored as null.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        gradeLevel: { type: string, minLength: 1, maxLength: 80 }
+        framework: { type: [string, "null"], maxLength: 120 }
     OrganizationProfile:
       type: object
       additionalProperties: false
@@ -2704,6 +2823,32 @@ components:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/Classroom" }
+    CurriculumSubject:
+      description: Curriculum subject in the selected workspace.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/CurriculumSubject" }
+    CurriculumSubjectList:
+      description: Curriculum subjects in the selected workspace.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/CurriculumSubject" }
     Question:
       description: Question and metadata in the selected workspace.
       headers:

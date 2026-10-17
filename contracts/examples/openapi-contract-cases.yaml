@@ -918,3 +918,136 @@ cases:
         meta:
           timestamp: 2026-10-17T01:00:00Z
           correlationId: contract-policy
+
+  - name: create curriculum subject successfully
+    operationId: createCurriculumSubject
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/SubjectController.java
+      symbol: SubjectView create(
+    request:
+      mediaType: application/json
+      body:
+        name: Toán
+        gradeLevel: Lớp 10
+        framework: GDPT 2018
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data: &curriculumSubject
+          id: 44444444-4444-4444-8444-444444444444
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          name: Toán
+          gradeLevel: Lớp 10
+          framework: GDPT 2018
+          status: ACTIVE
+          createdAt: "2026-10-17T07:00:00Z"
+          updatedAt: "2026-10-17T07:00:00Z"
+        meta: &curriculumMeta
+          timestamp: "2026-10-17T07:00:00Z"
+          correlationId: contract-curriculum-1
+
+  - name: list curriculum subjects successfully
+    operationId: listCurriculumSubjects
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/SubjectController.java
+      symbol: List<SubjectView> list(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: [*curriculumSubject]
+        meta: *curriculumMeta
+
+  - name: get curriculum subject successfully
+    operationId: getCurriculumSubject
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/SubjectController.java
+      symbol: SubjectView get(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *curriculumSubject
+        meta: *curriculumMeta
+
+  - name: update curriculum subject successfully
+    operationId: updateCurriculumSubject
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/SubjectController.java
+      symbol: SubjectView update(
+    request:
+      mediaType: application/json
+      body:
+        name: Toán
+        gradeLevel: Lớp 10
+        framework: null
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 44444444-4444-4444-8444-444444444444
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          name: Toán
+          gradeLevel: Lớp 10
+          framework: null
+          status: ACTIVE
+          createdAt: "2026-10-17T07:00:00Z"
+          updatedAt: "2026-10-17T08:00:00Z"
+        meta: *curriculumMeta
+
+  - name: archive curriculum subject successfully
+    operationId: archiveCurriculumSubject
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/SubjectController.java
+      symbol: SubjectView archive(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 44444444-4444-4444-8444-444444444444
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          name: Toán
+          gradeLevel: Lớp 10
+          framework: GDPT 2018
+          status: ARCHIVED
+          createdAt: "2026-10-17T07:00:00Z"
+          updatedAt: "2026-10-17T08:00:00Z"
+        meta: *curriculumMeta
+
+  - name: duplicate curriculum subject is rejected with field details
+    operationId: createCurriculumSubject
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/exception/CurriculumExceptionHandler.java
+      symbol: InvalidCurriculumDataException.class
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/curriculum_name_duplicate
+        title: Dữ liệu khung chương trình không hợp lệ
+        status: 422
+        detail: Tên đã tồn tại trong cùng cấp của khung chương trình.
+        code: CURRICULUM_NAME_DUPLICATE
+        correlationId: contract-curriculum-2
+        errors:
+          - field: /name
+            code: CURRICULUM_NAME_DUPLICATE
+            message: Tên đã tồn tại trong cùng cấp của khung chương trình.
