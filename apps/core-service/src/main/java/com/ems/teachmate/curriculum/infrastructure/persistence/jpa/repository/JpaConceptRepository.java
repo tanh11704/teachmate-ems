@@ -11,4 +11,7 @@ public interface JpaConceptRepository extends JpaRepository<ConceptEntity, UUID>
 
   List<ConceptEntity> findByWorkspaceIdAndTopicIdOrderBySortOrderAscIdAsc(
       UUID workspaceId, UUID topicId);
+
+  List<ConceptEntity> findByWorkspaceIdAndSubjectIdOrderBySortOrderAscIdAsc(
+      UUID workspaceId, UUID subjectId);
 }

@@ -20,4 +20,7 @@ public interface ConceptStore {
 
   /** Concepts of a lesson in display order. */
   List<Concept> findByLesson(TenantContext tenant, UUID lessonId);
+
+  /** Every concept of the subject in display order within its lesson. */
+  List<Concept> findBySubject(TenantContext tenant, UUID subjectId);
 }

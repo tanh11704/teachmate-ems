@@ -14,4 +14,7 @@ public interface JpaTopicRepository extends JpaRepository<TopicEntity, UUID> {
 
   List<TopicEntity> findByWorkspaceIdAndSubjectIdAndParentIdOrderBySortOrderAscIdAsc(
       UUID workspaceId, UUID subjectId, UUID parentId);
+
+  List<TopicEntity> findByWorkspaceIdAndSubjectIdOrderBySortOrderAscIdAsc(
+      UUID workspaceId, UUID subjectId);
 }

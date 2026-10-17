@@ -84,4 +84,13 @@ class JpaTopicStore implements TopicStore {
                 tenant.tenantId(), subjectId, parentId);
     return children.stream().map(mapper::toDomain).toList();
   }
+
+  @Override
+  public List<Topic> findBySubject(TenantContext tenant, UUID subjectId) {
+    return repository
+        .findByWorkspaceIdAndSubjectIdOrderBySortOrderAscIdAsc(tenant.tenantId(), subjectId)
+        .stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
 }

@@ -20,4 +20,7 @@ public interface TopicStore {
 
   /** Siblings in display order; a null {@code parentId} returns the chapters of the subject. */
   List<Topic> findChildren(TenantContext tenant, UUID subjectId, UUID parentId);
+
+  /** Every chapter and lesson of the subject, each level in display order. */
+  List<Topic> findBySubject(TenantContext tenant, UUID subjectId);
 }

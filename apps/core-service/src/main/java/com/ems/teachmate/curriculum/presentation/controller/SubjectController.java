@@ -1,7 +1,9 @@
 package com.ems.teachmate.curriculum.presentation.controller;
 
 import com.ems.teachmate.curriculum.application.command.SaveSubjectCommand;
+import com.ems.teachmate.curriculum.application.port.in.SubjectTreeUseCase;
 import com.ems.teachmate.curriculum.application.port.in.SubjectUseCase;
+import com.ems.teachmate.curriculum.application.query.SubjectTreeView;
 import com.ems.teachmate.curriculum.application.query.SubjectView;
 import com.ems.teachmate.curriculum.domain.model.SubjectStatus;
 import com.ems.teachmate.curriculum.presentation.dto.SaveSubjectRequest;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SubjectController {
   private final SubjectUseCase subjects;
+  private final SubjectTreeUseCase trees;
 
   @GetMapping
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
@@ -43,6 +46,13 @@ public class SubjectController {
   SubjectView get(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID subjectId) {
     return subjects.get(tenant, subjectId);
+  }
+
+  @GetMapping("/{subjectId}/tree")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
+  SubjectTreeView tree(
+      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID subjectId) {
+    return trees.tree(tenant, subjectId);
   }
 
   @PostMapping
