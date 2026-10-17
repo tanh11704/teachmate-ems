@@ -8,3 +8,7 @@ node_modules/
 dist/
 coverage/
 *.log
+
+# Local coding-agent instructions and skills
+/AGENTS.md
+/.agents/
