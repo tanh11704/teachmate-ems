@@ -1,0 +1,20 @@
+package com.ems.teachmate.curriculum.application.port.out;
+
+import com.ems.teachmate.curriculum.domain.model.Subject;
+import com.ems.teachmate.curriculum.domain.model.SubjectStatus;
+import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface SubjectStore {
+  Subject create(TenantContext tenant, Subject subject);
+
+  Subject save(TenantContext tenant, Subject subject);
+
+  Optional<Subject> findById(TenantContext tenant, UUID subjectId);
+
+  /** Null filters are ignored; {@code query} matches part of the name, case-insensitively. */
+  List<Subject> findAll(
+      TenantContext tenant, String query, String gradeLevel, SubjectStatus status);
+}

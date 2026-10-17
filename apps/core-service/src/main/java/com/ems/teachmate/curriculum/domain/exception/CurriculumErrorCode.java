@@ -7,6 +7,7 @@ public enum CurriculumErrorCode {
   DESCRIPTION_INVALID("Mô tả tối đa 1000 ký tự."),
   SORT_ORDER_INVALID("Thứ tự hiển thị không hợp lệ."),
   INVALID_PARENT("Vị trí trong khung chương trình không hợp lệ."),
+  NAME_DUPLICATE("Tên đã tồn tại trong cùng cấp của khung chương trình."),
   SUBJECT_ARCHIVED("Môn học đã được lưu trữ, không thể chỉnh sửa.");
 
   private final String message;
