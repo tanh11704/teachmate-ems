@@ -1,5 +1,8 @@
 package com.ems.teachmate.questionbank.domain.model;
 
+import com.ems.teachmate.questionbank.domain.exception.QuestionNotReadyException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
+import com.ems.teachmate.questionbank.domain.service.QuestionAnswerPolicy;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -32,6 +35,18 @@ public record Question(
   public Question {
     answerItems = List.copyOf(answerItems);
     concepts = List.copyOf(concepts);
+  }
+
+  public boolean isReadableBy(UUID accountId) {
+    return visibility != QuestionVisibility.LICENSED
+        && (visibility != QuestionVisibility.PRIVATE || authorId.equals(accountId));
+  }
+
+  public void requirePublishableVersion(int expectedVersion) {
+    if (version != expectedVersion) throw new QuestionVersionConflictException();
+    if (lifecycle != QuestionLifecycle.READY) throw new QuestionNotReadyException();
+    QuestionAnswerPolicy.validate(
+        type, answerItems, shortAnswer, shortAnswerMaxLength, gradingGuide);
   }
 
   public Question updateMetadata(

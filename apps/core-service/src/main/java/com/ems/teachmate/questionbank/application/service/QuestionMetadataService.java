@@ -6,6 +6,7 @@ import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
 import com.ems.teachmate.questionbank.application.port.out.QuestionAuditStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionPage;
+import com.ems.teachmate.questionbank.application.port.out.QuestionRevisionStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStatisticsStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
@@ -43,6 +44,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   private final QuestionStatisticsStore statistics;
   private final QuestionDifficultyPolicyV1 difficultyPolicy;
   private final QuestionAuditStore audit;
+  private final QuestionRevisionStore revisions;
 
   public QuestionMetadataService(
       QuestionStore questions,
@@ -50,13 +52,15 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
       RbacStore rbac,
       QuestionStatisticsStore statistics,
       QuestionDifficultyPolicyV1 difficultyPolicy,
-      QuestionAuditStore audit) {
+      QuestionAuditStore audit,
+      QuestionRevisionStore revisions) {
     this.questions = questions;
     this.accounts = accounts;
     this.rbac = rbac;
     this.statistics = statistics;
     this.difficultyPolicy = difficultyPolicy;
     this.audit = audit;
+    this.revisions = revisions;
   }
 
   @Override
@@ -93,6 +97,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
             now,
             now);
     Question saved = questions.save(question);
+    revisions.append(saved);
     audit.append(saved, command.tenant().accountId(), "CREATED");
     return view(saved);
   }
@@ -106,11 +111,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     Question existing =
         questions
             .findForUpdate(command.tenant().tenantId(), command.questionId())
-            .filter(
-                question ->
-                    question.visibility() != QuestionVisibility.LICENSED
-                        && (question.visibility() != QuestionVisibility.PRIVATE
-                            || question.authorId().equals(command.tenant().accountId())))
+            .filter(question -> question.isReadableBy(command.tenant().accountId()))
             .orElseThrow(QuestionNotFoundException::new);
     if (!existing.authorId().equals(command.tenant().accountId())) {
       throw new QuestionAccessDeniedException();
@@ -140,6 +141,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
                 command.sourcePage(),
                 normalizeConcepts(command.concepts()),
                 Clock.systemUTC().instant()));
+    revisions.append(saved);
     audit.append(saved, command.tenant().accountId(), "UPDATED");
     return view(saved);
   }
@@ -203,11 +205,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   private Question find(TenantContext tenant, UUID questionId) {
     return questions
         .findById(tenant.tenantId(), questionId)
-        .filter(
-            question ->
-                question.visibility() != QuestionVisibility.LICENSED
-                    && (question.visibility() != QuestionVisibility.PRIVATE
-                        || question.authorId().equals(tenant.accountId())))
+        .filter(question -> question.isReadableBy(tenant.accountId()))
         .orElseThrow(QuestionNotFoundException::new);
   }
 

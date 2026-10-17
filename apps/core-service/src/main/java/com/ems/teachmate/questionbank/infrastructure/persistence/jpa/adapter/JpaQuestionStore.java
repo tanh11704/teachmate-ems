@@ -10,11 +10,9 @@ import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
 import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
 import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionEntity;
-import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionRevisionEntity;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionStatisticsEntity;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.mapper.QuestionMapper;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionRepository;
-import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionRevisionRepository;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -27,27 +25,17 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
-import tools.jackson.databind.ObjectMapper;
 
 @Repository
 @RequiredArgsConstructor
 class JpaQuestionStore implements QuestionStore {
   private final JpaQuestionRepository repository;
   private final QuestionMapper mapper;
-  private final JpaQuestionRevisionRepository revisions;
-  private final ObjectMapper json;
   private final QuestionDifficultyPolicyV1 difficultyPolicy;
 
   @Override
   public Question save(Question question) {
-    Question saved = mapper.toDomain(repository.saveAndFlush(mapper.toEntity(question)));
-    QuestionRevisionEntity revision = new QuestionRevisionEntity();
-    revision.setWorkspaceId(saved.workspaceId());
-    revision.setQuestionId(saved.id());
-    revision.setVersion(saved.version());
-    revision.setSnapshot(json.writeValueAsString(saved));
-    revisions.saveAndFlush(revision);
-    return saved;
+    return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(question)));
   }
 
   @Override

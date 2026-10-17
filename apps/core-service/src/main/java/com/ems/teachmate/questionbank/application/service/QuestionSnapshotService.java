@@ -5,7 +5,6 @@ import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCas
 import com.ems.teachmate.questionbank.application.port.out.*;
 import com.ems.teachmate.questionbank.domain.exception.*;
 import com.ems.teachmate.questionbank.domain.model.*;
-import com.ems.teachmate.questionbank.domain.service.QuestionAnswerPolicy;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -46,14 +45,7 @@ public class QuestionSnapshotService implements QuestionSnapshotUseCase {
             .findForUpdate(tenant.tenantId(), questionId)
             .orElseThrow(QuestionNotFoundException::new);
     visible(tenant, current);
-    if (current.version() != expectedVersion) throw new QuestionVersionConflictException();
-    if (current.lifecycle() != QuestionLifecycle.READY) throw new QuestionNotReadyException();
-    QuestionAnswerPolicy.validate(
-        current.type(),
-        current.answerItems(),
-        current.shortAnswer(),
-        current.shortAnswerMaxLength(),
-        current.gradingGuide());
+    current.requirePublishableVersion(expectedVersion);
     Question snapshot =
         revisions
             .find(tenant.tenantId(), questionId, expectedVersion)
@@ -66,6 +58,10 @@ public class QuestionSnapshotService implements QuestionSnapshotUseCase {
   @Transactional(readOnly = true)
   public Question published(TenantContext tenant, UUID assessmentId, UUID questionId) {
     authorize(tenant, "CONTENT_AUTHOR");
+    return findPublished(tenant, assessmentId, questionId);
+  }
+
+  private Question findPublished(TenantContext tenant, UUID assessmentId, UUID questionId) {
     Question snapshot =
         revisions
             .published(tenant.tenantId(), assessmentId, questionId)
@@ -78,7 +74,8 @@ public class QuestionSnapshotService implements QuestionSnapshotUseCase {
   @Transactional
   public void recordAttempt(
       TenantContext tenant, UUID assessmentId, UUID attemptId, UUID questionId) {
-    published(tenant, assessmentId, questionId);
+    authorize(tenant, "CONTENT_AUTHOR");
+    findPublished(tenant, assessmentId, questionId);
     revisions.recordAttempt(tenant.tenantId(), assessmentId, attemptId, questionId);
   }
 
@@ -88,9 +85,6 @@ public class QuestionSnapshotService implements QuestionSnapshotUseCase {
   }
 
   private void visible(TenantContext tenant, Question question) {
-    if (question.visibility() == QuestionVisibility.LICENSED
-        || (question.visibility() == QuestionVisibility.PRIVATE
-            && !question.authorId().equals(tenant.accountId())))
-      throw new QuestionNotFoundException();
+    if (!question.isReadableBy(tenant.accountId())) throw new QuestionNotFoundException();
   }
 }

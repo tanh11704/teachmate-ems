@@ -4,6 +4,8 @@ import com.ems.teachmate.questionbank.domain.model.Question;
 import java.util.*;
 
 public interface QuestionRevisionStore {
+  void append(Question question);
+
   Optional<Question> find(UUID workspaceId, UUID questionId, int version);
 
   Optional<Question> published(UUID workspaceId, UUID assessmentId, UUID questionId);

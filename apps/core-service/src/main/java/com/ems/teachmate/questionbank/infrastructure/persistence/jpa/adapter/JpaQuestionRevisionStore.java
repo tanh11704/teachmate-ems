@@ -19,6 +19,16 @@ class JpaQuestionRevisionStore implements QuestionRevisionStore {
   private final JpaQuestionAttemptUsageRepository usages;
   private final ObjectMapper json;
 
+  @Override
+  public void append(Question question) {
+    QuestionRevisionEntity revision = new QuestionRevisionEntity();
+    revision.setWorkspaceId(question.workspaceId());
+    revision.setQuestionId(question.id());
+    revision.setVersion(question.version());
+    revision.setSnapshot(json.writeValueAsString(question));
+    revisions.saveAndFlush(revision);
+  }
+
   public Optional<Question> find(UUID workspaceId, UUID questionId, int version) {
     return revisions
         .findById(new QuestionRevisionEntity.Key(workspaceId, questionId, version))

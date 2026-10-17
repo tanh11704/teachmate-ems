@@ -33,6 +33,7 @@ import org.mockito.ArgumentCaptor;
 
 class QuestionOwnershipTests {
   private final QuestionStore questions = mock(QuestionStore.class);
+  private final QuestionRevisionStore revisions = mock(QuestionRevisionStore.class);
   private final QuestionAuditStore audit = mock(QuestionAuditStore.class);
   private final RbacStore rbac = mock(RbacStore.class);
   private final TenantContext owner =
@@ -45,7 +46,8 @@ class QuestionOwnershipTests {
           rbac,
           mock(QuestionStatisticsStore.class),
           new QuestionDifficultyPolicyV1(30, 0.4, 0.7),
-          audit);
+          audit,
+          revisions);
 
   @BeforeEach
   void permissions() {
@@ -61,7 +63,7 @@ class QuestionOwnershipTests {
         .isInstanceOf(QuestionNotFoundException.class);
     assertThatThrownBy(() -> service.audit(peer, question.id()))
         .isInstanceOf(QuestionNotFoundException.class);
-    verifyNoInteractions(audit);
+    verifyNoInteractions(audit, revisions);
     assertThat(service.get(owner, question.id()).id()).isEqualTo(question.id());
   }
 
@@ -78,7 +80,7 @@ class QuestionOwnershipTests {
     assertThatThrownBy(() -> service.update(command(peer, question.id(), visibility)))
         .isInstanceOf(QuestionAccessDeniedException.class);
     verify(questions, never()).save(any());
-    verifyNoInteractions(audit);
+    verifyNoInteractions(audit, revisions);
   }
 
   @Test
@@ -102,7 +104,7 @@ class QuestionOwnershipTests {
     assertThatThrownBy(() -> service.update(stale))
         .isInstanceOf(QuestionVersionConflictException.class);
     verify(questions, never()).save(any());
-    verifyNoInteractions(audit);
+    verifyNoInteractions(audit, revisions);
   }
 
   @Test
@@ -127,6 +129,7 @@ class QuestionOwnershipTests {
     ArgumentCaptor<Question> snapshot = ArgumentCaptor.forClass(Question.class);
     verify(audit).append(snapshot.capture(), eq(owner.accountId()), eq("CREATED"));
     Question existing = snapshot.getValue();
+    verify(revisions).append(existing);
     when(questions.findForUpdate(owner.tenantId(), existing.id()))
         .thenReturn(Optional.of(existing));
     QuestionView updated =
@@ -140,6 +143,7 @@ class QuestionOwnershipTests {
     verify(audit).append(snapshot.capture(), eq(owner.accountId()), eq("UPDATED"));
     assertThat(snapshot.getValue().version()).isEqualTo(2);
     assertThat(existing.version()).isEqualTo(1);
+    verify(revisions).append(snapshot.getValue());
   }
 
   @Test
@@ -149,7 +153,19 @@ class QuestionOwnershipTests {
         .isInstanceOf(QuestionAccessDeniedException.class);
     assertThatThrownBy(() -> service.audit(owner, UUID.randomUUID()))
         .isInstanceOf(QuestionAccessDeniedException.class);
-    verifyNoInteractions(questions, audit);
+    verifyNoInteractions(questions, audit, revisions);
+  }
+
+  @ParameterizedTest
+  @EnumSource(QuestionVisibility.class)
+  void visibilityPolicyDistinguishesAuthorAndWorkspacePeer(QuestionVisibility visibility) {
+    Question question = question(visibility);
+    assertThat(question.isReadableBy(owner.accountId()))
+        .isEqualTo(visibility != QuestionVisibility.LICENSED);
+    assertThat(question.isReadableBy(peer.accountId()))
+        .isEqualTo(
+            visibility == QuestionVisibility.ORGANIZATION
+                || visibility == QuestionVisibility.PLATFORM);
   }
 
   private Question question(QuestionVisibility visibility) {
