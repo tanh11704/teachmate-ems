@@ -325,6 +325,75 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /classrooms/join-preview:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { $ref: "#/components/parameters/IdempotencyKey" }
+    post:
+      operationId: previewClassroomJoin
+      summary: Preview a classroom using a join code without creating enrollment
+      description: X-Tenant-Id identifies the learner's existing active student workspace. The server derives the target workspace exclusively from the code. Invitation links use the same code and confirmation flow. No workspace membership or assignment access is granted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JoinPreviewRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/JoinPreview" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /classrooms/join:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { $ref: "#/components/parameters/IdempotencyKey" }
+    post:
+      operationId: joinClassroom
+      summary: Confirm enrollment without Diagnostic or historical assignment access
+      description: X-Tenant-Id identifies the learner's existing active student workspace. The server derives the target workspace exclusively from the code. Invitation links use the same code and confirmation flow. No workspace membership or assignment access is granted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JoinClassroomRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Enrollment" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /classrooms/{classroomId}/enrollments:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: classroomId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listClassroomEnrollments
+      summary: List enrolled students in an authorized teacher workspace
+      responses:
+        "200": { $ref: "#/components/responses/EnrollmentList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
   /classrooms/{classroomId}:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -1282,6 +1351,41 @@ components:
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    JoinPreviewRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, pattern: "^[A-Z2-9]{8}$", example: ABCD2345 }
+    JoinClassroomRequest:
+      allOf:
+        - { $ref: "#/components/schemas/JoinPreviewRequest" }
+        - type: object
+          required: [classroomId]
+          properties:
+            classroomId: { type: string, format: uuid }
+    JoinPreview:
+      type: object
+      required: [classroomId, name, subject]
+      properties:
+        classroomId: { type: string, format: uuid }
+        name: { type: string }
+        subject: { type: string }
+        gradeLevel: { type: [string, "null"] }
+    Enrollment:
+      type: object
+      required: [id, classroomId, studentId, status, joinedAt]
+      properties:
+        id: { type: string, format: uuid }
+        classroomId: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        status: { type: string, enum: [ACTIVE] }
+        joinedAt:
+          {
+            type: string,
+            format: date-time,
+            description: "Server UTC enrollment timestamp, preserved on retries.",
+          }
+        studentEmail: { type: string, description: Included only in the authorized teacher roster. }
     CreateClassroomRequest:
       type: object
       additionalProperties: false
@@ -1733,6 +1837,44 @@ components:
               - type: object
                 properties:
                   data: { $ref: "#/components/schemas/ProfileMedia" }
+    JoinPreview:
+      description: Classroom join result.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/JoinPreview" }
+    Enrollment:
+      description: Classroom join result.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Enrollment" }
+    EnrollmentList:
+      description: Authorized classroom roster.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Enrollment" }
     Classroom:
       description: Classroom in the selected workspace.
       headers:

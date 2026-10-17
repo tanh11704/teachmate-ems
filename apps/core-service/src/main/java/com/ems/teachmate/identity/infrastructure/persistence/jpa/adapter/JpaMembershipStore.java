@@ -37,6 +37,12 @@ class JpaMembershipStore implements MembershipStore {
   }
 
   @Override
+  public boolean hasSuspendedMembership(UUID accountId, UUID workspaceId) {
+    return repository.existsByAccountIdAndWorkspaceIdAndStatus(
+        accountId, workspaceId, MembershipStatus.SUSPENDED);
+  }
+
+  @Override
   public Membership activate(UUID accountId, UUID workspaceId, String role, java.time.Instant now) {
     Optional<MembershipEntity> existing =
         repository.findByAccountIdAndWorkspaceIdAndRole(accountId, workspaceId, role);

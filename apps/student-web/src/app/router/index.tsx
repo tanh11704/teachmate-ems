@@ -6,8 +6,11 @@ import {
   hasPortalAccess,
   useAuthSession,
 } from "@teachmate/auth/react";
+import { useEffect } from "react";
+import { pendingJoinCodeKey } from "../../features/classrooms/invitation";
 import { motion } from "framer-motion";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
+import { StudentClassrooms } from "../../features/classrooms/StudentClassrooms";
 import { StudentLayout } from "../layouts/StudentLayout";
 
 function Dashboard() {
@@ -17,6 +20,9 @@ function Dashboard() {
       initial={{ opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
     >
+      <Link className="text-brand mb-5 block font-semibold" to="/classrooms">
+        Tham gia lớp học →
+      </Link>
       <span className="text-growth font-semibold">Chào buổi sáng</span>
       <h1 className="my-4 text-4xl font-black leading-none md:text-7xl">
         Sẵn sàng chinh phục bài học hôm nay?
@@ -53,6 +59,7 @@ export function AppRouter() {
           <Route path="/auth/callback" element={<AuthorizationCallback />} />
           <Route element={<ProtectedLayout />}>
             <Route index element={<Dashboard />} />
+            <Route path="classrooms" element={<StudentClassrooms />} />
           </Route>
         </Routes>
       </BrowserRouter>
@@ -67,8 +74,19 @@ function ProtectedLayout() {
     hasPermission(session, "OWN_PROGRESS_READ") ? (
     <StudentLayout />
   ) : (
-    <CentralAuthRedirect authUrl={authWebUrl} path="login" />
+    <StudentSignInRedirect />
   );
 }
 
 const authWebUrl = import.meta.env.VITE_AUTH_WEB_URL ?? "http://localhost:5176";
+
+function StudentSignInRedirect() {
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("code");
+    if (window.location.pathname === "/classrooms" && code && /^[A-Za-z2-9]{8}$/.test(code)) {
+      window.sessionStorage.setItem(pendingJoinCodeKey, code);
+    }
+    window.location.replace(`${authWebUrl}/login`);
+  }, []);
+  return <p className="p-8">Đang chuyển đến ExamTwin Identity…</p>;
+}

@@ -39,6 +39,16 @@ public class ClassroomEntity {
   @Column(name = "join_code", nullable = false, unique = true, length = 8)
   private String joinCode;
 
+  // Enrollment policy is server-managed; classroom metadata saves must preserve it.
+  @Column(name = "capacity", insertable = false, updatable = false)
+  private Integer capacity;
+
+  @Column(name = "join_code_expires_at", insertable = false, updatable = false)
+  private Instant joinCodeExpiresAt;
+
+  @Column(name = "consent_required", insertable = false, updatable = false)
+  private boolean consentRequired;
+
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 16)
   private ClassroomStatus status;

@@ -3,9 +3,11 @@ package com.ems.teachmate.classroom.presentation.exception;
 import com.ems.teachmate.classroom.domain.exception.ArchivedClassroomModificationException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomAccessDeniedException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
+import com.ems.teachmate.classroom.domain.exception.EnrollmentRejectedException;
 import com.ems.teachmate.classroom.domain.exception.JoinCodeGenerationException;
 import com.ems.teachmate.classroom.domain.exception.TeacherWorkspaceAccessDeniedException;
 import com.ems.teachmate.classroom.presentation.controller.ClassroomController;
+import com.ems.teachmate.classroom.presentation.controller.EnrollmentController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import org.springframework.http.HttpStatus;
@@ -15,8 +17,21 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = ClassroomController.class)
+@RestControllerAdvice(assignableTypes = {ClassroomController.class, EnrollmentController.class})
 class ClassroomExceptionHandler {
+  @ExceptionHandler(EnrollmentRejectedException.class)
+  ResponseEntity<ProblemDetail> enrollmentRejected(
+      EnrollmentRejectedException exception, HttpServletResponse response) {
+    HttpStatus status =
+        switch (exception.code()) {
+          case "CLASSROOM_JOIN_FORBIDDEN", "CLASSROOM_CONSENT_REQUIRED" -> HttpStatus.FORBIDDEN;
+          case "CLASSROOM_JOIN_CODE_INVALID" -> HttpStatus.NOT_FOUND;
+          default -> HttpStatus.CONFLICT;
+        };
+    return problem(
+        status, exception.code(), "Không thể tham gia lớp", exception.getMessage(), response);
+  }
+
   @ExceptionHandler(ArchivedClassroomModificationException.class)
   ResponseEntity<ProblemDetail> archivedModification(
       ArchivedClassroomModificationException exception, HttpServletResponse response) {
@@ -80,7 +95,7 @@ class ClassroomExceptionHandler {
             HttpStatus.UNPROCESSABLE_CONTENT,
             "VALIDATION_ERROR",
             "Dữ liệu lớp học không hợp lệ",
-            "Vui lòng nhập tên lớp, môn học và kiểm tra độ dài dữ liệu.",
+            "Vui lòng kiểm tra thông tin lớp học và mã tham gia.",
             response);
     result
         .getBody()

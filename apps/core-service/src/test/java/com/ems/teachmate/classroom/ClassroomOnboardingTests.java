@@ -129,6 +129,9 @@ class ClassroomOnboardingTests {
     JsonNode original = json.readTree(created.body()).path("data");
     String classroomId = original.path("id").asString();
     String originalJoinCode = original.path("joinCode").asString();
+    jdbc.update(
+        "UPDATE classroom.classrooms SET capacity = 25, consent_required = TRUE, join_code_expires_at = '2026-12-01T00:00:00Z' WHERE id = ?::uuid",
+        classroomId);
 
     HttpResponse<String> updated =
         patch(
@@ -146,6 +149,14 @@ class ClassroomOnboardingTests {
             teacher.token(),
             teacher.tenantId());
     assertThat(archived.statusCode()).isEqualTo(200);
+    Map<String, Object> policy =
+        jdbc.queryForMap(
+            "SELECT capacity, consent_required, join_code_expires_at FROM classroom.classrooms WHERE id = ?::uuid",
+            classroomId);
+    assertThat(policy.get("capacity")).isEqualTo(25);
+    assertThat(policy.get("consent_required")).isEqualTo(true);
+    assertThat(((java.sql.Timestamp) policy.get("join_code_expires_at")).toInstant())
+        .isEqualTo(java.time.Instant.parse("2026-12-01T00:00:00Z"));
     assertThat(json.readTree(archived.body()).path("data").path("status").asString())
         .isEqualTo("ARCHIVED");
 
@@ -171,6 +182,256 @@ class ClassroomOnboardingTests {
     assertThat(clone.path("joinCode").asString()).isNotEqualTo(originalJoinCode);
     assertThat(clone.path("status").asString()).isEqualTo("ACTIVE");
     assertThat(clone.path("name").asString()).isEqualTo("Toán 12A2");
+  }
+
+  @Test
+  void studentConfirmsClassAndJoinsOnceWithoutDiagnosticOrWorkspacePrivileges() throws Exception {
+    Session teacher =
+        session(registerTeacher("join-teacher-" + UUID.randomUUID() + "@example.test"));
+    HttpResponse<String> registered = registerStudent();
+    Session student = session(registered);
+    String studentId =
+        json.readTree(registered.body()).path("data").path("user").path("id").asString();
+    JsonNode classroom =
+        json.readTree(
+                post(
+                        "/api/v1/classrooms",
+                        "{\"name\":\"Lớp đang học\",\"subject\":\"Toán\"}",
+                        teacher.token(),
+                        teacher.tenantId())
+                    .body())
+            .path("data");
+    String classroomId = classroom.path("id").asString();
+    String code = classroom.path("joinCode").asString();
+    String previewBody = "{\"code\":\"" + code + "\"}";
+    HttpResponse<String> preview =
+        post("/api/v1/classrooms/join-preview", previewBody, student.token(), student.tenantId());
+    assertThat(preview.statusCode()).isEqualTo(200);
+    assertThat(preview.body()).contains("Lớp đang học").doesNotContain("joinCode", "workspaceId");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM classroom.enrollments WHERE classroom_id = ?::uuid",
+                Integer.class,
+                classroomId))
+        .isZero();
+    String joinBody = "{\"code\":\"" + code + "\",\"classroomId\":\"" + classroomId + "\"}";
+    HttpResponse<String> first =
+        post("/api/v1/classrooms/join", joinBody, student.token(), student.tenantId());
+    assertThat(first.statusCode()).isEqualTo(200);
+    JsonNode enrolled = json.readTree(first.body()).path("data");
+    assertThat(enrolled.path("status").asString()).isEqualTo("ACTIVE");
+    assertThat(java.time.Instant.parse(enrolled.path("joinedAt").asString()))
+        .isBeforeOrEqualTo(java.time.Instant.now());
+    HttpResponse<String> repeated =
+        post("/api/v1/classrooms/join", joinBody, student.token(), student.tenantId());
+    assertThat(json.readTree(repeated.body()).path("data")).isEqualTo(enrolled);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM classroom.enrollments WHERE classroom_id = ?::uuid",
+                Integer.class,
+                classroomId))
+        .isEqualTo(1);
+    HttpResponse<String> roster =
+        get(
+            "/api/v1/classrooms/" + classroomId + "/enrollments",
+            teacher.token(),
+            teacher.tenantId());
+    assertThat(roster.statusCode()).isEqualTo(200);
+    assertThat(roster.body())
+        .contains(studentId, "studentEmail", enrolled.path("joinedAt").asString());
+    assertThat(
+            get(
+                    "/api/v1/classrooms/" + classroomId + "/enrollments",
+                    student.token(),
+                    student.tenantId())
+                .statusCode())
+        .isEqualTo(403);
+    assertThat(
+            get("/api/v1/classrooms/" + classroomId, student.token(), teacher.tenantId())
+                .statusCode())
+        .isEqualTo(403);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM platform.domain_event_outbox WHERE aggregate_id = ?::uuid",
+                Integer.class,
+                classroomId))
+        .isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM identity.memberships WHERE account_id = ?::uuid AND workspace_id = ?::uuid",
+                Integer.class,
+                studentId,
+                teacher.tenantId()))
+        .isZero();
+  }
+
+  @Test
+  void rejectsInvalidExpiredArchivedFullConsentAndRevokedStudentMembership() throws Exception {
+    Session teacher =
+        session(registerTeacher("reject-teacher-" + UUID.randomUUID() + "@example.test"));
+    HttpResponse<String> registered = registerStudent();
+    Session student = session(registered);
+    String studentId =
+        json.readTree(registered.body()).path("data").path("user").path("id").asString();
+    JsonNode classroom =
+        json.readTree(
+                post(
+                        "/api/v1/classrooms",
+                        "{\"name\":\"Lớp kiểm tra\",\"subject\":\"Toán\"}",
+                        teacher.token(),
+                        teacher.tenantId())
+                    .body())
+            .path("data");
+    String id = classroom.path("id").asString();
+    String code = classroom.path("joinCode").asString();
+    String body = "{\"code\":\"" + code + "\",\"classroomId\":\"" + id + "\"}";
+    assertJoinProblem(
+        student,
+        "{\"code\":\"ZZZZZZZZ\",\"classroomId\":\"" + id + "\"}",
+        404,
+        "CLASSROOM_JOIN_CODE_INVALID");
+    assertJoinProblem(student, "{\"code\":\"bad\"}", 422, "VALIDATION_ERROR");
+    assertJoinProblem(
+        student,
+        "{\"code\":\"" + code + "\",\"classroomId\":\"" + UUID.randomUUID() + "\"}",
+        404,
+        "CLASSROOM_JOIN_CODE_INVALID");
+    jdbc.update(
+        "UPDATE classroom.classrooms SET join_code_expires_at = now() - interval '1 second' WHERE id = ?::uuid",
+        id);
+    assertJoinProblem(student, body, 404, "CLASSROOM_JOIN_CODE_INVALID");
+    jdbc.update(
+        "UPDATE classroom.classrooms SET join_code_expires_at = NULL, status = 'ARCHIVED' WHERE id = ?::uuid",
+        id);
+    assertJoinProblem(student, body, 409, "CLASSROOM_ARCHIVED");
+    jdbc.update(
+        "UPDATE classroom.classrooms SET status = 'ACTIVE', consent_required = TRUE WHERE id = ?::uuid",
+        id);
+    assertJoinProblem(student, body, 403, "CLASSROOM_CONSENT_REQUIRED");
+    jdbc.update(
+        "INSERT INTO classroom.join_consents(workspace_id, student_id, approved_by, approved_at) VALUES (?::uuid, ?::uuid, ?::uuid, now())",
+        teacher.tenantId(),
+        studentId,
+        studentId);
+    assertThat(
+            post(
+                    "/api/v1/classrooms/join-preview",
+                    "{\"code\":\"" + code + "\"}",
+                    student.token(),
+                    student.tenantId())
+                .statusCode())
+        .isEqualTo(200);
+    jdbc.update(
+        "UPDATE classroom.join_consents SET revoked_at = now() WHERE workspace_id = ?::uuid AND student_id = ?::uuid",
+        teacher.tenantId(),
+        studentId);
+    assertJoinProblem(student, body, 403, "CLASSROOM_CONSENT_REQUIRED");
+    jdbc.update(
+        "UPDATE classroom.classrooms SET consent_required = FALSE, capacity = 1 WHERE id = ?::uuid",
+        id);
+    jdbc.update(
+        "INSERT INTO classroom.enrollments(id, workspace_id, classroom_id, student_id, status) VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 'ACTIVE')",
+        UUID.randomUUID().toString(),
+        teacher.tenantId(),
+        id,
+        json.readTree(registerStudent().body()).path("data").path("user").path("id").asString());
+    assertJoinProblem(student, body, 409, "CLASSROOM_FULL");
+    assertJoinProblem(teacher, body, 403, "ACCESS_DENIED");
+    jdbc.update(
+        "INSERT INTO identity.memberships(id, account_id, workspace_id, role, status) VALUES (?::uuid, ?::uuid, ?::uuid, 'STUDENT', 'SUSPENDED')",
+        UUID.randomUUID().toString(),
+        studentId,
+        teacher.tenantId());
+    assertJoinProblem(student, body, 403, "CLASSROOM_JOIN_FORBIDDEN");
+    jdbc.update(
+        "DELETE FROM identity.memberships WHERE account_id = ?::uuid AND workspace_id = ?::uuid",
+        studentId,
+        teacher.tenantId());
+    jdbc.update(
+        "UPDATE identity.memberships SET status = 'SUSPENDED' WHERE account_id = ?::uuid",
+        studentId);
+    assertJoinProblem(student, body, 403, "CLASSROOM_JOIN_FORBIDDEN");
+  }
+
+  @Test
+  void concurrentJoinsRespectCapacityAndDoNotDuplicateEnrollment() throws Exception {
+    Session teacher =
+        session(registerTeacher("race-teacher-" + UUID.randomUUID() + "@example.test"));
+    Session firstStudent = session(registerStudent());
+    Session secondStudent = session(registerStudent());
+    JsonNode classroom =
+        json.readTree(
+                post(
+                        "/api/v1/classrooms",
+                        "{\"name\":\"Lớp một chỗ\",\"subject\":\"Toán\"}",
+                        teacher.token(),
+                        teacher.tenantId())
+                    .body())
+            .path("data");
+    String id = classroom.path("id").asString();
+    jdbc.update("UPDATE classroom.classrooms SET capacity = 1 WHERE id = ?::uuid", id);
+    String body =
+        "{\"code\":\""
+            + classroom.path("joinCode").asString()
+            + "\",\"classroomId\":\""
+            + id
+            + "\"}";
+    java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+    try (java.util.concurrent.ExecutorService pool =
+        java.util.concurrent.Executors.newFixedThreadPool(3)) {
+      java.util.List<java.util.concurrent.Future<Integer>> futures = new java.util.ArrayList<>();
+      for (Session student : java.util.List.of(firstStudent, firstStudent, secondStudent)) {
+        futures.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  return post("/api/v1/classrooms/join", body, student.token(), student.tenantId())
+                      .statusCode();
+                }));
+      }
+      start.countDown();
+      java.util.List<Integer> statuses = new java.util.ArrayList<>();
+      for (java.util.concurrent.Future<Integer> future : futures)
+        statuses.add(future.get(15, java.util.concurrent.TimeUnit.SECONDS));
+      assertThat(statuses).contains(200, 409).allMatch(status -> status == 200 || status == 409);
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM classroom.enrollments WHERE classroom_id = ?::uuid",
+                Integer.class,
+                id))
+        .isEqualTo(1);
+    Session otherTeacher =
+        session(registerTeacher("roster-other-" + UUID.randomUUID() + "@example.test"));
+    assertThat(
+            get(
+                    "/api/v1/classrooms/" + id + "/enrollments",
+                    otherTeacher.token(),
+                    otherTeacher.tenantId())
+                .statusCode())
+        .isEqualTo(404);
+  }
+
+  private void assertJoinProblem(Session student, String body, int status, String code)
+      throws Exception {
+    HttpResponse<String> response =
+        post("/api/v1/classrooms/join", body, student.token(), student.tenantId());
+    assertThat(response.statusCode()).isEqualTo(status);
+    assertThat(response.headers().firstValue("Content-Type").orElse(""))
+        .contains("application/problem+json");
+    JsonNode problem = json.readTree(response.body());
+    assertThat(problem.path("code").asString()).isEqualTo(code);
+    assertThat(problem.path("correlationId").asString()).isNotBlank();
+  }
+
+  private HttpResponse<String> registerStudent() throws Exception {
+    return post(
+        "/api/v1/auth/register",
+        "{\"email\":\"join-student-"
+            + UUID.randomUUID()
+            + "@example.test\",\"password\":\"long-test-password-123\",\"intent\":\"LEARNING\"}",
+        null,
+        null);
   }
 
   private HttpResponse<String> registerTeacher(String email) throws Exception {

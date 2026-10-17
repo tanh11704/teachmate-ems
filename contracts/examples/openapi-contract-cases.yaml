@@ -522,3 +522,67 @@ cases:
       status: 200
       mediaType: image/png
       body: "{{PNG_BINARY}}"
+
+  - name: previewClassroomJoin succeeds
+    operationId: previewClassroomJoin
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentController.java
+      symbol: '@PostMapping("/join-preview")'
+    request:
+      mediaType: application/json
+      body: { code: ABCD2345 }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            classroomId: 33333333-3333-4333-8333-333333333333,
+            name: Toán 12A1,
+            subject: Toán,
+            gradeLevel: null,
+          }
+        meta: *meta
+
+  - name: joinClassroom succeeds
+    operationId: joinClassroom
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentController.java
+      symbol: '@PostMapping("/join")'
+    request:
+      mediaType: application/json
+      body: { code: ABCD2345, classroomId: 33333333-3333-4333-8333-333333333333 }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          &enrollment {
+            id: 44444444-4444-4444-8444-444444444444,
+            classroomId: 33333333-3333-4333-8333-333333333333,
+            studentId: 55555555-5555-4555-8555-555555555555,
+            status: ACTIVE,
+            joinedAt: "2026-10-17T08:00:00Z",
+          }
+        meta: *meta
+
+  - name: listClassroomEnrollments succeeds
+    operationId: listClassroomEnrollments
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentController.java
+      symbol: '@GetMapping("/{classroomId}/enrollments")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: [*enrollment]
+        meta: *meta
