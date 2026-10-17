@@ -3,6 +3,7 @@ package com.ems.teachmate.questionbank.presentation.exception;
 import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionAnswerException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionNotReadyException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibilityException;
 import com.ems.teachmate.questionbank.presentation.controller.QuestionMetadataController;
@@ -49,6 +50,17 @@ class QuestionExceptionHandler {
         HttpStatus.FORBIDDEN,
         "QUESTION_ACCESS_DENIED",
         "Không có quyền với ngân hàng câu hỏi",
+        exception.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(QuestionNotReadyException.class)
+  ResponseEntity<ProblemDetail> notReady(
+      QuestionNotReadyException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "QUESTION_NOT_READY",
+        "Câu hỏi chưa sẵn sàng",
         exception.getMessage(),
         response);
   }

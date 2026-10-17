@@ -2,12 +2,14 @@ package com.ems.teachmate.questionbank.presentation.controller;
 
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
+import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCase;
 import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.domain.model.AnswerItem;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
 import com.ems.teachmate.questionbank.domain.model.EmpiricalDifficulty;
+import com.ems.teachmate.questionbank.domain.model.Question;
 import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
 import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
@@ -42,6 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class QuestionMetadataController {
   private final QuestionMetadataUseCase questions;
+  private final QuestionSnapshotUseCase snapshots;
 
   @GetMapping
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
@@ -85,6 +88,15 @@ public class QuestionMetadataController {
   List<QuestionAuditView> audit(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID questionId) {
     return questions.audit(tenant, questionId);
+  }
+
+  @GetMapping("/{questionId}/versions/{version}")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
+  Question revision(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID questionId,
+      @PathVariable @Min(1) int version) {
+    return snapshots.revision(tenant, questionId, version);
   }
 
   @PostMapping

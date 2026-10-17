@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createQuestion,
   getQuestionAudit,
+  getQuestionRevision,
   loadQuestionImage,
   searchQuestions,
   updateQuestion,
@@ -212,3 +213,33 @@ function successfulFetch(data: unknown) {
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
+
+it("loads an immutable revision with authenticated tenant context", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        success: true,
+        data: { id: "question-1", version: 1, content: "Nội dung cũ" },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const revision = await getQuestionRevision(
+    "http://localhost:8080",
+    session,
+    "workspace-1",
+    "question-1",
+    1,
+  );
+  expect(revision.version).toBe(1);
+  expect(fetchMock).toHaveBeenCalledWith(
+    "http://localhost:8080/api/v1/questions/question-1/versions/1",
+    expect.objectContaining({
+      headers: expect.objectContaining({
+        Authorization: "Bearer test-access-token",
+        "X-Tenant-Id": "workspace-1",
+      }),
+    }),
+  );
+});

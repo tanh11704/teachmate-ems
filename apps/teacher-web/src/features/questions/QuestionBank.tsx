@@ -4,6 +4,8 @@ import { motion } from "framer-motion";
 import {
   createQuestion,
   getQuestionAudit,
+  getQuestionRevision,
+  type QuestionRevision,
   searchQuestions,
   updateQuestion,
   type CognitiveLevel,
@@ -570,11 +572,16 @@ function QuestionDetail({
 }) {
   const session = useAuthSession()!.session!;
   const workspace = useActiveWorkspace()!.activeWorkspace!;
+  const [revision, setRevision] = useState<QuestionRevision | null>(null);
+  const [revisionStatus, setRevisionStatus] = useState("");
+  const [revisionLoading, setRevisionLoading] = useState(false);
   const [audit, setAudit] = useState<QuestionAuditEntry[]>([]);
   const [auditError, setAuditError] = useState("");
   const [auditLoading, setAuditLoading] = useState(true);
   useEffect(() => {
     let active = true;
+    setRevision(null);
+    setRevisionStatus("");
     void getQuestionAudit(apiBaseUrl, session, workspace.workspaceId, question.id)
       .then((items) => {
         if (active) {
@@ -676,8 +683,37 @@ function QuestionDetail({
           <ol className="mt-3 space-y-2 text-sm">
             {audit.map((entry) => (
               <li className="border-line rounded-lg border p-3" key={entry.version}>
-                <strong>v{entry.version}</strong> ·{" "}
-                {entry.action === "CREATED" ? "Tạo" : "Cập nhật"} ·{" "}
+                <button
+                  type="button"
+                  disabled={revisionLoading}
+                  className="text-brand underline"
+                  onClick={async () => {
+                    setRevisionLoading(true);
+                    setRevision(null);
+                    setRevisionStatus("Đang tải phiên bản…");
+                    try {
+                      setRevision(
+                        await getQuestionRevision(
+                          apiBaseUrl,
+                          session,
+                          workspace.workspaceId,
+                          question.id,
+                          entry.version,
+                        ),
+                      );
+                      setRevisionStatus("");
+                    } catch {
+                      setRevisionStatus(
+                        "Không thể tải phiên bản. Lịch sử trước khi nâng cấp có thể chưa được lưu.",
+                      );
+                    } finally {
+                      setRevisionLoading(false);
+                    }
+                  }}
+                >
+                  Xem v{entry.version}
+                </button>{" "}
+                · {entry.action === "CREATED" ? "Tạo" : "Cập nhật"} ·{" "}
                 {visibilityNames[entry.visibility]}
                 <div className="text-muted mt-1">
                   {new Date(entry.occurredAt).toLocaleString("vi-VN", {
@@ -695,6 +731,30 @@ function QuestionDetail({
               </li>
             ))}
           </ol>
+          <p role="status">{revisionStatus}</p>
+          {revision && revision.id === question.id && (
+            <section className="mt-4 space-y-2" aria-label="Nội dung phiên bản">
+              <h4 className="font-bold">Phiên bản {revision.version}</h4>
+              <QuestionContent
+                value={revision.content}
+                session={session}
+                workspaceId={workspace.workspaceId}
+              />
+              {revision.answerItems.map((item) => (
+                <p key={item.itemKey}>
+                  {item.itemKey}: {item.content} · {item.correct ? "Đúng" : "Sai"}
+                </p>
+              ))}
+              {revision.shortAnswer && <p>Đáp án: {revision.shortAnswer}</p>}
+              {revision.gradingGuide && (
+                <QuestionContent
+                  value={revision.gradingGuide}
+                  session={session}
+                  workspaceId={workspace.workspaceId}
+                />
+              )}
+            </section>
+          )}
         </section>
       )}
     </motion.aside>

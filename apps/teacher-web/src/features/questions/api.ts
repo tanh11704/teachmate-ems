@@ -220,3 +220,28 @@ function headers(session: LoginSession, workspaceId: string) {
     "X-Tenant-Id": workspaceId,
   };
 }
+
+export type QuestionRevision = Pick<
+  Question,
+  | "id"
+  | "version"
+  | "content"
+  | "type"
+  | "answerItems"
+  | "shortAnswer"
+  | "shortAnswerMaxLength"
+  | "gradingGuide"
+>;
+export function getQuestionRevision(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+  version: number,
+): Promise<QuestionRevision> {
+  return requestApi<QuestionRevision>(
+    baseUrl,
+    `/api/v1/questions/${questionId}/versions/${version}`,
+    { headers: headers(session, workspaceId) },
+  );
+}
