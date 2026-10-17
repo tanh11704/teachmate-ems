@@ -1,5 +1,6 @@
 package com.ems.teachmate.identity.domain.model;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -17,7 +18,15 @@ public record RefreshToken(
     return !expiresAt.isAfter(now);
   }
 
-  public boolean isInactive() {
-    return usedAt != null || revokedAt != null;
+  public boolean isRevoked() {
+    return revokedAt != null;
+  }
+
+  public boolean isRotated() {
+    return usedAt != null;
+  }
+
+  public boolean wasRotatedWithin(Duration grace, Instant now) {
+    return isRotated() && !usedAt.plus(grace).isBefore(now);
   }
 }

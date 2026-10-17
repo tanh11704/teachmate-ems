@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.Builder;
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -113,7 +114,7 @@ class AuthJourneyTests {
   @Test
   void authenticatedTokenWithoutRequiredPermissionReceivesVietnameseForbiddenProblem()
       throws Exception {
-    String token = signedToken(UUID.randomUUID(), List.of(), List.of());
+    String token = signedToken(List.of(), List.of());
 
     HttpResponse<String> response = get("me", token);
     assertThat(response.statusCode()).isEqualTo(403);
@@ -144,6 +145,8 @@ class AuthJourneyTests {
     String rotatedCookie = cookie(refreshed);
     assertThat(rotatedCookie).isNotEqualTo(firstCookie);
 
+    jdbc.update(
+        "UPDATE identity.refresh_tokens SET used_at = used_at - INTERVAL '1 minute' WHERE used_at IS NOT NULL");
     assertThat(postWithCookie("refresh", firstCookie).statusCode()).isEqualTo(401);
     assertThat(postWithCookie("refresh", rotatedCookie).statusCode()).isEqualTo(401);
 
@@ -154,6 +157,208 @@ class AuthJourneyTests {
     assertThat(logout.statusCode()).isEqualTo(204);
     assertThat(logout.headers().firstValue("Set-Cookie").orElseThrow()).contains("Max-Age=0");
     assertThat(postWithCookie("refresh", logoutCookie).statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  void concurrentRefreshWithinGraceWindowDoesNotRevokeTheSharedSession() throws Exception {
+    HttpResponse<String> registration =
+        post(
+            "register",
+            body(
+                "concurrent-" + UUID.randomUUID() + "@example.test",
+                "long-test-password-123",
+                "LEARNING"));
+    String sharedCookie = cookie(registration);
+
+    HttpResponse<String> winner = postWithCookie("refresh", sharedCookie);
+    assertThat(winner.statusCode()).isEqualTo(200);
+    HttpResponse<String> loser = postWithCookie("refresh", sharedCookie);
+    assertThat(loser.statusCode()).isEqualTo(409);
+    assertThat(json.readTree(loser.body()).path("code").asString())
+        .isEqualTo("REFRESH_TOKEN_CONCURRENTLY_USED");
+    assertThat(loser.headers().firstValue("Set-Cookie")).isEmpty();
+
+    String winnerAccessToken =
+        json.readTree(winner.body()).path("data").path("accessToken").asString();
+    assertThat(get("me", winnerAccessToken).statusCode()).isEqualTo(200);
+    assertThat(postWithCookie("refresh", cookie(winner)).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void logoutRevokesAccessTokensOfThatSessionOnly() throws Exception {
+    String email = "logout-access-" + UUID.randomUUID() + "@example.test";
+    HttpResponse<String> first =
+        post("register", body(email, "long-test-password-123", "LEARNING"));
+    HttpResponse<String> second = post("login", body(email, "long-test-password-123", "LEARNING"));
+    String firstAccessToken =
+        json.readTree(first.body()).path("data").path("accessToken").asString();
+    String secondAccessToken =
+        json.readTree(second.body()).path("data").path("accessToken").asString();
+    assertThat(get("me", firstAccessToken).statusCode()).isEqualTo(200);
+
+    assertThat(postWithCookie("logout", cookie(first)).statusCode()).isEqualTo(204);
+
+    HttpResponse<String> revoked = get("me", firstAccessToken);
+    assertThat(revoked.statusCode()).isEqualTo(401);
+    assertThat(revoked.headers().firstValue("Content-Type").orElseThrow())
+        .contains("application/problem+json");
+    assertThat(get("me", secondAccessToken).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void accessTokenWithoutSessionClaimIsRejected() throws Exception {
+    HttpResponse<String> registration =
+        post(
+            "register",
+            body(
+                "no-sid-" + UUID.randomUUID() + "@example.test",
+                "long-test-password-123",
+                "LEARNING"));
+    UUID accountId =
+        UUID.fromString(
+            json.readTree(registration.body()).path("data").path("user").path("id").asString());
+    Instant now = Instant.now();
+    JwtClaimsSet claims =
+        JwtClaimsSet.builder()
+            .issuer("teachmate")
+            .subject(accountId.toString())
+            .issuedAt(now)
+            .expiresAt(now.plusSeconds(60))
+            .claim("permissions", List.of("ACCOUNT_READ"))
+            .build();
+    assertThat(get("me", encode(claims)).statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  void anotherAllowedPortalCanRefreshTheSharedApiCookie() throws Exception {
+    HttpResponse<String> registration =
+        post(
+            "register",
+            body(
+                "shared-" + UUID.randomUUID() + "@example.test",
+                "long-test-password-123",
+                "LEARNING"));
+    for (String origin : List.of("http://localhost:5173", "http://localhost:5174")) {
+      HttpRequest request =
+          HttpRequest.newBuilder(uri("refresh"))
+              .header("Origin", origin)
+              .header("Cookie", cookie(registration))
+              .POST(HttpRequest.BodyPublishers.noBody())
+              .build();
+      HttpResponse<String> refreshed = client.send(request, HttpResponse.BodyHandlers.ofString());
+      assertThat(refreshed.statusCode()).isEqualTo(200);
+      assertThat(refreshed.headers().firstValue("Access-Control-Allow-Origin")).contains(origin);
+      assertThat(refreshed.headers().firstValue("Access-Control-Allow-Credentials"))
+          .contains("true");
+      registration = refreshed;
+    }
+  }
+
+  @Test
+  void expiredAccessTokenCanBeReplacedUsingOnlyTheRefreshCookie() throws Exception {
+    HttpResponse<String> registration =
+        post(
+            "register",
+            body(
+                "expired-access-" + UUID.randomUUID() + "@example.test",
+                "long-test-password-123",
+                "LEARNING"));
+    String accountId =
+        json.readTree(registration.body()).path("data").path("user").path("id").asString();
+    Instant now = Instant.now();
+    JwtClaimsSet claims =
+        JwtClaimsSet.builder()
+            .issuer("teachmate")
+            .subject(accountId)
+            .issuedAt(now.minusSeconds(300))
+            .expiresAt(now.minusSeconds(120))
+            .claim("permissions", List.of("ACCOUNT_READ"))
+            .build();
+    String expiredAccessToken =
+        jwtEncoder
+            .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+            .getTokenValue();
+    assertThat(get("me", expiredAccessToken).statusCode()).isEqualTo(401);
+
+    HttpResponse<String> refreshed = postWithCookie("refresh", cookie(registration));
+    assertThat(refreshed.statusCode()).isEqualTo(200);
+    String accessToken =
+        json.readTree(refreshed.body()).path("data").path("accessToken").asString();
+    assertThat(accessToken).isNotBlank().isNotEqualTo(expiredAccessToken);
+    assertThat(get("me", accessToken).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void accountLockedAfterSessionIssuanceCannotRefresh() throws Exception {
+    for (String status : List.of("SUSPENDED", "DISABLED")) {
+      HttpResponse<String> registration =
+          post(
+              "register",
+              body(
+                  "locked-" + UUID.randomUUID() + "@example.test",
+                  "long-test-password-123",
+                  "LEARNING"));
+      assertThat(registration.statusCode()).isEqualTo(201);
+      UUID accountId =
+          UUID.fromString(
+              json.readTree(registration.body()).path("data").path("user").path("id").asString());
+      String accessToken =
+          json.readTree(registration.body()).path("data").path("accessToken").asString();
+      jdbc.update("UPDATE identity.accounts SET status = ? WHERE id = ?", status, accountId);
+
+      assertThat(get("me", accessToken).statusCode()).isEqualTo(401);
+      HttpResponse<String> response = postWithCookie("refresh", cookie(registration));
+      assertThat(response.statusCode()).isEqualTo(401);
+      assertThat(response.headers().firstValue("Content-Type").orElseThrow())
+          .contains("application/problem+json");
+      assertThat(json.readTree(response.body()).path("code").asString())
+          .isEqualTo("INVALID_REFRESH_TOKEN");
+      assertThat(json.readTree(response.body()).path("correlationId").asString()).isNotBlank();
+      assertThat(response.headers().firstValue("Set-Cookie").orElseThrow()).contains("Max-Age=0");
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT COUNT(*) FROM identity.refresh_tokens WHERE account_id = ? AND revoked_at IS NULL",
+                  Integer.class,
+                  accountId))
+          .isZero();
+
+      jdbc.update("UPDATE identity.accounts SET status = 'ACTIVE' WHERE id = ?", accountId);
+      assertThat(postWithCookie("refresh", cookie(registration)).statusCode()).isEqualTo(401);
+    }
+  }
+
+  @Test
+  void missingForgedAndExpiredRefreshCookiesAreRejected() throws Exception {
+    HttpResponse<String> missing = post("refresh", "");
+    assertThat(missing.statusCode()).isEqualTo(401);
+    assertThat(missing.headers().firstValue("Content-Type").orElseThrow())
+        .contains("application/problem+json");
+    assertThat(json.readTree(missing.body()).path("code").asString())
+        .isEqualTo("INVALID_REFRESH_TOKEN");
+    assertThat(json.readTree(missing.body()).path("correlationId").asString()).isNotBlank();
+    assertThat(postWithCookie("refresh", "teachmate_refresh=forged-test-token").statusCode())
+        .isEqualTo(401);
+
+    HttpResponse<String> registration =
+        post(
+            "register",
+            body(
+                "expired-" + UUID.randomUUID() + "@example.test",
+                "long-test-password-123",
+                "LEARNING"));
+    UUID accountId =
+        UUID.fromString(
+            json.readTree(registration.body()).path("data").path("user").path("id").asString());
+    jdbc.update(
+        "UPDATE identity.refresh_tokens SET expires_at = created_at WHERE account_id = ?",
+        accountId);
+    assertThat(postWithCookie("refresh", cookie(registration)).statusCode()).isEqualTo(401);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM identity.refresh_tokens WHERE account_id = ? AND revoked_at IS NULL",
+                Integer.class,
+                accountId))
+        .isZero();
   }
 
   @Test
@@ -170,8 +375,7 @@ class AuthJourneyTests {
     assertThat(getPath("/api/v1/rbac/permissions", parentToken).statusCode()).isEqualTo(403);
 
     String adminToken =
-        signedToken(
-            UUID.randomUUID(), List.of("SYSTEM_ADMIN"), List.of("SYSTEM_MANAGE", "ACCOUNT_READ"));
+        signedToken(List.of("SYSTEM_ADMIN"), List.of("SYSTEM_MANAGE", "ACCOUNT_READ"));
     HttpResponse<String> catalog = getPath("/api/v1/rbac/permissions", adminToken);
     assertThat(catalog.statusCode()).isEqualTo(200);
     assertThat(catalog.body()).contains("SYSTEM_MANAGE", "CLASSROOM_MANAGE");
@@ -346,17 +550,32 @@ class AuthJourneyTests {
         HttpResponse.BodyHandlers.ofString());
   }
 
-  private String signedToken(UUID subject, List<String> roles, List<String> permissions) {
+  /** Ký token với quyền tùy chỉnh nhưng gắn vào một phiên thật để qua được kiểm tra session. */
+  private String signedToken(List<String> roles, List<String> permissions) throws Exception {
+    HttpResponse<String> registration =
+        post(
+            "register",
+            body(
+                "signed-" + UUID.randomUUID() + "@example.test",
+                "long-test-password-123",
+                "LEARNING"));
+    String issued = json.readTree(registration.body()).path("data").path("accessToken").asString();
+    JsonNode issuedClaims = json.readTree(Base64.getUrlDecoder().decode(issued.split("\\.")[1]));
     Instant now = Instant.now();
     JwtClaimsSet claims =
         JwtClaimsSet.builder()
             .issuer("teachmate")
-            .subject(subject.toString())
+            .subject(issuedClaims.path("sub").asString())
             .issuedAt(now)
             .expiresAt(now.plusSeconds(60))
+            .claim("sid", issuedClaims.path("sid").asString())
             .claim("roles", roles)
             .claim("permissions", permissions)
             .build();
+    return encode(claims);
+  }
+
+  private String encode(JwtClaimsSet claims) {
     return jwtEncoder
         .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
         .getTokenValue();

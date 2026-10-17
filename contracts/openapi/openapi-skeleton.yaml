@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.8.0
+  version: 0.9.0
   description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
@@ -141,12 +141,18 @@ paths:
     post:
       operationId: refreshSession
       summary: Rotate the refresh token and issue a new access token
-      description: The opaque refresh token is read from an HttpOnly cookie. Reuse revokes its entire token family.
+      description: >-
+        The opaque refresh token is read from an HttpOnly cookie. Replaying a rotated token within the
+        configured grace window returns 409 without clearing the cookie so the client can retry with the
+        replacement cookie; replay after the window, a revoked family or an inactive account revokes the
+        entire token family and returns 401. Access tokens carry a `sid` claim and are rejected once
+        their session is revoked.
       security: []
       responses:
         "200": { $ref: "#/components/responses/AuthSession" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /auth/logout:

@@ -1,5 +1,6 @@
 package com.ems.teachmate.identity.infrastructure.persistence.jpa.repository;
 
+import com.ems.teachmate.identity.domain.model.AccountStatus;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.RefreshTokenEntity;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -29,4 +30,13 @@ public interface JpaRefreshTokenRepository extends JpaRepository<RefreshTokenEnt
       WHERE token.familyId = :familyId AND token.revokedAt IS NULL
       """)
   void revokeFamily(UUID familyId, Instant revokedAt);
+
+  @Query(
+      """
+      SELECT CASE WHEN COUNT(token) > 0 THEN true ELSE false END
+      FROM RefreshTokenEntity token, AccountEntity account
+      WHERE account.id = token.accountId AND token.familyId = :familyId
+        AND token.accountId = :accountId AND token.revokedAt IS NULL AND account.status = :status
+      """)
+  boolean isSessionActive(UUID familyId, UUID accountId, AccountStatus status);
 }

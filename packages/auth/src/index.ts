@@ -1,4 +1,4 @@
-import { requestApi } from "@teachmate/api-client";
+import { ApiError, requestApi } from "@teachmate/api-client";
 
 export type AuthSession = {
   accessToken: string;
@@ -151,25 +151,46 @@ export async function requestGoogleSession(
 }
 
 const refreshRequests = new Map<string, Promise<LoginSession>>();
+const refreshConflictRetries = 2;
+const refreshConflictDelayMs = 250;
 
 export function refreshSession(baseUrl: string): Promise<LoginSession> {
   const existing = refreshRequests.get(baseUrl);
   if (existing) return existing;
-  const request = requestApi<LoginSession>(baseUrl, "/api/v1/auth/refresh", {
-    method: "POST",
-    credentials: "include",
-  });
+  const request = requestRefresh(baseUrl, refreshConflictRetries);
   refreshRequests.set(baseUrl, request);
-  const release = () => globalThis.setTimeout(() => refreshRequests.delete(baseUrl), 1_000);
+  const release = () =>
+    globalThis.setTimeout(() => {
+      if (refreshRequests.get(baseUrl) === request) refreshRequests.delete(baseUrl);
+    }, 1_000);
   void request.then(release, release);
   return request;
 }
 
+// Tab hoặc portal khác vừa xoay cùng refresh cookie (409): chờ trình duyệt nhận cookie mới rồi thử lại.
+async function requestRefresh(baseUrl: string, retries: number): Promise<LoginSession> {
+  try {
+    return await requestApi<LoginSession>(baseUrl, "/api/v1/auth/refresh", {
+      method: "POST",
+      credentials: "include",
+    });
+  } catch (error) {
+    if (retries <= 0 || !(error instanceof ApiError) || error.status !== 409) throw error;
+    await new Promise((resolve) => globalThis.setTimeout(resolve, refreshConflictDelayMs));
+    return requestRefresh(baseUrl, retries - 1);
+  }
+}
+
 export async function requestLogout(baseUrl: string) {
-  await requestApi<void>(baseUrl, "/api/v1/auth/logout", {
-    method: "POST",
-    credentials: "include",
-  });
+  refreshRequests.delete(baseUrl);
+  try {
+    await requestApi<void>(baseUrl, "/api/v1/auth/logout", {
+      method: "POST",
+      credentials: "include",
+    });
+  } finally {
+    refreshRequests.delete(baseUrl);
+  }
 }
 
 export type ProfileMedia = {
