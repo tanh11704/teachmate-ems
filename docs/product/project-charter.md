@@ -12,10 +12,14 @@ ExamTwin là nền tảng Assessment & Learning Intelligence teacher-first B2B2C
 - Học sinh bị tăng workload bằng nhiều đề thay vì chọn đúng câu cần làm.
 
 ## Core loop
-Teacher creates assessment -> Student takes CBT -> telemetry -> BAKT + IRT -> Student Twin -> teacher insight -> adaptive assignment -> repeat.
+Teacher teaches and assigns assessments -> Student takes CBT -> valid results/telemetry accumulate evidence -> maturity-aware analytics and BAKT + IRT when eligible -> Student Twin -> teacher insight/review -> common or personalized practice -> repeat.
+
+Học sinh tham gia lớp mà không bắt buộc kiểm tra đầu vào. Baseline hình thành qua các bài kiểm tra thông thường; Diagnostic chỉ là công cụ giáo viên tùy chọn cho học sinh vào muộn, theo concept lớp đã dạy. Thiếu evidence dùng bài chung; chỉ cá nhân hóa trong phạm vi concept đủ bằng chứng theo policy.
 
 ## Product boundary
 ExamTwin là Assessment Intelligence Platform hỗ trợ giáo viên kiểm tra, tìm điểm yếu, xem bằng chứng và quyết định can thiệp. Đây không phải LMS hoặc nền tảng dạy học trực tuyến; video lesson, live classroom, lecture/course delivery, meeting, chat dạy học và streaming nằm ngoài phạm vi.
+
+MVP cho giáo viên tự chọn/xác nhận concept đã dạy khi tạo/chọn bài kiểm tra bổ sung; không suy nội dung đã dạy từ nội dung đã đánh giá. Module quản lý tiến độ lớp/gợi ý tự động và lịch học không phải điều kiện bắt buộc để thực hiện luồng này.
 
 ## Delivery tracks
 - **Product MVP**: lớp học, curriculum có sẵn, import/ngân hàng câu hỏi, assessment, CBT, scoring, insight cơ bản và intervention. Luồng này phải hoạt động khi AI/analytics tạm thời không sẵn sàng.

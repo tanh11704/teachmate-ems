@@ -20,7 +20,7 @@
 
 ### Classroom
 - **FR-CLS-01** - Giáo viên tạo, cập nhật, lưu trữ và nhân bản lớp.
-- **FR-CLS-02** - Thêm học sinh bằng code, invitation hoặc import danh sách.
+- **FR-CLS-02** - Thêm học sinh bằng code, invitation hoặc import danh sách; lưu joinedAt server-side và enrollment status. Không bắt buộc Diagnostic khi join lớp mới/lớp đang học; NEW hoặc chưa có evidence không phải lý do từ chối enrollment hợp lệ.
 - **FR-CLS-03** - Tạo nhóm học sinh thủ công hoặc từ đề xuất AI.
 - **FR-CLS-04** - Theo dõi lịch sử lớp theo academic year và enrollment.
 - **FR-CLS-05** - Cho phép teacher assistant/đồng giáo viên theo quyền được cấp.
@@ -46,10 +46,13 @@
 ### Assessment & CBT
 - **FR-AS-01** - Tạo homework, quiz, diagnostic, mock exam, timed drill và adaptive practice.
 - **FR-AS-02** - Tạo đề theo blueprint về concept và distribution độ khó.
-- **FR-AS-03** - Publish assessment tới lớp/nhóm/cá nhân.
-- **FR-AS-04** - Giáo viên chọn Common Benchmark Exam (cùng đề để đánh giá cohort) hoặc Personalized Improvement Exam (đề riêng theo weakness/mastery của từng học sinh).
+- **FR-AS-03** - Publish assessment tới lớp/nhóm/cá nhân; không tự giao lại toàn bộ đề lịch sử khi học sinh join muộn. Danh sách và thao tác mở đề phải kiểm tra current enrollment, target, availability và deadline; không tự mở lại bài hết hạn.
+- **FR-AS-04** - Giáo viên chọn Common Benchmark Exam (cùng snapshot để đánh giá cohort) hoặc Personalized Improvement Exam (đề riêng trên phạm vi concept có evidence đạt policy). Khi insufficient data, dùng Common Benchmark/assessment chung phù hợp, không tự yêu cầu Diagnostic. Kiểm tra eligibility từng học sinh/concept kể cả trong nhóm; preview nêu lý do đủ/thiếu evidence và không gắn nhãn personalized variant là benchmark tương đương.
 - **FR-AS-05** - Giáo viên cấu hình repetition policy: unseen-only, allow-repeat, previously-incorrect, mixed ratio, minimum reuse interval và exposure limit.
 - **FR-AS-06** - Sau kỳ thi, hệ thống cung cấp item analysis: difficulty thực tế, discrimination, distractor, blueprint coverage và cảnh báo câu hỏi/đáp án có vấn đề.
+- **FR-AS-07** - Giáo viên có quyền tùy chọn tạo/chọn và giao Diagnostic bổ sung cho học sinh vào muộn, chỉ theo concept lớp đã dạy để đánh giá khả năng theo kịp và nhu cầu ôn tập; không tự tạo/giao từ NEW hoặc join. Không có concept, thiếu câu hỏi hoặc giáo viên bỏ qua thì không tạo Diagnostic rỗng và không cản enrollment/bài chung.
+- **FR-AS-08** - MVP cho giáo viên chọn/xác nhận concept đã dạy trong flow tạo/chọn Diagnostic; lưu phạm vi, người xác nhận và thời điểm. Tách nội dung đã dạy với nội dung đã đánh giá; không suy đã dạy từ việc giao đề. Module class coverage tự động và quản lý lịch học không phải dependency bắt buộc của luồng này.
+- **FR-AS-09** - Backend kiểm tra quyền quản lý lớp, membership, tenant và tài nguyên khi giao/xem kết quả; không tin owner, maturity hoặc eligibility từ frontend.
 - **FR-CBT-01** - CBT client có timer, question navigator, flag, review, autosave.
 - **FR-CBT-02** - Hỗ trợ reconnect/resume trong giới hạn policy.
 - **FR-CBT-03** - Submit sử dụng idempotency để ngăn xử lý trùng.
@@ -63,8 +66,8 @@
 - **FR-CBT-11** - Học sinh có thể phản hồi câu hỏi/sự cố; giáo viên hoặc reviewer xử lý, sửa đáp án và regrade khi cần.
 
 ### Analytics & Student Twin
-- **FR-AN-01** - Tạo longitudinal profile cho từng học sinh với maturity NEW > INSUFFICIENT_DATA > EMERGING > ESTABLISHED; không hiển thị ước lượng mastery như kết luận chính xác khi evidence chưa đạt ngưỡng.
-- **FR-AN-02** - Hiển thị mastery theo concept, ability, behavior indicators và trajectory.
+- **FR-AN-01** - Tạo longitudinal profile với maturity NEW / INSUFFICIENT_DATA / EMERGING / ESTABLISHED theo policy về số lượng, chất lượng và độ mới evidence. NEW chỉ biểu thị chưa có evidence đáng tin cậy, không bắt buộc Diagnostic. Baseline và chuyển maturity dựa kết quả hợp lệ/đạt quality gates từ quiz, homework, mock exam, benchmark hoặc Diagnostic tùy chọn; một lần submit không tự chứng nhận đủ dữ liệu. Không hiển thị mastery như kết luận chính xác khi evidence chưa đạt ngưỡng.
+- **FR-AN-02** - Hiển thị mastery theo concept, ability, behavior indicators và trajectory; maturity có thể khác giữa các concept, kèm source, sample size, chất lượng, as-of và policy version. Không suy yếu từ thiếu kết quả hoặc kết luận yếu lâu dài từ một bài ngắn điểm thấp.
 - **FR-AN-03** - Class heatmap cho phép lọc học sinh theo weakness/risk.
 - **FR-AN-04** - Exam Replay tái dựng timeline từ telemetry.
 - **FR-AN-05** - Tạo CBT Readiness profile theo knowledge, pace, stability, review efficiency.
@@ -81,7 +84,7 @@
 - **FR-AI-05** - Teacher luôn có quyền accept/modify/reject khuyến nghị.
 - **FR-AI-06** - Model inference phải gắn model version và feature version để audit.
 - **FR-AI-07** - Có baseline và experiment tracking để chứng minh model custom vượt/khác baseline.
-- **FR-AI-08** - Có cơ chế fallback rule-based khi AI service không sẵn sàng.
+- **FR-AI-08** - Có cơ chế fallback rule-based khi AI service không sẵn sàng, ghi provenance và confidence phù hợp. Thiếu evidence thì dùng bài chung, không quảng bá fallback là cá nhân hóa đáng tin cậy; mọi personalized draft vẫn cần giáo viên duyệt trước publish/assign.
 - **FR-AI-09** - AI/rule engine phát hiện learning/process anomalies như abnormal pace, unstable answers, ineffective review, guessing pattern và prerequisite gap; mọi insight phải có evidence, confidence và provenance.
 - **FR-AI-10** - Theo dõi recommendation outcome: teacher acceptance/modification, student completion, mastery change, radar balance và workload reduction.
 
@@ -117,6 +120,14 @@
 - **FR-ADM-02** - Theo dõi model versions và trạng thái deployment.
 - **FR-ADM-03** - Theo dõi service health, event lag, API latency và error rate.
 - **FR-ADM-04** - Cho phép truy vết audit từ user action tới business event/model output.
+
+## Enrollment, baseline và cold-start — phạm vi MVP
+
+- **Lớp mới:** giáo viên tạo lớp → học sinh join → học và nhận assessment chung → kết quả hợp lệ tích lũy baseline → cá nhân hóa khi đủ evidence. Không có Diagnostic gate khi bắt đầu học.
+- **Vào muộn:** giáo viên xác định concept đã dạy → tùy chọn giao bài bổ sung → xem baseline theo phạm vi đã kiểm tra → hỗ trợ ôn tập. Giáo viên có thể bỏ qua nếu học sinh đã học ở nơi khác.
+- Tách enrollment/joinedAt, class learning progress, student maturity và diagnostic eligibility; không dùng một khái niệm thay cho các khái niệm còn lại. MVP chỉ xác nhận phạm vi concept trong flow Diagnostic, không xây LMS hoặc bắt buộc prerequisite graph xuyên khối.
+- Ngưỡng số lượng/chất lượng/độ mới evidence và chuyển maturity cần PO + Research chốt qua pilot (D13); không tự đặt số hoặc coi các decision độc lập D11/D15 đã được phê duyệt.
+- Truy vết Jira: TM-138 (late-join Diagnostic), TM-139 (modes), TM-76 (maturity), TM-37 (enrollment), TM-59/TM-60 (assignment/eligibility), TM-95/TM-96 (personalization), TM-118 (E2E). Đây là yêu cầu cần triển khai/kiểm chứng, không phải xác nhận code đã hoàn thành.
 
 ## Non-functional Requirements
 - **NFR-01 (Scalability)**: Thiết kế cho horizontal scaling của API, AI inference và consumer; không hard-code quy mô một lớp.
