@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AuthContextValue } from "./AuthContext";
 import {
   exchangeAuthorizationCode,
@@ -28,8 +28,17 @@ export function useAuthSessionController({
   enforcePortalAccess = true,
 }: AuthSessionOptions): { auth: AuthContextValue; initializing: boolean } {
   const [session, setSession] = useState<LoginSession | null>(null);
+  // Tăng khi logout bắt đầu để bỏ qua kết quả refresh đã khởi chạy trước đó.
   const sessionVersion = useRef(0);
   const [initializing, setInitializing] = useState(true);
+
+  const acceptSession = useCallback(
+    (next: LoginSession) => {
+      if (enforcePortalAccess) ensurePortalAccess(next, workspace);
+      setSession(next);
+    },
+    [enforcePortalAccess, workspace],
+  );
 
   useEffect(() => {
     const isAuthorizationCallback =
@@ -44,9 +53,7 @@ export function useAuthSessionController({
     const version = sessionVersion.current;
     void refreshSession(baseUrl)
       .then((next) => {
-        if (!active || version !== sessionVersion.current) return;
-        if (enforcePortalAccess) ensurePortalAccess(next, workspace);
-        setSession(next);
+        if (active && version === sessionVersion.current) acceptSession(next);
       })
       .catch(() => {
         if (active && version === sessionVersion.current) setSession(null);
@@ -58,82 +65,89 @@ export function useAuthSessionController({
       active = false;
     };
     // Refresh once when this provider is mounted; scheduled rotation is handled below.
-  }, [baseUrl, enforcePortalAccess, workspace]);
+  }, [acceptSession, baseUrl]);
 
   useEffect(() => {
     if (!session) return;
     const version = sessionVersion.current;
     let active = true;
-    const applyRefreshedSession = (next: LoginSession) => {
-      if (!active || version !== sessionVersion.current) return;
-      if (enforcePortalAccess) ensurePortalAccess(next, workspace);
-      setSession(next);
-    };
-    const expireSession = () => {
-      if (active && version === sessionVersion.current) setSession(null);
-    };
+    const rotate = () =>
+      void refreshSession(baseUrl)
+        .then((next) => {
+          if (active && version === sessionVersion.current) acceptSession(next);
+        })
+        .catch(() => {
+          if (active && version === sessionVersion.current) setSession(null);
+        });
     const remaining = Date.parse(session.expiresAt) - Date.now() - 30_000;
-    if (remaining <= 0) {
-      void refreshSession(baseUrl).then(applyRefreshedSession).catch(expireSession);
-      return () => {
-        active = false;
-      };
-    }
-    const timeout = window.setTimeout(
-      () => void refreshSession(baseUrl).then(applyRefreshedSession).catch(expireSession),
-      remaining,
-    );
+    if (remaining <= 0) rotate();
+    const timeout = remaining > 0 ? window.setTimeout(rotate, remaining) : undefined;
     return () => {
       active = false;
       window.clearTimeout(timeout);
     };
-  }, [baseUrl, enforcePortalAccess, session, workspace]);
+  }, [acceptSession, baseUrl, session]);
 
-  async function authenticate(mode: AuthMode, email: string, password: string) {
-    const next = await requestSession(baseUrl, mode, { email, password, workspace });
-    if (enforcePortalAccess) ensurePortalAccess(next, workspace);
-    setSession(next);
-  }
+  const authenticate = useCallback(
+    async (mode: AuthMode, email: string, password: string) =>
+      acceptSession(await requestSession(baseUrl, mode, { email, password, workspace })),
+    [acceptSession, baseUrl, workspace],
+  );
 
-  async function authenticateWithGoogle(credential: string) {
-    const next = await requestGoogleSession(baseUrl, credential, workspace);
-    if (enforcePortalAccess) ensurePortalAccess(next, workspace);
-    setSession(next);
-  }
+  const authenticateWithGoogle = useCallback(
+    async (credential: string) =>
+      acceptSession(await requestGoogleSession(baseUrl, credential, workspace)),
+    [acceptSession, baseUrl, workspace],
+  );
 
-  async function completeAuthorization(code: string, redirectUri: string) {
-    const next = await exchangeAuthorizationCode(baseUrl, code, redirectUri);
-    ensurePortalAccess(next, workspace);
-    setSession(next);
-  }
+  const completeAuthorization = useCallback(
+    async (code: string, redirectUri: string) =>
+      acceptSession(await exchangeAuthorizationCode(baseUrl, code, redirectUri)),
+    [acceptSession, baseUrl],
+  );
 
-  return {
-    initializing,
-    auth: {
+  const reloadSession = useCallback(async () => {
+    const version = sessionVersion.current;
+    const next = await refreshSession(baseUrl);
+    if (version === sessionVersion.current) acceptSession(next);
+  }, [acceptSession, baseUrl]);
+
+  const logout = useCallback(async () => {
+    sessionVersion.current += 1;
+    try {
+      await requestLogout(baseUrl);
+    } catch (error) {
+      // Server chưa thu hồi phiên: giữ trạng thái đăng nhập để người dùng thử lại, thay vì báo
+      // đã đăng xuất rồi tự đăng nhập lại khi tải trang. Đổi identity để lịch refresh chạy lại.
+      setSession((current) => (current ? { ...current } : current));
+      throw error;
+    }
+    clearLocalSessions();
+    setSession(null);
+  }, [baseUrl]);
+
+  const auth = useMemo<AuthContextValue>(
+    () => ({
       session,
       authenticate,
       authenticateWithGoogle,
       completeAuthorization,
       googleClientId,
-      reloadSession: async () => {
-        const version = sessionVersion.current;
-        const next = await refreshSession(baseUrl);
-        if (version !== sessionVersion.current) return;
-        if (enforcePortalAccess) ensurePortalAccess(next, workspace);
-        setSession(next);
-      },
-      logout: async () => {
-        sessionVersion.current += 1;
-        setSession(null);
-        try {
-          await requestLogout(baseUrl);
-        } finally {
-          clearLocalSessions();
-          setSession(null);
-        }
-      },
-    },
-  };
+      reloadSession,
+      logout,
+    }),
+    [
+      session,
+      authenticate,
+      authenticateWithGoogle,
+      completeAuthorization,
+      googleClientId,
+      reloadSession,
+      logout,
+    ],
+  );
+
+  return { initializing, auth };
 }
 
 function clearLocalSessions(includeWorkspace = true) {
