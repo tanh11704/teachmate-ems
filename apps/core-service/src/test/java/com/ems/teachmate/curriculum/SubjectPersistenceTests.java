@@ -3,7 +3,6 @@ package com.ems.teachmate.curriculum;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.ems.teachmate.TestcontainersConfiguration;
 import com.ems.teachmate.curriculum.application.port.out.SubjectStore;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumAccessDeniedException;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumErrorCode;
@@ -12,26 +11,13 @@ import com.ems.teachmate.curriculum.domain.model.Subject;
 import com.ems.teachmate.curriculum.domain.model.SubjectStatus;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 
-@Import(TestcontainersConfiguration.class)
-@ActiveProfiles("test")
-@SpringBootTest
-class SubjectPersistenceTests {
-  private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.MICROS);
-
+class SubjectPersistenceTests extends CurriculumPersistenceTestSupport {
   @Autowired SubjectStore subjects;
-
-  @Autowired JdbcTemplate jdbc;
 
   private TenantContext teacher;
   private TenantContext otherTeacher;
@@ -113,18 +99,5 @@ class SubjectPersistenceTests {
 
   private static List<String> names(List<Subject> found) {
     return found.stream().map(Subject::name).toList();
-  }
-
-  private TenantContext newTeacherWorkspace() {
-    UUID accountId = UUID.randomUUID();
-    UUID workspaceId = UUID.randomUUID();
-    jdbc.update(
-        "INSERT INTO identity.accounts (id, email, password_hash) VALUES (?, ?, 'test-hash')",
-        accountId,
-        "curriculum-" + accountId + "@example.test");
-    jdbc.update(
-        "INSERT INTO organization.workspaces (id, name, type) VALUES (?, 'Không gian cá nhân', 'PERSONAL')",
-        workspaceId);
-    return new TenantContext(workspaceId, accountId, "curriculum-test");
   }
 }

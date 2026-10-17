@@ -13,4 +13,9 @@ final class CurriculumConstraints {
         && violation.getConstraintName() != null
         && names.contains(violation.getConstraintName());
   }
+
+  static boolean violatesForeignKey(DataIntegrityViolationException exception) {
+    return exception.getCause() instanceof ConstraintViolationException violation
+        && violation.getKind() == ConstraintViolationException.ConstraintKind.FOREIGN_KEY;
+  }
 }
