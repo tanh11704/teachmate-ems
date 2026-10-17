@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.MDC;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -34,7 +35,7 @@ public class TenantContextFilter extends OncePerRequestFilter {
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
-    var authentication = SecurityContextHolder.getContext().getAuthentication();
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     if (!(authentication instanceof JwtAuthenticationToken jwt)) {
       chain.doFilter(request, response);
       return;
@@ -46,13 +47,13 @@ public class TenantContextFilter extends OncePerRequestFilter {
       problems.missing(response);
       return;
     }
-    var memberships = jwt.getToken().getClaimAsStringList("memberships");
+    List<String> memberships = jwt.getToken().getClaimAsStringList("memberships");
     if ((memberships == null ? List.<String>of() : memberships)
         .stream().noneMatch(tenantId.toString()::equals)) {
       problems.denied(response);
       return;
     }
-    var context =
+    TenantContext context =
         new TenantContext(
             tenantId,
             UUID.fromString(jwt.getToken().getSubject()),

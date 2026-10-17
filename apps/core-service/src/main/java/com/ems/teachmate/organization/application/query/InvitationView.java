@@ -15,7 +15,8 @@ public record InvitationView(
     Instant createdAt,
     Instant acceptedAt) {
   public static InvitationView from(Invitation invitation, Instant now) {
-    var status = invitation.expiredAt(now) ? InvitationStatus.EXPIRED : invitation.status();
+    InvitationStatus status =
+        invitation.expiredAt(now) ? InvitationStatus.EXPIRED : invitation.status();
     return new InvitationView(
         invitation.id(),
         invitation.workspaceId(),

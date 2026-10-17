@@ -13,9 +13,9 @@ class CorrelationIdFilterTests {
 
   @Test
   void echoesSafeIncomingIdAndClearsMdc() throws Exception {
-    var request = new MockHttpServletRequest();
+    MockHttpServletRequest request = new MockHttpServletRequest();
     request.addHeader(CorrelationIdFilter.HEADER, "request-123");
-    var response = new MockHttpServletResponse();
+    MockHttpServletResponse response = new MockHttpServletResponse();
 
     filter.doFilter(
         request,
@@ -31,9 +31,9 @@ class CorrelationIdFilterTests {
 
   @Test
   void replacesUnsafeIncomingId() throws Exception {
-    var request = new MockHttpServletRequest();
+    MockHttpServletRequest request = new MockHttpServletRequest();
     request.addHeader(CorrelationIdFilter.HEADER, "bad\nvalue");
-    var response = new MockHttpServletResponse();
+    MockHttpServletResponse response = new MockHttpServletResponse();
 
     filter.doFilter(request, response, (ignoredRequest, ignoredResponse) -> {});
 

@@ -38,7 +38,7 @@ class MediaExceptionHandler {
 
   private ResponseEntity<ProblemDetail> problem(
       HttpStatus status, String code, String message, HttpServletResponse response) {
-    var detail = ProblemDetail.forStatusAndDetail(status, message);
+    ProblemDetail detail = ProblemDetail.forStatusAndDetail(status, message);
     detail.setType(URI.create("https://teachmate.example/problems/" + code.toLowerCase()));
     detail.setTitle("Không thể xử lý hình ảnh");
     detail.setProperty("code", code);

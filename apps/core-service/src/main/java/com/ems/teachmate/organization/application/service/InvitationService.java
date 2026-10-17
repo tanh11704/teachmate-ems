@@ -5,6 +5,8 @@ import com.ems.teachmate.events.application.port.out.DomainEventPublisher;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
+import com.ems.teachmate.identity.domain.model.Account;
+import com.ems.teachmate.identity.domain.model.Membership;
 import com.ems.teachmate.organization.application.command.CreateInvitationCommand;
 import com.ems.teachmate.organization.application.port.in.InvitationUseCase;
 import com.ems.teachmate.organization.application.port.out.InvitationMailer;
@@ -21,6 +23,7 @@ import com.ems.teachmate.organization.domain.exception.MemberAlreadyExistsExcept
 import com.ems.teachmate.organization.domain.exception.OrganizationNotFoundException;
 import com.ems.teachmate.organization.domain.model.Invitation;
 import com.ems.teachmate.organization.domain.model.InvitationStatus;
+import com.ems.teachmate.organization.domain.model.Organization;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -66,11 +69,11 @@ public class InvitationService implements InvitationUseCase {
   @Override
   @Transactional
   public IssuedInvitationView create(CreateInvitationCommand command) {
-    var tenant = command.tenant();
+    TenantContext tenant = command.tenant();
     requireManager(tenant);
-    var role = command.role().trim().toUpperCase(Locale.ROOT);
+    String role = command.role().trim().toUpperCase(Locale.ROOT);
     requireAllowedRole(tenant, role);
-    var email = command.email().trim().toLowerCase(Locale.ROOT);
+    String email = command.email().trim().toLowerCase(Locale.ROOT);
     accounts
         .findByEmail(email)
         .filter(account -> memberships.hasActiveRole(account.id(), tenant.tenantId(), role))
@@ -79,11 +82,11 @@ public class InvitationService implements InvitationUseCase {
               throw new MemberAlreadyExistsException();
             });
 
-    var now = Instant.now(Clock.systemUTC());
+    Instant now = Instant.now(Clock.systemUTC());
     invitations.revokePending(tenant.tenantId(), email, role, now);
-    var token = randomToken();
-    var code = randomCode();
-    var invitation =
+    String token = randomToken();
+    String code = randomCode();
+    Invitation invitation =
         invitations.save(
             new Invitation(
                 UUID.randomUUID(),
@@ -98,10 +101,10 @@ public class InvitationService implements InvitationUseCase {
                 now,
                 null,
                 null));
-    var organization =
+    Organization organization =
         organizations.findById(tenant.tenantId()).orElseThrow(OrganizationNotFoundException::new);
-    var acceptUrl = acceptBaseUrl + "?token=" + token;
-    var delivered =
+    String acceptUrl = acceptBaseUrl + "?token=" + token;
+    boolean delivered =
         mailer.send(
             email, organization.name(), role, acceptUrl, displayCode(code), invitation.expiresAt());
     return new IssuedInvitationView(
@@ -112,7 +115,7 @@ public class InvitationService implements InvitationUseCase {
   @Transactional(readOnly = true)
   public List<InvitationView> findAll(TenantContext tenant) {
     requireManager(tenant);
-    var now = Instant.now(Clock.systemUTC());
+    Instant now = Instant.now(Clock.systemUTC());
     return invitations.findAllByWorkspaceId(tenant.tenantId()).stream()
         .map(invitation -> InvitationView.from(invitation, now))
         .toList();
@@ -122,36 +125,36 @@ public class InvitationService implements InvitationUseCase {
   @Transactional
   public InvitationView revoke(TenantContext tenant, UUID invitationId) {
     requireManager(tenant);
-    var invitation =
+    Invitation invitation =
         invitations
             .findByIdAndWorkspaceId(invitationId, tenant.tenantId())
             .orElseThrow(InvitationNotFoundException::new);
     if (invitation.status() != InvitationStatus.PENDING) throw new InvitationUnavailableException();
-    var now = Instant.now(Clock.systemUTC());
+    Instant now = Instant.now(Clock.systemUTC());
     return InvitationView.from(invitations.save(invitation.revoke(now)), now);
   }
 
   @Override
   @Transactional
   public InvitationView accept(UUID accountId, String secret, String correlationId) {
-    var now = Instant.now(Clock.systemUTC());
-    var invitation =
+    Instant now = Instant.now(Clock.systemUTC());
+    Invitation invitation =
         invitations
             .findBySecretHashesForUpdate(hash(secret.trim()), hash(normalizeCode(secret)))
             .orElseThrow(InvitationNotFoundException::new);
     if (invitation.expiredAt(now)) throw new InvitationExpiredException();
     if (invitation.status() != InvitationStatus.PENDING) throw new InvitationUnavailableException();
-    var account = accounts.findById(accountId).orElseThrow(InvitationNotFoundException::new);
+    Account account = accounts.findById(accountId).orElseThrow(InvitationNotFoundException::new);
     if (!account.email().equalsIgnoreCase(invitation.email()))
       throw new InvitationEmailMismatchException();
 
-    var membership =
+    Membership membership =
         memberships.activate(
             account.id(),
             invitation.workspaceId(),
             invitation.role(),
             Instant.now(Clock.systemUTC()));
-    var accepted = invitations.save(invitation.accept(now));
+    Invitation accepted = invitations.save(invitation.accept(now));
     events.publish(
         new DomainEventEnvelope(
             UUID.randomUUID(),
@@ -177,20 +180,20 @@ public class InvitationService implements InvitationUseCase {
   }
 
   private void requireAllowedRole(TenantContext tenant, String role) {
-    var owner = memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "ORG_OWNER");
-    var allowed = owner ? OWNER_ROLES : MANAGER_ROLES;
+    boolean owner = memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "ORG_OWNER");
+    Set<String> allowed = owner ? OWNER_ROLES : MANAGER_ROLES;
     if (!allowed.contains(role) || !rbac.existsRole(role))
       throw new InvitationRoleNotAllowedException();
   }
 
   private String randomToken() {
-    var bytes = new byte[32];
+    byte[] bytes = new byte[32];
     random.nextBytes(bytes);
     return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
   }
 
   private String randomCode() {
-    var code = new StringBuilder(8);
+    StringBuilder code = new StringBuilder(8);
     for (int index = 0; index < 8; index++)
       code.append(CODE_ALPHABET[random.nextInt(CODE_ALPHABET.length)]);
     return code.toString();

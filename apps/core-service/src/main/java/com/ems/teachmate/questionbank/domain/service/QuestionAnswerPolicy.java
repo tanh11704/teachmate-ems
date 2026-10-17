@@ -83,7 +83,7 @@ public final class QuestionAnswerPolicy {
     if (maxLength == null || maxLength != GRADUATION_SHORT_ANSWER_MAX_LENGTH)
       throw new InvalidQuestionAnswerException(
           "Đáp án ngắn tốt nghiệp THPT sử dụng tối đa 4 ô ký tự.");
-    var normalized = answer == null ? "" : answer.trim();
+    String normalized = answer == null ? "" : answer.trim();
     if (normalized.length() > maxLength || !SHORT_ANSWER.matcher(normalized).matches())
       throw new InvalidQuestionAnswerException(
           "Đáp án ngắn chỉ gồm chữ số, một dấu phẩy thập phân và dấu trừ ở đầu, tối đa 4 ký tự.");

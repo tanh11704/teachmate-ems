@@ -36,7 +36,7 @@ public class TenantProblemWriter {
   private void write(
       HttpServletResponse response, HttpStatus status, String code, String title, String message)
       throws IOException {
-    var problem = ProblemDetail.forStatusAndDetail(status, message);
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, message);
     problem.setType(URI.create("https://teachmate.example/problems/" + code.toLowerCase()));
     problem.setTitle(title);
     problem.setProperty("code", code);

@@ -19,6 +19,7 @@ import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -49,10 +50,10 @@ public class ClassroomService implements ClassroomUseCase {
   @Transactional
   @Override
   public ClassroomView create(CreateClassroomCommand command) {
-    var tenant = command.tenant();
+    TenantContext tenant = command.tenant();
     requirePermission(tenant, "CLASSROOM_MANAGE");
-    var now = Clock.systemUTC().instant();
-    var classroom =
+    Instant now = Clock.systemUTC().instant();
+    Classroom classroom =
         new Classroom(
             UUID.randomUUID(),
             tenant.tenantId(),
@@ -64,7 +65,7 @@ public class ClassroomService implements ClassroomUseCase {
             ClassroomStatus.ACTIVE,
             now,
             now);
-    var created = classrooms.create(tenant, classroom);
+    Classroom created = classrooms.create(tenant, classroom);
     events.publish(
         new DomainEventEnvelope(
             UUID.randomUUID(),
@@ -104,9 +105,9 @@ public class ClassroomService implements ClassroomUseCase {
   @Transactional
   @Override
   public ClassroomView update(UpdateClassroomCommand command) {
-    var tenant = command.tenant();
+    TenantContext tenant = command.tenant();
     requirePermission(tenant, "CLASSROOM_MANAGE");
-    var classroom = find(tenant, command.classroomId());
+    Classroom classroom = find(tenant, command.classroomId());
     if (classroom.status() == ClassroomStatus.ARCHIVED)
       throw new ArchivedClassroomModificationException();
     return ClassroomView.from(
@@ -131,9 +132,9 @@ public class ClassroomService implements ClassroomUseCase {
   @Override
   public ClassroomView clone(TenantContext tenant, UUID classroomId, String name) {
     requirePermission(tenant, "CLASSROOM_MANAGE");
-    var source = find(tenant, classroomId);
-    var now = Clock.systemUTC().instant();
-    var cloned =
+    Classroom source = find(tenant, classroomId);
+    Instant now = Clock.systemUTC().instant();
+    Classroom cloned =
         new Classroom(
             UUID.randomUUID(),
             tenant.tenantId(),
@@ -166,10 +167,10 @@ public class ClassroomService implements ClassroomUseCase {
 
   private String uniqueJoinCode(TenantContext tenant) {
     for (int attempt = 0; attempt < 10; attempt++) {
-      var code = new StringBuilder(8);
+      StringBuilder code = new StringBuilder(8);
       for (int index = 0; index < 8; index++)
         code.append(JOIN_CODE_ALPHABET[random.nextInt(JOIN_CODE_ALPHABET.length)]);
-      var candidate = code.toString().toUpperCase(Locale.ROOT);
+      String candidate = code.toString().toUpperCase(Locale.ROOT);
       if (!classrooms.joinCodeExists(tenant, candidate)) return candidate;
     }
     throw new JoinCodeGenerationException();

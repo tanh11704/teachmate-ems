@@ -17,7 +17,7 @@ class JpaQuestionAuditStore implements QuestionAuditStore {
 
   @Override
   public void append(Question question, UUID actorId, String action) {
-    var entry = new QuestionAuditEntity();
+    QuestionAuditEntity entry = new QuestionAuditEntity();
     entry.setId(UUID.randomUUID());
     entry.setQuestionId(question.id());
     entry.setWorkspaceId(question.workspaceId());

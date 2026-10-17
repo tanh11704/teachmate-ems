@@ -13,10 +13,14 @@ import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.Ques
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionStatisticsEntity;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.mapper.QuestionMapper;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionRepository;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -55,7 +59,7 @@ class JpaQuestionStore implements QuestionStore {
                     builder.notEqual(root.get("visibility"), QuestionVisibility.PRIVATE),
                     builder.equal(root.get("authorId"), criteria.accountId())));
     if (criteria.query() != null) {
-      var pattern = "%" + criteria.query().toLowerCase(Locale.ROOT) + "%";
+      String pattern = "%" + criteria.query().toLowerCase(Locale.ROOT) + "%";
       specification =
           specification.and(
               (root, ignored, builder) ->
@@ -109,12 +113,12 @@ class JpaQuestionStore implements QuestionStore {
               (root, ignored, builder) ->
                   builder.equal(root.get("visibility"), criteria.visibility()));
     }
-    var pageable =
+    PageRequest pageable =
         PageRequest.of(
             criteria.page(),
             criteria.size(),
             Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
-    var result = repository.findAll(specification, pageable);
+    Page<QuestionEntity> result = repository.findAll(specification, pageable);
     return new QuestionPage(
         result.stream().map(mapper::toDomain).toList(),
         result.getNumber(),
@@ -126,14 +130,14 @@ class JpaQuestionStore implements QuestionStore {
 
   private Specification<QuestionEntity> difficulty(EmpiricalDifficulty difficulty) {
     return (root, query, builder) -> {
-      var statistics = query.subquery(UUID.class);
-      var stats = statistics.from(QuestionStatisticsEntity.class);
-      var eligible =
+      Subquery<UUID> statistics = query.subquery(UUID.class);
+      Root<QuestionStatisticsEntity> stats = statistics.from(QuestionStatisticsEntity.class);
+      Predicate eligible =
           builder.and(
               builder.equal(stats.get("questionId"), root.get("id")),
               builder.greaterThanOrEqualTo(
                   stats.get("sampleSize"), (long) difficultyPolicy.minSampleSize()));
-      var classified =
+      Predicate classified =
           switch (difficulty) {
             case INSUFFICIENT_DATA ->
                 builder.not(
@@ -171,9 +175,9 @@ class JpaQuestionStore implements QuestionStore {
 
   private Specification<QuestionEntity> quality(QuestionQuality quality) {
     return (root, query, builder) -> {
-      var statistics = query.subquery(UUID.class);
-      var stats = statistics.from(QuestionStatisticsEntity.class);
-      var established =
+      Subquery<UUID> statistics = query.subquery(UUID.class);
+      Root<QuestionStatisticsEntity> stats = statistics.from(QuestionStatisticsEntity.class);
+      Predicate established =
           builder.exists(
               statistics
                   .select(stats.get("questionId"))
@@ -187,9 +191,9 @@ class JpaQuestionStore implements QuestionStore {
 
   private static Specification<QuestionEntity> exposure(QuestionExposure exposure) {
     return (root, query, builder) -> {
-      var statistics = query.subquery(UUID.class);
-      var stats = statistics.from(QuestionStatisticsEntity.class);
-      var used =
+      Subquery<UUID> statistics = query.subquery(UUID.class);
+      Root<QuestionStatisticsEntity> stats = statistics.from(QuestionStatisticsEntity.class);
+      Predicate used =
           builder.exists(
               statistics
                   .select(stats.get("questionId"))

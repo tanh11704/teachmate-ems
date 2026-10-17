@@ -127,7 +127,7 @@ class AuthExceptionHandler {
   @ExceptionHandler(MethodArgumentNotValidException.class)
   ResponseEntity<ProblemDetail> validation(
       MethodArgumentNotValidException exception, HttpServletResponse response) {
-    var errors =
+    List<FieldViolation> errors =
         exception.getBindingResult().getFieldErrors().stream()
             .map(
                 error ->
@@ -157,7 +157,7 @@ class AuthExceptionHandler {
 
   private ResponseEntity<ProblemDetail> problem(
       HttpStatus status, String code, String title, String message, HttpServletResponse response) {
-    var detail = ProblemDetail.forStatusAndDetail(status, message);
+    ProblemDetail detail = ProblemDetail.forStatusAndDetail(status, message);
     detail.setType(URI.create("https://teachmate.example/problems/" + code.toLowerCase()));
     detail.setTitle(title);
     detail.setProperty("code", code);
@@ -172,7 +172,7 @@ class AuthExceptionHandler {
       String message,
       HttpServletResponse response,
       List<FieldViolation> errors) {
-    var result = problem(status, code, title, message, response);
+    ResponseEntity<ProblemDetail> result = problem(status, code, title, message, response);
     result.getBody().setProperty("errors", errors);
     return result;
   }

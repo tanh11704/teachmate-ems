@@ -27,9 +27,9 @@ class QuestionStatisticsKafkaConsumer {
       topics = "${teachmate.events.kafka.topic}",
       groupId = "${teachmate.question.statistics.consumer-group:question-statistics-v1}")
   void consume(String message) {
-    var envelope = objectMapper.readTree(message);
+    JsonNode envelope = objectMapper.readTree(message);
     if (!EVENT_TYPE.equals(envelope.path("eventType").asString())) return;
-    var payload = envelope.path("payload");
+    JsonNode payload = envelope.path("payload");
     statistics.apply(
         new ApplyQuestionContributionCommand(
             uuid(payload, "attemptId"),
@@ -52,7 +52,7 @@ class QuestionStatisticsKafkaConsumer {
   }
 
   private static BigDecimal decimal(JsonNode payload, String field) {
-    var value = payload.path(field);
+    JsonNode value = payload.path(field);
     return value.isMissingNode() || value.isNull() ? null : value.decimalValue();
   }
 }

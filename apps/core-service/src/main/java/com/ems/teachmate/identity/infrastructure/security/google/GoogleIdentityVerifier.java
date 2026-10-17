@@ -4,6 +4,7 @@ import com.ems.teachmate.identity.application.port.out.ExternalIdentityVerifier;
 import com.ems.teachmate.identity.domain.exception.InvalidExternalIdentityException;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.stereotype.Component;
@@ -24,9 +25,9 @@ class GoogleIdentityVerifier implements ExternalIdentityVerifier {
   public VerifiedIdentity verifyGoogle(String credential) {
     if (clientId.isBlank()) throw new InvalidExternalIdentityException();
     try {
-      var jwt = decoder.decode(credential);
-      var email = jwt.getClaimAsString("email");
-      var verified = Boolean.TRUE.equals(jwt.getClaimAsBoolean("email_verified"));
+      Jwt jwt = decoder.decode(credential);
+      String email = jwt.getClaimAsString("email");
+      boolean verified = Boolean.TRUE.equals(jwt.getClaimAsBoolean("email_verified"));
       if (jwt.getIssuer() == null
           || !ISSUERS.contains(jwt.getIssuer().toString())
           || !jwt.getAudience().contains(clientId)

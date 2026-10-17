@@ -16,8 +16,8 @@ public class DomainEventOutboxRelay {
 
   @Transactional
   public void publishBatch(int batchSize, int maxAttempts, EventSender sender, Instant now) {
-    for (var entity : repository.lockPendingBatch(now, batchSize)) {
-      var deadLetter = entity.getAttempts() >= maxAttempts;
+    for (DomainEventOutboxEntity entity : repository.lockPendingBatch(now, batchSize)) {
+      boolean deadLetter = entity.getAttempts() >= maxAttempts;
       try {
         sender.send(PendingEvent.from(entity), deadLetter);
         if (deadLetter) entity.deadLettered(now);
@@ -38,7 +38,7 @@ public class DomainEventOutboxRelay {
   }
 
   private static Instant nextAttempt(Instant now, int attempts) {
-    var delaySeconds = Math.min(300, 1L << Math.min(attempts, 8));
+    long delaySeconds = Math.min(300, 1L << Math.min(attempts, 8));
     return now.plus(delaySeconds, ChronoUnit.SECONDS);
   }
 

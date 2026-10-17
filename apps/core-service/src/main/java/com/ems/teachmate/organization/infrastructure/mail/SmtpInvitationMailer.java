@@ -1,6 +1,7 @@
 package com.ems.teachmate.organization.infrastructure.mail;
 
 import com.ems.teachmate.organization.application.port.out.InvitationMailer;
+import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -40,9 +41,10 @@ class SmtpInvitationMailer implements InvitationMailer {
       String acceptUrl,
       String code,
       Instant expiresAt) {
-    var message = mailSender.createMimeMessage();
+    MimeMessage message = mailSender.createMimeMessage();
     try {
-      var helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
+      MimeMessageHelper helper =
+          new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
       helper.setFrom(from);
       helper.setTo(recipient);
       helper.setSubject(
@@ -65,10 +67,10 @@ class SmtpInvitationMailer implements InvitationMailer {
 
   private String html(
       String organizationName, String role, String acceptUrl, String code, String expiresAt) {
-    var safeName = HtmlUtils.htmlEscape(organizationName);
-    var safeRole = HtmlUtils.htmlEscape(role);
-    var safeUrl = HtmlUtils.htmlEscape(acceptUrl);
-    var safeCode = HtmlUtils.htmlEscape(code);
+    String safeName = HtmlUtils.htmlEscape(organizationName);
+    String safeRole = HtmlUtils.htmlEscape(role);
+    String safeUrl = HtmlUtils.htmlEscape(acceptUrl);
+    String safeCode = HtmlUtils.htmlEscape(code);
     return """
         <!doctype html>
         <html lang="vi"><body style="margin:0;background:#f6f7fb;font-family:Arial,sans-serif;color:#172033">

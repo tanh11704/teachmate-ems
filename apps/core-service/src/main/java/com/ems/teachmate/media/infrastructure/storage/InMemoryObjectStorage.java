@@ -26,7 +26,7 @@ class InMemoryObjectStorage implements ObjectStorage {
 
   @Override
   public StoredObject get(String objectKey) {
-    var value = values.get(objectKey);
+    Value value = values.get(objectKey);
     if (value == null) throw new MediaNotFoundException();
     return new StoredObject(
         new ByteArrayInputStream(value.content()), value.contentType(), value.content().length);

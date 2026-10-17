@@ -28,11 +28,11 @@ public class OrganizationService implements OrganizationUseCase {
   @Override
   @Transactional
   public OrganizationView create(UUID accountId, OrganizationProfileCommand command) {
-    var now = Instant.now(Clock.systemUTC());
-    var id = UUID.randomUUID();
-    var normalized = normalize(command);
+    Instant now = Instant.now(Clock.systemUTC());
+    UUID id = UUID.randomUUID();
+    OrganizationProfileCommand normalized = normalize(command);
     requireAvailableSlug(normalized.slug(), id);
-    var organization =
+    Organization organization =
         organizations.save(
             new Organization(
                 id,
@@ -61,8 +61,8 @@ public class OrganizationService implements OrganizationUseCase {
   @Override
   @Transactional
   public OrganizationView update(TenantContext tenant, OrganizationProfileCommand command) {
-    var current = find(tenant.tenantId());
-    var normalized = normalize(command);
+    Organization current = find(tenant.tenantId());
+    OrganizationProfileCommand normalized = normalize(command);
     requireAvailableSlug(normalized.slug(), current.id());
     return OrganizationView.from(
         organizations.save(

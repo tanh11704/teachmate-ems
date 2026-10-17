@@ -37,7 +37,7 @@ public class OrganizationController {
   @PreAuthorize("hasAnyRole('TEACHER', 'ORG_OWNER', 'ORG_MANAGER')")
   OrganizationView create(
       JwtAuthenticationToken authentication, @Valid @RequestBody ProfileRequest request) {
-    var accountId = UUID.fromString(authentication.getName());
+    UUID accountId = UUID.fromString(authentication.getName());
     validateLogo(accountId, null, request.logoMediaId());
     return organizations.create(accountId, request.toCommand());
   }
@@ -55,7 +55,7 @@ public class OrganizationController {
       JwtAuthenticationToken authentication,
       @RequestAttribute("tenantContext") TenantContext tenant,
       @Valid @RequestBody ProfileRequest request) {
-    var current = organizations.get(tenant);
+    OrganizationView current = organizations.get(tenant);
     if (!java.util.Objects.equals(current.logoMediaId(), request.logoMediaId()))
       validateLogo(
           UUID.fromString(authentication.getName()), tenant.tenantId(), request.logoMediaId());

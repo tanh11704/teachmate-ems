@@ -4,6 +4,7 @@ import com.ems.teachmate.media.application.port.out.ObjectStorage;
 import com.ems.teachmate.media.domain.exception.MediaStorageException;
 import io.minio.BucketExistsArgs;
 import io.minio.GetObjectArgs;
+import io.minio.GetObjectResponse;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
@@ -48,7 +49,7 @@ public class MinioObjectStorage implements ObjectStorage {
   @Override
   public StoredObject get(String objectKey) {
     try {
-      var response =
+      GetObjectResponse response =
           client.getObject(GetObjectArgs.builder().bucket(bucket).object(objectKey).build());
       return new StoredObject(response, response.headers().get("Content-Type"), -1);
     } catch (Exception exception) {

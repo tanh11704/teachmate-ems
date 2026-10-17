@@ -78,7 +78,7 @@ class QuestionExceptionHandler {
   @ExceptionHandler(MethodArgumentNotValidException.class)
   ResponseEntity<ProblemDetail> validation(
       MethodArgumentNotValidException exception, HttpServletResponse response) {
-    var result =
+    ResponseEntity<ProblemDetail> result =
         problem(
             HttpStatus.UNPROCESSABLE_CONTENT,
             "VALIDATION_ERROR",
@@ -102,7 +102,7 @@ class QuestionExceptionHandler {
 
   private ResponseEntity<ProblemDetail> problem(
       HttpStatus status, String code, String title, String message, HttpServletResponse response) {
-    var detail = ProblemDetail.forStatusAndDetail(status, message);
+    ProblemDetail detail = ProblemDetail.forStatusAndDetail(status, message);
     detail.setType(URI.create("https://teachmate.example/problems/" + code.toLowerCase()));
     detail.setTitle(title);
     detail.setProperty("code", code);

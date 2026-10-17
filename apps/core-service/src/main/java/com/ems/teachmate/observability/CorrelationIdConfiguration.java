@@ -10,7 +10,8 @@ class CorrelationIdConfiguration {
 
   @Bean
   FilterRegistrationBean<CorrelationIdFilter> correlationIdFilter() {
-    var registration = new FilterRegistrationBean<>(new CorrelationIdFilter());
+    FilterRegistrationBean<CorrelationIdFilter> registration =
+        new FilterRegistrationBean<>(new CorrelationIdFilter());
     registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
     return registration;
   }

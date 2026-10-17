@@ -15,13 +15,13 @@ public class JwtAuthoritiesConverter implements Converter<Jwt, JwtAuthentication
   @Override
   public JwtAuthenticationToken convert(Jwt jwt) {
     Collection<GrantedAuthority> authorities = new LinkedHashSet<>();
-    var roles = jwt.getClaimAsStringList("roles");
+    List<String> roles = jwt.getClaimAsStringList("roles");
     (roles == null ? List.<String>of() : roles)
         .stream()
             .filter(value -> value.matches("[A-Z][A-Z0-9_]{1,31}"))
             .map(value -> new SimpleGrantedAuthority("ROLE_" + value))
             .forEach(authorities::add);
-    var permissions = jwt.getClaimAsStringList("permissions");
+    List<String> permissions = jwt.getClaimAsStringList("permissions");
     (permissions == null ? List.<String>of() : permissions)
         .stream()
             .filter(value -> value.matches("[A-Z][A-Z0-9_]{1,79}"))

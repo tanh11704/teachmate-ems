@@ -64,6 +64,7 @@ presentation/infrastructure -> application -> domain
 ## 4. Java và Spring
 
 - Dùng Java 21 và constructor injection. Không field injection.
+- Khai báo biến Java bằng kiểu tường minh trong cả production code và test; không dùng `var`, kể cả enhanced for và try-with-resources. Dùng kiểu nguyên thủy (`boolean`, `int`, `long`, ...) cho giá trị phù hợp; giữ wrapper khi cần biểu diễn `null` và giữ đầy đủ generic type để dễ đọc/debug.
 - Domain model ưu tiên immutable record/class và invariant tại constructor/factory. Không dùng Lombok trong domain; có thể dùng Lombok ở infrastructure/presentation để giảm boilerplate hợp lý.
 - Không dùng `IllegalStateException` hoặc `RuntimeException` chung cho lỗi nghiệp vụ. Tạo domain/application exception cụ thể và ánh xạ sang error contract tại presentation.
 - JPA entity chỉ nằm ở infrastructure. Dùng MapStruct cho mapping entity/domain hoặc DTO/domain; không đặt `toDomain()`/`toEntity()` thủ công trên entity.

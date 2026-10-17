@@ -2,6 +2,7 @@ package com.ems.teachmate.platform.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ems.teachmate.platform.security.RateLimiter.Decision;
 import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -28,7 +29,7 @@ class RedisRateLimiterTests {
   static void connect() {
     connectionFactory = new LettuceConnectionFactory(REDIS.getHost(), REDIS.getMappedPort(6379));
     connectionFactory.afterPropertiesSet();
-    var template = new StringRedisTemplate(connectionFactory);
+    StringRedisTemplate template = new StringRedisTemplate(connectionFactory);
     template.afterPropertiesSet();
     first = new RedisRateLimiter(template);
     second = new RedisRateLimiter(template);
@@ -45,7 +46,7 @@ class RedisRateLimiterTests {
 
     assertThat(first.acquire(key, 2, Duration.ofMinutes(1)).allowed()).isTrue();
     assertThat(second.acquire(key, 2, Duration.ofMinutes(1)).allowed()).isTrue();
-    var rejected = first.acquire(key, 2, Duration.ofMinutes(1));
+    Decision rejected = first.acquire(key, 2, Duration.ofMinutes(1));
 
     assertThat(rejected.allowed()).isFalse();
     assertThat(rejected.retryAfterSeconds()).isBetween(1L, 60L);

@@ -43,8 +43,9 @@ class KafkaOutboxRelay {
 
   private void send(DomainEventOutboxRelay.PendingEvent event, boolean deadLetter)
       throws Exception {
-    var topic = deadLetter ? deadLetterTopic : event.topic();
-    var record = new ProducerRecord<String, String>(topic, event.partitionKey(), event.payload());
+    String topic = deadLetter ? deadLetterTopic : event.topic();
+    ProducerRecord<String, String> record =
+        new ProducerRecord<String, String>(topic, event.partitionKey(), event.payload());
     record
         .headers()
         .add("eventId", bytes(event.eventId().toString()))
