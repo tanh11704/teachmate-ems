@@ -8,6 +8,7 @@ public enum CurriculumErrorCode {
   SORT_ORDER_INVALID("Thứ tự hiển thị không hợp lệ."),
   INVALID_PARENT("Vị trí trong khung chương trình không hợp lệ."),
   NAME_DUPLICATE("Tên đã tồn tại trong cùng cấp của khung chương trình."),
+  ORDER_INVALID("Danh sách sắp xếp phải gồm đủ và đúng các mục cùng cấp."),
   SUBJECT_ARCHIVED("Môn học đã được lưu trữ, không thể chỉnh sửa."),
   HAS_CHILDREN("Không thể xóa vì vẫn còn bài học hoặc concept bên trong.");
 
