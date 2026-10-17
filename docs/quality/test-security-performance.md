@@ -76,7 +76,14 @@ Targets in planning documents are not claimed results until benchmarked.
 
 ## Cold-start and graceful-degradation tests
 
-- Student mới lần lượt hiển thị NEW/INSUFFICIENT_DATA/EMERGING/ESTABLISHED theo evidence threshold; không render phần trăm mastery giả chính xác khi thiếu dữ liệu.
+- Maturity NEW / INSUFFICIENT_DATA / EMERGING / ESTABLISHED cập nhật theo evidence policy, có thể khác nhau giữa các concept; không render mastery giả chính xác hoặc ép chuyển state sau một bài Diagnostic.
+- Lớp mới: teacher tạo lớp → student join NEW → nhận/làm bài chung → tích lũy baseline; không có Diagnostic gate hoặc tự tạo/giao Diagnostic.
+- Vào muộn: teacher xác nhận concept đã dạy → tùy chọn giao bài bổ sung → xem baseline chỉ theo scope đã đánh giá. Không tự giao toàn bộ bài lịch sử/mở lại đề hết hạn.
+- Không có concept đã dạy, thiếu câu hỏi, teacher skip hoặc học sinh đã học ở nơi khác: vẫn join/nhận bài chung, không tạo Diagnostic rỗng; không coi thiếu evidence/một điểm thấp ngắn hạn là yếu lâu dài.
+- Kết quả hợp lệ từ quiz/homework/mock exam/benchmark tích lũy baseline mà không cần Diagnostic; fixtures dùng policy/version rõ ràng, không đặt ngưỡng nghiên cứu tùy ý.
+- Insufficient evidence dùng Common Benchmark/bài chung; personalized draft chỉ trên concept đủ evidence, kiểm tra từng học sinh trong nhóm và vẫn chờ teacher review. Fallback không được gắn nhãn cá nhân hóa đáng tin cậy khi chưa đủ evidence.
+- Tách taught progress với assessed coverage; việc giao/làm bài không tự đánh dấu concept đã dạy. Scope xác nhận cho Diagnostic có người xác nhận/thời điểm.
+- Cross-tenant, ngoài lớp, forged owner/maturity/eligibility và assignment ngoài availability bị backend từ chối ở cả list/open/assign/result. Truy vết E2E: TM-118; nghiệp vụ TM-138/TM-139/TM-76/TM-37/TM-59/TM-60/TM-95/TM-96.
 - Item ít response chỉ dùng prior/simple statistics; 1PL/2PL bị chặn cho tới khi đạt sample và quality gate.
 - Kafka, ClickHouse hoặc AI service unavailable không chặn start, autosave, submit, scoring và confirmation; outbox/retry xử lý downstream sau khi phục hồi.
 - Submit spike đo latency ở durable core response riêng với analytics/AI completion latency.
