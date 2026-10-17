@@ -16,6 +16,7 @@ import com.ems.teachmate.curriculum.application.command.UpdateTopicCommand;
 import com.ems.teachmate.curriculum.application.port.out.SubjectStore;
 import com.ems.teachmate.curriculum.application.port.out.TopicStore;
 import com.ems.teachmate.curriculum.application.query.TopicView;
+import com.ems.teachmate.curriculum.application.service.CurriculumAccess;
 import com.ems.teachmate.curriculum.application.service.TopicService;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumAccessDeniedException;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumConflictException;
@@ -44,7 +45,8 @@ class TopicServiceTests {
   private final SubjectStore subjects = mock(SubjectStore.class);
   private final RbacStore rbac = mock(RbacStore.class);
   private final TopicService service =
-      new TopicService(topics, subjects, rbac, Clock.fixed(NOW, ZoneOffset.UTC));
+      new TopicService(
+          topics, new CurriculumAccess(rbac, subjects), Clock.fixed(NOW, ZoneOffset.UTC));
 
   private final Subject math = subject("Toán");
   private final Topic first = chapter(math, "Chương 1", 0);
