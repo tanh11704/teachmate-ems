@@ -1051,3 +1051,118 @@ cases:
           - field: /name
             code: CURRICULUM_NAME_DUPLICATE
             message: Tên đã tồn tại trong cùng cấp của khung chương trình.
+
+  - name: create curriculum lesson successfully
+    operationId: createCurriculumTopic
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/TopicController.java
+      symbol: TopicView create(
+    request:
+      mediaType: application/json
+      body:
+        parentId: 55555555-5555-4555-8555-555555555555
+        name: Bài 1. Mệnh đề
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          id: 66666666-6666-4666-8666-666666666666
+          subjectId: 44444444-4444-4444-8444-444444444444
+          parentId: 55555555-5555-4555-8555-555555555555
+          kind: LESSON
+          name: Bài 1. Mệnh đề
+          sortOrder: 0
+          createdAt: "2026-10-17T07:05:00Z"
+          updatedAt: "2026-10-17T07:05:00Z"
+        meta:
+          timestamp: "2026-10-17T08:00:00Z"
+          correlationId: contract-curriculum-topic-1
+
+  - name: reorder curriculum chapters successfully
+    operationId: reorderCurriculumTopics
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/TopicController.java
+      symbol: List<TopicView> reorder(
+    request:
+      mediaType: application/json
+      body:
+        parentId: null
+        topicIds:
+          - 77777777-7777-4777-8777-777777777777
+          - 55555555-5555-4555-8555-555555555555
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - id: 77777777-7777-4777-8777-777777777777
+            subjectId: 44444444-4444-4444-8444-444444444444
+            parentId: null
+            kind: CHAPTER
+            name: Chương 2. Hàm số
+            sortOrder: 0
+            createdAt: "2026-10-17T07:01:00Z"
+            updatedAt: "2026-10-17T08:00:00Z"
+          - id: 55555555-5555-4555-8555-555555555555
+            subjectId: 44444444-4444-4444-8444-444444444444
+            parentId: null
+            kind: CHAPTER
+            name: Chương 1. Mệnh đề và tập hợp
+            sortOrder: 1
+            createdAt: "2026-10-17T07:01:00Z"
+            updatedAt: "2026-10-17T08:00:00Z"
+        meta:
+          timestamp: "2026-10-17T08:00:00Z"
+          correlationId: contract-curriculum-topic-1
+
+  - name: move curriculum lesson to another chapter successfully
+    operationId: updateCurriculumTopic
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/TopicController.java
+      symbol: TopicView update(
+    request:
+      mediaType: application/json
+      body:
+        parentId: 77777777-7777-4777-8777-777777777777
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 66666666-6666-4666-8666-666666666666
+          subjectId: 44444444-4444-4444-8444-444444444444
+          parentId: 77777777-7777-4777-8777-777777777777
+          kind: LESSON
+          name: Bài 1. Mệnh đề
+          sortOrder: 3
+          createdAt: "2026-10-17T07:05:00Z"
+          updatedAt: "2026-10-17T08:00:00Z"
+        meta:
+          timestamp: "2026-10-17T08:00:00Z"
+          correlationId: contract-curriculum-topic-1
+
+  - name: deleting curriculum topic with children is rejected
+    operationId: deleteCurriculumTopic
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/exception/CurriculumExceptionHandler.java
+      symbol: CurriculumConflictException.class
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/curriculum_has_children
+        title: Xung đột dữ liệu khung chương trình
+        status: 409
+        detail: Không thể xóa vì vẫn còn bài học hoặc concept bên trong.
+        code: CURRICULUM_HAS_CHILDREN
+        correlationId: contract-curriculum-topic-2

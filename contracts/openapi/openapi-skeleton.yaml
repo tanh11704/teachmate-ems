@@ -622,6 +622,98 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /curriculum/subjects/{subjectId}/topics:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: subjectId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: createCurriculumTopic
+      summary: Create a chapter (no parentId) or a lesson under a chapter, appended last
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateCurriculumTopicRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/CurriculumTopic" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/subjects/{subjectId}/topics/order:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: subjectId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: reorderCurriculumTopics
+      summary: Reorder chapters of a subject or lessons of a chapter; every sibling must be listed once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReorderCurriculumTopicsRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumTopicList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/topics/{topicId}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: topicId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: updateCurriculumTopic
+      summary: Rename a topic or move a lesson to another chapter of the same subject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateCurriculumTopicRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumTopic" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteCurriculumTopic
+      summary: Delete a chapter without lessons or a lesson without concepts
+      responses:
+        "204":
+          description: Topic deleted.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /rbac/permissions:
     parameters: *correlationParams
     get:
@@ -2171,6 +2263,55 @@ components:
         name: { type: string, minLength: 1, maxLength: 160 }
         gradeLevel: { type: string, minLength: 1, maxLength: 80 }
         framework: { type: [string, "null"], maxLength: 120 }
+    CurriculumTopic:
+      type: object
+      additionalProperties: false
+      required: [id, subjectId, kind, name, sortOrder, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        subjectId: { type: string, format: uuid }
+        parentId:
+          type: [string, "null"]
+          format: uuid
+          description: Null for a chapter; the chapter id for a lesson.
+        kind: { type: string, enum: [CHAPTER, LESSON] }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        sortOrder: { type: integer, minimum: 0, description: Display order among siblings; ties are broken by id. }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateCurriculumTopicRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        parentId:
+          type: [string, "null"]
+          format: uuid
+          description: Omit or null to create a chapter; a chapter id to create a lesson.
+        name: { type: string, minLength: 1, maxLength: 160 }
+    UpdateCurriculumTopicRequest:
+      type: object
+      additionalProperties: false
+      description: Omitted fields stay unchanged.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        parentId:
+          type: string
+          format: uuid
+          description: Moves a lesson to this chapter of the same subject.
+    ReorderCurriculumTopicsRequest:
+      type: object
+      additionalProperties: false
+      required: [topicIds]
+      properties:
+        parentId:
+          type: [string, "null"]
+          format: uuid
+          description: Null reorders the chapters; a chapter id reorders its lessons.
+        topicIds:
+          type: array
+          description: Every current sibling exactly once, in the new display order.
+          items: { type: string, format: uuid }
     OrganizationProfile:
       type: object
       additionalProperties: false
@@ -2849,6 +2990,32 @@ components:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/CurriculumSubject" }
+    CurriculumTopic:
+      description: Chapter or lesson of a curriculum subject.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/CurriculumTopic" }
+    CurriculumTopicList:
+      description: Sibling topics in display order.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/CurriculumTopic" }
     Question:
       description: Question and metadata in the selected workspace.
       headers:
