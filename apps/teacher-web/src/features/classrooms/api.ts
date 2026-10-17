@@ -104,3 +104,20 @@ function mutateClassroom(
     },
   });
 }
+
+export type ClassroomStudent = {
+  id: string;
+  studentEmail: string;
+  status: "ACTIVE";
+  joinedAt: string;
+};
+export function listClassroomEnrollments(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+): Promise<ClassroomStudent[]> {
+  return requestApi<ClassroomStudent[]>(baseUrl, `/api/v1/classrooms/${classroomId}/enrollments`, {
+    headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+  });
+}

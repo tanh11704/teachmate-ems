@@ -1,65 +1,13 @@
-import { useEffect, useState, type SyntheticEvent } from "react";
 import type { LoginSession } from "@teachmate/auth";
 import { useAuthSession } from "@teachmate/auth/react";
-import { previewClassroom, joinClassroom, type JoinPreview, type Enrollment } from "./api";
-import { pendingJoinCodeKey } from "./invitation";
-const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+import { useStudentEnrollment } from "./useStudentEnrollment";
 export function StudentClassrooms() {
   const session = useAuthSession()?.session;
   return <StudentJoinForm key={session?.user.id ?? "anonymous"} session={session ?? null} />;
 }
 function StudentJoinForm({ session }: { session: LoginSession | null }) {
-  const tenantId = session?.user.memberships.find((item) =>
-    item.roles.includes("STUDENT"),
-  )?.workspaceId;
-  const [code, setCode] = useState(
-    () =>
-      new URLSearchParams(window.location.search).get("code") ??
-      window.sessionStorage.getItem(pendingJoinCodeKey) ??
-      "",
-  );
-  useEffect(() => {
-    window.sessionStorage.removeItem(pendingJoinCodeKey);
-  }, []);
-  const [preview, setPreview] = useState<JoinPreview | null>(null);
-  const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function submit(event: SyntheticEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!session || !tenantId) return;
-    setBusy(true);
-    setError("");
-    setEnrollment(null);
-    try {
-      setPreview(await previewClassroom(baseUrl, session, tenantId, code.trim().toUpperCase()));
-    } catch (reason) {
-      setError(messageOf(reason));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function confirm() {
-    if (!session || !tenantId || !preview) return;
-    setBusy(true);
-    setError("");
-    try {
-      setEnrollment(
-        await joinClassroom(
-          baseUrl,
-          session,
-          tenantId,
-          code.trim().toUpperCase(),
-          preview.classroomId,
-        ),
-      );
-      setPreview(null);
-    } catch (reason) {
-      setError(messageOf(reason));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { tenantId, code, changeCode, preview, enrollment, busy, error, submit, confirm } =
+    useStudentEnrollment(session);
   return (
     <section className="border-line bg-paper w-full max-w-xl rounded-xl border p-6">
       <h1 className="text-2xl font-bold">Tham gia lớp học</h1>
@@ -70,18 +18,19 @@ function StudentJoinForm({ session }: { session: LoginSession | null }) {
           <p className="text-muted mt-3">
             Nhập mã giáo viên chia sẻ hoặc mã trong lời mời, rồi xác nhận lớp học.
           </p>
-          <form className="mt-5" onSubmit={(event) => void submit(event)}>
+          <form
+            className="mt-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
             <label htmlFor="join-code">Mã tham gia</label>
             <input
               className="border-line focus:border-brand mt-2 w-full rounded-md border p-3"
               id="join-code"
               value={code}
-              onChange={(event) => {
-                setCode(event.target.value);
-                setPreview(null);
-                setEnrollment(null);
-                setError("");
-              }}
+              onChange={(event) => changeCode(event.target.value)}
               placeholder="ABCD2345"
               required
               pattern="[A-Za-z2-9]{8}"
@@ -130,7 +79,4 @@ function StudentJoinForm({ session }: { session: LoginSession | null }) {
       )}
     </section>
   );
-}
-function messageOf(reason: unknown) {
-  return reason instanceof Error ? reason.message : "Không thể tham gia lớp. Vui lòng thử lại.";
 }

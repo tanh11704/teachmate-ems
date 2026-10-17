@@ -8,6 +8,11 @@ public class EnrollmentRejectedException extends RuntimeException {
     this.code = code;
   }
 
+  public static EnrollmentRejectedException invalidCode() {
+    return new EnrollmentRejectedException(
+        "CLASSROOM_JOIN_CODE_INVALID", "Mã tham gia không hợp lệ hoặc đã hết hạn.");
+  }
+
   public String code() {
     return code;
   }

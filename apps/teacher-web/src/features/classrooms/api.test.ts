@@ -1,6 +1,6 @@
 import type { LoginSession } from "@teachmate/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { archiveClassroom, cloneClassroom, updateClassroom } from "./api";
+import { archiveClassroom, cloneClassroom, updateClassroom, listClassroomEnrollments } from "./api";
 
 const session: LoginSession = {
   accessToken: "test-access-token",
@@ -96,4 +96,38 @@ describe("classroom lifecycle API", () => {
       ...(body ? { body } : {}),
     });
   });
+});
+
+it("loads the teacher roster with the selected workspace and propagates access denial", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockImplementationOnce(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ success: true, data: [] }), {
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    )
+    .mockImplementationOnce(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            code: "CLASSROOM_ACCESS_DENIED",
+            detail: "Bạn không có quyền xem danh sách lớp.",
+          }),
+          { status: 403, headers: { "Content-Type": "application/problem+json" } },
+        ),
+      ),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(
+    listClassroomEnrollments("http://localhost:8080", session, "workspace-1", "classroom-1"),
+  ).resolves.toEqual([]);
+  expect(fetchMock).toHaveBeenCalledWith(
+    "http://localhost:8080/api/v1/classrooms/classroom-1/enrollments",
+    { headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" } },
+  );
+  await expect(
+    listClassroomEnrollments("http://localhost:8080", session, "workspace-1", "classroom-1"),
+  ).rejects.toThrow("Bạn không có quyền xem danh sách lớp.");
 });

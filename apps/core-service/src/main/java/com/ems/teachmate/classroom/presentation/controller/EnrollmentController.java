@@ -1,5 +1,6 @@
 package com.ems.teachmate.classroom.presentation.controller;
 
+import com.ems.teachmate.classroom.application.port.in.ClassroomRosterUseCase;
 import com.ems.teachmate.classroom.application.port.in.EnrollmentUseCase;
 import com.ems.teachmate.classroom.application.query.EnrollmentView;
 import com.ems.teachmate.classroom.application.query.JoinPreview;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("${teachmate.api.prefix}/classrooms")
 public class EnrollmentController {
   private final EnrollmentUseCase enrollments;
+  private final ClassroomRosterUseCase roster;
 
   @PostMapping("/join-preview")
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'OWN_PROGRESS_READ')")
@@ -47,7 +49,7 @@ public class EnrollmentController {
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CLASSROOM_READ')")
   List<EnrollmentView> roster(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID classroomId) {
-    return enrollments.roster(tenant, classroomId);
+    return roster.roster(tenant, classroomId);
   }
 
   record PreviewRequest(@NotBlank @Pattern(regexp = "[A-Z2-9]{8}") String code) {}

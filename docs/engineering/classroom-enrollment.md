@@ -25,6 +25,12 @@ Failures use Vietnamese `application/problem+json` messages and correlation IDs:
 
 Enrollment creates only an enrollment row. It never activates teacher-workspace membership, publishes assignment events, creates a Diagnostic, changes learner maturity, or grants access to previous assignments. New students and students without assessment evidence can enroll. `NEW` describes missing assessment evidence, not ability. Diagnostic selection and explicit assignment visibility remain separate contracts for TM-138, TM-139, TM-59 and TM-60; future assignment reads must check their explicit recipients, not infer historical access from classroom enrollment.
 
+## Responsibility boundaries
+
+Student preview/confirmation use `EnrollmentUseCase` and `EnrollmentService`; the authorized teacher roster uses `ClassroomRosterUseCase` and `ClassroomRosterService`. `EnrollmentStore` persists enrollments; `ClassroomJoinStore` resolves the code under a JPA lock and reads consent. Each adapter depends only on the repositories needed for its responsibility. `JoinTarget` owns availability, expiry, consent, and capacity rules, with time supplied by the application so expiry boundaries can be tested deterministically. The application retains membership/permission checks and the transaction containing the classroom lock, capacity check, and enrollment creation.
+
+Frontend components render and handle UI events; feature hooks manage request state and call feature API functions. The roster component no longer builds HTTP requests. These boundaries keep the student enrollment flow independent of roster presentation and preserve API behavior.
+
 ## Verification
 
 `ClassroomOnboardingTests` covers confirmation, fresh student accounts without assessment data, original timestamps on retries, concurrent capacity checks, roster visibility, cross-tenant access, revoked memberships and consent, invalid/expired codes, and archived/full classes. Fresh PostgreSQL Testcontainers runs apply the complete Flyway migration history. Student API tests check preview/confirmation payloads, student tenant context, and safe rejection messages.

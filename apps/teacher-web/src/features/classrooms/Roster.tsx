@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
 import type { LoginSession } from "@teachmate/auth";
-import { requestApi } from "@teachmate/api-client";
-type Student = { id: string; studentEmail: string; status: string; joinedAt: string };
+import { useClassroomRoster } from "./useClassroomRoster";
 export function Roster({
   session,
   tenantId,
@@ -11,43 +9,11 @@ export function Roster({
   tenantId: string;
   classroomId: string;
 }) {
-  const [students, setStudents] = useState<Student[]>([]);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [refresh, setRefresh] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError("");
-    setStudents([]);
-    void requestApi<Student[]>(
-      import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080",
-      `/api/v1/classrooms/${classroomId}/enrollments`,
-      { headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId } },
-    )
-      .then((items) => {
-        if (active) setStudents(items);
-      })
-      .catch((reason: unknown) => {
-        if (active)
-          setError(reason instanceof Error ? reason.message : "Không thể tải danh sách học sinh.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [session, tenantId, classroomId, refresh]);
+  const { students, error, loading, refresh } = useClassroomRoster(session, tenantId, classroomId);
   return (
     <details className="border-line mt-4 border-t pt-4">
       <summary className="cursor-pointer font-semibold">Danh sách học sinh</summary>
-      <button
-        className="text-brand mt-3"
-        type="button"
-        disabled={loading}
-        onClick={() => setRefresh((value) => value + 1)}
-      >
+      <button className="text-brand mt-3" type="button" disabled={loading} onClick={refresh}>
         Làm mới
       </button>
       {loading ? (
