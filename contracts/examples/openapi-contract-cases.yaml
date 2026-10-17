@@ -1166,3 +1166,169 @@ cases:
         detail: Không thể xóa vì vẫn còn bài học hoặc concept bên trong.
         code: CURRICULUM_HAS_CHILDREN
         correlationId: contract-curriculum-topic-2
+
+  - name: create curriculum concept successfully
+    operationId: createCurriculumConcept
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptController.java
+      symbol: ConceptView create(
+    request:
+      mediaType: application/json
+      body:
+        name: Mệnh đề phủ định
+        description: Phủ định của một mệnh đề
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          id: 88888888-8888-4888-8888-888888888888
+          subjectId: 44444444-4444-4444-8444-444444444444
+          lessonId: 66666666-6666-4666-8666-666666666666
+          name: Mệnh đề phủ định
+          description: Phủ định của một mệnh đề
+          sortOrder: 0
+          createdAt: "2026-10-18T07:10:00Z"
+          updatedAt: "2026-10-18T07:10:00Z"
+        meta:
+          timestamp: "2026-10-18T08:00:00Z"
+          correlationId: contract-curriculum-concept-1
+
+  - name: reorder curriculum concepts successfully
+    operationId: reorderCurriculumConcepts
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptController.java
+      symbol: List<ConceptView> reorder(
+    request:
+      mediaType: application/json
+      body:
+        conceptIds:
+          - aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+          - 88888888-8888-4888-8888-888888888888
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+            subjectId: 44444444-4444-4444-8444-444444444444
+            lessonId: 66666666-6666-4666-8666-666666666666
+            name: Mệnh đề kéo theo
+            description: null
+            sortOrder: 0
+            createdAt: "2026-10-18T07:10:00Z"
+            updatedAt: "2026-10-18T08:00:00Z"
+          - id: 88888888-8888-4888-8888-888888888888
+            subjectId: 44444444-4444-4444-8444-444444444444
+            lessonId: 66666666-6666-4666-8666-666666666666
+            name: Mệnh đề phủ định
+            description: Phủ định của một mệnh đề
+            sortOrder: 1
+            createdAt: "2026-10-18T07:10:00Z"
+            updatedAt: "2026-10-18T08:00:00Z"
+        meta:
+          timestamp: "2026-10-18T08:00:00Z"
+          correlationId: contract-curriculum-concept-1
+
+  - name: move curriculum concept to another lesson successfully
+    operationId: updateCurriculumConcept
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptController.java
+      symbol: ConceptView update(
+    request:
+      mediaType: application/json
+      body:
+        description: ""
+        lessonId: 99999999-9999-4999-8999-999999999999
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 88888888-8888-4888-8888-888888888888
+          subjectId: 44444444-4444-4444-8444-444444444444
+          lessonId: 99999999-9999-4999-8999-999999999999
+          name: Mệnh đề phủ định
+          description: null
+          sortOrder: 2
+          createdAt: "2026-10-18T07:10:00Z"
+          updatedAt: "2026-10-18T08:00:00Z"
+        meta:
+          timestamp: "2026-10-18T08:00:00Z"
+          correlationId: contract-curriculum-concept-1
+
+  - name: deleting curriculum concept in use is rejected
+    operationId: deleteCurriculumConcept
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/exception/CurriculumExceptionHandler.java
+      symbol: CurriculumConflictException.class
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/curriculum_concept_in_use
+        title: Xung đột dữ liệu khung chương trình
+        status: 409
+        detail: Không thể xóa concept đang được sử dụng, ví dụ đã gắn với câu hỏi.
+        code: CURRICULUM_CONCEPT_IN_USE
+        correlationId: contract-curriculum-concept-2
+
+  - name: read curriculum subject tree successfully
+    operationId: getCurriculumSubjectTree
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/SubjectController.java
+      symbol: SubjectTreeView tree(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          subject:
+            id: 44444444-4444-4444-8444-444444444444
+            workspaceId: 22222222-2222-4222-8222-222222222222
+            name: Toán
+            gradeLevel: Lớp 10
+            framework: GDPT 2018
+            status: ACTIVE
+            createdAt: "2026-10-18T07:00:00Z"
+            updatedAt: "2026-10-18T07:00:00Z"
+          chapters:
+            - id: 55555555-5555-4555-8555-555555555555
+              name: Chương 1. Mệnh đề và tập hợp
+              sortOrder: 0
+              lessons:
+                - id: 66666666-6666-4666-8666-666666666666
+                  name: Bài 1. Mệnh đề
+                  sortOrder: 0
+                  concepts:
+                    - id: 88888888-8888-4888-8888-888888888888
+                      subjectId: 44444444-4444-4444-8444-444444444444
+                      lessonId: 66666666-6666-4666-8666-666666666666
+                      name: Mệnh đề phủ định
+                      description: Phủ định của một mệnh đề
+                      sortOrder: 0
+                      createdAt: "2026-10-18T07:10:00Z"
+                      updatedAt: "2026-10-18T07:10:00Z"
+                - id: 99999999-9999-4999-8999-999999999999
+                  name: Bài 2. Tập hợp
+                  sortOrder: 1
+                  concepts: []
+            - id: 77777777-7777-4777-8777-777777777777
+              name: Chương 2. Hàm số
+              sortOrder: 1
+              lessons: []
+        meta:
+          timestamp: "2026-10-18T08:00:00Z"
+          correlationId: contract-curriculum-concept-1

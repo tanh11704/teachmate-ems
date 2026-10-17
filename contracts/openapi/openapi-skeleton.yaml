@@ -714,6 +714,117 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /curriculum/subjects/{subjectId}/tree:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: subjectId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCurriculumSubjectTree
+      summary: Read a whole subject hierarchy (chapters, lessons, concepts) in display order
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumSubjectTree" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/topics/{lessonId}/concepts:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: lessonId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: createCurriculumConcept
+      summary: Create a concept in a lesson, appended last
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateCurriculumConceptRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/CurriculumConcept" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/topics/{lessonId}/concepts/order:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: lessonId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: reorderCurriculumConcepts
+      summary: Reorder the concepts of a lesson; every concept must be listed once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReorderCurriculumConceptsRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumConceptList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/concepts/{conceptId}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: conceptId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: updateCurriculumConcept
+      summary: Edit a concept or move it to another lesson of the same subject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateCurriculumConceptRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumConcept" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteCurriculumConcept
+      summary: Delete a concept that nothing references, such as question mappings
+      responses:
+        "204":
+          description: Concept deleted.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /rbac/permissions:
     parameters: *correlationParams
     get:
@@ -2276,7 +2387,10 @@ components:
           description: Null for a chapter; the chapter id for a lesson.
         kind: { type: string, enum: [CHAPTER, LESSON] }
         name: { type: string, minLength: 1, maxLength: 160 }
-        sortOrder: { type: integer, minimum: 0, description: Display order among siblings; ties are broken by id. }
+        sortOrder:
+          type: integer
+          minimum: 0
+          description: Display order among siblings; ties are broken by id.
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     CreateCurriculumTopicRequest:
@@ -2312,6 +2426,87 @@ components:
           type: array
           description: Every current sibling exactly once, in the new display order.
           items: { type: string, format: uuid }
+    CurriculumConcept:
+      type: object
+      additionalProperties: false
+      required: [id, subjectId, lessonId, name, sortOrder, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        subjectId: { type: string, format: uuid }
+        lessonId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        sortOrder:
+          type: integer
+          minimum: 0
+          description: Display order within the lesson; ties are broken by id.
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateCurriculumConceptRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        description:
+          type: [string, "null"]
+          maxLength: 1000
+          description: A blank value is stored as null.
+    UpdateCurriculumConceptRequest:
+      type: object
+      additionalProperties: false
+      description: Omitted fields stay unchanged.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        description:
+          type: string
+          maxLength: 1000
+          description: An empty string clears the description.
+        lessonId:
+          type: string
+          format: uuid
+          description: Moves the concept to this lesson of the same subject.
+    ReorderCurriculumConceptsRequest:
+      type: object
+      additionalProperties: false
+      required: [conceptIds]
+      properties:
+        conceptIds:
+          type: array
+          description: Every concept of the lesson exactly once, in the new display order.
+          items: { type: string, format: uuid }
+    CurriculumSubjectTree:
+      type: object
+      additionalProperties: false
+      required: [subject, chapters]
+      properties:
+        subject: { $ref: "#/components/schemas/CurriculumSubject" }
+        chapters:
+          type: array
+          description: Chapters in display order; empty branches are returned as empty arrays.
+          items: { $ref: "#/components/schemas/CurriculumTreeChapter" }
+    CurriculumTreeChapter:
+      type: object
+      additionalProperties: false
+      required: [id, name, sortOrder, lessons]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        sortOrder: { type: integer, minimum: 0 }
+        lessons:
+          type: array
+          items: { $ref: "#/components/schemas/CurriculumTreeLesson" }
+    CurriculumTreeLesson:
+      type: object
+      additionalProperties: false
+      required: [id, name, sortOrder, concepts]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        sortOrder: { type: integer, minimum: 0 }
+        concepts:
+          type: array
+          items: { $ref: "#/components/schemas/CurriculumConcept" }
     OrganizationProfile:
       type: object
       additionalProperties: false
@@ -3016,6 +3211,44 @@ components:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/CurriculumTopic" }
+    CurriculumConcept:
+      description: Concept of a curriculum lesson.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/CurriculumConcept" }
+    CurriculumConceptList:
+      description: Concepts of a lesson in display order.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/CurriculumConcept" }
+    CurriculumSubjectTree:
+      description: Whole hierarchy of a subject in display order.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/CurriculumSubjectTree" }
     Question:
       description: Question and metadata in the selected workspace.
       headers:
