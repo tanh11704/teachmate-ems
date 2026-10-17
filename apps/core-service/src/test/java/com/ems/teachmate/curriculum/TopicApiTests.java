@@ -94,36 +94,6 @@ class TopicApiTests extends CurriculumApiTestSupport {
     assertThat(chapterNames(subject)).containsExactly("Chương 1");
   }
 
-  private String createSubject(Account teacher, String name) throws Exception {
-    HttpResponse<String> response =
-        send(
-            "POST",
-            API + "/subjects",
-            "{\"name\":\"" + name + "\",\"gradeLevel\":\"Lớp 10\"}",
-            teacher,
-            null);
-    assertThat(response.statusCode()).isEqualTo(201);
-    return data(response).path("id").asString();
-  }
-
-  private String createTopic(Account teacher, String subject, String parentId, String name)
-      throws Exception {
-    HttpResponse<String> response = postTopic(teacher, subject, parentId, name);
-    assertThat(response.statusCode()).isEqualTo(201);
-    return data(response).path("id").asString();
-  }
-
-  private HttpResponse<String> postTopic(
-      Account teacher, String subject, String parentId, String name) throws Exception {
-    String parent = parentId == null ? "null" : "\"" + parentId + "\"";
-    return send(
-        "POST",
-        API + "/subjects/" + subject + "/topics",
-        "{\"parentId\":" + parent + ",\"name\":\"" + name + "\"}",
-        teacher,
-        null);
-  }
-
   private List<String> chapterNames(String subject) {
     return jdbc.queryForList(
         """
