@@ -1,0 +1,35 @@
+# Decision register — Jira backlog TM
+
+Các quyết định sản phẩm / kỹ thuật được tham chiếu từ nhiều issue. Issue chỉ ghi mã (ví dụ **D01**) trong mục "Câu hỏi mở"; nội dung đầy đủ nằm ở đây. Khi một quyết định được chốt, cập nhật cột Trạng thái và ghi ngày, người quyết định.
+
+Trạng thái:
+
+- **Đề xuất** — chưa được duyệt; không triển khai trường hợp biên liên quan cho tới khi chốt.
+- **Đã chấp nhận** — đã có trong SRS / ADR; chỉ cần xác nhận chi tiết triển khai.
+
+| Mã | Chủ đề | Đề xuất / quy tắc | Người quyết định | Trạng thái | Issue |
+| --- | --- | --- | --- | --- | --- |
+| D01 | Múi giờ, nộp sát deadline | Thời điểm server là nguồn quyết định; cho nộp khi `receivedAt <= deadline` | PO + Backend | Đề xuất | TM-57, TM-58, TM-61, TM-63, TM-66, TM-147 |
+| D02 | Nhiều attempt đồng thời, hai tab | Một attempt ACTIVE cho mỗi học sinh / assignment khi policy chỉ cho một lần; resume cùng ID; optimistic locking | PO + Backend | Đề xuất | TM-61, TM-65 |
+| D03 | Autosave sai thứ tự, nhiều tab | `expectedVersion`; lưu cũ trả 409, client tải bản mới nhất và cảnh báo, không tự gộp | PO + FE + BE | Đề xuất | TM-64, TM-65 |
+| D04 | Cùng idempotency key, khác payload | Trả lại response cũ khi payload giống; trả 409 `IDEMPOTENCY_KEY_REUSED` khi khác | PO + Backend | Đề xuất | TM-66 |
+| D05 | Autosave đến sau khi nộp | Mọi lần lưu sau `SUBMITTED` trả 409; biên nhận bất biến; sửa điểm đi qua audit riêng | PO + Backend | Đề xuất | TM-64, TM-66, TM-67 |
+| D06 | Mất mạng gần deadline | Không tự gia hạn; reconnect theo policy đã phát hành; server trả trạng thái chuẩn và hướng dẫn | PO + QA | Đề xuất | TM-65, TM-66 |
+| D07 | Khi nào hiện đáp án / feedback | Cấu hình `HIDDEN` / `AFTER_SUBMIT` / `AFTER_WINDOW`; tách công bố điểm khỏi công bố đáp án | PO + Teacher UX | Đề xuất | TM-57, TM-58, TM-67 |
+| D08 | Sửa câu hỏi sau khi phát hành | Snapshot bất biến; sửa ngân hàng không đổi lịch sử; chấm lại phải có lý do, điểm cũ / mới, audit | PO + Backend | Đề xuất | TM-58, TM-61, TM-143 |
+| D09 | Trạng thái job import, ngưỡng tin cậy | `UPLOADED / PROCESSING / REVIEW_REQUIRED / COMMITTED / FAILED`; ngưỡng cấu hình được; không tự duyệt câu thiếu đáp án | PO + AI + Backend | Đề xuất | TM-53, TM-142 |
+| D10 | File upload lỗi / độc hại | Cách ly, kiểm tra kích thước / định dạng; hàng đợi unresolved; không tự phát hành | PO + Security | Đề xuất | TM-53, TM-142 |
+| D11 | Không đủ câu theo blueprint / policy lặp | Báo thiếu hụt và cho giáo viên chỉnh policy; không tự thay bằng câu khác concept | PO + Teacher UX | Đề xuất | TM-56, TM-95, TM-139, TM-140 |
+| D12 | Event trễ / trùng / sai thứ tự | Khử trùng theo `eventId`; outbox at-least-once; retry / DLQ; telemetry bất đồng bộ không chặn nộp bài | Tech Lead | Đã chấp nhận | TM-69, TM-70, TM-71, TM-72 |
+| D13 | Ngưỡng Student Twin đủ dữ liệu | Trạng thái maturity theo SRS; ngưỡng số do Research chốt từ pilot; không hiển thị độ tin cậy giả | PO + Research | Đề xuất | TM-76, TM-77, TM-78, TM-148 |
+| D14 | Ngưỡng dùng IRT 1PL / 2PL | Quality gate cấu hình theo phiên bản thí nghiệm; chưa hardcode cỡ mẫu khi chưa benchmark | Research + PO | Đề xuất | TM-91, TM-92, TM-93 |
+| D15 | Không có câu phù hợp để gợi ý | Trả `NO_ELIGIBLE_ITEMS` và fallback rule-based; giáo viên chấp nhận / sửa / từ chối; không tự giao bài | PO + AI | Đề xuất | TM-95, TM-96, TM-97 |
+| D16 | Chấm lại sau khi đã công bố kết quả | Bản sửa điểm chỉ ghi thêm; thông báo một lần cho mỗi bản sửa; giữ điểm cũ / mới | PO + Backend | Đề xuất | TM-143, TM-144 |
+| D17 | Cảnh báo gian lận sai và kỷ luật | Tín hiệu có bằng chứng và độ tin cậy; giáo viên quyết định; không tự hủy bài | PO + Security | Đã chấp nhận | TM-145, TM-146 |
+| D18 | Đã thanh toán nhưng cấp license lỗi | Ghi `CONFIRMED` + outbox + đối soát retry; cuối cùng `LICENSE_GRANTED`; xử lý trùng idempotent | PO + Backend | Đề xuất | TM-156, TM-157, TM-158 |
+| D19 | Hoàn tiền / thu hồi license với đề đã phát hành | Thu hồi quyền dùng về sau; giữ snapshot đề đã phát hành và audit; điều khoản license do PO chốt | PO + Legal | Đề xuất | TM-156, TM-157, TM-158 |
+| D20 | Vị trí và đồng ý công khai hồ sơ | Opt-in, làm mờ vị trí, liên hệ qua người giám hộ; PO chọn độ phân giải và thời gian lưu | PO + Security | Đề xuất | TM-165 – TM-169 |
+| D21 | Quyền người giám hộ học sinh chưa thành niên | Xác nhận quan hệ phụ huynh – học sinh và sự đồng ý trước khi xem dữ liệu / liên hệ | PO + Legal | Đề xuất | TM-102, TM-168 |
+| D22 | Hạng mục P2 có chặn release không | Không chặn; PO ghi hoãn hoặc giới hạn thời gian PoC; không cam kết hoàn thiện production | PO + Scrum Master | Đề xuất | TM-125, TM-130, TM-132, TM-137 |
+| D23 | Cách đếm học sinh hoạt động để tính phí | Đếm học sinh đang ghi danh khác nhau theo workspace / chu kỳ; chốt quy tắc vào / rời giữa chu kỳ | PO + Backend | Đề xuất | TM-107, TM-108 |
+| D24 | Thu hồi quyền khi JWT chưa hết hạn | Ứng dụng kiểm tra membership đang active ở mỗi request; không chỉ tin claim cũ | Tech Lead | Đã chấp nhận | TM-34, TM-41, TM-109 |
