@@ -216,6 +216,37 @@ class AuthJourneyTests {
   }
 
   @Test
+  void accountLockedAfterSessionIssuanceCannotRefresh() throws Exception {
+    for (String status : List.of("SUSPENDED", "DISABLED")) {
+      HttpResponse<String> registration =
+          post(
+              "register",
+              body(
+                  "locked-" + UUID.randomUUID() + "@example.test",
+                  "long-test-password-123",
+                  "LEARNING"));
+      assertThat(registration.statusCode()).isEqualTo(201);
+      UUID accountId =
+          UUID.fromString(
+              json.readTree(registration.body()).path("data").path("user").path("id").asString());
+      jdbc.update("UPDATE identity.accounts SET status = ? WHERE id = ?", status, accountId);
+
+      HttpResponse<String> response = postWithCookie("refresh", cookie(registration));
+      assertThat(response.statusCode()).isEqualTo(401);
+      assertThat(response.headers().firstValue("Content-Type").orElseThrow())
+          .contains("application/problem+json");
+      assertThat(json.readTree(response.body()).path("correlationId").asString()).isNotBlank();
+      assertThat(response.headers().firstValue("Set-Cookie")).isEmpty();
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT COUNT(*) FROM identity.refresh_tokens WHERE account_id = ?",
+                  Integer.class,
+                  accountId))
+          .isEqualTo(1);
+    }
+  }
+
+  @Test
   void missingForgedAndExpiredRefreshCookiesAreRejected() throws Exception {
     HttpResponse<String> missing = post("refresh", "");
     assertThat(missing.statusCode()).isEqualTo(401);

@@ -63,7 +63,7 @@ thu hồi. Không dùng access token đã hết hạn để gọi refresh; endpo
 | AC1 | `AuthService.refresh` khóa token, cấp JWT và cookie mới, đánh dấu token cũ đã rotate; `AuthJourneyTests.refreshTokenIsHttpOnlyRotatedAndReuseRevokesTheWholeFamily` kiểm tra rotation; `expiredAccessTokenCanBeReplacedUsingOnlyTheRefreshCookie` kiểm tra JWT hết hạn. |
 | AC2 | Logout revoke cả family, xóa cookie; cùng journey test xác nhận không thể refresh lại. |
 | AC3 | `RefreshTokenCookieFactory` áp dụng HttpOnly, Secure, SameSite, path cho cả cấp và xóa; `anotherAllowedPortalCanRefreshTheSharedApiCookie` kiểm tra credentialed CORS từ hai origin portal. Access token chỉ giữ trong memory. |
-| AC4 | Journey tests kiểm tra reuse làm revoke token thay thế, cookie thiếu/giả/hết hạn và token sau logout trả 401. |
+| AC4 | Journey tests kiểm tra reuse làm revoke token thay thế, cookie thiếu/giả/hết hạn và token sau logout trả 401. `accountLockedAfterSessionIssuanceCannotRefresh` kiểm tra cả SUSPENDED và DISABLED sau khi đã cấp session. |
 
 Trạng thái Jira giữ nguyên trong đợt triển khai này. Review PR, CI xanh, demo trên HTTPS với các
 origin portal thực tế và PO nghiệm thu vẫn là các bước bắt buộc trước khi chuyển Done theo
@@ -78,3 +78,37 @@ pnpm typecheck:web
 pnpm lint:web
 pnpm build:web
 ```
+
+## Kịch bản demo trình duyệt trên HTTPS (AC3)
+
+Đây là kịch bản cần chạy trên môi trường triển khai, chưa phải kết quả demo đã xác nhận.
+Dùng tài khoản test có quyền vào hai portal, hai portal cùng site và cùng API host;
+đưa cả hai origin vào `AUTH_ALLOWED_ORIGINS`, giữ `AUTH_REFRESH_COOKIE_SECURE=true`.
+
+1. Mở cửa sổ trình duyệt mới, đăng nhập qua Identity rồi mở portal thứ nhất.
+2. Trong DevTools → Application → Cookies của API, xác nhận cookie có HttpOnly, Secure,
+   SameSite=Strict và Path=/api/v1/auth. Không chụp giá trị cookie hoặc JWT.
+3. Trong Console của portal, chạy đoạn dưới với URL API của môi trường test:
+
+   ```js
+   const api = "https://api.example.test"; // Thay bằng API của môi trường test.
+   const result = await fetch(`${api}/api/v1/auth/refresh`, {
+     method: "POST",
+     credentials: "include",
+   });
+   console.assert(result.status === 200, "Refresh phải thành công");
+   ```
+
+4. Mở portal thứ hai qua luồng chuyển portal của Identity, không nhập lại mật khẩu.
+   Chạy cùng đoạn script trong Console portal thứ hai: phải trả 200. Trong Network,
+   xác nhận response có cookie mới, Access-Control-Allow-Origin khớp origin hiện tại
+   và Access-Control-Allow-Credentials=true. Không sao chép giá trị token vào biên bản.
+5. Logout ở portal thứ hai. Trong Console, gọi lại refresh như trên và xác nhận 401;
+   cookie đã bị xóa. Tab cũ có thể giữ access JWT đến expiry, nhưng không refresh được.
+6. Ghi lại origin, browser/version, thời điểm và ảnh đã che dữ liệu nhạy cảm cùng kết quả
+   từng bước để PO nghiệm thu. Test CORS tự động không thay thế kiểm tra cookie của browser.
+
+Bằng chứng CI cho commit `0490bbe` (PR #35):
+[CI run 39019849235](https://github.com/tanh11704/teachmate-ems/actions/runs/39019849235)
+đã đạt Compose contracts, Frontend quality và Backend quality. Commit bổ sung test phải có
+CI riêng đạt trước khi merge; kết quả cũ không chứng minh cho commit mới.
