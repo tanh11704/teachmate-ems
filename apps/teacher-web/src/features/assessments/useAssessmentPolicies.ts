@@ -1,0 +1,132 @@
+import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
+import { ApiError } from "@teachmate/api-client";
+import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import {
+  assessmentApi,
+  fromVietnamTime,
+  type Assessment,
+  type AssessmentPolicy,
+  type PolicyPreview,
+} from "./api";
+
+const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+
+export function useAssessmentPolicies() {
+  const session = useAuthSession()?.session;
+  const workspaceId = useActiveWorkspace()?.activeWorkspace?.workspaceId;
+  const api = useMemo(
+    () => (session && workspaceId ? assessmentApi(baseUrl, session, workspaceId) : null),
+    [session, workspaceId],
+  );
+  const allowed = Boolean(
+    session && workspaceId && hasPermission(session, "ASSESSMENT_MANAGE", workspaceId),
+  );
+  const [items, setItems] = useState<Assessment[]>([]);
+  const [selected, setSelected] = useState<Assessment | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [preview, setPreview] = useState<PolicyPreview | null>(null);
+  const [notice, setNotice] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // Preserve a draft ID across retries, including an ambiguous network failure.
+  const [draftId, setDraftId] = useState(() => crypto.randomUUID());
+  useEffect(() => {
+    let active = true;
+    if (api && allowed)
+      void api
+        .list()
+        .then((data) => {
+          if (active) setItems(data);
+        })
+        .catch((reason) => {
+          if (active) setError(messageOf(reason));
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    return () => {
+      active = false;
+    };
+  }, [api, allowed]);
+
+  async function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
+    event.preventDefault();
+    if (!api) return;
+    const form = new FormData(event.currentTarget);
+    const policy: AssessmentPolicy = {
+      durationSeconds: Number(form.get("durationSeconds")),
+      maxAttempts: Number(form.get("maxAttempts")),
+      feedbackMode: String(form.get("feedbackMode")) as AssessmentPolicy["feedbackMode"],
+      shuffleQuestions: form.has("shuffleQuestions"),
+      shuffleAnswers: form.has("shuffleAnswers"),
+      opensAt: fromVietnamTime(String(form.get("opensAt"))),
+      closesAt: fromVietnamTime(String(form.get("closesAt"))),
+      reconnectGraceSeconds: Number(form.get("reconnectGraceSeconds")),
+    };
+    setError("");
+    setFieldErrors({});
+    setNotice("");
+    setPreview(null);
+    if (policy.closesAt <= policy.opensAt) {
+      setFieldErrors({ closesAt: "Giờ kết thúc phải sau giờ bắt đầu." });
+      return;
+    }
+    setBusy(true);
+    try {
+      if (event.nativeEvent.submitter?.getAttribute("value") === "preview") {
+        setPreview(await api.preview(policy));
+      } else {
+        const saved = await api.configure(
+          selected?.id ?? draftId,
+          String(form.get("title")),
+          selected?.policySnapshot.version ?? 0,
+          policy,
+        );
+        setItems((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+        setSelected(saved);
+        setNotice(`Đã lưu phiên bản cấu hình ${saved.policySnapshot.version}.`);
+      }
+    } catch (reason) {
+      setError(messageOf(reason));
+      if (reason instanceof ApiError)
+        setFieldErrors(
+          Object.fromEntries(
+            reason.fieldErrors.map((e) => [e.field.split("/").at(-1) ?? "", e.message]),
+          ),
+        );
+    } finally {
+      setBusy(false);
+    }
+  }
+  function selectAssessment(id: string) {
+    setSelected(items.find((item) => item.id === id) ?? null);
+    clearMessages();
+    setFieldErrors({});
+    setDraftId(crypto.randomUUID());
+  }
+
+  function clearMessages() {
+    setPreview(null);
+    setNotice("");
+  }
+
+  return {
+    allowed,
+    items,
+    selected,
+    loading,
+    busy,
+    error,
+    preview,
+    notice,
+    fieldErrors,
+    submit,
+    selectAssessment,
+    clearMessages,
+  };
+}
+
+function messageOf(reason: unknown) {
+  return reason instanceof Error ? reason.message : "Không thể tải cấu hình. Vui lòng thử lại.";
+}
