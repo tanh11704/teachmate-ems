@@ -34,13 +34,17 @@ class ClassroomRosterServiceTests {
     List<UUID> ids = items.stream().map(Enrollment::studentId).toList();
     when(enrollments.roster(tenant.tenantId(), classroomId, 0, 2))
         .thenReturn(new EnrollmentPage(items, 0, 2, 3, 2, true));
-    when(directory.emailsByIds(tenant, ids))
+    when(directory.studentsByIds(tenant, ids))
         .thenReturn(
-            Map.of(ids.get(0), "student-a@example.test", ids.get(1), "student-b@example.test"));
+            Map.of(
+                ids.get(0),
+                new AccountDirectoryUseCase.StudentIdentity("Nguyễn An", null),
+                ids.get(1),
+                new AccountDirectoryUseCase.StudentIdentity("Trần Bình", null)));
     assertThat(service.roster(tenant, classroomId, 0, 2).items())
-        .extracting(item -> item.studentEmail())
-        .containsExactly("student-a@example.test", "student-b@example.test");
-    verify(directory).emailsByIds(tenant, ids);
+        .extracting(item -> item.studentDisplayName())
+        .containsExactly("Nguyễn An", "Trần Bình");
+    verify(directory).studentsByIds(tenant, ids);
     verifyNoMoreInteractions(directory);
   }
 

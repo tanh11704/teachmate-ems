@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: ExamTwin Domain Events
-  version: 0.2.0
+  version: 0.3.0
   description: Shared envelope contract for versioned domain and telemetry events.
 defaultContentType: application/json
 components:
@@ -82,6 +82,7 @@ components:
           type: string
           format: date-time
     classroom.enrollment.status.changed:
+      description: Payload v2 supports reactivation to ACTIVE. Consumers must accept v1 removal/withdrawal and v2 lifecycle transitions during rollout.
       type: object
       required:
         - enrollmentId
@@ -106,6 +107,7 @@ components:
         status:
           type: string
           enum:
+            - ACTIVE
             - REMOVED
             - WITHDRAWN
         changedBy: *a1

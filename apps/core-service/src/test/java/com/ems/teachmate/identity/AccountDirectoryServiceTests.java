@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 class AccountDirectoryServiceTests {
   @Test
-  void classroomReadPermissionAloneDoesNotExposeAnyStudentEmail() {
+  void missingReadPermissionDoesNotLoadAccountIdentities() {
     AccountStore accounts = mock(AccountStore.class);
     MembershipStore memberships = mock(MembershipStore.class);
     RbacStore permissions = mock(RbacStore.class);
@@ -22,7 +22,7 @@ class AccountDirectoryServiceTests {
         new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test-roster-privacy");
     AccountDirectoryService directory =
         new AccountDirectoryService(accounts, permissions, memberships);
-    assertThat(directory.emailsByIds(tenant, List.of(UUID.randomUUID()))).isEmpty();
+    assertThat(directory.studentsByIds(tenant, List.of(UUID.randomUUID()))).isEmpty();
     verifyNoInteractions(accounts);
   }
 }

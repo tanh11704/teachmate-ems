@@ -63,6 +63,15 @@ public class EnrollmentControlsController {
     return EnrollmentResponse.from(management.remove(tenant, classroomId, enrollmentId));
   }
 
+  @PostMapping("/{classroomId}/enrollments/{enrollmentId}/restore")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication,#tenant,'CLASSROOM_MANAGE')")
+  EnrollmentResponse restore(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID classroomId,
+      @PathVariable UUID enrollmentId) {
+    return EnrollmentResponse.from(management.restore(tenant, classroomId, enrollmentId));
+  }
+
   @GetMapping("/my-enrollments")
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication,#tenant,'CLASSROOM_JOIN')")
   StudentEnrollmentPage mine(

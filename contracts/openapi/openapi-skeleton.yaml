@@ -1,8 +1,9 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.10.0
-  description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
+  version: 0.11.0
+  description: REST standards and operation skeletons. JSON success bodies use
+    ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
 security:
@@ -355,7 +356,7 @@ paths:
     post:
       operationId: joinClassroom
       summary: Confirm enrollment without Diagnostic or historical assignment access
-      description: X-Tenant-Id identifies the learner's existing active student workspace. The server derives the target workspace exclusively from the code. Invitation links use the same code and confirmation flow. No workspace membership or assignment access is granted. No Idempotency-Key is required. Enrollment is unique per student/classroom and retries while eligible return the original enrollment and joinedAt; there is no header-keyed response replay.
+      description: X-Tenant-Id identifies the learner's existing active student workspace. The server derives the target workspace exclusively from the code. Invitation links use the same code and confirmation flow. No workspace membership or assignment access is granted. No Idempotency-Key is required. Enrollment is unique per student/classroom and retries while eligible return the original enrollment and joinedAt; there is no header-keyed response replay. WITHDRAWN students may reactivate the same enrollment after capacity checks; REMOVED students require teacher restoration.
       requestBody:
         required: true
         content:
@@ -415,7 +416,7 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
-      description: Bounded roster ordered by joinedAt and enrollment ID; email lookup is batched per page. Unreleased TM-37 response changed from an array to a page object in API contract 0.9.0; teacher-web is updated together.
+      description: Bounded roster ordered by joinedAt and enrollment ID; identity lookup is batched per page. Display names are returned to roster readers; emails require CLASSROOM_ROSTER_EMAIL_READ. Unreleased TM-37 response changed from an array to a page object in API contract 0.9.0; teacher-web is updated together.
   /classrooms/{classroomId}:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -1147,7 +1148,10 @@ paths:
         "422": *a1
         "429": *a1
         default: *a1
-      description: Teacher role, current permission and tenant are checked in the service. State changes lock the classroom. Removed students cannot rejoin by code. Rotation invalidates the old code.
+      description: Teacher role, current permission and tenant are checked. Writes
+        lock the class. Code rotation preserves expiry, including stopped
+        admission. Set joinCodeExpiresAt to null to reopen admission; capacity
+        remains enforced.
     put:
       operationId: configureClassroomJoin
       summary: configureClassroomJoin
@@ -1169,7 +1173,10 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/JoinSettingsRequest"
-      description: Teacher role, current permission and tenant are checked in the service. State changes lock the classroom. Removed students cannot rejoin by code. Rotation invalidates the old code.
+      description: Teacher role, current permission and tenant are checked. Writes
+        lock the class. Code rotation preserves expiry, including stopped
+        admission. Set joinCodeExpiresAt to null to reopen admission; capacity
+        remains enforced.
   /classrooms/{classroomId}/join-code/rotate:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -1195,7 +1202,10 @@ paths:
         "422": *a1
         "429": *a1
         default: *a1
-      description: Teacher role, current permission and tenant are checked in the service. State changes lock the classroom. Removed students cannot rejoin by code. Rotation invalidates the old code.
+      description: Teacher role, current permission and tenant are checked. Writes
+        lock the class. Code rotation preserves expiry, including stopped
+        admission. Set joinCodeExpiresAt to null to reopen admission; capacity
+        remains enforced.
   /classrooms/{classroomId}/enrollments/{enrollmentId}/remove:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -1287,7 +1297,73 @@ paths:
         "422": *a1
         "429": *a1
         default: *a1
-      description: Account scope comes from the verified JWT and current student membership. Teacher workspace is derived from the owned enrollment; no teacher workspace membership or historical assignment access is granted.
+      description: Account scope comes from the verified JWT and current student
+        membership. Teacher workspace is derived from the owned enrollment; no
+        teacher workspace membership or historical assignment access is granted.
+  /classrooms/{classroomId}/enrollments/{enrollmentId}/restore:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: enrollmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: restoreClassroomStudent
+      summary: Restore an inactive student enrollment
+      responses:
+        "200":
+          $ref: "#/components/responses/Enrollment"
+        "400": &a1
+          $ref: "#/components/responses/Problem"
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+      description: Teacher authorization, tenant, archive state, suspension and
+        capacity are checked under the class lock. Restores the same enrollment
+        and original joinedAt. Code expiry does not block a teacher restoration.
+        Repeated restoration is a no-op.
+  /auth/me/display-name:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    put:
+      operationId: updateAccountDisplayName
+      summary: Update the current account display name
+      description: Updates only the authenticated account. Display names are
+        self-declared and visible to teachers of joined classes; email
+        permissions are unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisplayNameRequest"
+      responses:
+        "200": { $ref: "#/components/responses/AuthUser" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1503,7 +1579,8 @@ components:
         expectedVersion:
           type: [integer, "null"]
           minimum: 1
-          description: Required for updates; rejected with 409 when it no longer matches the stored question version. Ignored on create.
+          description: Required for updates; rejected with 409 when it no longer matches
+            the stored question version. Ignored on create.
         concepts:
           type: array
           maxItems: 12
@@ -1571,10 +1648,16 @@ components:
           {
             type: string,
             format: date-time,
-            description: "Server UTC enrollment timestamp, preserved on retries.",
+            description: "Server UTC first-enrollment timestamp, preserved on retries and reactivation.",
           }
         studentEmail:
           { type: [string, "null"], description: Included only in the authorized teacher roster. }
+        studentDisplayName:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+          description: Self-declared student name included in the authorized teacher roster.
     CreateClassroomRequest:
       type: object
       additionalProperties: false
@@ -1847,7 +1930,8 @@ components:
           }
         intent:
           allOf: [{ $ref: "#/components/schemas/OnboardingIntent" }]
-          description: Onboarding intent used to create the initial membership; not a global account role.
+          description: Onboarding intent used to create the initial membership; not a
+            global account role.
     LoginRequest:
       type: object
       additionalProperties: false
@@ -1866,7 +1950,8 @@ components:
           description: Google Identity Services ID token; never log or persist this value.
         intent:
           allOf: [{ $ref: "#/components/schemas/OnboardingIntent" }]
-          description: Onboarding portal for a new account; existing verified identities keep all memberships.
+          description: Onboarding portal for a new account; existing verified identities
+            keep all memberships.
     AuthUser:
       type: object
       additionalProperties: false
@@ -1878,6 +1963,12 @@ components:
         memberships:
           type: array
           items: { $ref: "#/components/schemas/Membership" }
+        displayName:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+          description: Self-declared display name; null for accounts that have not set it.
     AuthSession:
       type: object
       additionalProperties: false
@@ -2055,6 +2146,18 @@ components:
           minimum: 0
         hasNext:
           type: boolean
+    DisplayNameRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - displayName
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: \S
+          description: Nonblank self-declared name; surrounding whitespace is trimmed.
   responses:
     AuthSession:
       description: New authenticated session.

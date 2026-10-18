@@ -36,7 +36,11 @@ export function useMyClassrooms(session: LoginSession, revision: number) {
     };
   }, [session, tenantId, page, refresh, revision]);
   async function withdraw(id: string) {
-    if (!tenantId || !window.confirm("Rời lớp học? Bạn không thể tự tham gia lại bằng mã.")) return;
+    if (
+      !tenantId ||
+      !window.confirm("Rời lớp học? Bạn có thể tham gia lại bằng mã còn hiệu lực nếu lớp còn chỗ.")
+    )
+      return;
     setBusy(id);
     setError("");
     try {

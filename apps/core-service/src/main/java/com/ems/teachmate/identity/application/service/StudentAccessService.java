@@ -29,6 +29,16 @@ public class StudentAccessService implements StudentAccessUseCase {
             tenant.accountId(), tenant.tenantId(), "CLASSROOM_JOIN");
   }
 
+  public boolean canRestoreClassroomEnrollment(UUID studentId) {
+    return accounts.findById(studentId).filter(a -> a.status() == AccountStatus.ACTIVE).isPresent()
+        && memberships.findActiveByAccountId(studentId).stream()
+            .filter(m -> "STUDENT".equals(m.role()))
+            .anyMatch(
+                m ->
+                    permissions.hasEffectivePermission(
+                        studentId, m.workspaceId(), "CLASSROOM_JOIN"));
+  }
+
   public boolean isSuspended(UUID studentId, UUID workspaceId) {
     return memberships.hasSuspendedMembership(studentId, workspaceId);
   }

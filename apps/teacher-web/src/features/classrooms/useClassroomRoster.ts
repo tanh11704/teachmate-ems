@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import type { LoginSession } from "@teachmate/auth";
-import { removeStudent, listClassroomEnrollments, type ClassroomRosterPage } from "./api";
+import {
+  removeStudent,
+  restoreStudent,
+  listClassroomEnrollments,
+  type ClassroomRosterPage,
+  type ClassroomStudent,
+} from "./api";
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 export function useClassroomRoster(session: LoginSession, tenantId: string, classroomId: string) {
   const [data, setData] = useState<ClassroomRosterPage | null>(null);
@@ -29,23 +35,37 @@ export function useClassroomRoster(session: LoginSession, tenantId: string, clas
       active = false;
     };
   }, [session, tenantId, classroomId, page, refresh]);
-  async function remove(enrollmentId: string) {
-    if (!window.confirm("Gỡ học sinh khỏi lớp? Học sinh sẽ không thể dùng mã để tự tham gia lại."))
+  async function changeStatus(student: ClassroomStudent, restore = false) {
+    const label = student.studentDisplayName || "học sinh chưa cập nhật tên";
+    if (
+      !window.confirm(
+        restore
+          ? `Khôi phục ${label} vào lớp?`
+          : `Gỡ ${label} khỏi lớp? Học sinh chỉ quay lại khi giáo viên khôi phục.`,
+      )
+    )
       return;
-    setRemoving(enrollmentId);
+    setRemoving(student.id);
     setError("");
     try {
-      await removeStudent(apiBaseUrl, session, tenantId, classroomId, enrollmentId);
+      await (restore ? restoreStudent : removeStudent)(
+        apiBaseUrl,
+        session,
+        tenantId,
+        classroomId,
+        student.id,
+      );
       setRefresh((value) => value + 1);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Không thể gỡ học sinh.");
+      setError(reason instanceof Error ? reason.message : "Không thể cập nhật học sinh.");
     } finally {
       setRemoving("");
     }
   }
   return {
     removing,
-    remove,
+    remove: (student: ClassroomStudent) => changeStatus(student),
+    restore: (student: ClassroomStudent) => changeStatus(student, true),
     data,
     page,
     error,

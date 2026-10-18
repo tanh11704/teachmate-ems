@@ -6,5 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 
 public interface AccountDirectoryUseCase {
-  Map<UUID, String> emailsByIds(TenantContext tenant, Collection<UUID> accountIds);
+  Map<UUID, StudentIdentity> studentsByIds(TenantContext tenant, Collection<UUID> accountIds);
+
+  record StudentIdentity(String displayName, String email) {}
 }

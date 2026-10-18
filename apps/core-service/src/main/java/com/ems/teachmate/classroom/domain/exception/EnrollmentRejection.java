@@ -10,7 +10,7 @@ public enum EnrollmentRejection {
   CLASSROOM_FULL("CLASSROOM_FULL", "Lớp học đã đủ số lượng học sinh."),
   ENROLLMENT_INACTIVE(
       "CLASSROOM_ENROLLMENT_INACTIVE",
-      "Bạn đã rời hoặc đã được gỡ khỏi lớp. Không thể tự tham gia lại bằng mã."),
+      "Bạn đã bị gỡ khỏi lớp. Vui lòng nhờ giáo viên khôi phục để quay lại."),
   CAPACITY_TOO_SMALL(
       "CLASSROOM_CAPACITY_TOO_SMALL", "Sĩ số tối đa không thể nhỏ hơn số học sinh đang tham gia.");
   private final String code;

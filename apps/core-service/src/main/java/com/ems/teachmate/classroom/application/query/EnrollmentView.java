@@ -7,6 +7,7 @@ public record EnrollmentView(
     UUID id,
     UUID classroomId,
     UUID studentId,
+    String studentDisplayName,
     String studentEmail,
     String status,
     Instant joinedAt) {}

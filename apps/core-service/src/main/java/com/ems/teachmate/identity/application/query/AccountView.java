@@ -8,10 +8,14 @@ import java.util.Set;
 import java.util.UUID;
 
 public record AccountView(
-    UUID id, String email, String avatarUrl, List<MembershipView> memberships) {
+    UUID id, String email, String displayName, String avatarUrl, List<MembershipView> memberships) {
   public static AccountView from(Account account, List<MembershipView> memberships) {
     return new AccountView(
-        account.id(), account.email(), imageUrl(account.avatarMediaId()), List.copyOf(memberships));
+        account.id(),
+        account.email(),
+        account.displayName(),
+        imageUrl(account.avatarMediaId()),
+        List.copyOf(memberships));
   }
 
   private static String imageUrl(UUID mediaId) {

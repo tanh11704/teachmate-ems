@@ -169,6 +169,16 @@ it("updates join conditions without a consent field and scopes rotation/removal 
     "classroom-1",
     "enrollment-1",
   );
+  await api.restoreStudent(
+    "http://localhost:8080",
+    session,
+    "workspace-1",
+    "classroom-1",
+    "enrollment-1",
+  );
+  expect(fetchMock.mock.calls[3][0]).toBe(
+    "http://localhost:8080/api/v1/classrooms/classroom-1/enrollments/enrollment-1/restore",
+  );
   const request = fetchMock.mock.calls[0][1] as RequestInit;
   expect(request.method).toBe("PUT");
   expect(JSON.parse(String(request.body))).toEqual({ capacity: 30, joinCodeExpiresAt: null });

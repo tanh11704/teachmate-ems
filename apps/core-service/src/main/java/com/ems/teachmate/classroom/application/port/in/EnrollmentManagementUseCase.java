@@ -14,5 +14,7 @@ public interface EnrollmentManagementUseCase {
 
   JoinSettingsView rotate(TenantContext tenant, UUID classroomId);
 
+  Enrollment restore(TenantContext tenant, UUID classroomId, UUID enrollmentId);
+
   Enrollment remove(TenantContext tenant, UUID classroomId, UUID enrollmentId);
 }

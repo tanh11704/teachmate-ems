@@ -21,8 +21,6 @@ public interface EnrollmentLifecycleStore {
 
   JoinTarget rotateCode(TenantContext tenant, UUID classroomId, String code);
 
-  boolean codeExists(String code);
-
   Enrollment findEnrollment(TenantContext tenant, UUID classroomId, UUID enrollmentId);
 
   Enrollment setStatus(

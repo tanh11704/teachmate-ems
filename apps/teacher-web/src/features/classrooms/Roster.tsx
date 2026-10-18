@@ -20,8 +20,8 @@ export function Roster(props: RosterProps) {
     </details>
   );
 }
-function RosterContent({ session, tenantId, classroomId }: RosterProps) {
-  const { data, page, error, loading, refresh, nextPage, previousPage, remove, removing } =
+export function RosterContent({ session, tenantId, classroomId }: RosterProps) {
+  const { data, page, error, loading, refresh, nextPage, previousPage, remove, restore, removing } =
     useClassroomRoster(session, tenantId, classroomId);
   return (
     <>
@@ -36,9 +36,10 @@ function RosterContent({ session, tenantId, classroomId }: RosterProps) {
         <p className="text-muted mt-2">Chưa có học sinh trong trang này.</p>
       ) : (
         <ul className="mt-3 space-y-2">
-          {data.items.map((student, index) => (
+          {data.items.map((student) => (
             <li className="break-words text-sm" key={student.id}>
-              {student.studentEmail ?? `Học sinh ${page * (data?.size ?? 20) + index + 1}`} ·{" "}
+              <strong>{student.studentDisplayName || "Chưa cập nhật tên"}</strong>
+              {student.studentEmail && <span> · {student.studentEmail}</span>} ·{" "}
               {student.status === "ACTIVE"
                 ? "Đang tham gia"
                 : student.status === "REMOVED"
@@ -52,9 +53,20 @@ function RosterContent({ session, tenantId, classroomId }: RosterProps) {
                     className="text-brand ml-2"
                     type="button"
                     disabled={Boolean(removing)}
-                    onClick={() => void remove(student.id)}
+                    onClick={() => void remove(student)}
                   >
                     {removing === student.id ? "Đang gỡ…" : "Gỡ khỏi lớp"}
+                  </button>
+                )}
+              {student.status === "REMOVED" &&
+                hasPermission(session, "CLASSROOM_MANAGE", tenantId) && (
+                  <button
+                    className="text-brand ml-2"
+                    type="button"
+                    disabled={Boolean(removing)}
+                    onClick={() => void restore(student)}
+                  >
+                    {removing === student.id ? "Đang khôi phục…" : "Khôi phục vào lớp"}
                   </button>
                 )}
             </li>

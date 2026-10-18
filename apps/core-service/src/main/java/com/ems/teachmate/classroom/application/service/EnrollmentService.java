@@ -2,6 +2,7 @@ package com.ems.teachmate.classroom.application.service;
 
 import com.ems.teachmate.classroom.application.port.in.EnrollmentUseCase;
 import com.ems.teachmate.classroom.application.port.out.ClassroomJoinStore;
+import com.ems.teachmate.classroom.application.port.out.EnrollmentLifecycleStore;
 import com.ems.teachmate.classroom.application.port.out.EnrollmentStore;
 import com.ems.teachmate.classroom.application.query.JoinPreview;
 import com.ems.teachmate.classroom.domain.exception.EnrollmentRejectedException;
@@ -30,6 +31,8 @@ public class EnrollmentService implements EnrollmentUseCase {
   private final StudentAccessUseCase students;
   private final DomainEventPublisher events;
   private final Clock clock;
+  private final EnrollmentLifecycleStore lifecycle;
+  private final EnrollmentStatusEvents statusEvents;
 
   @Override
   @Transactional(readOnly = true)
@@ -48,9 +51,16 @@ public class EnrollmentService implements EnrollmentUseCase {
     if (!target.id().equals(classroomId)) throw EnrollmentRejectedException.invalidCode();
     Optional<Enrollment> existing = validate(target, tenant.accountId());
     if (existing.isPresent()) {
-      if (existing.get().status() != EnrollmentStatus.ACTIVE)
-        throw new EnrollmentRejectedException(EnrollmentRejection.ENROLLMENT_INACTIVE);
-      return existing.get();
+      Enrollment before = existing.get();
+      if (before.status() == EnrollmentStatus.ACTIVE) return before;
+      TenantContext classroomTenant =
+          new TenantContext(target.workspaceId(), tenant.accountId(), tenant.correlationId());
+      Instant now = clock.instant();
+      Enrollment restored =
+          lifecycle.setStatus(
+              classroomTenant, target.id(), before.id(), EnrollmentStatus.ACTIVE, now);
+      statusEvents.publish(classroomTenant, restored, before.status(), now);
+      return restored;
     }
     // The classroom row lock serializes capacity checks and duplicate attempts.
     Enrollment created = enrollments.create(target.workspaceId(), target.id(), tenant.accountId());
@@ -98,7 +108,9 @@ public class EnrollmentService implements EnrollmentUseCase {
       throw new EnrollmentRejectedException(EnrollmentRejection.STUDENT_SUSPENDED);
     target.requireOpen(clock.instant());
     Optional<Enrollment> existing = enrollments.find(target.workspaceId(), target.id(), studentId);
-    if (existing.isEmpty() && target.capacity() != null) {
+    if (existing.isPresent() && existing.get().status() == EnrollmentStatus.REMOVED)
+      throw new EnrollmentRejectedException(EnrollmentRejection.ENROLLMENT_INACTIVE);
+    if (existing.isEmpty() || existing.get().status() != EnrollmentStatus.ACTIVE) {
       target.requireCapacity(enrollments.count(target.workspaceId(), target.id()));
     }
     return existing;

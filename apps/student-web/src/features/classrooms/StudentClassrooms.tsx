@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { StudentDisplayName } from "./StudentDisplayName";
 import { MyClassrooms } from "./MyClassrooms";
 import type { LoginSession } from "@teachmate/auth";
 import { useAuthSession } from "@teachmate/auth/react";
@@ -8,6 +9,7 @@ export function StudentClassrooms() {
   const [revision, setRevision] = useState(0);
   return (
     <div className="w-full max-w-2xl space-y-6">
+      {session && <StudentDisplayName key={session.user.id} session={session} />}
       {session && <MyClassrooms key={session.user.id} session={session} revision={revision} />}
       <StudentJoinForm
         key={session?.user.id ?? "anonymous"}

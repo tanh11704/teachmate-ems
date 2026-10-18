@@ -24,13 +24,22 @@ public class AccountDirectoryService implements AccountDirectoryUseCase {
 
   @Override
   @Transactional(readOnly = true)
-  public Map<UUID, String> emailsByIds(TenantContext tenant, Collection<UUID> accountIds) {
+  public Map<UUID, StudentIdentity> studentsByIds(
+      TenantContext tenant, Collection<UUID> accountIds) {
     if (accountIds.isEmpty()
         || !permissions.hasEffectivePermission(
-            tenant.accountId(), tenant.tenantId(), "CLASSROOM_ROSTER_EMAIL_READ")
+            tenant.accountId(), tenant.tenantId(), "CLASSROOM_READ")
         || memberships.findActiveByAccountId(tenant.accountId()).stream()
             .noneMatch(m -> m.workspaceId().equals(tenant.tenantId()))) return Map.of();
+    boolean includeEmail =
+        permissions.hasEffectivePermission(
+            tenant.accountId(), tenant.tenantId(), "CLASSROOM_ROSTER_EMAIL_READ");
     return accounts.findAllById(accountIds).stream()
-        .collect(Collectors.toMap(Account::id, Account::email));
+        .collect(
+            Collectors.toMap(
+                Account::id,
+                account ->
+                    new StudentIdentity(
+                        account.displayName(), includeEmail ? account.email() : null)));
   }
 }

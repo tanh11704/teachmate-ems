@@ -1,4 +1,4 @@
-version: 4
+version: 5
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
@@ -162,6 +162,6 @@ schemas:
       classroomId: *id
       studentId: *id
       previousStatus: { type: string, enum: [ACTIVE, REMOVED, WITHDRAWN] }
-      status: { type: string, enum: [REMOVED, WITHDRAWN] }
+      status: { type: string, enum: [ACTIVE, REMOVED, WITHDRAWN] }
       changedBy: *id
       changedAt: { type: string, format: date-time }

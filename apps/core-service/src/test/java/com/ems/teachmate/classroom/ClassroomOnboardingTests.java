@@ -599,6 +599,219 @@ class ClassroomOnboardingTests {
   }
 
   @Test
+  void withdrawnStudentsRejoinAndOnlyTeachersRestoreRemovedStudentsWithoutDuplicatingHistory()
+      throws Exception {
+    Session teacher = session(registerTeacher("rejoin-" + UUID.randomUUID() + "@example.test"));
+    Session outsider = session(registerTeacher("outsider-" + UUID.randomUUID() + "@example.test"));
+    Session student = session(registerStudent());
+    Session other = session(registerStudent());
+    JsonNode classroom =
+        json.readTree(
+                post(
+                        "/api/v1/classrooms",
+                        "{\"name\":\"Lớp quay lại\",\"subject\":\"Toán\"}",
+                        teacher.token(),
+                        teacher.tenantId())
+                    .body())
+            .path("data");
+    String id = classroom.path("id").asString();
+    String path = "/api/v1/classrooms/" + id;
+    assertThat(
+            put(path + "/join-settings", "{\"capacity\":1,\"joinCodeExpiresAt\":null}", teacher)
+                .statusCode())
+        .isEqualTo(200);
+    String body =
+        json.writeValueAsString(
+            Map.of("code", classroom.path("joinCode").asString(), "classroomId", id));
+    JsonNode original =
+        json.readTree(
+                post("/api/v1/classrooms/join", body, student.token(), student.tenantId()).body())
+            .path("data");
+    String enrollmentId = original.path("id").asString();
+    String withdrawal = "/api/v1/classrooms/my-enrollments/" + enrollmentId + "/withdraw";
+    assertThat(post(withdrawal, "", student.token(), student.tenantId()).statusCode())
+        .isEqualTo(200);
+    JsonNode otherJoined =
+        json.readTree(post("/api/v1/classrooms/join", body, other.token(), other.tenantId()).body())
+            .path("data");
+    assertJoinProblem(student, body, 409, "CLASSROOM_FULL");
+    assertThat(
+            post(
+                    "/api/v1/classrooms/my-enrollments/"
+                        + otherJoined.path("id").asString()
+                        + "/withdraw",
+                    "",
+                    other.token(),
+                    other.tenantId())
+                .statusCode())
+        .isEqualTo(200);
+    HttpResponse<String> preview =
+        post(
+            "/api/v1/classrooms/join-preview",
+            json.writeValueAsString(Map.of("code", classroom.path("joinCode").asString())),
+            student.token(),
+            student.tenantId());
+    assertThat(preview.statusCode()).isEqualTo(200);
+    JsonNode rejoined =
+        json.readTree(
+                post("/api/v1/classrooms/join", body, student.token(), student.tenantId()).body())
+            .path("data");
+    assertThat(rejoined.path("id")).isEqualTo(original.path("id"));
+    assertThat(rejoined.path("joinedAt")).isEqualTo(original.path("joinedAt"));
+    assertThat(rejoined.path("status").asString()).isEqualTo("ACTIVE");
+    String enrollmentPath = path + "/enrollments/" + enrollmentId;
+    assertThat(
+            post(enrollmentPath + "/remove", "", teacher.token(), teacher.tenantId()).statusCode())
+        .isEqualTo(200);
+    assertJoinProblem(student, body, 409, "CLASSROOM_ENROLLMENT_INACTIVE");
+    String restore = enrollmentPath + "/restore";
+    assertThat(post(restore, "", student.token(), student.tenantId()).statusCode()).isEqualTo(403);
+    assertThat(post(restore, "", outsider.token(), outsider.tenantId()).statusCode())
+        .isEqualTo(404);
+    assertThat(post("/api/v1/classrooms/join", body, other.token(), other.tenantId()).statusCode())
+        .isEqualTo(200);
+    HttpResponse<String> full = post(restore, "", teacher.token(), teacher.tenantId());
+    assertThat(full.statusCode()).isEqualTo(409);
+    assertThat(full.body()).contains("CLASSROOM_FULL");
+    assertThat(
+            post(
+                    "/api/v1/classrooms/my-enrollments/"
+                        + otherJoined.path("id").asString()
+                        + "/withdraw",
+                    "",
+                    other.token(),
+                    other.tenantId())
+                .statusCode())
+        .isEqualTo(200);
+    // Teacher restoration is independent of admission-code expiry.
+    assertThat(
+            put(
+                    path + "/join-settings",
+                    "{\"capacity\":1,\"joinCodeExpiresAt\":\"2000-01-01T00:00:00Z\"}",
+                    teacher)
+                .statusCode())
+        .isEqualTo(200);
+    jdbc.update(
+        "UPDATE identity.memberships SET status='SUSPENDED' WHERE account_id=?::uuid AND workspace_id=?::uuid",
+        original.path("studentId").asString(),
+        student.tenantId());
+    assertThat(post(restore, "", teacher.token(), teacher.tenantId()).statusCode()).isEqualTo(403);
+    jdbc.update(
+        "UPDATE identity.memberships SET status='ACTIVE' WHERE account_id=?::uuid AND workspace_id=?::uuid",
+        original.path("studentId").asString(),
+        student.tenantId());
+    JsonNode restored =
+        json.readTree(post(restore, "", teacher.token(), teacher.tenantId()).body()).path("data");
+    assertThat(restored.path("status").asString()).isEqualTo("ACTIVE");
+    assertThat(restored.path("id")).isEqualTo(original.path("id"));
+    assertThat(restored.path("joinedAt")).isEqualTo(original.path("joinedAt"));
+    int eventsBeforeRetry = statusEventCount(id);
+    assertThat(post(restore, "", teacher.token(), teacher.tenantId()).statusCode()).isEqualTo(200);
+    assertThat(statusEventCount(id)).isEqualTo(eventsBeforeRetry);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM platform.domain_event_outbox WHERE event_type='classroom.enrollment.created' AND payload::jsonb->'payload'->>'classroomId'=?",
+                Integer.class,
+                id))
+        .isEqualTo(2);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM platform.domain_event_outbox WHERE event_type='classroom.enrollment.status.changed' AND payload::jsonb->'payload'->>'classroomId'=? AND payload::jsonb->'payload'->>'status'='ACTIVE' AND payload::jsonb->>'schemaVersion'='2'",
+                Integer.class,
+                id))
+        .isEqualTo(3);
+    // Stop, rotate, then explicitly reopen: rotation must not silently open admission.
+    JsonNode rotated =
+        json.readTree(
+                post(path + "/join-code/rotate", "", teacher.token(), teacher.tenantId()).body())
+            .path("data");
+    assertThat(rotated.path("joinCodeExpiresAt").asString()).startsWith("2000-01-01");
+    String newBody =
+        json.writeValueAsString(
+            Map.of("code", rotated.path("joinCode").asString(), "classroomId", id));
+    assertJoinProblem(student, newBody, 404, "CLASSROOM_JOIN_CODE_INVALID");
+    assertThat(
+            put(path + "/join-settings", "{\"capacity\":1,\"joinCodeExpiresAt\":null}", teacher)
+                .statusCode())
+        .isEqualTo(200);
+    assertThat(
+            post("/api/v1/classrooms/join", newBody, student.token(), student.tenantId())
+                .statusCode())
+        .isEqualTo(200);
+    assertThat(post(path + "/archive", "", teacher.token(), teacher.tenantId()).statusCode())
+        .isEqualTo(200);
+    assertThat(post(restore, "", teacher.token(), teacher.tenantId()).statusCode()).isEqualTo(409);
+  }
+
+  private int statusEventCount(String classroomId) {
+    return jdbc.queryForObject(
+        "SELECT COUNT(*) FROM platform.domain_event_outbox WHERE event_type='classroom.enrollment.status.changed' AND payload::jsonb->'payload'->>'classroomId'=?",
+        Integer.class,
+        classroomId);
+  }
+
+  @Test
+  void studentSetsOwnDisplayNameAndTeacherSeesItWithoutEmailPermission() throws Exception {
+    Session teacher = session(registerTeacher("names-" + UUID.randomUUID() + "@example.test"));
+    HttpResponse<String> registration = registerStudent();
+    Session student = session(registration);
+    String email =
+        json.readTree(registration.body()).path("data").path("user").path("email").asString();
+    String profile = "/api/v1/auth/me/display-name";
+    for (String name : java.util.List.of("", "   ", "x".repeat(101))) {
+      assertThat(
+              put(profile, json.writeValueAsString(Map.of("displayName", name)), student)
+                  .statusCode())
+          .isEqualTo(422);
+    }
+    assertThat(
+            put(
+                    profile,
+                    json.writeValueAsString(Map.of("displayName", "  Nguyễn Minh An  ")),
+                    student)
+                .statusCode())
+        .isEqualTo(200);
+    assertThat(get("/api/v1/auth/me", student.token(), student.tenantId()).body())
+        .contains("Nguyễn Minh An");
+    JsonNode classroom =
+        json.readTree(
+                post(
+                        "/api/v1/classrooms",
+                        "{\"name\":\"Lớp có tên\",\"subject\":\"Toán\"}",
+                        teacher.token(),
+                        teacher.tenantId())
+                    .body())
+            .path("data");
+    String id = classroom.path("id").asString();
+    assertThat(
+            post(
+                    "/api/v1/classrooms/join",
+                    json.writeValueAsString(
+                        Map.of("code", classroom.path("joinCode").asString(), "classroomId", id)),
+                    student.token(),
+                    student.tenantId())
+                .statusCode())
+        .isEqualTo(200);
+    HttpResponse<String> roster =
+        get("/api/v1/classrooms/" + id + "/enrollments", teacher.token(), teacher.tenantId());
+    assertThat(roster.statusCode()).isEqualTo(200);
+    assertThat(roster.body()).contains("Nguyễn Minh An").doesNotContain(email);
+    // Account mutations such as avatar changes must preserve the display name.
+    assertThat(put("/api/v1/auth/me/avatar", "{\"mediaId\":null}", student).body())
+        .contains("Nguyễn Minh An");
+    assertThat(get("/api/v1/auth/me", teacher.token(), teacher.tenantId()).body())
+        .doesNotContain("Nguyễn Minh An");
+    HttpResponse<String> anonymous =
+        client.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + profile))
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString("{\"displayName\":\"Tên khác\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(anonymous.statusCode()).isEqualTo(401);
+  }
+
+  @Test
   void enrollmentAndOutboxEventRollbackTogetherOnPersistenceFailure() throws Exception {
     Session teacher = session(registerTeacher("rollback-" + UUID.randomUUID() + "@example.test"));
     Session student = session(registerStudent());

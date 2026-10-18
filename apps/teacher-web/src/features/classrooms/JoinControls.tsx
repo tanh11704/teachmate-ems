@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent } from "react";
+import { useEffect, useState, type SyntheticEvent } from "react";
 import type { LoginSession } from "@teachmate/auth";
 import { useJoinSettings } from "./useJoinSettings";
 type Props = {
@@ -19,12 +19,20 @@ export function JoinControls(props: Props) {
     </details>
   );
 }
-function ControlsForm({ session, tenantId, classroomId, onCodeChange }: Props) {
+export function ControlsForm({ session, tenantId, classroomId, onCodeChange }: Props) {
   const { settings, busy, error, message, savePolicy, rotate } = useJoinSettings(
     session,
     tenantId,
     classroomId,
     onCodeChange,
+  );
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const stopped = Boolean(
+    settings?.joinCodeExpiresAt && Date.parse(settings.joinCodeExpiresAt) <= now,
   );
   function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -44,6 +52,13 @@ function ControlsForm({ session, tenantId, classroomId, onCodeChange }: Props) {
         !error && <p>Đang tải cấu hình…</p>
       ) : (
         <>
+          <p role="status">{stopped ? "Đang dừng nhận học sinh" : "Đang nhận học sinh bằng mã"}</p>
+          {stopped && (
+            <p className="text-muted">
+              Đổi mã không mở lại lớp. Chọn “Mở lại” để bỏ thời hạn đã hết; giới hạn sĩ số vẫn áp
+              dụng.
+            </p>
+          )}
           <form
             key={`${settings.capacity}:${settings.joinCodeExpiresAt}`}
             onSubmit={submit}
@@ -93,10 +108,13 @@ function ControlsForm({ session, tenantId, classroomId, onCodeChange }: Props) {
               type="button"
               disabled={busy}
               onClick={() =>
-                void savePolicy({ ...settings, joinCodeExpiresAt: new Date().toISOString() })
+                void savePolicy({
+                  capacity: settings.capacity,
+                  joinCodeExpiresAt: stopped ? null : new Date().toISOString(),
+                })
               }
             >
-              Dừng nhận học sinh ngay
+              {stopped ? "Mở lại" : "Dừng nhận học sinh ngay"}
             </button>
           </div>
         </>

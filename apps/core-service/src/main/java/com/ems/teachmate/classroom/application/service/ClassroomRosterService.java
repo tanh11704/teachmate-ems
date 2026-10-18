@@ -28,8 +28,8 @@ public class ClassroomRosterService implements ClassroomRosterUseCase {
   public EnrollmentPageView roster(TenantContext tenant, UUID classroomId, int page, int size) {
     classrooms.requireReadable(tenant, classroomId);
     EnrollmentPage result = enrollments.roster(tenant.tenantId(), classroomId, page, size);
-    Map<UUID, String> emails =
-        accounts.emailsByIds(tenant, result.items().stream().map(Enrollment::studentId).toList());
+    Map<UUID, AccountDirectoryUseCase.StudentIdentity> identities =
+        accounts.studentsByIds(tenant, result.items().stream().map(Enrollment::studentId).toList());
     List<EnrollmentView> items =
         result.items().stream()
             .map(
@@ -38,7 +38,16 @@ public class ClassroomRosterService implements ClassroomRosterUseCase {
                         item.id(),
                         item.classroomId(),
                         item.studentId(),
-                        emails.get(item.studentId()),
+                        identities
+                            .getOrDefault(
+                                item.studentId(),
+                                new AccountDirectoryUseCase.StudentIdentity(null, null))
+                            .displayName(),
+                        identities
+                            .getOrDefault(
+                                item.studentId(),
+                                new AccountDirectoryUseCase.StudentIdentity(null, null))
+                            .email(),
                         item.status().name(),
                         item.joinedAt()))
             .toList();

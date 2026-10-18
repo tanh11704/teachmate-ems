@@ -64,10 +64,6 @@ class JpaEnrollmentLifecycleStore implements EnrollmentLifecycleStore {
     return classMapper.toJoinTarget(classrooms.saveAndFlush(entity));
   }
 
-  public boolean codeExists(String code) {
-    return classrooms.existsByJoinCode(code);
-  }
-
   public Enrollment findEnrollment(TenantContext tenant, UUID classroomId, UUID enrollmentId) {
     return mapper.toDomain(enrollment(tenant, classroomId, enrollmentId));
   }

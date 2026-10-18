@@ -22,7 +22,7 @@ class EnrollmentStatusEvents {
         new DomainEventEnvelope(
             UUID.randomUUID(),
             "classroom.enrollment.status.changed",
-            1,
+            2,
             tenant.tenantId(),
             enrollment.id(),
             now,

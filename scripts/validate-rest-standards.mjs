@@ -31,6 +31,7 @@ const idempotencyExceptions = new Set([
   // Controls are state-idempotent. Rotation intentionally issues a new code on every call.
   "POST /classrooms/{classroomId}/join-code/rotate",
   "POST /classrooms/{classroomId}/enrollments/{enrollmentId}/remove",
+  "POST /classrooms/{classroomId}/enrollments/{enrollmentId}/restore",
   "POST /classrooms/my-enrollments/{enrollmentId}/withdraw",
   "POST /auth/login",
   "POST /auth/register",

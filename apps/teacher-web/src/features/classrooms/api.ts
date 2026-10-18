@@ -107,6 +107,7 @@ function mutateClassroom(
 
 export type ClassroomStudent = {
   id: string;
+  studentDisplayName?: string | null;
   studentEmail: string | null;
   status: "ACTIVE" | "REMOVED" | "WITHDRAWN";
   joinedAt: string;
@@ -191,6 +192,23 @@ export function removeStudent(
   return requestApi<unknown>(
     baseUrl,
     `/api/v1/classrooms/${classroomId}/enrollments/${enrollmentId}/remove`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+    },
+  );
+}
+
+export function restoreStudent(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  enrollmentId: string,
+) {
+  return requestApi<unknown>(
+    baseUrl,
+    `/api/v1/classrooms/${classroomId}/enrollments/${enrollmentId}/restore`,
     {
       method: "POST",
       headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },

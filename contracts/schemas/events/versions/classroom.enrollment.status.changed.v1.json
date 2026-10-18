@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "enrollmentId",
+    "classroomId",
+    "studentId",
+    "previousStatus",
+    "status",
+    "changedBy",
+    "changedAt"
+  ],
+  "properties": {
+    "enrollmentId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "classroomId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "studentId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "previousStatus": {
+      "type": "string",
+      "enum": ["ACTIVE", "REMOVED", "WITHDRAWN"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["REMOVED", "WITHDRAWN"]
+    },
+    "changedBy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "changedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

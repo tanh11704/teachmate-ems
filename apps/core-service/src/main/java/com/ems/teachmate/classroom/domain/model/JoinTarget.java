@@ -21,7 +21,7 @@ public record JoinTarget(
       throw EnrollmentRejectedException.invalidCode();
   }
 
-  // Existing enrollments do not consume another seat; call only for a new enrollment.
+  // Check whenever a new or inactive enrollment takes an active seat.
   public void requireCapacity(long enrollmentCount) {
     if (capacity != null && enrollmentCount >= capacity)
       throw new EnrollmentRejectedException(EnrollmentRejection.CLASSROOM_FULL);

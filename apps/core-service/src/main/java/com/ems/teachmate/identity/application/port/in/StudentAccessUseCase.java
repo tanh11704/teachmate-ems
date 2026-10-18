@@ -6,5 +6,7 @@ import java.util.UUID;
 public interface StudentAccessUseCase {
   boolean canJoinClassroom(TenantContext tenant);
 
+  boolean canRestoreClassroomEnrollment(UUID studentId);
+
   boolean isSuspended(UUID studentId, UUID workspaceId);
 }

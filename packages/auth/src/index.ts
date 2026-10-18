@@ -21,7 +21,13 @@ export type Membership = {
   portals?: Portal[];
   permissions: Permission[];
 };
-export type AuthUser = { id: string; email: string; avatarUrl: string; memberships: Membership[] };
+export type AuthUser = {
+  id: string;
+  email: string;
+  displayName?: string | null;
+  avatarUrl: string;
+  memberships: Membership[];
+};
 export type LoginSession = { accessToken: string; expiresAt: string; user: AuthUser };
 export type AuthMode = "login" | "register";
 
@@ -245,5 +251,17 @@ export function acceptWorkspaceInvitation(baseUrl: string, accessToken: string, 
       "Idempotency-Key": crypto.randomUUID(),
     },
     body: JSON.stringify({ secret }),
+  });
+}
+
+export function updateAccountDisplayName(
+  baseUrl: string,
+  session: LoginSession,
+  displayName: string,
+) {
+  return requestApi<AuthUser>(baseUrl, "/api/v1/auth/me/display-name", {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${session.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ displayName }),
   });
 }

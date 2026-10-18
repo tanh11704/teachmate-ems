@@ -8,13 +8,12 @@ import com.ems.teachmate.classroom.application.query.JoinSettingsView;
 import com.ems.teachmate.classroom.domain.exception.ArchivedClassroomModificationException;
 import com.ems.teachmate.classroom.domain.exception.EnrollmentRejectedException;
 import com.ems.teachmate.classroom.domain.exception.EnrollmentRejection;
-import com.ems.teachmate.classroom.domain.exception.JoinCodeGenerationException;
 import com.ems.teachmate.classroom.domain.model.ClassroomStatus;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
 import com.ems.teachmate.classroom.domain.model.EnrollmentStatus;
 import com.ems.teachmate.classroom.domain.model.JoinTarget;
+import com.ems.teachmate.identity.application.port.in.StudentAccessUseCase;
 import com.ems.teachmate.tenancy.domain.TenantContext;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -30,7 +29,8 @@ public class EnrollmentManagementService implements EnrollmentManagementUseCase 
   private final EnrollmentStore enrollments;
   private final EnrollmentStatusEvents events;
   private final Clock clock;
-  private final SecureRandom random = new SecureRandom();
+  private final JoinCodeGenerator codes;
+  private final StudentAccessUseCase students;
 
   @Transactional(readOnly = true)
   public JoinSettingsView settings(TenantContext tenant, UUID classroomId) {
@@ -53,15 +53,7 @@ public class EnrollmentManagementService implements EnrollmentManagementUseCase 
   public JoinSettingsView rotate(TenantContext tenant, UUID classroomId) {
     access.requireManageable(tenant, classroomId);
     requireActive(store.lockClass(tenant, classroomId));
-    char[] alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
-    for (int attempt = 0; attempt < 10; attempt++) {
-      StringBuilder code = new StringBuilder();
-      for (int index = 0; index < 8; index++)
-        code.append(alphabet[random.nextInt(alphabet.length)]);
-      if (!store.codeExists(code.toString()))
-        return view(tenant, store.rotateCode(tenant, classroomId, code.toString()));
-    }
-    throw new JoinCodeGenerationException();
+    return view(tenant, store.rotateCode(tenant, classroomId, codes.generate(tenant)));
   }
 
   @Transactional(timeout = 5)
@@ -73,6 +65,25 @@ public class EnrollmentManagementService implements EnrollmentManagementUseCase 
     Instant now = clock.instant();
     Enrollment result =
         store.setStatus(tenant, classroomId, enrollmentId, EnrollmentStatus.REMOVED, now);
+    events.publish(tenant, result, before.status(), now);
+    return result;
+  }
+
+  @Transactional(timeout = 5)
+  public Enrollment restore(TenantContext tenant, UUID classroomId, UUID enrollmentId) {
+    access.requireManageable(tenant, classroomId);
+    JoinTarget target = store.lockClass(tenant, classroomId);
+    requireActive(target);
+    Enrollment before = store.findEnrollment(tenant, classroomId, enrollmentId);
+    if (before.status() == EnrollmentStatus.ACTIVE) return before;
+    if (students.isSuspended(before.studentId(), tenant.tenantId()))
+      throw new EnrollmentRejectedException(EnrollmentRejection.STUDENT_SUSPENDED);
+    if (!students.canRestoreClassroomEnrollment(before.studentId()))
+      throw new EnrollmentRejectedException(EnrollmentRejection.STUDENT_REQUIRED);
+    target.requireCapacity(enrollments.count(tenant.tenantId(), classroomId));
+    Instant now = clock.instant();
+    Enrollment result =
+        store.setStatus(tenant, classroomId, enrollmentId, EnrollmentStatus.ACTIVE, now);
     events.publish(tenant, result, before.status(), now);
     return result;
   }
