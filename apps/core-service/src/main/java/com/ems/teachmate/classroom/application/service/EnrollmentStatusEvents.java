@@ -44,6 +44,6 @@ class EnrollmentStatusEvents {
                 "changedBy",
                 tenant.accountId().toString(),
                 "changedAt",
-                now.toString())));
+                enrollment.statusChangedAt().toString())));
   }
 }

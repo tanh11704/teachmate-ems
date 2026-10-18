@@ -17,6 +17,7 @@ import com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository.Jpa
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -76,7 +77,8 @@ class JpaEnrollmentLifecycleStore implements EnrollmentLifecycleStore {
       Instant now) {
     EnrollmentEntity entity = enrollment(tenant, classroomId, enrollmentId);
     entity.setStatus(status);
-    entity.setStatusChangedAt(now);
+    // PostgreSQL TIMESTAMPTZ stores microseconds; keep immediate responses equal to reloads.
+    entity.setStatusChangedAt(now.truncatedTo(ChronoUnit.MICROS));
     entity.setStatusChangedBy(tenant.accountId());
     return mapper.toDomain(enrollments.saveAndFlush(entity));
   }

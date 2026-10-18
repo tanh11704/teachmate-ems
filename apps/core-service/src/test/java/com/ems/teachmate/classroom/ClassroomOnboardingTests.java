@@ -8,19 +8,27 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.Builder;
 import java.net.http.HttpResponse;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@Import(TestcontainersConfiguration.class)
+@Import({
+  TestcontainersConfiguration.class,
+  ClassroomOnboardingTests.NanosecondClockConfiguration.class
+})
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ClassroomOnboardingTests {
@@ -660,6 +668,16 @@ class ClassroomOnboardingTests {
     assertThat(rejoined.path("joinedAt")).isEqualTo(original.path("joinedAt"));
     assertThat(rejoined.path("status").asString()).isEqualTo("ACTIVE");
     assertThat(original.path("statusChangedAt").isNull()).isTrue();
+    assertThat(
+            java.time.Instant.parse(rejoined.path("statusChangedAt").asString()).getNano() % 1_000)
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT payload::jsonb->'payload'->>'changedAt' FROM platform.domain_event_outbox WHERE event_type='classroom.enrollment.status.changed' AND payload::jsonb->'payload'->>'enrollmentId'=? AND payload::jsonb->'payload'->>'status'='ACTIVE'",
+                String.class,
+                enrollmentId))
+        .isEqualTo(rejoined.path("statusChangedAt").asString());
+
     assertThat(rejoined.path("statusChangedAt").asString()).isNotBlank();
     assertThat(java.time.Instant.parse(rejoined.path("statusChangedAt").asString()))
         .isAfter(java.time.Instant.parse(original.path("joinedAt").asString()));
@@ -999,6 +1017,17 @@ class ClassroomOnboardingTests {
             .header("X-Tenant-Id", tenantId)
             .method("PATCH", HttpRequest.BodyPublishers.ofString(body));
     return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  @TestConfiguration(proxyBeanMethods = false)
+  static class NanosecondClockConfiguration {
+    @Bean
+    @Primary
+    Clock nanosecondClock() {
+      // Exercise Linux-like precision even on platforms whose system clock only has microseconds.
+      return Clock.offset(
+          Clock.tick(Clock.systemUTC(), Duration.ofNanos(1_000)), Duration.ofNanos(198));
+    }
   }
 
   private record Session(String token, String tenantId) {}
