@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.9.0
+  version: 0.10.0
   description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
@@ -922,13 +922,6 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
-  /assessments:
-    parameters: *correlationParams
-    post:
-      operationId: createAssessment
-      summary: Create assessment
-      parameters: *idempotency
-      responses: *createdResponses
   /attempts/{attemptId}/submit:
     parameters: *correlationParams
     post:
@@ -1037,6 +1030,201 @@ paths:
       summary: Send guardian-led teacher contact request
       parameters: *idempotency
       responses: *createdResponses
+  /assessments:
+    parameters:
+      - &assessmentCorrelation
+        $ref: "#/components/parameters/CorrelationId"
+      - &assessmentTenant
+        $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listAssessments
+      summary: List assessment drafts in the active workspace
+      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW; ASSESSMENT_READ alone
+        (granted to learners) is not enough to read configuration. Ordered by title,
+        then id; nextCursor continues after the last item.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Thành công
+          headers: &assessmentHeaders
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentPage"
+        "400": &assessmentProblem
+          $ref: "#/components/responses/Problem"
+        "401": *assessmentProblem
+        "403": *assessmentProblem
+        "404": *assessmentProblem
+        "409": *assessmentProblem
+        "422": *assessmentProblem
+        default: *assessmentProblem
+    post:
+      operationId: createAssessment
+      summary: Create assessment
+      parameters: *idempotency
+      responses: *createdResponses
+  /assessments/{assessmentId}:
+    parameters:
+      - *assessmentCorrelation
+      - *assessmentTenant
+      - &assessmentIdParam
+        name: assessmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getAssessment
+      summary: Read the current assessment policy
+      responses:
+        "200":
+          description: Thành công
+          headers: *assessmentHeaders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Assessment"
+        "400": *assessmentProblem
+        "401": *assessmentProblem
+        "403": *assessmentProblem
+        "404": *assessmentProblem
+        "409": *assessmentProblem
+        "422": *assessmentProblem
+        default: *assessmentProblem
+    put:
+      operationId: configureAssessmentPolicy
+      summary: Create a draft or append and attach an immutable policy version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfigureAssessmentPolicyRequest"
+      responses:
+        "200":
+          description: Phiên bản mới được gắn, hoặc replay giống hệt trả phiên bản hiện tại
+          headers: *assessmentHeaders
+          content: &configuredAssessmentContent
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConfiguredAssessment"
+        "201":
+          description: Đề nháp được tạo với phiên bản 1
+          headers: *assessmentHeaders
+          content: *configuredAssessmentContent
+        "400": *assessmentProblem
+        "401": *assessmentProblem
+        "403": *assessmentProblem
+        "404": *assessmentProblem
+        "409": *assessmentProblem
+        "422": *assessmentProblem
+        default: *assessmentProblem
+      description: expectedVersion=0 creates a draft (201). Existing drafts require
+        their current version (200). An identical immediate PUT replay, including
+        one racing the creating request, returns the same version (200). Stale or
+        conflicting requests return 409; IDs of other workspaces return 404 and are
+        never overwritten. Warnings never block saving a draft.
+  /assessments/policy-previews:
+    parameters:
+      - *assessmentCorrelation
+      - *assessmentTenant
+      - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      operationId: previewAssessmentPolicy
+      summary: Validate and preview a policy against server time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssessmentPolicy"
+      responses:
+        "200":
+          description: Thành công
+          headers: *assessmentHeaders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentPolicyPreview"
+        "400": *assessmentProblem
+        "401": *assessmentProblem
+        "403": *assessmentProblem
+        "404": *assessmentProblem
+        "409": *assessmentProblem
+        "422": *assessmentProblem
+        default: *assessmentProblem
+      description: Read-only preview; the idempotency header is accepted for REST
+        conventions. No attempt or snapshot is created.
+  /assessments/{assessmentId}/policy-versions/{version}:
+    parameters:
+      - *assessmentCorrelation
+      - *assessmentTenant
+      - *assessmentIdParam
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      operationId: getAssessmentPolicyVersion
+      summary: Read an immutable historical policy snapshot
+      responses:
+        "200":
+          description: Thành công
+          headers: *assessmentHeaders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentPolicySnapshot"
+        "400": *assessmentProblem
+        "401": *assessmentProblem
+        "403": *assessmentProblem
+        "404": *assessmentProblem
+        "409": *assessmentProblem
+        "422": *assessmentProblem
+        default: *assessmentProblem
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1091,6 +1279,178 @@ components:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    AssessmentPolicy:
+      type: object
+      required:
+        - durationSeconds
+        - maxAttempts
+        - feedbackReleaseMode
+        - feedbackDetailLevel
+        - shuffleQuestions
+        - shuffleAnswers
+        - opensAt
+        - closesAt
+        - reconnectGraceSeconds
+      properties:
+        durationSeconds:
+          type: integer
+          minimum: 1
+          maximum: 604800
+        maxAttempts:
+          type: integer
+          minimum: 1
+          maximum: 100
+        feedbackReleaseMode:
+          type: string
+          enum:
+            - AFTER_WINDOW_CLOSE
+            - AFTER_FINAL_SUBMISSION
+            - MANUAL_RELEASE
+        feedbackDetailLevel:
+          type: string
+          enum:
+            - SCORE_ONLY
+            - SCORE_AND_CORRECTNESS
+            - FULL_EXPLANATION
+        shuffleQuestions:
+          type: boolean
+        shuffleAnswers:
+          type: boolean
+        opensAt: &policyInstant
+          type: string
+          format: date-time
+        closesAt: *policyInstant
+        reconnectGraceSeconds:
+          type: integer
+          minimum: 0
+          maximum: 604800
+      description: UTC instants; closesAt must be later than opensAt. Deadline is
+        min(start + duration, closesAt); reconnect cannot extend it. Submission is
+        accepted when the server receivedAt <= deadline (D01). Feedback requires
+        a final submission and completed grading; the release mode decides when and
+        the detail level decides how much is shown (D07).
+    ConfigureAssessmentPolicyRequest:
+      type: object
+      required:
+        - title
+        - expectedVersion
+        - policy
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        expectedVersion:
+          type: integer
+          minimum: 0
+        policy:
+          $ref: "#/components/schemas/AssessmentPolicy"
+    AssessmentPolicySnapshot:
+      type: object
+      required:
+        - assessmentId
+        - workspaceId
+        - version
+        - policy
+        - createdBy
+        - createdAt
+      properties:
+        assessmentId: &policyUuid
+          type: string
+          format: uuid
+        workspaceId: *policyUuid
+        version:
+          type: integer
+          minimum: 1
+        policy:
+          $ref: "#/components/schemas/AssessmentPolicy"
+        createdBy: *policyUuid
+        createdAt: *policyInstant
+    Assessment:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - title
+        - policySnapshot
+      properties:
+        id: *policyUuid
+        workspaceId: *policyUuid
+        title:
+          type: string
+        policySnapshot:
+          $ref: "#/components/schemas/AssessmentPolicySnapshot"
+    AssessmentPage:
+      type: object
+      required:
+        - items
+        - nextCursor
+        - hasMore
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Assessment"
+        nextCursor:
+          type:
+            - string
+            - "null"
+        hasMore:
+          type: boolean
+    AssessmentPolicyWarning:
+      type: string
+      enum:
+        - WINDOW_ALREADY_CLOSED
+        - DURATION_EXCEEDS_WINDOW
+        - EARLY_FEEDBACK_WITH_RETAKES
+    ConfiguredAssessment:
+      allOf:
+        - $ref: "#/components/schemas/Assessment"
+        - type: object
+          required:
+            - warnings
+          properties:
+            warnings:
+              type: array
+              items:
+                $ref: "#/components/schemas/AssessmentPolicyWarning"
+    AssessmentPolicyPreview:
+      type: object
+      required:
+        - policy
+        - serverTime
+        - availabilityStatus
+        - canStartNow
+        - hypotheticalStartAt
+        - hypotheticalDeadlineAt
+        - latestFullDurationStartAt
+        - warnings
+      properties:
+        policy:
+          $ref: "#/components/schemas/AssessmentPolicy"
+        serverTime: *policyInstant
+        availabilityStatus:
+          type: string
+          enum:
+            - NOT_OPEN_YET
+            - OPEN
+            - CLOSED
+        canStartNow:
+          type: boolean
+        hypotheticalStartAt: &nullablePolicyInstant
+          type:
+            - string
+            - "null"
+          format: date-time
+        hypotheticalDeadlineAt: *nullablePolicyInstant
+        latestFullDurationStartAt: *nullablePolicyInstant
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssessmentPolicyWarning"
+      description: Hypothetical values describe an attempt started now (OPEN) or at
+        opensAt (NOT_OPEN_YET); they are null when CLOSED. They are not the
+        deadline of a real attempt.
     ApiMeta:
       type: object
       additionalProperties: false

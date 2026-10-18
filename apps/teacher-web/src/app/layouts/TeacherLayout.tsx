@@ -125,6 +125,7 @@ function TeacherNavigation({
   const links = [
     { label: "Tổng quan", to: "/", end: true },
     { label: "Lớp học", to: "/classrooms" },
+    { label: "Bài đánh giá", to: "/assessments" },
     { label: "Tổ chức", to: "/organization" },
     ...(canReadMembers ? [{ label: "Thành viên", to: "/members" }] : []),
     ...(canReadQuestions ? [{ label: "Ngân hàng câu hỏi", to: "/questions" }] : []),
@@ -151,7 +152,7 @@ function TeacherNavigation({
             {link.label}
           </NavLink>
         ))}
-        {["Bài đánh giá", "Báo cáo"].map((item) => (
+        {["Báo cáo"].map((item) => (
           <span className="text-muted rounded-lg px-4 py-3 text-[15px]" key={item}>
             {item}
           </span>

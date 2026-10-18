@@ -522,3 +522,129 @@ cases:
       status: 200
       mediaType: image/png
       body: "{{PNG_BINARY}}"
+  - name: listAssessments successful example
+    operationId: listAssessments
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentPolicyController.java
+      symbol: "@GetMapping"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data:
+          items:
+            - &a1
+              id: 11111111-1111-4111-8111-111111111111
+              workspaceId: 22222222-2222-4222-8222-222222222222
+              title: Đề Toán
+              policySnapshot: &a3
+                assessmentId: 11111111-1111-4111-8111-111111111111
+                workspaceId: 22222222-2222-4222-8222-222222222222
+                version: 1
+                policy: &a2
+                  durationSeconds: 3600
+                  maxAttempts: 2
+                  feedbackReleaseMode: AFTER_WINDOW_CLOSE
+                  feedbackDetailLevel: SCORE_AND_CORRECTNESS
+                  shuffleQuestions: true
+                  shuffleAnswers: false
+                  opensAt: 2026-10-17T01:00:00Z
+                  closesAt: 2026-10-17T03:00:00Z
+                  reconnectGraceSeconds: 60
+                createdBy: 33333333-3333-4333-8333-333333333333
+                createdAt: 2026-10-17T00:00:00Z
+          nextCursor: null
+          hasMore: false
+        meta:
+          timestamp: 2026-10-17T01:00:00Z
+          correlationId: contract-policy
+  - name: getAssessment successful example
+    operationId: getAssessment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentPolicyController.java
+      symbol: '@GetMapping("/{assessmentId}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data: *a1
+        meta:
+          timestamp: 2026-10-17T01:00:00Z
+          correlationId: contract-policy
+  - name: configureAssessmentPolicy successful example
+    operationId: configureAssessmentPolicy
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentPolicyController.java
+      symbol: '@PutMapping("/{assessmentId}")'
+    request:
+      mediaType: application/json
+      body:
+        title: Đề Toán
+        expectedVersion: 0
+        policy: *a2
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          title: Đề Toán
+          policySnapshot: *a3
+          warnings:
+            - WINDOW_ALREADY_CLOSED
+        meta:
+          timestamp: 2026-10-17T01:00:00Z
+          correlationId: contract-policy
+  - name: previewAssessmentPolicy successful example
+    operationId: previewAssessmentPolicy
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentPolicyController.java
+      symbol: '@PostMapping("/policy-previews")'
+    request:
+      mediaType: application/json
+      body: *a2
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data:
+          policy: *a2
+          serverTime: 2026-10-16T01:00:00Z
+          availabilityStatus: NOT_OPEN_YET
+          canStartNow: false
+          hypotheticalStartAt: 2026-10-17T01:00:00Z
+          hypotheticalDeadlineAt: 2026-10-17T02:00:00Z
+          latestFullDurationStartAt: 2026-10-17T02:00:00Z
+          warnings: []
+        meta:
+          timestamp: 2026-10-17T01:00:00Z
+          correlationId: contract-policy
+  - name: getAssessmentPolicyVersion successful example
+    operationId: getAssessmentPolicyVersion
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentPolicyController.java
+      symbol: '@GetMapping("/{assessmentId}/policy-versions/{version}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data: *a3
+        meta:
+          timestamp: 2026-10-17T01:00:00Z
+          correlationId: contract-policy
