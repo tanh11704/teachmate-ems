@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { JoinControls } from "./JoinControls";
+import { Roster } from "./Roster";
 import { motion } from "framer-motion";
 import {
   archiveClassroom,
@@ -10,6 +12,7 @@ import {
   type Classroom,
 } from "./api";
 
+const studentWebUrl = import.meta.env.VITE_STUDENT_WEB_URL ?? "http://localhost:5174";
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
 export function TeacherClassrooms() {
@@ -200,6 +203,16 @@ export function TeacherClassrooms() {
                     <p className="mt-1 font-mono text-lg font-bold tracking-[.18em]">
                       {classroom.joinCode}
                     </p>
+                    {classroom.status === "ACTIVE" && (
+                      <a
+                        className="text-brand mt-2 inline-block text-sm"
+                        href={`${studentWebUrl}/classrooms?code=${encodeURIComponent(classroom.joinCode)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Liên kết mời học sinh
+                      </a>
+                    )}
                   </div>
                   {canManage && (
                     <div
@@ -235,6 +248,19 @@ export function TeacherClassrooms() {
                       )}
                     </div>
                   )}
+                  {canManage && classroom.status === "ACTIVE" && (
+                    <JoinControls
+                      session={session}
+                      tenantId={workspace.workspaceId}
+                      classroomId={classroom.id}
+                      onCodeChange={(code) => replaceClassroom({ ...classroom, joinCode: code })}
+                    />
+                  )}
+                  <Roster
+                    session={session}
+                    tenantId={workspace.workspaceId}
+                    classroomId={classroom.id}
+                  />
                 </motion.article>
               ))}
             </div>

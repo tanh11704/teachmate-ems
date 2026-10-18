@@ -1,6 +1,6 @@
 import type { LoginSession } from "@teachmate/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { archiveClassroom, cloneClassroom, updateClassroom } from "./api";
+import { archiveClassroom, cloneClassroom, updateClassroom, listClassroomEnrollments } from "./api";
 
 const session: LoginSession = {
   accessToken: "test-access-token",
@@ -96,4 +96,97 @@ describe("classroom lifecycle API", () => {
       ...(body ? { body } : {}),
     });
   });
+});
+
+it("loads the teacher roster with the selected workspace and propagates access denial", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockImplementationOnce(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: { items: [], page: 0, size: 20, totalItems: 0, totalPages: 0, hasNext: false },
+          }),
+          {
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      ),
+    )
+    .mockImplementationOnce(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            code: "CLASSROOM_ACCESS_DENIED",
+            detail: "Bạn không có quyền xem danh sách lớp.",
+          }),
+          { status: 403, headers: { "Content-Type": "application/problem+json" } },
+        ),
+      ),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(
+    listClassroomEnrollments("http://localhost:8080", session, "workspace-1", "classroom-1"),
+  ).resolves.toMatchObject({ items: [], page: 0, totalItems: 0 });
+  expect(fetchMock).toHaveBeenCalledWith(
+    "http://localhost:8080/api/v1/classrooms/classroom-1/enrollments?page=0&size=20",
+    { headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" } },
+  );
+  await expect(
+    listClassroomEnrollments("http://localhost:8080", session, "workspace-1", "classroom-1"),
+  ).rejects.toThrow("Bạn không có quyền xem danh sách lớp.");
+});
+
+it("updates join conditions without a consent field and scopes rotation/removal to the teacher workspace", async () => {
+  const api = await import("./api");
+  const fetchMock = vi.fn().mockImplementation(() =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            classroomId: "classroom-1",
+            joinCode: "ABCD2345",
+            capacity: 30,
+            joinCodeExpiresAt: null,
+          },
+        }),
+        { headers: { "Content-Type": "application/json" } },
+      ),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  await api.configureJoin("http://localhost:8080", session, "workspace-1", "classroom-1", {
+    capacity: 30,
+    joinCodeExpiresAt: null,
+  });
+  await api.rotateJoinCode("http://localhost:8080", session, "workspace-1", "classroom-1");
+  await api.removeStudent(
+    "http://localhost:8080",
+    session,
+    "workspace-1",
+    "classroom-1",
+    "enrollment-1",
+  );
+  await api.restoreStudent(
+    "http://localhost:8080",
+    session,
+    "workspace-1",
+    "classroom-1",
+    "enrollment-1",
+  );
+  expect(fetchMock.mock.calls[3][0]).toBe(
+    "http://localhost:8080/api/v1/classrooms/classroom-1/enrollments/enrollment-1/restore",
+  );
+  const request = fetchMock.mock.calls[0][1] as RequestInit;
+  expect(request.method).toBe("PUT");
+  expect(JSON.parse(String(request.body))).toEqual({ capacity: 30, joinCodeExpiresAt: null });
+  expect(request.headers).toMatchObject({ "X-Tenant-Id": "workspace-1" });
+  expect(fetchMock.mock.calls[1][0]).toBe(
+    "http://localhost:8080/api/v1/classrooms/classroom-1/join-code/rotate",
+  );
+  expect(fetchMock.mock.calls[2][0]).toBe(
+    "http://localhost:8080/api/v1/classrooms/classroom-1/enrollments/enrollment-1/remove",
+  );
 });

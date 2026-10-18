@@ -25,6 +25,14 @@ const publicPaths = new Set([
   "GET /media/{mediaId}/content",
 ]);
 const idempotencyExceptions = new Set([
+  // Preview is read-only; join uses a unique student/class enrollment, without header-keyed replay.
+  "POST /classrooms/join-preview",
+  "POST /classrooms/join",
+  // Controls are state-idempotent. Rotation intentionally issues a new code on every call.
+  "POST /classrooms/{classroomId}/join-code/rotate",
+  "POST /classrooms/{classroomId}/enrollments/{enrollmentId}/remove",
+  "POST /classrooms/{classroomId}/enrollments/{enrollmentId}/restore",
+  "POST /classrooms/my-enrollments/{enrollmentId}/withdraw",
   "POST /auth/login",
   "POST /auth/register",
   "POST /auth/google",

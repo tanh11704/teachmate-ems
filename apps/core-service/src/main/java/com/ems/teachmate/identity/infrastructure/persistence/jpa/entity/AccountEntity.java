@@ -24,6 +24,9 @@ public class AccountEntity {
   @Column(nullable = false, unique = true, length = 254)
   String email;
 
+  @Column(name = "display_name", length = 100)
+  String displayName;
+
   @Column(name = "password_hash", length = 255)
   String passwordHash;
 

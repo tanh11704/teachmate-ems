@@ -16,12 +16,15 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [System architecture](architecture/system-architecture.md)
 - [Data, event and API design](architecture/data-event-api.md)
 - [Architecture decision records](adr/)
+- [Enrollment access across workspaces](adr/0007-classroom-enrollment-access.md)
+- [Account anonymization strategy (proposed)](adr/0008-account-anonymization-strategy.md)
 
 ## Engineering
 
 - [Role-based access control](engineering/role-based-access-control.md)
 - [Refresh token rotation](engineering/refresh-token-rotation.md)
 - [Teacher personal workspace](engineering/teacher-personal-workspace.md)
+- [Classroom enrollment](engineering/classroom-enrollment.md)
 - [Tenant context and isolation](engineering/tenant-context-and-isolation.md)
 - [API protection controls](engineering/api-protection-controls.md)
 - [Organization profile](engineering/organization-profile.md)

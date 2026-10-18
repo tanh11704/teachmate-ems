@@ -6,6 +6,7 @@ import java.util.UUID;
 public record Account(
     UUID id,
     String email,
+    String displayName,
     String passwordHash,
     String googleSubject,
     UUID avatarMediaId,

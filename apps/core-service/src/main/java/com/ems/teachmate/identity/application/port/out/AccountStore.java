@@ -1,7 +1,10 @@
 package com.ems.teachmate.identity.application.port.out;
 
 import com.ems.teachmate.identity.domain.model.Account;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 public interface AccountStore {
   Optional<Account> findByEmail(String email);
@@ -9,6 +12,8 @@ public interface AccountStore {
   Optional<Account> findByGoogleSubject(String subject);
 
   Optional<Account> findById(java.util.UUID id);
+
+  List<Account> findAllById(Collection<UUID> ids);
 
   Account create(Account account);
 

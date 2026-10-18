@@ -9,10 +9,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Set;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
@@ -48,10 +52,24 @@ public class RateLimitFilter extends OncePerRequestFilter {
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
-    boolean authentication = request.getRequestURI().startsWith(apiPrefix + "/auth/");
+    boolean authentication =
+        "POST".equals(request.getMethod())
+            && Set.of(
+                    apiPrefix + "/auth/login",
+                    apiPrefix + "/auth/register",
+                    apiPrefix + "/auth/google",
+                    apiPrefix + "/auth/token",
+                    apiPrefix + "/auth/refresh",
+                    apiPrefix + "/auth/logout")
+                .contains(request.getRequestURI());
     String group = authentication ? "auth" : "api";
     int capacity = authentication ? authCapacity : generalCapacity;
-    Decision decision = limiter.acquire(group + ":" + request.getRemoteAddr(), capacity, window);
+    Authentication principal = SecurityContextHolder.getContext().getAuthentication();
+    String subject =
+        !authentication && principal instanceof JwtAuthenticationToken jwt
+            ? "account:" + jwt.getToken().getSubject()
+            : "ip:" + request.getRemoteAddr();
+    Decision decision = limiter.acquire(group + ":" + subject, capacity, window);
     response.setHeader("X-RateLimit-Limit", Integer.toString(capacity));
     if (decision.allowed()) {
       chain.doFilter(request, response);

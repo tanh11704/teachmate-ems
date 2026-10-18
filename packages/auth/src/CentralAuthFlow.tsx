@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { callbackDestination } from "./callbackNavigation";
 import { useAuthSession } from "./AuthContext";
 
 export function CentralAuthRedirect({
@@ -12,7 +13,7 @@ export function CentralAuthRedirect({
   return <p className="p-8">Đang chuyển đến ExamTwin Identity…</p>;
 }
 
-export function AuthorizationCallback() {
+export function AuthorizationCallback({ redirectTo = "/" }: { redirectTo?: string }) {
   const auth = useAuthSession();
   const started = useRef(false);
   const [error, setError] = useState("");
@@ -27,11 +28,11 @@ export function AuthorizationCallback() {
     }
     auth
       .completeAuthorization(code, `${window.location.origin}/auth/callback`)
-      .then(() => window.location.replace("/"))
+      .then(() => window.location.replace(callbackDestination(redirectTo, window.location.origin)))
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : "Không thể đăng nhập."),
       );
-  }, [auth]);
+  }, [auth, redirectTo]);
 
   return <p className={error ? "text-danger p-8" : "p-8"}>{error || "Đang hoàn tất đăng nhập…"}</p>;
 }

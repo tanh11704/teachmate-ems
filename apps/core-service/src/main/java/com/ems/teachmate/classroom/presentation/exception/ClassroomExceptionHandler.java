@@ -3,20 +3,55 @@ package com.ems.teachmate.classroom.presentation.exception;
 import com.ems.teachmate.classroom.domain.exception.ArchivedClassroomModificationException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomAccessDeniedException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
+import com.ems.teachmate.classroom.domain.exception.EnrollmentRejectedException;
 import com.ems.teachmate.classroom.domain.exception.JoinCodeGenerationException;
 import com.ems.teachmate.classroom.domain.exception.TeacherWorkspaceAccessDeniedException;
 import com.ems.teachmate.classroom.presentation.controller.ClassroomController;
+import com.ems.teachmate.classroom.presentation.controller.EnrollmentController;
+import com.ems.teachmate.classroom.presentation.controller.EnrollmentControlsController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
-@RestControllerAdvice(assignableTypes = ClassroomController.class)
+@RestControllerAdvice(
+    assignableTypes = {
+      ClassroomController.class,
+      EnrollmentController.class,
+      EnrollmentControlsController.class
+    })
 class ClassroomExceptionHandler {
+  @ExceptionHandler({PessimisticLockingFailureException.class, QueryTimeoutException.class})
+  ResponseEntity<ProblemDetail> joinBusy(Exception exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "CLASSROOM_JOIN_BUSY",
+        "Lớp học đang bận",
+        "Lớp học đang xử lý yêu cầu khác. Vui lòng thử tham gia lại sau ít giây.",
+        response);
+  }
+
+  @ExceptionHandler(EnrollmentRejectedException.class)
+  ResponseEntity<ProblemDetail> enrollmentRejected(
+      EnrollmentRejectedException exception, HttpServletResponse response) {
+    HttpStatus status =
+        switch (exception.reason()) {
+          case STUDENT_REQUIRED, STUDENT_SUSPENDED -> HttpStatus.FORBIDDEN;
+          case INVALID_CODE -> HttpStatus.NOT_FOUND;
+          case CLASSROOM_ARCHIVED, CLASSROOM_FULL, ENROLLMENT_INACTIVE, CAPACITY_TOO_SMALL ->
+              HttpStatus.CONFLICT;
+        };
+    return problem(
+        status, exception.code(), "Không thể tham gia lớp", exception.getMessage(), response);
+  }
+
   @ExceptionHandler(ArchivedClassroomModificationException.class)
   ResponseEntity<ProblemDetail> archivedModification(
       ArchivedClassroomModificationException exception, HttpServletResponse response) {
@@ -72,6 +107,31 @@ class ClassroomExceptionHandler {
         response);
   }
 
+  @ExceptionHandler(HandlerMethodValidationException.class)
+  ResponseEntity<ProblemDetail> queryValidation(
+      HandlerMethodValidationException exception, HttpServletResponse response) {
+    ResponseEntity<ProblemDetail> result =
+        problem(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "VALIDATION_ERROR",
+            "Dữ liệu lớp học không hợp lệ",
+            "Vui lòng kiểm tra số trang và kích thước trang.",
+            response);
+    result
+        .getBody()
+        .setProperty(
+            "errors",
+            exception.getParameterValidationResults().stream()
+                .map(
+                    error ->
+                        new FieldViolation(
+                            "/" + error.getMethodParameter().getParameterName(),
+                            "INVALID_VALUE",
+                            "Giá trị không hợp lệ."))
+                .toList());
+    return result;
+  }
+
   @ExceptionHandler(MethodArgumentNotValidException.class)
   ResponseEntity<ProblemDetail> validation(
       MethodArgumentNotValidException exception, HttpServletResponse response) {
@@ -80,7 +140,7 @@ class ClassroomExceptionHandler {
             HttpStatus.UNPROCESSABLE_CONTENT,
             "VALIDATION_ERROR",
             "Dữ liệu lớp học không hợp lệ",
-            "Vui lòng nhập tên lớp, môn học và kiểm tra độ dài dữ liệu.",
+            "Vui lòng kiểm tra thông tin lớp học và mã tham gia.",
             response);
     result
         .getBody()

@@ -522,6 +522,273 @@ cases:
       status: 200
       mediaType: image/png
       body: "{{PNG_BINARY}}"
+
+  - name: previewClassroomJoin succeeds
+    operationId: previewClassroomJoin
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentController.java
+      symbol: '@PostMapping("/join-preview")'
+    request:
+      mediaType: application/json
+      body: { code: ABCD2345 }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            classroomId: 33333333-3333-4333-8333-333333333333,
+            name: Toán 12A1,
+            subject: Toán,
+            gradeLevel: null,
+          }
+        meta: *meta
+
+  - name: joinClassroom succeeds
+    operationId: joinClassroom
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentController.java
+      symbol: '@PostMapping("/join")'
+    request:
+      mediaType: application/json
+      body: { code: ABCD2345, classroomId: 33333333-3333-4333-8333-333333333333 }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          &enrollment {
+            id: 44444444-4444-4444-8444-444444444444,
+            classroomId: 33333333-3333-4333-8333-333333333333,
+            studentId: 55555555-5555-4555-8555-555555555555,
+            status: ACTIVE,
+            joinedAt: "2026-10-17T08:00:00Z",
+          }
+        meta: *meta
+
+  - name: listClassroomEnrollments succeeds
+    operationId: listClassroomEnrollments
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentController.java
+      symbol: '@GetMapping("/{classroomId}/enrollments")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          items:
+            - id: 44444444-4444-4444-8444-444444444444
+              classroomId: 33333333-3333-4333-8333-333333333333
+              studentId: 55555555-5555-4555-8555-555555555555
+              studentDisplayName: Nguyễn Minh An
+              studentMaskedEmail: ng***@example.test
+              studentEmail: null
+              status: ACTIVE
+              joinedAt: 2026-10-17T08:00:00Z
+              statusChangedAt: 2026-12-01T00:00:00Z
+          page: 0
+          size: 20
+          totalItems: 1
+          totalPages: 1
+          hasNext: false
+        meta: *meta
+  - name: getClassroomJoinSettings succeeds
+    operationId: getClassroomJoinSettings
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@GetMapping("/{classroomId}/join-settings")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          classroomId: 33333333-3333-4333-8333-333333333333
+          joinCode: ABCD2345
+          capacity: 30
+          joinCodeExpiresAt: null
+  - name: configureClassroomJoin succeeds
+    operationId: configureClassroomJoin
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@PutMapping("/{classroomId}/join-settings")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          classroomId: 33333333-3333-4333-8333-333333333333
+          joinCode: ABCD2345
+          capacity: 30
+          joinCodeExpiresAt: null
+    request:
+      mediaType: application/json
+      body:
+        capacity: 30
+        joinCodeExpiresAt: null
+  - name: rotateClassroomJoinCode succeeds
+    operationId: rotateClassroomJoinCode
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@PostMapping("/{classroomId}/join-code/rotate")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          classroomId: 33333333-3333-4333-8333-333333333333
+          joinCode: ABCD2345
+          capacity: 30
+          joinCodeExpiresAt: null
+  - name: removeClassroomStudent succeeds
+    operationId: removeClassroomStudent
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@PostMapping("/{classroomId}/enrollments/{enrollmentId}/remove")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          id: 44444444-4444-4444-8444-444444444444
+          classroomId: 33333333-3333-4333-8333-333333333333
+          studentId: 55555555-5555-4555-8555-555555555555
+          status: REMOVED
+          joinedAt: 2026-10-18T00:00:00Z
+  - name: listMyClassroomEnrollments succeeds
+    operationId: listMyClassroomEnrollments
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@GetMapping("/my-enrollments")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          items: []
+          page: 0
+          size: 20
+          totalItems: 0
+          totalPages: 0
+          hasNext: false
+  - name: withdrawClassroomEnrollment succeeds
+    operationId: withdrawClassroomEnrollment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@PostMapping("/my-enrollments/{enrollmentId}/withdraw")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          id: 44444444-4444-4444-8444-444444444444
+          classroomId: 33333333-3333-4333-8333-333333333333
+          studentId: 55555555-5555-4555-8555-555555555555
+          status: WITHDRAWN
+          joinedAt: 2026-10-18T00:00:00Z
+
+  - name: restoreClassroomStudent succeeds
+    operationId: restoreClassroomStudent
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@PostMapping("/{classroomId}/enrollments/{enrollmentId}/restore")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          id: 44444444-4444-4444-8444-444444444444
+          classroomId: 33333333-3333-4333-8333-333333333333
+          studentId: 55555555-5555-4555-8555-555555555555
+          status: ACTIVE
+          statusChangedAt: 2026-12-01T00:00:00Z
+          joinedAt: 2026-10-18T00:00:00Z
+  - name: updateAccountDisplayName succeeds
+    operationId: updateAccountDisplayName
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/AuthController.java
+      symbol: '@PutMapping("/me/display-name")'
+    request:
+      mediaType: application/json
+      body:
+        displayName: Nguyễn Minh An
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-display-name
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          email: teacher@example.test
+          avatarUrl: /profile-defaults/account-avatar.svg
+          memberships:
+            - workspaceId: 22222222-2222-4222-8222-222222222222
+              workspaceName: Không gian cá nhân
+              workspaceType: PERSONAL
+              roles:
+                - TEACHER
+              portals:
+                - EDUCATOR
+              permissions:
+                - ACCOUNT_READ
+                - CLASSROOM_MANAGE
+          displayName: Nguyễn Minh An
+
   - name: listAssessments successful example
     operationId: listAssessments
     implementation:
@@ -536,15 +803,15 @@ cases:
         message: Thành công.
         data:
           items:
-            - &a1
+            - &assessmentExample1
               id: 11111111-1111-4111-8111-111111111111
               workspaceId: 22222222-2222-4222-8222-222222222222
               title: Đề Toán
-              policySnapshot: &a3
+              policySnapshot: &assessmentExample3
                 assessmentId: 11111111-1111-4111-8111-111111111111
                 workspaceId: 22222222-2222-4222-8222-222222222222
                 version: 1
-                policy: &a2
+                policy: &assessmentExample2
                   durationSeconds: 3600
                   maxAttempts: 2
                   feedbackReleaseMode: AFTER_WINDOW_CLOSE
@@ -573,7 +840,7 @@ cases:
         success: true
         code: SUCCESS
         message: Thành công.
-        data: *a1
+        data: *assessmentExample1
         meta:
           timestamp: 2026-10-17T01:00:00Z
           correlationId: contract-policy
@@ -587,7 +854,7 @@ cases:
       body:
         title: Đề Toán
         expectedVersion: 0
-        policy: *a2
+        policy: *assessmentExample2
     response:
       status: 201
       mediaType: application/json
@@ -599,7 +866,7 @@ cases:
           id: 11111111-1111-4111-8111-111111111111
           workspaceId: 22222222-2222-4222-8222-222222222222
           title: Đề Toán
-          policySnapshot: *a3
+          policySnapshot: *assessmentExample3
           warnings:
             - WINDOW_ALREADY_CLOSED
         meta:
@@ -612,7 +879,7 @@ cases:
       symbol: '@PostMapping("/policy-previews")'
     request:
       mediaType: application/json
-      body: *a2
+      body: *assessmentExample2
     response:
       status: 200
       mediaType: application/json
@@ -621,7 +888,7 @@ cases:
         code: SUCCESS
         message: Thành công.
         data:
-          policy: *a2
+          policy: *assessmentExample2
           serverTime: 2026-10-16T01:00:00Z
           availabilityStatus: NOT_OPEN_YET
           canStartNow: false
@@ -644,7 +911,7 @@ cases:
         success: true
         code: SUCCESS
         message: Thành công.
-        data: *a3
+        data: *assessmentExample3
         meta:
           timestamp: 2026-10-17T01:00:00Z
           correlationId: contract-policy

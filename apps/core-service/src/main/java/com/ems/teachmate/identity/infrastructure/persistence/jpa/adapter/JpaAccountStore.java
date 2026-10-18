@@ -5,6 +5,8 @@ import com.ems.teachmate.identity.domain.exception.DuplicateAccountException;
 import com.ems.teachmate.identity.domain.model.Account;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.mapper.AccountMapper;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaAccountRepository;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,11 @@ class JpaAccountStore implements AccountStore {
   @Override
   public Optional<Account> findByGoogleSubject(String subject) {
     return repository.findByGoogleSubject(subject).map(mapper::toDomain);
+  }
+
+  @Override
+  public List<Account> findAllById(Collection<UUID> ids) {
+    return repository.findAllById(ids).stream().map(mapper::toDomain).toList();
   }
 
   @Override

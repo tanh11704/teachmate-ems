@@ -139,7 +139,7 @@ class SecurityConfiguration {
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(authoritiesConverter))
                     .authenticationEntryPoint(securityProblems)
                     .accessDeniedHandler(securityProblems))
-        .addFilterBefore(
+        .addFilterAfter(
             new RateLimitFilter(
                 rateLimiter,
                 objectMapper,

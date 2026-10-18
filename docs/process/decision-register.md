@@ -33,3 +33,4 @@ Trạng thái:
 | D22 | Hạng mục P2 có chặn release không | Không chặn; PO ghi hoãn hoặc giới hạn thời gian PoC; không cam kết hoàn thiện production | PO + Scrum Master | Đề xuất | TM-125, TM-130, TM-132, TM-137 |
 | D23 | Cách đếm học sinh hoạt động để tính phí | Đếm học sinh đang ghi danh khác nhau theo workspace / chu kỳ; chốt quy tắc vào / rời giữa chu kỳ | PO + Backend | Đề xuất | TM-107, TM-108 |
 | D24 | Thu hồi quyền khi JWT chưa hết hạn | Ứng dụng kiểm tra membership đang active ở mỗi request; không chỉ tin claim cũ | Tech Lead | Đã chấp nhận | TM-34, TM-41, TM-109 |
+| D25 | Consent trong luồng join TM-37 | Bỏ consent khỏi classroom join; chỉ kiểm tra điều kiện lớp và quyền/membership. Parent modules TM-35/TM-102 chỉ đọc dữ liệu con theo quyền riêng, không chặn hành vi lớp. | Chỉ dẫn người dùng 18/10/2026 | Đã chấp nhận theo chỉ dẫn | TM-37, TM-35, TM-102 |

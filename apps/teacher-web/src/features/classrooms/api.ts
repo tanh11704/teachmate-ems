@@ -104,3 +104,116 @@ function mutateClassroom(
     },
   });
 }
+
+export type ClassroomStudent = {
+  id: string;
+  studentDisplayName?: string | null;
+  studentMaskedEmail?: string | null;
+  studentEmail: string | null;
+  status: "ACTIVE" | "REMOVED" | "WITHDRAWN";
+  joinedAt: string;
+  statusChangedAt?: string | null;
+};
+export type ClassroomRosterPage = {
+  items: ClassroomStudent[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+  hasNext: boolean;
+};
+export function listClassroomEnrollments(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  page = 0,
+  size = 20,
+): Promise<ClassroomRosterPage> {
+  return requestApi<ClassroomRosterPage>(
+    baseUrl,
+    `/api/v1/classrooms/${classroomId}/enrollments?page=${page}&size=${size}`,
+    {
+      headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+    },
+  );
+}
+
+export type JoinSettings = {
+  classroomId: string;
+  joinCode: string;
+  capacity: number | null;
+  joinCodeExpiresAt: string | null;
+};
+export type JoinPolicy = Pick<JoinSettings, "capacity" | "joinCodeExpiresAt">;
+export function getJoinSettings(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+) {
+  return requestApi<JoinSettings>(baseUrl, `/api/v1/classrooms/${classroomId}/join-settings`, {
+    headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+  });
+}
+export function configureJoin(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  policy: JoinPolicy,
+) {
+  return requestApi<JoinSettings>(baseUrl, `/api/v1/classrooms/${classroomId}/join-settings`, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${session.accessToken}`,
+      "X-Tenant-Id": tenantId,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(policy),
+  });
+}
+export function rotateJoinCode(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+) {
+  return requestApi<JoinSettings>(baseUrl, `/api/v1/classrooms/${classroomId}/join-code/rotate`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+  });
+}
+export function removeStudent(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  enrollmentId: string,
+) {
+  return requestApi<unknown>(
+    baseUrl,
+    `/api/v1/classrooms/${classroomId}/enrollments/${enrollmentId}/remove`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+    },
+  );
+}
+
+export function restoreStudent(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  enrollmentId: string,
+) {
+  return requestApi<unknown>(
+    baseUrl,
+    `/api/v1/classrooms/${classroomId}/enrollments/${enrollmentId}/restore`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+    },
+  );
+}

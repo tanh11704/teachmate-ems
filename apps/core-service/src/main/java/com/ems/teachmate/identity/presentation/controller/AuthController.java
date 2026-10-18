@@ -155,5 +155,17 @@ public class AuthController {
   record AuthorizationCodeExchangeRequest(
       @NotBlank @Size(max = 128) String code, @NotBlank @Size(max = 512) String redirectUri) {}
 
+  @PutMapping("/me/display-name")
+  @PreAuthorize("hasAuthority('PERMISSION_ACCOUNT_READ')")
+  AccountView updateDisplayName(
+      @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody DisplayNameRequest request) {
+    return auth.updateDisplayName(UUID.fromString(jwt.getSubject()), request.displayName());
+  }
+
+  record DisplayNameRequest(
+      @NotBlank(message = "Vui lòng nhập tên hiển thị.")
+          @Size(max = 100, message = "Tên hiển thị tối đa 100 ký tự.")
+          String displayName) {}
+
   record AvatarRequest(UUID mediaId) {}
 }

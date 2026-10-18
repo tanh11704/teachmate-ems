@@ -46,7 +46,7 @@ display `error.message` and may map `fieldErrors` to individual inputs.
 
 ## Rate limiting
 
-The auth group and remaining API group have separate fixed-window limits per remote address:
+Credential endpoints (login, registration, Google sign-in, token exchange, refresh and logout) retain fixed-window IP limits. Other API requests use the verified JWT subject when authenticated and the remote address otherwise. The filter runs after bearer authentication; it never parses an unverified token or trusts a caller-supplied forwarding/tenant header as the account bucket key. Authenticated `/auth/me` requests use the general account bucket, so a class sharing one NAT does not share a single general quota.
 
 | Variable | Default | Meaning |
 | --- | ---: | --- |

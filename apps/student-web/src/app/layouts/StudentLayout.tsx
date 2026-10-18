@@ -24,6 +24,9 @@ export function StudentLayout() {
           >
             Hôm nay
           </NavLink>
+          <NavLink className="text-brand rounded-md px-4 py-2" to="/classrooms">
+            Lớp học
+          </NavLink>
           <span className="text-muted rounded-md px-4 py-2">Bài tập</span>
           <span className="text-muted rounded-md px-4 py-2">Tiến độ</span>
           <button

@@ -122,6 +122,7 @@ public class AuthService implements AuthUseCase {
               new Account(
                   current.id(),
                   current.email(),
+                  current.displayName(),
                   current.passwordHash(),
                   identity.subject(),
                   current.avatarMediaId(),
@@ -143,6 +144,29 @@ public class AuthService implements AuthUseCase {
 
   @Transactional
   @Override
+  public AccountView updateDisplayName(UUID accountId, String displayName) {
+    Account current =
+        accounts
+            .findById(accountId)
+            .map(AuthService::requireActive)
+            .orElseThrow(InvalidCredentialsException::new);
+    Account updated =
+        accounts.save(
+            new Account(
+                current.id(),
+                current.email(),
+                displayName.strip(),
+                current.passwordHash(),
+                current.googleSubject(),
+                current.avatarMediaId(),
+                current.status(),
+                current.createdAt(),
+                clock.instant()));
+    return accountViews.assemble(updated);
+  }
+
+  @Transactional
+  @Override
   public AccountView updateAvatar(UUID accountId, UUID mediaId) {
     Account current =
         accounts
@@ -154,6 +178,7 @@ public class AuthService implements AuthUseCase {
             new Account(
                 current.id(),
                 current.email(),
+                current.displayName(),
                 current.passwordHash(),
                 current.googleSubject(),
                 mediaId,
@@ -209,6 +234,7 @@ public class AuthService implements AuthUseCase {
             new Account(
                 UUID.randomUUID(),
                 email,
+                null,
                 passwordHash,
                 googleSubject,
                 null,
