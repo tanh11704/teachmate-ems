@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: ExamTwin Domain Events
-  version: 0.1.0
+  version: 0.2.0
   description: Shared envelope contract for versioned domain and telemetry events.
 defaultContentType: application/json
 components:
@@ -60,3 +60,55 @@ components:
         payload:
           type: object
           additionalProperties: true
+    classroom.enrollment.created:
+      type: object
+      required:
+        - enrollmentId
+        - classroomId
+        - studentId
+        - status
+        - joinedAt
+      properties:
+        enrollmentId: &a1
+          type: string
+          minLength: 1
+        classroomId: *a1
+        studentId: *a1
+        status:
+          type: string
+          enum:
+            - ACTIVE
+        joinedAt:
+          type: string
+          format: date-time
+    classroom.enrollment.status.changed:
+      type: object
+      required:
+        - enrollmentId
+        - classroomId
+        - studentId
+        - previousStatus
+        - status
+        - changedBy
+        - changedAt
+      properties:
+        enrollmentId: &a1
+          type: string
+          minLength: 1
+        classroomId: *a1
+        studentId: *a1
+        previousStatus:
+          type: string
+          enum:
+            - ACTIVE
+            - REMOVED
+            - WITHDRAWN
+        status:
+          type: string
+          enum:
+            - REMOVED
+            - WITHDRAWN
+        changedBy: *a1
+        changedAt:
+          type: string
+          format: date-time

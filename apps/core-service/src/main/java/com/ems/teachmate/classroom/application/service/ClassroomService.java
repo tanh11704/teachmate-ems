@@ -2,6 +2,7 @@ package com.ems.teachmate.classroom.application.service;
 
 import com.ems.teachmate.classroom.application.command.CreateClassroomCommand;
 import com.ems.teachmate.classroom.application.command.UpdateClassroomCommand;
+import com.ems.teachmate.classroom.application.port.in.ClassroomAccess;
 import com.ems.teachmate.classroom.application.port.in.ClassroomUseCase;
 import com.ems.teachmate.classroom.application.port.out.ClassroomStore;
 import com.ems.teachmate.classroom.application.query.ClassroomView;
@@ -28,7 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class ClassroomService implements ClassroomUseCase {
+public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
   private static final char[] JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
   private final ClassroomStore classrooms;
   private final MembershipStore memberships;
@@ -147,6 +148,20 @@ public class ClassroomService implements ClassroomUseCase {
             now,
             now);
     return ClassroomView.from(classrooms.create(tenant, cloned));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public void requireReadable(TenantContext tenant, UUID classroomId) {
+    requirePermission(tenant, "CLASSROOM_READ");
+    find(tenant, classroomId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public void requireManageable(TenantContext tenant, UUID classroomId) {
+    requirePermission(tenant, "CLASSROOM_MANAGE");
+    find(tenant, classroomId);
   }
 
   private Classroom find(TenantContext tenant, UUID classroomId) {

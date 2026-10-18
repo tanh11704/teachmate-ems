@@ -10,7 +10,7 @@ export type Enrollment = {
   id: string;
   classroomId: string;
   studentId: string;
-  status: "ACTIVE";
+  status: "ACTIVE" | "REMOVED" | "WITHDRAWN";
   joinedAt: string;
 };
 export function previewClassroom(
@@ -45,8 +45,48 @@ function options(session: LoginSession, tenantId: string, body: object) {
       Authorization: `Bearer ${session.accessToken}`,
       "X-Tenant-Id": tenantId,
       "Content-Type": "application/json",
-      "Idempotency-Key": crypto.randomUUID(),
     },
     body: JSON.stringify(body),
   };
+}
+
+export type MyEnrollment = {
+  id: string;
+  classroomId: string;
+  classroomName: string;
+  subject: string;
+  classroomStatus: "ACTIVE" | "ARCHIVED";
+  status: "ACTIVE" | "REMOVED" | "WITHDRAWN";
+  joinedAt: string;
+};
+export type MyEnrollmentPage = {
+  items: MyEnrollment[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+  hasNext: boolean;
+};
+export function myEnrollments(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  page: number,
+) {
+  return requestApi<MyEnrollmentPage>(
+    baseUrl,
+    `/api/v1/classrooms/my-enrollments?page=${page}&size=20`,
+    { headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId } },
+  );
+}
+export function withdrawEnrollment(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  id: string,
+) {
+  return requestApi<Enrollment>(baseUrl, `/api/v1/classrooms/my-enrollments/${id}/withdraw`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+  });
 }

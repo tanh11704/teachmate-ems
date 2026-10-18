@@ -5,85 +5,98 @@ import com.ems.teachmate.classroom.application.port.out.ClassroomJoinStore;
 import com.ems.teachmate.classroom.application.port.out.EnrollmentStore;
 import com.ems.teachmate.classroom.application.query.JoinPreview;
 import com.ems.teachmate.classroom.domain.exception.EnrollmentRejectedException;
+import com.ems.teachmate.classroom.domain.exception.EnrollmentRejection;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
+import com.ems.teachmate.classroom.domain.model.EnrollmentStatus;
 import com.ems.teachmate.classroom.domain.model.JoinTarget;
-import com.ems.teachmate.identity.application.port.out.AccountStore;
-import com.ems.teachmate.identity.application.port.out.MembershipStore;
-import com.ems.teachmate.identity.application.port.out.RbacStore;
-import com.ems.teachmate.identity.domain.model.AccountStatus;
+import com.ems.teachmate.events.DomainEventEnvelope;
+import com.ems.teachmate.events.application.port.out.DomainEventPublisher;
+import com.ems.teachmate.identity.application.port.in.StudentAccessUseCase;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class EnrollmentService implements EnrollmentUseCase {
   private final EnrollmentStore enrollments;
-  private final MembershipStore memberships;
-  private final RbacStore rbac;
   private final ClassroomJoinStore joinTargets;
-  private final AccountStore accounts;
-
-  public EnrollmentService(
-      EnrollmentStore enrollments,
-      MembershipStore memberships,
-      RbacStore rbac,
-      ClassroomJoinStore joinTargets,
-      AccountStore accounts) {
-    this.enrollments = enrollments;
-    this.memberships = memberships;
-    this.rbac = rbac;
-    this.joinTargets = joinTargets;
-    this.accounts = accounts;
-  }
+  private final StudentAccessUseCase students;
+  private final DomainEventPublisher events;
+  private final Clock clock;
 
   @Override
-  @Transactional
+  @Transactional(readOnly = true)
   public JoinPreview preview(TenantContext tenant, String code) {
     requireStudent(tenant);
-    JoinTarget target = target(code);
+    JoinTarget target = target(code, false);
     validate(target, tenant.accountId());
     return new JoinPreview(target.id(), target.name(), target.subject(), target.gradeLevel());
   }
 
   @Override
-  @Transactional
+  @Transactional(timeout = 5)
   public Enrollment join(TenantContext tenant, String code, UUID classroomId) {
     requireStudent(tenant);
-    JoinTarget target = target(code);
+    JoinTarget target = target(code, true);
     if (!target.id().equals(classroomId)) throw EnrollmentRejectedException.invalidCode();
     Optional<Enrollment> existing = validate(target, tenant.accountId());
-    if (existing.isPresent()) return existing.get();
+    if (existing.isPresent()) {
+      if (existing.get().status() != EnrollmentStatus.ACTIVE)
+        throw new EnrollmentRejectedException(EnrollmentRejection.ENROLLMENT_INACTIVE);
+      return existing.get();
+    }
     // The classroom row lock serializes capacity checks and duplicate attempts.
-    return enrollments.create(target.workspaceId(), target.id(), tenant.accountId());
+    Enrollment created = enrollments.create(target.workspaceId(), target.id(), tenant.accountId());
+    Instant now = clock.instant();
+    events.publish(
+        new DomainEventEnvelope(
+            UUID.randomUUID(),
+            "classroom.enrollment.created",
+            1,
+            target.workspaceId(),
+            created.id(),
+            now,
+            now,
+            tenant.correlationId(),
+            null,
+            "core-service",
+            Map.of(
+                "enrollmentId",
+                created.id().toString(),
+                "classroomId",
+                target.id().toString(),
+                "studentId",
+                tenant.accountId().toString(),
+                "status",
+                created.status().name(),
+                "joinedAt",
+                created.joinedAt().toString())));
+    return created;
   }
 
   private void requireStudent(TenantContext tenant) {
-    if (accounts
-            .findById(tenant.accountId())
-            .filter(account -> account.status() == AccountStatus.ACTIVE)
-            .isEmpty()
-        || !memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "STUDENT")
-        || !rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), "OWN_PROGRESS_READ"))
-      throw new EnrollmentRejectedException(
-          "CLASSROOM_JOIN_FORBIDDEN", "Bạn cần tư cách học sinh đang hoạt động để tham gia lớp.");
+    if (!students.canJoinClassroom(tenant))
+      throw new EnrollmentRejectedException(EnrollmentRejection.STUDENT_REQUIRED);
   }
 
-  private JoinTarget target(String code) {
+  private JoinTarget target(String code, boolean lock) {
     if (code == null || !code.matches("[A-Z2-9]{8}"))
       throw EnrollmentRejectedException.invalidCode();
-    return joinTargets.lockByCode(code).orElseThrow(EnrollmentRejectedException::invalidCode);
+    return (lock ? joinTargets.lockByCode(code) : joinTargets.findByCode(code))
+        .orElseThrow(EnrollmentRejectedException::invalidCode);
   }
 
   private Optional<Enrollment> validate(JoinTarget target, UUID studentId) {
-    if (memberships.hasSuspendedMembership(studentId, target.workspaceId()))
-      throw new EnrollmentRejectedException(
-          "CLASSROOM_JOIN_FORBIDDEN", "Tư cách thành viên của bạn tại lớp học này đã bị đình chỉ.");
-    target.requireOpen(Instant.now());
-    target.requireConsent(
-        !target.consentRequired() || joinTargets.hasConsent(target.workspaceId(), studentId));
+    if (students.isSuspended(studentId, target.workspaceId()))
+      throw new EnrollmentRejectedException(EnrollmentRejection.STUDENT_SUSPENDED);
+    target.requireOpen(clock.instant());
     Optional<Enrollment> existing = enrollments.find(target.workspaceId(), target.id(), studentId);
     if (existing.isEmpty() && target.capacity() != null) {
       target.requireCapacity(enrollments.count(target.workspaceId(), target.id()));

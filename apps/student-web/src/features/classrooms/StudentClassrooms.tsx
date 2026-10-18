@@ -1,13 +1,31 @@
+import { useState } from "react";
+import { MyClassrooms } from "./MyClassrooms";
 import type { LoginSession } from "@teachmate/auth";
 import { useAuthSession } from "@teachmate/auth/react";
 import { useStudentEnrollment } from "./useStudentEnrollment";
 export function StudentClassrooms() {
   const session = useAuthSession()?.session;
-  return <StudentJoinForm key={session?.user.id ?? "anonymous"} session={session ?? null} />;
+  const [revision, setRevision] = useState(0);
+  return (
+    <div className="w-full max-w-2xl space-y-6">
+      {session && <MyClassrooms key={session.user.id} session={session} revision={revision} />}
+      <StudentJoinForm
+        key={session?.user.id ?? "anonymous"}
+        session={session ?? null}
+        onJoined={() => setRevision((value) => value + 1)}
+      />
+    </div>
+  );
 }
-function StudentJoinForm({ session }: { session: LoginSession | null }) {
+function StudentJoinForm({
+  session,
+  onJoined,
+}: {
+  session: LoginSession | null;
+  onJoined: () => void;
+}) {
   const { tenantId, code, changeCode, preview, enrollment, busy, error, submit, confirm } =
-    useStudentEnrollment(session);
+    useStudentEnrollment(session, onJoined);
   return (
     <section className="border-line bg-paper w-full max-w-xl rounded-xl border p-6">
       <h1 className="text-2xl font-bold">Tham gia lớp học</h1>

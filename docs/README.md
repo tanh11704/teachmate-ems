@@ -16,6 +16,8 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [System architecture](architecture/system-architecture.md)
 - [Data, event and API design](architecture/data-event-api.md)
 - [Architecture decision records](adr/)
+- [Enrollment access across workspaces](adr/0007-classroom-enrollment-access.md)
+- [Account anonymization strategy (proposed)](adr/0008-account-anonymization-strategy.md)
 
 ## Engineering
 

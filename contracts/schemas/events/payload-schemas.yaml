@@ -1,4 +1,4 @@
-version: 3
+version: 4
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
@@ -146,3 +146,22 @@ schemas:
   teacher.contact-request.created:
     required: [requestId, teacherId, guardianId, status]
     properties: { requestId: *id, teacherId: *id, guardianId: *id, status: *id }
+
+  classroom.enrollment.created:
+    required: [enrollmentId, classroomId, studentId, status, joinedAt]
+    properties:
+      enrollmentId: *id
+      classroomId: *id
+      studentId: *id
+      status: { type: string, enum: [ACTIVE] }
+      joinedAt: { type: string, format: date-time }
+  classroom.enrollment.status.changed:
+    required: [enrollmentId, classroomId, studentId, previousStatus, status, changedBy, changedAt]
+    properties:
+      enrollmentId: *id
+      classroomId: *id
+      studentId: *id
+      previousStatus: { type: string, enum: [ACTIVE, REMOVED, WITHDRAWN] }
+      status: { type: string, enum: [REMOVED, WITHDRAWN] }
+      changedBy: *id
+      changedAt: { type: string, format: date-time }

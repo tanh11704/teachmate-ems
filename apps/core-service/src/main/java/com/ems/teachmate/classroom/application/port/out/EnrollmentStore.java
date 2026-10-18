@@ -1,7 +1,7 @@
 package com.ems.teachmate.classroom.application.port.out;
 
 import com.ems.teachmate.classroom.domain.model.Enrollment;
-import java.util.List;
+import com.ems.teachmate.classroom.domain.model.EnrollmentPage;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,5 +12,5 @@ public interface EnrollmentStore {
 
   Enrollment create(UUID workspaceId, UUID classroomId, UUID studentId);
 
-  List<Enrollment> roster(UUID workspaceId, UUID classroomId);
+  EnrollmentPage roster(UUID workspaceId, UUID classroomId, int page, int size);
 }

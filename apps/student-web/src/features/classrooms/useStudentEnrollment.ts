@@ -3,7 +3,7 @@ import type { LoginSession } from "@teachmate/auth";
 import { previewClassroom, joinClassroom, type JoinPreview, type Enrollment } from "./api";
 import { pendingJoinCodeKey } from "./invitation";
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
-export function useStudentEnrollment(session: LoginSession | null) {
+export function useStudentEnrollment(session: LoginSession | null, onJoined: () => void) {
   const tenantId = session?.user.memberships.find((item) =>
     item.roles.includes("STUDENT"),
   )?.workspaceId;
@@ -48,6 +48,7 @@ export function useStudentEnrollment(session: LoginSession | null) {
         ),
       );
       setPreview(null);
+      onJoined();
     } catch (reason) {
       setError(messageOf(reason));
     } finally {

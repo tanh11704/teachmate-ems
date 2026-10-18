@@ -2,15 +2,16 @@ package com.ems.teachmate.classroom.presentation.controller;
 
 import com.ems.teachmate.classroom.application.port.in.ClassroomRosterUseCase;
 import com.ems.teachmate.classroom.application.port.in.EnrollmentUseCase;
-import com.ems.teachmate.classroom.application.query.EnrollmentView;
+import com.ems.teachmate.classroom.application.query.EnrollmentPageView;
+import com.ems.teachmate.classroom.application.query.EnrollmentResponse;
 import com.ems.teachmate.classroom.application.query.JoinPreview;
-import com.ems.teachmate.classroom.domain.model.Enrollment;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -30,7 +32,7 @@ public class EnrollmentController {
   private final ClassroomRosterUseCase roster;
 
   @PostMapping("/join-preview")
-  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'OWN_PROGRESS_READ')")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CLASSROOM_JOIN')")
   JoinPreview preview(
       @RequestAttribute("tenantContext") TenantContext tenant,
       @Valid @RequestBody PreviewRequest request) {
@@ -38,18 +40,21 @@ public class EnrollmentController {
   }
 
   @PostMapping("/join")
-  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'OWN_PROGRESS_READ')")
-  Enrollment join(
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CLASSROOM_JOIN')")
+  EnrollmentResponse join(
       @RequestAttribute("tenantContext") TenantContext tenant,
       @Valid @RequestBody JoinRequest request) {
-    return enrollments.join(tenant, request.code(), request.classroomId());
+    return EnrollmentResponse.from(enrollments.join(tenant, request.code(), request.classroomId()));
   }
 
   @GetMapping("/{classroomId}/enrollments")
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CLASSROOM_READ')")
-  List<EnrollmentView> roster(
-      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID classroomId) {
-    return roster.roster(tenant, classroomId);
+  EnrollmentPageView roster(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID classroomId,
+      @RequestParam(defaultValue = "0") @Min(0) int page,
+      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+    return roster.roster(tenant, classroomId, page, size);
   }
 
   record PreviewRequest(@NotBlank @Pattern(regexp = "[A-Z2-9]{8}") String code) {}

@@ -48,3 +48,57 @@ events:
         tenantId: 22222222-2222-4222-8222-222222222222
         userId: 66666666-6666-4666-8666-666666666666
         role: TEACHER
+  classroom.enrollment.created:
+    producer:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/application/service/EnrollmentService.java
+      symbol: '"classroom.enrollment.created"'
+    consumers:
+      - path: apps/core-service/src/main/java/com/ems/teachmate/events/infrastructure/outbox/OutboxDomainEventPublisher.java
+        symbol: event.eventType()
+      - path: apps/core-service/src/main/java/com/ems/teachmate/events/infrastructure/kafka/KafkaOutboxRelay.java
+        symbol: event.eventType()
+    envelope:
+      eventId: 44444444-4444-4444-8444-444444444444
+      eventType: classroom.enrollment.created
+      schemaVersion: 1
+      tenantId: 22222222-2222-4222-8222-222222222222
+      aggregateId: 44444444-4444-4444-8444-444444444444
+      occurredAt: 2026-09-25T01:45:00Z
+      receivedAt: 2026-09-25T01:45:00Z
+      correlationId: contract-event-1
+      causationId: null
+      producer: core-service
+      payload:
+        enrollmentId: 44444444-4444-4444-8444-444444444444
+        classroomId: 33333333-3333-4333-8333-333333333333
+        studentId: 55555555-5555-4555-8555-555555555555
+        status: ACTIVE
+        joinedAt: 2026-09-25T01:45:00Z
+  classroom.enrollment.status.changed:
+    producer:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/application/service/EnrollmentStatusEvents.java
+      symbol: '"classroom.enrollment.status.changed"'
+    consumers:
+      - path: apps/core-service/src/main/java/com/ems/teachmate/events/infrastructure/outbox/OutboxDomainEventPublisher.java
+        symbol: event.eventType()
+      - path: apps/core-service/src/main/java/com/ems/teachmate/events/infrastructure/kafka/KafkaOutboxRelay.java
+        symbol: event.eventType()
+    envelope:
+      eventId: 44444444-4444-4444-8444-444444444444
+      eventType: classroom.enrollment.status.changed
+      schemaVersion: 1
+      tenantId: 22222222-2222-4222-8222-222222222222
+      aggregateId: 44444444-4444-4444-8444-444444444444
+      occurredAt: 2026-09-25T01:45:00Z
+      receivedAt: 2026-09-25T01:45:00Z
+      correlationId: contract-event-1
+      causationId: null
+      producer: core-service
+      payload:
+        enrollmentId: 44444444-4444-4444-8444-444444444444
+        classroomId: 33333333-3333-4333-8333-333333333333
+        studentId: 55555555-5555-4555-8555-555555555555
+        status: REMOVED
+        previousStatus: ACTIVE
+        changedBy: 11111111-1111-4111-8111-111111111111
+        changedAt: 2026-09-25T01:45:00Z

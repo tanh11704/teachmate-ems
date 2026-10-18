@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.8.0
+  version: 0.10.0
   description: REST standards and operation skeletons. JSON success bodies use ApiResponse; errors use RFC Problem Details.
 servers:
   - url: /api/v1
@@ -327,13 +327,12 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
   /classrooms/join-preview:
     parameters:
-      - { $ref: "#/components/parameters/CorrelationId" }
-      - { $ref: "#/components/parameters/TenantId" }
-      - { $ref: "#/components/parameters/IdempotencyKey" }
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
     post:
       operationId: previewClassroomJoin
       summary: Preview a classroom using a join code without creating enrollment
-      description: X-Tenant-Id identifies the learner's existing active student workspace. The server derives the target workspace exclusively from the code. Invitation links use the same code and confirmation flow. No workspace membership or assignment access is granted.
+      description: X-Tenant-Id identifies the learner's existing active student workspace. The server derives the target workspace exclusively from the code. Invitation links use the same code and confirmation flow. No workspace membership or assignment access is granted. Read-only preview; no Idempotency-Key is required.
       requestBody:
         required: true
         content:
@@ -351,13 +350,12 @@ paths:
         "default": { $ref: "#/components/responses/Problem" }
   /classrooms/join:
     parameters:
-      - { $ref: "#/components/parameters/CorrelationId" }
-      - { $ref: "#/components/parameters/TenantId" }
-      - { $ref: "#/components/parameters/IdempotencyKey" }
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
     post:
       operationId: joinClassroom
       summary: Confirm enrollment without Diagnostic or historical assignment access
-      description: X-Tenant-Id identifies the learner's existing active student workspace. The server derives the target workspace exclusively from the code. Invitation links use the same code and confirmation flow. No workspace membership or assignment access is granted.
+      description: X-Tenant-Id identifies the learner's existing active student workspace. The server derives the target workspace exclusively from the code. Invitation links use the same code and confirmation flow. No workspace membership or assignment access is granted. No Idempotency-Key is required. Enrollment is unique per student/classroom and retries while eligible return the original enrollment and joinedAt; there is no header-keyed response replay.
       requestBody:
         required: true
         content:
@@ -385,15 +383,39 @@ paths:
       operationId: listClassroomEnrollments
       summary: List enrolled students in an authorized teacher workspace
       responses:
-        "200": { $ref: "#/components/responses/EnrollmentList" }
-        "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
-        "404": { $ref: "#/components/responses/Problem" }
-        "409": { $ref: "#/components/responses/Problem" }
-        "422": { $ref: "#/components/responses/Problem" }
-        "429": { $ref: "#/components/responses/Problem" }
-        "default": { $ref: "#/components/responses/Problem" }
+        "200":
+          $ref: "#/components/responses/EnrollmentList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      description: Bounded roster ordered by joinedAt and enrollment ID; email lookup is batched per page. Unreleased TM-37 response changed from an array to a page object in API contract 0.9.0; teacher-web is updated together.
   /classrooms/{classroomId}:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -1100,6 +1122,172 @@ paths:
       summary: Send guardian-led teacher contact request
       parameters: *idempotency
       responses: *createdResponses
+  /classrooms/{classroomId}/join-settings:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getClassroomJoinSettings
+      summary: getClassroomJoinSettings
+      responses:
+        "200":
+          $ref: "#/components/responses/JoinSettings"
+        "400": &a1
+          $ref: "#/components/responses/Problem"
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+      description: Teacher role, current permission and tenant are checked in the service. State changes lock the classroom. Removed students cannot rejoin by code. Rotation invalidates the old code.
+    put:
+      operationId: configureClassroomJoin
+      summary: configureClassroomJoin
+      responses:
+        "200":
+          $ref: "#/components/responses/JoinSettings"
+        "400": &a1
+          $ref: "#/components/responses/Problem"
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinSettingsRequest"
+      description: Teacher role, current permission and tenant are checked in the service. State changes lock the classroom. Removed students cannot rejoin by code. Rotation invalidates the old code.
+  /classrooms/{classroomId}/join-code/rotate:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: rotateClassroomJoinCode
+      summary: rotateClassroomJoinCode
+      responses:
+        "200":
+          $ref: "#/components/responses/JoinSettings"
+        "400": &a1
+          $ref: "#/components/responses/Problem"
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+      description: Teacher role, current permission and tenant are checked in the service. State changes lock the classroom. Removed students cannot rejoin by code. Rotation invalidates the old code.
+  /classrooms/{classroomId}/enrollments/{enrollmentId}/remove:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: enrollmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: removeClassroomStudent
+      summary: removeClassroomStudent
+      responses:
+        "200":
+          $ref: "#/components/responses/Enrollment"
+        "400": &a1
+          $ref: "#/components/responses/Problem"
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+      description: Teacher role, current permission and tenant are checked in the service. State changes lock the classroom. Removed students cannot rejoin by code. Rotation invalidates the old code.
+  /classrooms/my-enrollments:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listMyClassroomEnrollments
+      summary: listMyClassroomEnrollments
+      responses:
+        "200":
+          $ref: "#/components/responses/StudentEnrollmentPage"
+        "400": &a1
+          $ref: "#/components/responses/Problem"
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      description: Account scope comes from the verified JWT and current student membership. Teacher workspace is derived from the owned enrollment; no teacher workspace membership or historical assignment access is granted.
+  /classrooms/my-enrollments/{enrollmentId}/withdraw:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: enrollmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: withdrawClassroomEnrollment
+      summary: withdrawClassroomEnrollment
+      responses:
+        "200":
+          $ref: "#/components/responses/Enrollment"
+        "400": &a1
+          $ref: "#/components/responses/Problem"
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+      description: Account scope comes from the verified JWT and current student membership. Teacher workspace is derived from the owned enrollment; no teacher workspace membership or historical assignment access is granted.
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1378,14 +1566,15 @@ components:
         id: { type: string, format: uuid }
         classroomId: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
-        status: { type: string, enum: [ACTIVE] }
+        status: { type: string, enum: [ACTIVE, REMOVED, WITHDRAWN] }
         joinedAt:
           {
             type: string,
             format: date-time,
             description: "Server UTC enrollment timestamp, preserved on retries.",
           }
-        studentEmail: { type: string, description: Included only in the authorized teacher roster. }
+        studentEmail:
+          { type: [string, "null"], description: Included only in the authorized teacher roster. }
     CreateClassroomRequest:
       type: object
       additionalProperties: false
@@ -1737,6 +1926,135 @@ components:
         items: { type: array, items: { type: object } }
         nextCursor: { type: [string, "null"] }
         hasMore: { type: boolean }
+    EnrollmentPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - totalItems
+        - totalPages
+        - hasNext
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Enrollment"
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalItems:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+        hasNext:
+          type: boolean
+    JoinSettingsRequest:
+      type: object
+      required: []
+      properties:
+        capacity:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+        joinCodeExpiresAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+    JoinSettings:
+      type: object
+      required:
+        - classroomId
+        - joinCode
+      properties:
+        classroomId:
+          type: string
+          format: uuid
+        joinCode:
+          type: string
+          pattern: ^[A-Z2-9]{8}$
+        capacity:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+        joinCodeExpiresAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+    StudentEnrollment:
+      type: object
+      required:
+        - id
+        - classroomId
+        - classroomName
+        - subject
+        - classroomStatus
+        - status
+        - joinedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        classroomId:
+          type: string
+          format: uuid
+        classroomName:
+          type: string
+        subject:
+          type: string
+        classroomStatus:
+          type: string
+          enum:
+            - ACTIVE
+            - ARCHIVED
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - REMOVED
+            - WITHDRAWN
+        joinedAt:
+          type: string
+          format: date-time
+    StudentEnrollmentPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - totalItems
+        - totalPages
+        - hasNext
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudentEnrollment"
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalItems:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+        hasNext:
+          type: boolean
   responses:
     AuthSession:
       description: New authenticated session.
@@ -1873,8 +2191,7 @@ components:
               - type: object
                 properties:
                   data:
-                    type: array
-                    items: { $ref: "#/components/schemas/Enrollment" }
+                    $ref: "#/components/schemas/EnrollmentPage"
     Classroom:
       description: Classroom in the selected workspace.
       headers:
@@ -1996,3 +2313,31 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    JoinSettings:
+      description: JoinSettings
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/JoinSettings"
+    StudentEnrollmentPage:
+      description: StudentEnrollmentPage
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/StudentEnrollmentPage"

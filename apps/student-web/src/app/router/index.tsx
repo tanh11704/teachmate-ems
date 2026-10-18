@@ -56,7 +56,7 @@ export function AppRouter() {
             path="/register"
             element={<CentralAuthRedirect authUrl={authWebUrl} path="register" />}
           />
-          <Route path="/auth/callback" element={<AuthorizationCallback />} />
+          <Route path="/auth/callback" element={<StudentAuthorizationCallback />} />
           <Route element={<ProtectedLayout />}>
             <Route index element={<Dashboard />} />
             <Route path="classrooms" element={<StudentClassrooms />} />
@@ -89,4 +89,13 @@ function StudentSignInRedirect() {
     window.location.replace(`${authWebUrl}/login`);
   }, []);
   return <p className="p-8">Đang chuyển đến ExamTwin Identity…</p>;
+}
+
+function StudentAuthorizationCallback() {
+  const pending = window.sessionStorage.getItem(pendingJoinCodeKey);
+  const redirectTo =
+    pending && /^[A-Za-z2-9]{8}$/.test(pending)
+      ? `/classrooms?code=${encodeURIComponent(pending)}`
+      : "/";
+  return <AuthorizationCallback redirectTo={redirectTo} />;
 }

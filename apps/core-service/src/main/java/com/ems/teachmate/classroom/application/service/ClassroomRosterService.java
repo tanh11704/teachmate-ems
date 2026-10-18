@@ -1,12 +1,16 @@
 package com.ems.teachmate.classroom.application.service;
 
+import com.ems.teachmate.classroom.application.port.in.ClassroomAccess;
 import com.ems.teachmate.classroom.application.port.in.ClassroomRosterUseCase;
-import com.ems.teachmate.classroom.application.port.in.ClassroomUseCase;
 import com.ems.teachmate.classroom.application.port.out.EnrollmentStore;
+import com.ems.teachmate.classroom.application.query.EnrollmentPageView;
 import com.ems.teachmate.classroom.application.query.EnrollmentView;
-import com.ems.teachmate.identity.application.port.out.AccountStore;
+import com.ems.teachmate.classroom.domain.model.Enrollment;
+import com.ems.teachmate.classroom.domain.model.EnrollmentPage;
+import com.ems.teachmate.identity.application.port.in.AccountDirectoryUseCase;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,26 +20,34 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ClassroomRosterService implements ClassroomRosterUseCase {
   private final EnrollmentStore enrollments;
-  private final ClassroomUseCase classrooms;
-  private final AccountStore accounts;
+  private final ClassroomAccess classrooms;
+  private final AccountDirectoryUseCase accounts;
 
   @Override
   @Transactional(readOnly = true)
-  public List<EnrollmentView> roster(TenantContext tenant, UUID classroomId) {
-    classrooms.get(tenant, classroomId);
-    return enrollments.roster(tenant.tenantId(), classroomId).stream()
-        .map(
-            item ->
-                new EnrollmentView(
-                    item.id(),
-                    item.classroomId(),
-                    item.studentId(),
-                    accounts
-                        .findById(item.studentId())
-                        .map(account -> account.email())
-                        .orElse("Học sinh"),
-                    item.status(),
-                    item.joinedAt()))
-        .toList();
+  public EnrollmentPageView roster(TenantContext tenant, UUID classroomId, int page, int size) {
+    classrooms.requireReadable(tenant, classroomId);
+    EnrollmentPage result = enrollments.roster(tenant.tenantId(), classroomId, page, size);
+    Map<UUID, String> emails =
+        accounts.emailsByIds(tenant, result.items().stream().map(Enrollment::studentId).toList());
+    List<EnrollmentView> items =
+        result.items().stream()
+            .map(
+                item ->
+                    new EnrollmentView(
+                        item.id(),
+                        item.classroomId(),
+                        item.studentId(),
+                        emails.get(item.studentId()),
+                        item.status().name(),
+                        item.joinedAt()))
+            .toList();
+    return new EnrollmentPageView(
+        items,
+        result.page(),
+        result.size(),
+        result.totalItems(),
+        result.totalPages(),
+        result.hasNext());
   }
 }

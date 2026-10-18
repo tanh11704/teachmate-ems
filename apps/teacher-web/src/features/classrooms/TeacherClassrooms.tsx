@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { JoinControls } from "./JoinControls";
 import { Roster } from "./Roster";
 import { motion } from "framer-motion";
 import {
@@ -246,6 +247,14 @@ export function TeacherClassrooms() {
                         </ClassroomAction>
                       )}
                     </div>
+                  )}
+                  {canManage && classroom.status === "ACTIVE" && (
+                    <JoinControls
+                      session={session}
+                      tenantId={workspace.workspaceId}
+                      classroomId={classroom.id}
+                      onCodeChange={(code) => replaceClassroom({ ...classroom, joinCode: code })}
+                    />
                   )}
                   <Roster
                     session={session}

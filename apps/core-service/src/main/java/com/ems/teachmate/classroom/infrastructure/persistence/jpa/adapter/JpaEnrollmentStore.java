@@ -2,13 +2,16 @@ package com.ems.teachmate.classroom.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.classroom.application.port.out.EnrollmentStore;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
+import com.ems.teachmate.classroom.domain.model.EnrollmentPage;
+import com.ems.teachmate.classroom.domain.model.EnrollmentStatus;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.entity.EnrollmentEntity;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.mapper.EnrollmentMapper;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository.JpaEnrollmentRepository;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -27,7 +30,7 @@ class JpaEnrollmentStore implements EnrollmentStore {
   @Override
   public long count(UUID workspaceId, UUID classroomId) {
     return enrollments.countByWorkspaceIdAndClassroomIdAndStatus(
-        workspaceId, classroomId, "ACTIVE");
+        workspaceId, classroomId, EnrollmentStatus.ACTIVE);
   }
 
   @Override
@@ -37,16 +40,21 @@ class JpaEnrollmentStore implements EnrollmentStore {
     entity.setWorkspaceId(workspaceId);
     entity.setClassroomId(classroomId);
     entity.setStudentId(studentId);
-    entity.setStatus("ACTIVE");
+    entity.setStatus(EnrollmentStatus.ACTIVE);
     return mapper.toDomain(enrollments.saveAndFlush(entity));
   }
 
   @Override
-  public List<Enrollment> roster(UUID workspaceId, UUID classroomId) {
-    return enrollments
-        .findByWorkspaceIdAndClassroomIdOrderByJoinedAtAscIdAsc(workspaceId, classroomId)
-        .stream()
-        .map(mapper::toDomain)
-        .toList();
+  public EnrollmentPage roster(UUID workspaceId, UUID classroomId, int page, int size) {
+    Page<EnrollmentEntity> result =
+        enrollments.findByWorkspaceIdAndClassroomIdOrderByJoinedAtAscIdAsc(
+            workspaceId, classroomId, PageRequest.of(page, size));
+    return new EnrollmentPage(
+        result.getContent().stream().map(mapper::toDomain).toList(),
+        result.getNumber(),
+        result.getSize(),
+        result.getTotalElements(),
+        result.getTotalPages(),
+        result.hasNext());
   }
 }

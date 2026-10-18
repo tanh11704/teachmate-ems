@@ -32,6 +32,7 @@ it("previews before confirming the selected classroom using the student's own te
     Authorization: "Bearer test-access-token",
     "X-Tenant-Id": "student-workspace",
   });
+  expect(request.headers).not.toHaveProperty("Idempotency-Key");
   expect(JSON.parse(String(request.body))).toEqual({ code: "ABCD2345", classroomId: "classroom" });
 });
 it("shows the server's safe rejection message", async () => {
@@ -49,4 +50,39 @@ it("shows the server's safe rejection message", async () => {
   await expect(
     joinClassroom("http://localhost:8080", session, "student-workspace", "ABCD2345", "classroom"),
   ).rejects.toThrow("Lớp học đã đủ số lượng học sinh.");
+});
+
+it("lists and withdraws only through the student's authenticated context", async () => {
+  const api = await import("./api");
+  const fetchMock = vi.fn().mockImplementation(() =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { items: [], page: 2, size: 20, totalItems: 0, totalPages: 0, hasNext: false },
+        }),
+        { headers: { "Content-Type": "application/json" } },
+      ),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  await api.myEnrollments("http://localhost:8080", session, "student-workspace", 2);
+  await api.withdrawEnrollment(
+    "http://localhost:8080",
+    session,
+    "student-workspace",
+    "enrollment-1",
+  );
+  expect(fetchMock.mock.calls[0][0]).toBe(
+    "http://localhost:8080/api/v1/classrooms/my-enrollments?page=2&size=20",
+  );
+  expect(fetchMock.mock.calls[1][0]).toBe(
+    "http://localhost:8080/api/v1/classrooms/my-enrollments/enrollment-1/withdraw",
+  );
+  const request = fetchMock.mock.calls[1][1] as RequestInit;
+  expect(request.headers).toMatchObject({
+    "X-Tenant-Id": "student-workspace",
+    Authorization: "Bearer test-access-token",
+  });
+  expect(request.body).toBeUndefined();
 });

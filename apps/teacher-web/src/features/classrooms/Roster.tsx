@@ -1,18 +1,30 @@
+import { useState } from "react";
+import { hasPermission } from "@teachmate/auth/react";
 import type { LoginSession } from "@teachmate/auth";
 import { useClassroomRoster } from "./useClassroomRoster";
-export function Roster({
-  session,
-  tenantId,
-  classroomId,
-}: {
-  session: LoginSession;
-  tenantId: string;
-  classroomId: string;
-}) {
-  const { students, error, loading, refresh } = useClassroomRoster(session, tenantId, classroomId);
+type RosterProps = { session: LoginSession; tenantId: string; classroomId: string };
+export function Roster(props: RosterProps) {
+  const [open, setOpen] = useState(false);
   return (
-    <details className="border-line mt-4 border-t pt-4">
+    <details
+      className="border-line mt-4 border-t pt-4"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary className="cursor-pointer font-semibold">Danh sách học sinh</summary>
+      {open && (
+        <RosterContent
+          key={`${props.tenantId}:${props.classroomId}:${props.session.user.id}`}
+          {...props}
+        />
+      )}
+    </details>
+  );
+}
+function RosterContent({ session, tenantId, classroomId }: RosterProps) {
+  const { data, page, error, loading, refresh, nextPage, previousPage, remove, removing } =
+    useClassroomRoster(session, tenantId, classroomId);
+  return (
+    <>
       <button className="text-brand mt-3" type="button" disabled={loading} onClick={refresh}>
         Làm mới
       </button>
@@ -20,18 +32,57 @@ export function Roster({
         <p role="status">Đang tải học sinh…</p>
       ) : error ? (
         <p role="alert">{error}</p>
-      ) : students.length === 0 ? (
-        <p className="text-muted mt-2">Chưa có học sinh tham gia.</p>
+      ) : !data || data.items.length === 0 ? (
+        <p className="text-muted mt-2">Chưa có học sinh trong trang này.</p>
       ) : (
         <ul className="mt-3 space-y-2">
-          {students.map((student) => (
+          {data.items.map((student, index) => (
             <li className="break-words text-sm" key={student.id}>
-              {student.studentEmail} · Đang tham gia ·{" "}
+              {student.studentEmail ?? `Học sinh ${page * (data?.size ?? 20) + index + 1}`} ·{" "}
+              {student.status === "ACTIVE"
+                ? "Đang tham gia"
+                : student.status === "REMOVED"
+                  ? "Đã gỡ khỏi lớp"
+                  : "Đã rời lớp"}{" "}
+              ·{" "}
               {new Date(student.joinedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
+              {student.status === "ACTIVE" &&
+                hasPermission(session, "CLASSROOM_MANAGE", tenantId) && (
+                  <button
+                    className="text-brand ml-2"
+                    type="button"
+                    disabled={Boolean(removing)}
+                    onClick={() => void remove(student.id)}
+                  >
+                    {removing === student.id ? "Đang gỡ…" : "Gỡ khỏi lớp"}
+                  </button>
+                )}
             </li>
           ))}
         </ul>
       )}
-    </details>
+      <div className="mt-3 flex flex-wrap items-center gap-3" aria-label="Phân trang học sinh">
+        <button
+          className="text-brand disabled:opacity-50"
+          type="button"
+          disabled={loading || page === 0}
+          onClick={previousPage}
+        >
+          Trang trước
+        </button>
+        <span>
+          Trang {page + 1}
+          {data && ` · ${data.totalItems} học sinh`}
+        </span>
+        <button
+          className="text-brand disabled:opacity-50"
+          type="button"
+          disabled={loading || !data?.hasNext}
+          onClick={nextPage}
+        >
+          Trang sau
+        </button>
+      </div>
+    </>
   );
 }

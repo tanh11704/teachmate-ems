@@ -1,19 +1,22 @@
 package com.ems.teachmate.classroom.domain.exception;
 
 public class EnrollmentRejectedException extends RuntimeException {
-  private final String code;
+  private final EnrollmentRejection reason;
 
-  public EnrollmentRejectedException(String code, String message) {
-    super(message);
-    this.code = code;
-  }
-
-  public static EnrollmentRejectedException invalidCode() {
-    return new EnrollmentRejectedException(
-        "CLASSROOM_JOIN_CODE_INVALID", "Mã tham gia không hợp lệ hoặc đã hết hạn.");
+  public EnrollmentRejectedException(EnrollmentRejection reason) {
+    super(reason.message());
+    this.reason = reason;
   }
 
   public String code() {
-    return code;
+    return reason.code();
+  }
+
+  public EnrollmentRejection reason() {
+    return reason;
+  }
+
+  public static EnrollmentRejectedException invalidCode() {
+    return new EnrollmentRejectedException(EnrollmentRejection.INVALID_CODE);
   }
 }

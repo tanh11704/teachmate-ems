@@ -584,5 +584,135 @@ cases:
         success: true
         code: REQUEST_SUCCEEDED
         message: Yêu cầu đã được xử lý thành công.
-        data: [*enrollment]
+        data:
+          { items: [*enrollment], page: 0, size: 20, totalItems: 1, totalPages: 1, hasNext: false }
         meta: *meta
+  - name: getClassroomJoinSettings succeeds
+    operationId: getClassroomJoinSettings
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@GetMapping("/{classroomId}/join-settings")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          classroomId: 33333333-3333-4333-8333-333333333333
+          joinCode: ABCD2345
+          capacity: 30
+          joinCodeExpiresAt: null
+  - name: configureClassroomJoin succeeds
+    operationId: configureClassroomJoin
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@PutMapping("/{classroomId}/join-settings")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          classroomId: 33333333-3333-4333-8333-333333333333
+          joinCode: ABCD2345
+          capacity: 30
+          joinCodeExpiresAt: null
+    request:
+      mediaType: application/json
+      body:
+        capacity: 30
+        joinCodeExpiresAt: null
+  - name: rotateClassroomJoinCode succeeds
+    operationId: rotateClassroomJoinCode
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@PostMapping("/{classroomId}/join-code/rotate")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          classroomId: 33333333-3333-4333-8333-333333333333
+          joinCode: ABCD2345
+          capacity: 30
+          joinCodeExpiresAt: null
+  - name: removeClassroomStudent succeeds
+    operationId: removeClassroomStudent
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@PostMapping("/{classroomId}/enrollments/{enrollmentId}/remove")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          id: 44444444-4444-4444-8444-444444444444
+          classroomId: 33333333-3333-4333-8333-333333333333
+          studentId: 55555555-5555-4555-8555-555555555555
+          status: REMOVED
+          joinedAt: 2026-10-18T00:00:00Z
+  - name: listMyClassroomEnrollments succeeds
+    operationId: listMyClassroomEnrollments
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@GetMapping("/my-enrollments")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          items: []
+          page: 0
+          size: 20
+          totalItems: 0
+          totalPages: 0
+          hasNext: false
+  - name: withdrawClassroomEnrollment succeeds
+    operationId: withdrawClassroomEnrollment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/EnrollmentControlsController.java
+      symbol: '@PostMapping("/my-enrollments/{enrollmentId}/withdraw")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-18T00:00:00Z
+          correlationId: contract-enrollment-control
+        data:
+          id: 44444444-4444-4444-8444-444444444444
+          classroomId: 33333333-3333-4333-8333-333333333333
+          studentId: 55555555-5555-4555-8555-555555555555
+          status: WITHDRAWN
+          joinedAt: 2026-10-18T00:00:00Z

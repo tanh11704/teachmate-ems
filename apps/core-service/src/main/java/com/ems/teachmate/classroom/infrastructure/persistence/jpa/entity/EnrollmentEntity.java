@@ -1,7 +1,10 @@
 package com.ems.teachmate.classroom.infrastructure.persistence.jpa.entity;
 
+import com.ems.teachmate.classroom.domain.model.EnrollmentStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -30,7 +33,14 @@ public class EnrollmentEntity {
   private UUID studentId;
 
   @Column(nullable = false, length = 16)
-  private String status;
+  @Enumerated(EnumType.STRING)
+  private EnrollmentStatus status;
+
+  @Column(name = "status_changed_at")
+  private Instant statusChangedAt;
+
+  @Column(name = "status_changed_by")
+  private UUID statusChangedBy;
 
   @Generated(event = EventType.INSERT)
   @Column(name = "joined_at", nullable = false, insertable = false, updatable = false)

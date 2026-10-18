@@ -12,8 +12,10 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
+@DynamicUpdate
 @Table(name = "classrooms", schema = "classroom")
 @Getter
 @Setter
@@ -40,14 +42,11 @@ public class ClassroomEntity {
   private String joinCode;
 
   // Enrollment policy is server-managed; classroom metadata saves must preserve it.
-  @Column(name = "capacity", insertable = false, updatable = false)
+  @Column(name = "capacity")
   private Integer capacity;
 
-  @Column(name = "join_code_expires_at", insertable = false, updatable = false)
+  @Column(name = "join_code_expires_at")
   private Instant joinCodeExpiresAt;
-
-  @Column(name = "consent_required", insertable = false, updatable = false)
-  private boolean consentRequired;
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 16)

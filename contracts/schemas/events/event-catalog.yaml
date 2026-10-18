@@ -1,4 +1,4 @@
-version: 3
+version: 4
 events:
   - name: classroom.created
     domain: Classroom
@@ -144,3 +144,12 @@ events:
     domain: Teacher Discovery
     payload: "requestId, teacherId, guardianId, status"
     consumers: "Teacher Notification, Audit"
+
+  - name: classroom.enrollment.created
+    domain: Classroom
+    payload: "enrollmentId,classroomId,studentId,status,joinedAt"
+    consumers: "Analytics (TM-79), Audit"
+  - name: classroom.enrollment.status.changed
+    domain: Classroom
+    payload: "enrollmentId,classroomId,studentId,previousStatus,status,changedBy,changedAt"
+    consumers: "Analytics (TM-79), Audit"
