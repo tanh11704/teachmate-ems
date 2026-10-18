@@ -30,9 +30,6 @@ public class AssessmentAuthorization {
   private void requireAny(TenantContext tenant, List<String> required) {
     boolean granted = required.stream().anyMatch(permission -> permissions.has(tenant, permission));
     if (!granted)
-      throw new AssessmentPolicyException(
-          AssessmentPolicyError.ASSESSMENT_ACCESS_DENIED,
-          null,
-          "Không có quyền truy cập bài đánh giá.");
+      throw new AssessmentPolicyException(AssessmentPolicyError.ASSESSMENT_ACCESS_DENIED, null);
   }
 }

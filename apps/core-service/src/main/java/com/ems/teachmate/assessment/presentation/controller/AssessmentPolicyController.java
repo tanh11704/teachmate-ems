@@ -4,6 +4,7 @@ import com.ems.teachmate.assessment.application.port.in.AssessmentQueries;
 import com.ems.teachmate.assessment.application.port.in.ConfigureAssessmentPolicy;
 import com.ems.teachmate.assessment.application.port.in.ConfigureAssessmentPolicy.Outcome;
 import com.ems.teachmate.assessment.application.port.in.PreviewAssessmentPolicy;
+import com.ems.teachmate.assessment.application.query.AssessmentPage;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyResponses.*;
 import com.ems.teachmate.tenancy.domain.TenantContext;
@@ -30,11 +31,19 @@ public class AssessmentPolicyController {
   private final PreviewAssessmentPolicy previews;
   private final AssessmentPolicyRequestMapper mapper;
   private final AssessmentPolicyResponseMapper responses;
+  private final AssessmentCursorCodec cursors;
 
   @GetMapping
   @PreAuthorize(CONFIGURATION_READ)
-  List<AssessmentResponse> list(@RequestAttribute("tenantContext") TenantContext tenant) {
-    return responses.toResponses(queries.list(tenant));
+  AssessmentPageResponse list(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
+      @RequestParam(required = false) String cursor) {
+    AssessmentPage page = queries.list(tenant, limit, cursors.decode(cursor));
+    return new AssessmentPageResponse(
+        responses.toResponses(page.items()),
+        cursors.encode(page.nextCursor()),
+        page.nextCursor() != null);
   }
 
   @GetMapping("/{assessmentId}")

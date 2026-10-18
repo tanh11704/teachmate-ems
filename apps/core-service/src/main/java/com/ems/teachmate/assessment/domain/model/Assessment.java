@@ -13,10 +13,7 @@ public record Assessment(UUID id, UUID workspaceId, String title, PolicySnapshot
         || policySnapshot == null
         || !id.equals(policySnapshot.assessmentId())
         || !workspaceId.equals(policySnapshot.workspaceId()))
-      throw new AssessmentPolicyException(
-          AssessmentPolicyError.INVALID_ASSESSMENT_POLICY,
-          null,
-          "Snapshot không thuộc đề và không gian làm việc này.");
+      throw new AssessmentPolicyException(AssessmentPolicyError.INVALID_ASSESSMENT_POLICY, null);
   }
 
   public static Assessment draft(
@@ -35,10 +32,7 @@ public record Assessment(UUID id, UUID workspaceId, String title, PolicySnapshot
         && this.title.equals(normalizedTitle)
         && policySnapshot.policy().equals(policy)) return new Revision(this, false);
     if (policySnapshot.version() != expectedVersion || expectedVersion == Integer.MAX_VALUE)
-      throw new AssessmentPolicyException(
-          AssessmentPolicyError.POLICY_VERSION_CONFLICT,
-          null,
-          "Cấu hình đã thay đổi. Vui lòng tải lại đề.");
+      throw new AssessmentPolicyException(AssessmentPolicyError.POLICY_VERSION_CONFLICT, null);
     Assessment revised =
         new Assessment(
             id,
@@ -50,10 +44,7 @@ public record Assessment(UUID id, UUID workspaceId, String title, PolicySnapshot
 
   private static String normalizeTitle(String title) {
     if (title == null || title.isBlank() || title.length() > 160)
-      throw new AssessmentPolicyException(
-          AssessmentPolicyError.INVALID_ASSESSMENT_POLICY,
-          "title",
-          "Tên đề phải có từ 1 đến 160 ký tự.");
+      throw new AssessmentPolicyException(AssessmentPolicyError.INVALID_ASSESSMENT_POLICY, "title");
     return title.trim();
   }
 }

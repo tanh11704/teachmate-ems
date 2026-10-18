@@ -2,15 +2,19 @@ package com.ems.teachmate.assessment.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.assessment.application.port.out.AssessmentReader;
 import com.ems.teachmate.assessment.application.port.out.AssessmentWriter;
+import com.ems.teachmate.assessment.application.query.AssessmentCursor;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyError;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.domain.model.*;
 import com.ems.teachmate.assessment.infrastructure.persistence.jpa.entity.AssessmentEntity;
+import com.ems.teachmate.assessment.infrastructure.persistence.jpa.entity.PolicySnapshotEntity;
 import com.ems.teachmate.assessment.infrastructure.persistence.jpa.mapper.PolicySnapshotMapper;
 import com.ems.teachmate.assessment.infrastructure.persistence.jpa.repository.*;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.persistence.EntityManager;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -23,9 +27,22 @@ class JpaAssessmentStore implements AssessmentReader, AssessmentWriter {
   private final EntityManager entityManager;
 
   @Override
-  public List<Assessment> findAll(TenantContext tenant) {
-    return assessments.findByWorkspaceIdOrderByTitleAsc(tenant.tenantId()).stream()
-        .map(a -> domain(tenant, a))
+  public List<Assessment> findPage(TenantContext tenant, AssessmentCursor after, int limit) {
+    List<AssessmentEntity> page =
+        after == null
+            ? assessments.findFirstPage(tenant.tenantId(), limit)
+            : assessments.findPageAfter(tenant.tenantId(), after.title(), after.id(), limit);
+    if (page.isEmpty()) return List.of();
+    Map<UUID, PolicySnapshotEntity> current =
+        snapshots
+            .findCurrent(tenant.tenantId(), page.stream().map(AssessmentEntity::getId).toList())
+            .stream()
+            .collect(Collectors.toMap(PolicySnapshotEntity::getAssessmentId, Function.identity()));
+    return page.stream()
+        .map(
+            entity ->
+                mapper.toAssessment(
+                    entity, mapper.toDomain(Objects.requireNonNull(current.get(entity.getId())))))
         .toList();
   }
 
@@ -74,17 +91,13 @@ class JpaAssessmentStore implements AssessmentReader, AssessmentWriter {
             assessment.policySnapshot().version(),
             previousVersion);
     if (updated == 0)
-      throw new AssessmentPolicyException(
-          AssessmentPolicyError.POLICY_VERSION_CONFLICT,
-          null,
-          "Cấu hình đã thay đổi. Vui lòng tải lại đề.");
+      throw new AssessmentPolicyException(AssessmentPolicyError.POLICY_VERSION_CONFLICT, null);
     appendSnapshot(assessment.policySnapshot());
   }
 
   private void requireWorkspace(TenantContext tenant, Assessment assessment) {
     if (!tenant.tenantId().equals(assessment.workspaceId()))
-      throw new AssessmentPolicyException(
-          AssessmentPolicyError.ASSESSMENT_ACCESS_DENIED, null, "Không có quyền truy cập đề.");
+      throw new AssessmentPolicyException(AssessmentPolicyError.ASSESSMENT_ACCESS_DENIED, null);
   }
 
   private void appendSnapshot(PolicySnapshot snapshot) {

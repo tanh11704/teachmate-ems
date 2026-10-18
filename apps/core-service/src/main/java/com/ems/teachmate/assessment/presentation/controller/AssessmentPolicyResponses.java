@@ -33,6 +33,9 @@ public final class AssessmentPolicyResponses {
   public record AssessmentResponse(
       UUID id, UUID workspaceId, String title, PolicySnapshotResponse policySnapshot) {}
 
+  public record AssessmentPageResponse(
+      List<AssessmentResponse> items, String nextCursor, boolean hasMore) {}
+
   public record ConfiguredAssessmentResponse(
       UUID id,
       UUID workspaceId,

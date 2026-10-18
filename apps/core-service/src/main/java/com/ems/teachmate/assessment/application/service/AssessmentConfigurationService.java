@@ -38,9 +38,7 @@ public class AssessmentConfigurationService implements ConfigureAssessmentPolicy
     authorization.requireManage(tenant);
     if (expectedVersion < 0)
       throw new AssessmentPolicyException(
-          AssessmentPolicyError.INVALID_ASSESSMENT_POLICY,
-          "expectedVersion",
-          "Phiên bản cấu hình không hợp lệ.");
+          AssessmentPolicyError.INVALID_ASSESSMENT_POLICY, "expectedVersion");
     Instant now = clock.instant();
     Optional<Assessment> existing = store.findForUpdate(tenant, id);
     if (existing.isEmpty()) {
@@ -66,9 +64,6 @@ public class AssessmentConfigurationService implements ConfigureAssessmentPolicy
   }
 
   private static AssessmentPolicyException notFound() {
-    return new AssessmentPolicyException(
-        AssessmentPolicyError.ASSESSMENT_NOT_FOUND,
-        null,
-        "Không tìm thấy đề hoặc phiên bản cấu hình.");
+    return new AssessmentPolicyException(AssessmentPolicyError.ASSESSMENT_NOT_FOUND, null);
   }
 }

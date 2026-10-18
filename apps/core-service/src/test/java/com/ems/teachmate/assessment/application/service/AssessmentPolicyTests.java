@@ -83,10 +83,7 @@ class AssessmentPolicyTests {
                     CLOSE))
         .isInstanceOfSatisfying(
             AssessmentPolicyException.class,
-            exception -> {
-              assertThat(exception.field()).isEqualTo("durationSeconds");
-              assertThat(exception.getMessage()).contains("Thời gian làm bài");
-            });
+            exception -> assertThat(exception.field()).isEqualTo("durationSeconds"));
     assertThatThrownBy(
             () ->
                 policy(

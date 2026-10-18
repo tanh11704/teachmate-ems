@@ -77,6 +77,21 @@ describe("assessment policy API", () => {
     expect(failure).toBeInstanceOf(ApiError);
     expect((failure as ApiError).fieldErrors[0].field).toBe("/closesAt");
   });
+  it("requests the next page with an encoded cursor", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ success: true, data: { items: [], nextCursor: null, hasMore: false } }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    await assessmentApi("https://api.example.test", session, "test-workspace").list("a+b/c");
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://api.example.test/api/v1/assessments?cursor=a%2Bb%2Fc",
+    );
+  });
   it("previews without client timestamps or attempt facts", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ success: true, data: { canStartNow: false } }), {

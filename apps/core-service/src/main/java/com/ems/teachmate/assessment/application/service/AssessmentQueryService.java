@@ -2,6 +2,8 @@ package com.ems.teachmate.assessment.application.service;
 
 import com.ems.teachmate.assessment.application.port.in.AssessmentQueries;
 import com.ems.teachmate.assessment.application.port.out.AssessmentReader;
+import com.ems.teachmate.assessment.application.query.AssessmentCursor;
+import com.ems.teachmate.assessment.application.query.AssessmentPage;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyError;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.domain.model.Assessment;
@@ -24,9 +26,12 @@ public class AssessmentQueryService implements AssessmentQueries {
   }
 
   @Override
-  public List<Assessment> list(TenantContext tenant) {
+  public AssessmentPage list(TenantContext tenant, int limit, AssessmentCursor after) {
     authorization.requireConfigurationRead(tenant);
-    return store.findAll(tenant);
+    List<Assessment> rows = store.findPage(tenant, after, limit + 1);
+    if (rows.size() <= limit) return new AssessmentPage(rows, null);
+    List<Assessment> items = rows.subList(0, limit);
+    return new AssessmentPage(items, AssessmentCursor.after(items.getLast()));
   }
 
   @Override
@@ -42,9 +47,6 @@ public class AssessmentQueryService implements AssessmentQueries {
   }
 
   private static AssessmentPolicyException notFound() {
-    return new AssessmentPolicyException(
-        AssessmentPolicyError.ASSESSMENT_NOT_FOUND,
-        null,
-        "Không tìm thấy đề hoặc phiên bản cấu hình.");
+    return new AssessmentPolicyException(AssessmentPolicyError.ASSESSMENT_NOT_FOUND, null);
   }
 }

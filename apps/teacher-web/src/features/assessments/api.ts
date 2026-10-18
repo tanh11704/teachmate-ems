@@ -27,6 +27,7 @@ export type Assessment = {
 };
 export type PolicyWarning =
   "WINDOW_ALREADY_CLOSED" | "DURATION_EXCEEDS_WINDOW" | "EARLY_FEEDBACK_WITH_RETAKES";
+export type AssessmentPage = { items: Assessment[]; nextCursor: string | null; hasMore: boolean };
 export type ConfiguredAssessment = Assessment & { warnings: PolicyWarning[] };
 export type PolicyPreview = {
   policy: AssessmentPolicy;
@@ -45,7 +46,12 @@ export function assessmentApi(baseUrl: string, session: LoginSession, workspaceI
     "Content-Type": "application/json",
   };
   return {
-    list: () => requestApi<Assessment[]>(baseUrl, "/api/v1/assessments", { headers }),
+    list: (cursor?: string) =>
+      requestApi<AssessmentPage>(
+        baseUrl,
+        `/api/v1/assessments${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+        { headers },
+      ),
     configure: (id: string, title: string, expectedVersion: number, policy: AssessmentPolicy) =>
       requestApi<ConfiguredAssessment>(baseUrl, `/api/v1/assessments/${id}`, {
         method: "PUT",

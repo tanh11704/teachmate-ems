@@ -3,16 +3,23 @@ package com.ems.teachmate.assessment;
 import static org.assertj.core.api.Assertions.*;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.assessment.application.port.in.ConfigureAssessmentPolicy;
+import com.ems.teachmate.assessment.domain.model.AssessmentPolicy;
+import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackDetailLevel;
+import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackReleaseMode;
+import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.net.URI;
 import java.net.http.*;
+import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.*;
 
 @Import(TestcontainersConfiguration.class)
@@ -24,6 +31,8 @@ class AssessmentPolicyApiTests {
 
   @Autowired ObjectMapper json;
   @Autowired JdbcTemplate jdbc;
+  @Autowired TransactionTemplate transactions;
+  @Autowired ConfigureAssessmentPolicy configuration;
   private final HttpClient client = HttpClient.newHttpClient();
   private static final String POLICY =
       """
@@ -62,6 +71,8 @@ class AssessmentPolicyApiTests {
         .contains("application/problem+json");
     assertThat(json.readTree(invalid.body()).path("errors").get(0).path("field").asString())
         .isEqualTo("/policy/closesAt");
+    assertThat(json.readTree(invalid.body()).path("errors").get(0).path("message").asString())
+        .isEqualTo("Giờ kết thúc phải sau giờ bắt đầu.");
     assertThat(json.readTree(invalid.body()).path("correlationId").asString()).isNotBlank();
     assertThat(
             request("PUT", path, body(2, POLICY.replace("\"maxAttempts\":2,", "")), teacher)
@@ -93,7 +104,8 @@ class AssessmentPolicyApiTests {
                 .statusCode())
         .isEqualTo(400);
     assertThat(request("PUT", path, "{", teacher).statusCode()).isEqualTo(400);
-    assertThat(request("GET", "/api/v1/assessments", null, teacher).body()).contains(id);
+    assertThat(data(request("GET", "/api/v1/assessments", null, teacher)).path("items").toString())
+        .contains(id);
     assertThatThrownBy(
             () ->
                 jdbc.update(
@@ -163,6 +175,118 @@ class AssessmentPolicyApiTests {
         sendTogether(different, body(0, POLICY), body(0, POLICY.replace("3600", "900")), teacher);
     assertThat(conflict).containsExactlyInAnyOrder(201, 409);
     assertThat(count(same.substring(same.lastIndexOf('/') + 1))).isEqualTo(1);
+  }
+
+  @Test
+  void requestBlockedBehindUncommittedCreateReplaysOrConflictsAfterCommit() throws Exception {
+    Session teacher = register("TEACHING");
+    assertThat(raceAgainstOpenCreate(teacher, POLICY)).isEqualTo(200);
+    assertThat(raceAgainstOpenCreate(teacher, POLICY.replace("3600", "900"))).isEqualTo(409);
+  }
+
+  // Holds the creating transaction open after its INSERT so the HTTP request must wait on the
+  // primary key, then commits; the waiting request has to take the lost-race branch.
+  private int raceAgainstOpenCreate(Session teacher, String competingPolicy) throws Exception {
+    UUID id = UUID.randomUUID();
+    TenantContext tenant =
+        new TenantContext(UUID.fromString(teacher.tenant()), accountOf(teacher), "race-test");
+    CountDownLatch inserted = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    ExecutorService holder = Executors.newSingleThreadExecutor();
+    try {
+      Future<?> creating =
+          holder.submit(
+              () ->
+                  transactions.executeWithoutResult(
+                      status -> {
+                        configuration.configure(tenant, id, "Đề Toán", 0, domainPolicy());
+                        inserted.countDown();
+                        await(release);
+                      }));
+      assertThat(inserted.await(10, TimeUnit.SECONDS)).isTrue();
+      CompletableFuture<HttpResponse<String>> competing =
+          client.sendAsync(
+              build("PUT", "/api/v1/assessments/" + id, body(0, competingPolicy), teacher),
+              HttpResponse.BodyHandlers.ofString());
+      assertThatThrownBy(() -> competing.get(1, TimeUnit.SECONDS))
+          .as("the competing request must wait for the open transaction")
+          .isInstanceOf(TimeoutException.class);
+      release.countDown();
+      creating.get(10, TimeUnit.SECONDS);
+      HttpResponse<String> response = competing.get(10, TimeUnit.SECONDS);
+      assertThat(count(id.toString())).isEqualTo(1);
+      return response.statusCode();
+    } finally {
+      release.countDown();
+      holder.shutdownNow();
+    }
+  }
+
+  @Test
+  void listsAssessmentsWithCursorPagination() throws Exception {
+    Session teacher = register("TEACHING");
+    for (String title : List.of("Đề A", "Đề B", "Đề C"))
+      assertThat(
+              request(
+                      "PUT",
+                      "/api/v1/assessments/" + UUID.randomUUID(),
+                      body(0, POLICY).replace("Đề Toán", title),
+                      teacher)
+                  .statusCode())
+          .isEqualTo(201);
+    JsonNode first = data(request("GET", "/api/v1/assessments?limit=2", null, teacher));
+    assertThat(first.path("items").size()).isEqualTo(2);
+    assertThat(first.path("items").get(0).path("title").asString()).isEqualTo("Đề A");
+    assertThat(first.path("hasMore").asBoolean()).isTrue();
+    JsonNode second =
+        data(
+            request(
+                "GET",
+                "/api/v1/assessments?limit=2&cursor=" + first.path("nextCursor").asString(),
+                null,
+                teacher));
+    assertThat(second.path("items").size()).isEqualTo(1);
+    assertThat(second.path("items").get(0).path("title").asString()).isEqualTo("Đề C");
+    assertThat(second.path("hasMore").asBoolean()).isFalse();
+    assertThat(second.path("nextCursor").isNull()).isTrue();
+    HttpResponse<String> badCursor =
+        request("GET", "/api/v1/assessments?cursor=not-a-cursor", null, teacher);
+    assertThat(badCursor.statusCode()).isEqualTo(422);
+    assertThat(json.readTree(badCursor.body()).path("errors").get(0).path("field").asString())
+        .isEqualTo("/cursor");
+    HttpResponse<String> badLimit = request("GET", "/api/v1/assessments?limit=0", null, teacher);
+    assertThat(badLimit.statusCode()).isEqualTo(422);
+    assertThat(json.readTree(badLimit.body()).path("errors").get(0).path("field").asString())
+        .isEqualTo("/limit");
+  }
+
+  private UUID accountOf(Session session) {
+    return jdbc.queryForObject(
+        "SELECT account_id FROM identity.memberships WHERE workspace_id=?::uuid LIMIT 1",
+        UUID.class,
+        session.tenant());
+  }
+
+  private static AssessmentPolicy domainPolicy() {
+    return new AssessmentPolicy(
+        3600,
+        2,
+        FeedbackReleaseMode.AFTER_WINDOW_CLOSE,
+        FeedbackDetailLevel.SCORE_AND_CORRECTNESS,
+        true,
+        false,
+        Instant.parse("2026-10-17T01:00:00Z"),
+        Instant.parse("2026-10-17T03:00:00Z"),
+        60);
+  }
+
+  private static void await(CountDownLatch latch) {
+    try {
+      if (!latch.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("latch timeout");
+    } catch (InterruptedException exception) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(exception);
+    }
   }
 
   private List<Integer> sendTogether(String path, String first, String second, Session session) {

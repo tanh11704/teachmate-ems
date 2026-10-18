@@ -1040,7 +1040,11 @@ paths:
       operationId: listAssessments
       summary: List assessment drafts in the active workspace
       description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW; ASSESSMENT_READ alone
-        (granted to learners) is not enough to read configuration.
+        (granted to learners) is not enough to read configuration. Ordered by title,
+        then id; nextCursor continues after the last item.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
           description: Thành công
@@ -1057,9 +1061,7 @@ paths:
                       - data
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: "#/components/schemas/Assessment"
+                        $ref: "#/components/schemas/AssessmentPage"
         "400": &assessmentProblem
           $ref: "#/components/responses/Problem"
         "401": *assessmentProblem
@@ -1378,6 +1380,23 @@ components:
           type: string
         policySnapshot:
           $ref: "#/components/schemas/AssessmentPolicySnapshot"
+    AssessmentPage:
+      type: object
+      required:
+        - items
+        - nextCursor
+        - hasMore
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Assessment"
+        nextCursor:
+          type:
+            - string
+            - "null"
+        hasMore:
+          type: boolean
     AssessmentPolicyWarning:
       type: string
       enum:

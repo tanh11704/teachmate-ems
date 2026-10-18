@@ -5,7 +5,7 @@ CREATE TABLE assessment.assessments (
     current_version INTEGER NOT NULL CHECK (current_version > 0),
     UNIQUE (workspace_id, id)
 );
-CREATE INDEX idx_assessments_workspace_title ON assessment.assessments(workspace_id, title);
+CREATE INDEX idx_assessments_workspace_title ON assessment.assessments(workspace_id, title, id);
 
 CREATE TABLE assessment.policy_snapshots (
     id UUID PRIMARY KEY,

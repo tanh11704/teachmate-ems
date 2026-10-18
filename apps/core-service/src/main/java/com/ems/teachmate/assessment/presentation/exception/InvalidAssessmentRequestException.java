@@ -7,7 +7,7 @@ public class InvalidAssessmentRequestException extends RuntimeException {
   private final String field;
 
   public InvalidAssessmentRequestException(AssessmentPolicyException violation, String field) {
-    super(violation.getMessage(), violation);
+    super(violation);
     this.violation = violation;
     this.field = field;
   }

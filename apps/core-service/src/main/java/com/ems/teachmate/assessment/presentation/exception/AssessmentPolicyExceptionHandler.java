@@ -7,6 +7,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -42,9 +43,9 @@ class AssessmentPolicyExceptionHandler {
               FEEDBACK_NOT_AVAILABLE ->
               HttpStatus.CONFLICT;
         };
-    ProblemDetail detail = problem(status, exception.code(), exception.getMessage(), response);
-    if (field != null)
-      detail.setProperty("errors", List.of(violation(field, exception.getMessage())));
+    String message = AssessmentPolicyMessages.of(exception);
+    ProblemDetail detail = problem(status, exception.code(), message, response);
+    if (field != null) detail.setProperty("errors", List.of(violation(field, message)));
     return ResponseEntity.status(status).body(detail);
   }
 
@@ -60,14 +61,24 @@ class AssessmentPolicyExceptionHandler {
   }
 
   @ExceptionHandler(HandlerMethodValidationException.class)
-  ResponseEntity<ProblemDetail> parameterValidation(HttpServletResponse response) {
+  ResponseEntity<ProblemDetail> parameterValidation(
+      HandlerMethodValidationException exception, HttpServletResponse response) {
     ProblemDetail detail =
         problem(
             HttpStatus.UNPROCESSABLE_CONTENT,
             "VALIDATION_ERROR",
-            "Phiên bản cấu hình không hợp lệ.",
+            "Vui lòng kiểm tra tham số yêu cầu.",
             response);
-    detail.setProperty("errors", List.of(violation("version", "Phiên bản phải lớn hơn 0.")));
+    detail.setProperty(
+        "errors",
+        exception.getParameterValidationResults().stream()
+            .map(
+                result ->
+                    violation(
+                        Objects.requireNonNullElse(
+                            result.getMethodParameter().getParameterName(), "parameter"),
+                        "Giá trị không hợp lệ."))
+            .toList());
     return ResponseEntity.unprocessableContent().body(detail);
   }
 

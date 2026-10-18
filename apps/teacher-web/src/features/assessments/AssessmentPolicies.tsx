@@ -22,6 +22,8 @@ export function AssessmentPolicies() {
     notice,
     warnings,
     fieldErrors,
+    hasMore,
+    loadMore,
     submit,
     selectAssessment,
     clearMessages,
@@ -63,6 +65,11 @@ export function AssessmentPolicies() {
           ))}
         </select>
       </label>
+      {hasMore && (
+        <button className={buttonClass} disabled={busy} type="button" onClick={loadMore}>
+          Tải thêm đề
+        </button>
+      )}
       {!items.length && (
         <p className="text-muted">Chưa có đề. Nhập tên và cấu hình để tạo đề đầu tiên.</p>
       )}

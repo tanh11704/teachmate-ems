@@ -4,7 +4,8 @@ Giáo viên mở **Bài đánh giá** (`/assessments`) để tạo đề nháp, 
 
 ## Contract và lưu trữ
 
-- `listAssessments` / `getAssessment`: danh sách đề và cấu hình hiện tại.
+- `listAssessments`: phân trang theo cursor (`limit` 1–100, mặc định 20; `cursor` mờ), sắp xếp theo tên rồi ID (keyset `(title, id)`, index `(workspace_id, title, id)`). Snapshot hiện tại của cả trang được tải trong một truy vấn. Cursor sai trả 422 ở field `/cursor`.
+- `getAssessment`: cấu hình hiện tại của một đề.
 - `configureAssessmentPolicy`: `PUT /assessments/{assessmentId}` với `title`, `expectedVersion`, `policy`. Client tự tạo UUID cho đề mới và giữ ID qua các lần retry.
   - Tạo lần đầu (`expectedVersion=0`): **201**, phiên bản 1.
   - Retry cùng ID và payload, kể cả khi chạy song song với request tạo: **200**, trả phiên bản hiện có, không ghi thêm.
@@ -15,7 +16,7 @@ Giáo viên mở **Bài đánh giá** (`/assessments`) để tạo đề nháp, 
 - `previewAssessmentPolicy`: validate cấu hình, trả `serverTime`, `availabilityStatus` (`NOT_OPEN_YET` / `OPEN` / `CLOSED`), `canStartNow`, `hypotheticalStartAt` / `hypotheticalDeadlineAt` (bắt đầu ngay khi đang mở, tại `opensAt` khi chưa mở, `null` khi đã đóng), `latestFullDurationStartAt` và `warnings`. Giá trị giả định không phải deadline của attempt thật. Không lưu dữ liệu, không tạo bài làm.
 - `getAssessmentPolicyVersion`: đọc snapshot lịch sử theo đề, workspace và version.
 
-Response dùng DTO riêng của presentation (`AssessmentPolicyResponses`), không serialize trực tiếp domain record.
+Response dùng DTO riêng của presentation (`AssessmentPolicyResponses`), không serialize trực tiếp domain record. Domain và application chỉ ném `AssessmentPolicyException` với mã lỗi và field; câu thông báo tiếng Việt do `AssessmentPolicyMessages` ở presentation dựng.
 
 Tạo đề dùng `INSERT ... ON CONFLICT (id) DO NOTHING`: request thua cuộc chờ request kia commit rồi nhận 0 dòng, sau đó khóa dòng theo workspace để so sánh payload. Transaction không bị PostgreSQL đánh dấu lỗi vì không có unique violation. Sửa đề khóa dòng đề và cập nhật có điều kiện `current_version = previousVersion`.
 
@@ -65,4 +66,4 @@ Chưa có quy tắc sở hữu theo người tạo trong cùng workspace (giáo 
 
 Còn mở cho TM-58: chặn phát hành khi `WINDOW_ALREADY_CLOSED`, đóng băng policy/chế độ công bố khi đã có attempt, ràng buộc assignment với revision đã phát hành, quy tắc `maxAttempts` theo assignment và loại assessment (benchmark không cho công bố đáp án sớm).
 
-Kiểm thử: `AssessmentPolicyTests` kiểm tra timing/limit/reconnect/feedback/preview/authorization/race tạo đề bằng Clock cố định; `AssessmentPolicyApiTests` chạy HTTP + PostgreSQL thật, kiểm tra 201/200/409, tạo đồng thời cùng ID, version, immutability, validation, tenant, REVIEWER, học sinh và revocation. Contract examples và Vitest kiểm tra payload, timezone và lỗi field.
+Kiểm thử: `AssessmentPolicyTests` kiểm tra timing/limit/reconnect/feedback/preview/authorization/race tạo đề bằng Clock cố định; `AssessmentPolicyApiTests` chạy HTTP + PostgreSQL thật, kiểm tra 201/200/409, tạo đồng thời cùng ID (gồm test giữ transaction tạo đề mở bằng latch để request cạnh tranh chắc chắn chờ khóa rồi đi nhánh thua cuộc), phân trang, version, immutability, validation, tenant, REVIEWER, học sinh và revocation. Contract examples và Vitest kiểm tra payload, timezone và lỗi field.

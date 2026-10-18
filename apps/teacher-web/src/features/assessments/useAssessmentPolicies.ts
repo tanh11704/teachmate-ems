@@ -30,6 +30,7 @@ export function useAssessmentPolicies() {
   const [preview, setPreview] = useState<PolicyPreview | null>(null);
   const [notice, setNotice] = useState("");
   const [warnings, setWarnings] = useState<PolicyWarning[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // Preserve a draft ID across retries, including an ambiguous network failure.
   const [draftId, setDraftId] = useState(() => crypto.randomUUID());
@@ -38,8 +39,10 @@ export function useAssessmentPolicies() {
     if (api && allowed)
       void api
         .list()
-        .then((data) => {
-          if (active) setItems(data);
+        .then((page) => {
+          if (!active) return;
+          setItems(page.items);
+          setNextCursor(page.nextCursor);
         })
         .catch((reason) => {
           if (active) setError(messageOf(reason));
@@ -108,6 +111,23 @@ export function useAssessmentPolicies() {
       setBusy(false);
     }
   }
+  async function loadMore() {
+    if (!api || !nextCursor) return;
+    setBusy(true);
+    try {
+      const page = await api.list(nextCursor);
+      setItems((current) => [
+        ...current,
+        ...page.items.filter((item) => !current.some((known) => known.id === item.id)),
+      ]);
+      setNextCursor(page.nextCursor);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function selectAssessment(id: string) {
     setSelected(items.find((item) => item.id === id) ?? null);
     clearMessages();
@@ -132,6 +152,8 @@ export function useAssessmentPolicies() {
     notice,
     warnings,
     fieldErrors,
+    hasMore: nextCursor !== null,
+    loadMore,
     submit,
     selectAssessment,
     clearMessages,

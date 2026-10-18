@@ -6,7 +6,24 @@ import java.util.*;
 import org.springframework.data.jpa.repository.*;
 
 public interface AssessmentRepository extends JpaRepository<AssessmentEntity, UUID> {
-  List<AssessmentEntity> findByWorkspaceIdOrderByTitleAsc(UUID workspaceId);
+  @Query(
+      value =
+          """
+          SELECT * FROM assessment.assessments WHERE workspace_id = :workspaceId
+          ORDER BY title, id LIMIT :limit
+          """,
+      nativeQuery = true)
+  List<AssessmentEntity> findFirstPage(UUID workspaceId, int limit);
+
+  @Query(
+      value =
+          """
+          SELECT * FROM assessment.assessments
+          WHERE workspace_id = :workspaceId AND (title, id) > (:title, :id)
+          ORDER BY title, id LIMIT :limit
+          """,
+      nativeQuery = true)
+  List<AssessmentEntity> findPageAfter(UUID workspaceId, String title, UUID id, int limit);
 
   Optional<AssessmentEntity> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
 

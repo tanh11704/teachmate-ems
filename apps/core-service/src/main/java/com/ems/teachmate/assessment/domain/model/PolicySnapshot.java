@@ -19,7 +19,6 @@ public record PolicySnapshot(
         || policy == null
         || createdBy == null
         || createdAt == null)
-      throw new AssessmentPolicyException(
-          AssessmentPolicyError.INVALID_ASSESSMENT_POLICY, null, "Snapshot cấu hình không hợp lệ.");
+      throw new AssessmentPolicyException(AssessmentPolicyError.INVALID_ASSESSMENT_POLICY, null);
   }
 }
