@@ -26,8 +26,4 @@ public interface AuthUseCase {
   AuthorizationRedirect createAuthorizationCode(CreateAuthorizationCodeCommand command);
 
   IssuedAuthSession exchangeAuthorizationCode(ExchangeAuthorizationCodeCommand command);
-
-  IssuedAuthSession refresh(String refreshToken);
-
-  void logout(String refreshToken);
 }

@@ -31,6 +31,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Organization member invitations](engineering/organization-member-invitations.md)
 - [Shared profile media](engineering/shared-profile-media.md)
 - [Question metadata](engineering/question-metadata.md)
+- [Assessment policies](engineering/assessment-policies.md)
 
 ## Process
 

@@ -38,4 +38,34 @@ public interface JpaPermissionRepository extends JpaRepository<PermissionEntity,
           """,
       nativeQuery = true)
   List<EffectivePermission> findEffectiveByAccountId(UUID accountId);
+
+  @Query(
+      value =
+          """
+          SELECT EXISTS (
+            SELECT 1
+            FROM identity.memberships m
+            JOIN identity.role_permissions rp
+              ON rp.role = m.role AND rp.permission_code = :permissionCode
+            WHERE m.account_id = :accountId AND m.workspace_id = :workspaceId
+              AND m.status = 'ACTIVE'
+              AND NOT EXISTS (
+                SELECT 1 FROM identity.account_permission_overrides o
+                WHERE o.account_id = :accountId AND o.workspace_id = :workspaceId
+                  AND o.permission_code = :permissionCode AND o.effect = 'DENY'
+              )
+            UNION ALL
+            SELECT 1
+            FROM identity.account_permission_overrides o
+            WHERE o.account_id = :accountId AND o.workspace_id = :workspaceId
+              AND o.permission_code = :permissionCode AND o.effect = 'GRANT'
+              AND EXISTS (
+                SELECT 1 FROM identity.memberships m
+                WHERE m.account_id = :accountId AND m.workspace_id = :workspaceId
+                  AND m.status = 'ACTIVE'
+              )
+          )
+          """,
+      nativeQuery = true)
+  boolean existsEffective(UUID accountId, UUID workspaceId, String permissionCode);
 }

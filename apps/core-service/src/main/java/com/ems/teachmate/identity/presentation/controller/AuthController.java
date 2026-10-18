@@ -6,6 +6,7 @@ import com.ems.teachmate.identity.application.command.GoogleLoginCommand;
 import com.ems.teachmate.identity.application.command.LoginCommand;
 import com.ems.teachmate.identity.application.command.RegisterAccountCommand;
 import com.ems.teachmate.identity.application.port.in.AuthUseCase;
+import com.ems.teachmate.identity.application.port.in.SessionUseCase;
 import com.ems.teachmate.identity.application.query.AccountView;
 import com.ems.teachmate.identity.application.query.AuthSession;
 import com.ems.teachmate.identity.application.query.AuthorizationRedirect;
@@ -42,6 +43,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AuthController {
   private final AuthUseCase auth;
+  private final SessionUseCase sessions;
   private final RefreshTokenCookieFactory refreshCookies;
   private final ProfileMediaUseCase profileMedia;
 
@@ -104,12 +106,12 @@ public class AuthController {
 
   @PostMapping("/refresh")
   ResponseEntity<AuthSession> refresh(HttpServletRequest request) {
-    return response(auth.refresh(refreshCookies.read(request)), HttpStatus.OK);
+    return response(sessions.refresh(refreshCookies.read(request)), HttpStatus.OK);
   }
 
   @PostMapping("/logout")
   ResponseEntity<Void> logout(HttpServletRequest request) {
-    auth.logout(refreshCookies.read(request));
+    sessions.logout(refreshCookies.read(request));
     return ResponseEntity.noContent()
         .header(HttpHeaders.SET_COOKIE, refreshCookies.clear().toString())
         .build();

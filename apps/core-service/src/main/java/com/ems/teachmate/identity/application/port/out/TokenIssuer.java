@@ -10,7 +10,10 @@ import java.util.UUID;
 
 public interface TokenIssuer {
   IssuedToken issue(
-      Account account, List<Membership> memberships, Map<UUID, Set<String>> permissionsByWorkspace);
+      Account account,
+      UUID sessionId,
+      List<Membership> memberships,
+      Map<UUID, Set<String>> permissionsByWorkspace);
 
   record IssuedToken(String value, Instant expiresAt) {}
 }

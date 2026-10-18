@@ -132,6 +132,73 @@ describe("refresh-token client", () => {
     });
   });
 
+  it("does not return a cached session after logout", async () => {
+    const baseUrl = "https://logout-cache.example.test";
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({ data: { accessToken: "test-access-token" } }),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 204, headers: new Headers() })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        headers: new Headers({ "content-type": "application/problem+json" }),
+        json: async () => ({ code: "INVALID_REFRESH_TOKEN", detail: "Phiên đã kết thúc." }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    const first = refreshSession(baseUrl);
+    expect(refreshSession(baseUrl)).toBe(first);
+    await first;
+    await requestLogout(baseUrl);
+    await expect(refreshSession(baseUrl)).rejects.toThrow("Phiên đã kết thúc.");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries once another tab has rotated the shared refresh cookie", async () => {
+    const baseUrl = "https://refresh-conflict.example.test";
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        headers: new Headers({ "content-type": "application/problem+json" }),
+        json: async () => ({ code: "REFRESH_TOKEN_CONCURRENTLY_USED" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({
+          success: true,
+          code: "OK",
+          message: "ok",
+          data: { accessToken: "test-access-token" },
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(refreshSession(baseUrl)).resolves.toMatchObject({
+      accessToken: "test-access-token",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry a rejected refresh token", async () => {
+    const baseUrl = "https://refresh-rejected.example.test";
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      headers: new Headers({ "content-type": "application/problem+json" }),
+      json: async () => ({ code: "INVALID_REFRESH_TOKEN", detail: "Phiên đã kết thúc." }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(refreshSession(baseUrl)).rejects.toThrow("Phiên đã kết thúc.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("clears the server-side session through a credentialed logout", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

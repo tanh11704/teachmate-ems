@@ -1,0 +1,39 @@
+package com.ems.teachmate.assessment.presentation.exception;
+
+import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
+import java.util.Map;
+
+final class AssessmentPolicyMessages {
+  private static final Map<String, String> INVALID_FIELDS =
+      Map.ofEntries(
+          Map.entry("title", "Tên đề phải có từ 1 đến 160 ký tự."),
+          Map.entry("expectedVersion", "Phiên bản cấu hình không hợp lệ."),
+          Map.entry("durationSeconds", "Thời gian làm bài phải từ 1 đến 604800 giây."),
+          Map.entry("maxAttempts", "Số lần làm phải từ 1 đến 100."),
+          Map.entry("feedbackReleaseMode", "Vui lòng chọn thời điểm công bố phản hồi."),
+          Map.entry("feedbackDetailLevel", "Vui lòng chọn mức phản hồi."),
+          Map.entry("opensAt", "Vui lòng nhập giờ mở đề."),
+          Map.entry("closesAt", "Giờ kết thúc phải sau giờ bắt đầu."),
+          Map.entry("reconnectGraceSeconds", "Thời gian kết nối lại phải từ 0 đến 604800 giây."),
+          Map.entry("attemptsUsed", "Số lần đã làm không hợp lệ."),
+          Map.entry("cursor", "Con trỏ phân trang không hợp lệ. Vui lòng tải lại danh sách."));
+
+  private AssessmentPolicyMessages() {}
+
+  static String of(AssessmentPolicyException exception) {
+    return switch (exception.error()) {
+      case INVALID_ASSESSMENT_POLICY ->
+          exception.field() == null
+              ? "Cấu hình bài đánh giá không hợp lệ."
+              : INVALID_FIELDS.getOrDefault(exception.field(), "Giá trị không hợp lệ.");
+      case ASSESSMENT_ACCESS_DENIED -> "Không có quyền truy cập bài đánh giá.";
+      case ASSESSMENT_NOT_FOUND -> "Không tìm thấy đề hoặc phiên bản cấu hình.";
+      case POLICY_VERSION_CONFLICT -> "Cấu hình đã thay đổi. Vui lòng tải lại đề.";
+      case ASSESSMENT_WINDOW_CLOSED -> "Đề chưa mở hoặc đã đóng.";
+      case ATTEMPT_LIMIT_EXCEEDED -> "Đã hết số lần làm bài.";
+      case ATTEMPT_DEADLINE_PASSED -> "Đã hết thời gian làm bài.";
+      case RECONNECT_EXPIRED -> "Đã hết thời gian kết nối lại.";
+      case FEEDBACK_NOT_AVAILABLE -> "Chưa được phép xem đáp án hoặc phản hồi.";
+    };
+  }
+}

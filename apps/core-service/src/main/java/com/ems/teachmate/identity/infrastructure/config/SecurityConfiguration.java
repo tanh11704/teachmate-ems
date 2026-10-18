@@ -1,5 +1,6 @@
 package com.ems.teachmate.identity.infrastructure.config;
 
+import com.ems.teachmate.identity.infrastructure.security.token.ActiveSessionJwtValidator;
 import com.ems.teachmate.identity.infrastructure.security.token.JwtAuthoritiesConverter;
 import com.ems.teachmate.identity.infrastructure.security.web.VietnameseSecurityProblemWriter;
 import com.ems.teachmate.platform.security.RateLimitFilter;
@@ -24,7 +25,9 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
@@ -67,10 +70,12 @@ class SecurityConfiguration {
   }
 
   @Bean
-  JwtDecoder jwtDecoder(SecretKey key) {
+  JwtDecoder jwtDecoder(SecretKey key, ActiveSessionJwtValidator activeSession) {
     NimbusJwtDecoder decoder =
         NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
-    decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer("teachmate"));
+    decoder.setJwtValidator(
+        new DelegatingOAuth2TokenValidator<Jwt>(
+            JwtValidators.createDefaultWithIssuer("teachmate"), activeSession));
     return decoder;
   }
 
@@ -151,6 +156,9 @@ class SecurityConfiguration {
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/questions", tenantProblems),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
+            new TenantContextFilter(apiPrefix + "/assessments", tenantProblems),
             BearerTokenAuthenticationFilter.class);
     return http.build();
   }
