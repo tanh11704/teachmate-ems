@@ -28,6 +28,7 @@ Mọi endpoint dùng `TenantContext`. `@PreAuthorize` đọc quyền trong JWT �
 
 - Đọc cấu hình: `ASSESSMENT_MANAGE` hoặc `ASSESSMENT_REVIEW`. `ASSESSMENT_READ` không đủ vì học sinh cũng có quyền này để xem đề được giao; cấu hình và lịch chưa phát hành không trả cho học sinh. REVIEWER đọc được, không sửa được.
 - Sửa và xem trước: `ASSESSMENT_MANAGE`.
+- UI tách quyền đọc và quản lý: REVIEWER tải danh sách/phân trang, chọn đề và xem snapshot hiện tại trong form chỉ đọc; không có thao tác tạo, lưu hoặc preview. Submit handler cũng chặn thao tác ghi khi không có quyền quản lý.
 
 Chưa có quy tắc sở hữu theo người tạo trong cùng workspace (giáo viên A sửa đề của giáo viên B); cần PO quyết khi có yêu cầu.
 

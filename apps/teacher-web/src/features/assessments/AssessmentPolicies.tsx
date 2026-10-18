@@ -12,7 +12,8 @@ const buttonClass = "border-line bg-paper text-ink rounded-lg border px-4 py-3 d
 
 export function AssessmentPolicies() {
   const {
-    allowed,
+    canRead,
+    canManage,
     items,
     selected,
     loading,
@@ -28,8 +29,8 @@ export function AssessmentPolicies() {
     selectAssessment,
     clearMessages,
   } = useAssessmentPolicies();
-  if (!allowed)
-    return <p role="alert">Bạn không có quyền cấu hình bài đánh giá trong không gian này.</p>;
+  if (!canRead)
+    return <p role="alert">Bạn không có quyền xem cấu hình bài đánh giá trong không gian này.</p>;
   if (loading) return <p role="status">Đang tải bài đánh giá…</p>;
 
   const policy = selected?.policySnapshot.policy;
@@ -37,7 +38,9 @@ export function AssessmentPolicies() {
     <section className="grid gap-6">
       <h1 className="font-display text-2xl font-semibold">Cấu hình bài đánh giá</h1>
       <p className="text-muted">
-        Mỗi lần lưu tạo một phiên bản. Bài làm đã bắt đầu giữ nguyên cấu hình được gắn lúc bắt đầu.
+        {canManage
+          ? "Mỗi lần lưu tạo một phiên bản. Bài làm đã bắt đầu giữ nguyên cấu hình được gắn lúc bắt đầu."
+          : "Bạn có quyền xem cấu hình và snapshot policy. Các trường bên dưới ở chế độ chỉ đọc."}
       </p>
       {error && (
         <p role="alert">
@@ -57,7 +60,7 @@ export function AssessmentPolicies() {
           value={selected?.id ?? ""}
           onChange={(e) => selectAssessment(e.target.value)}
         >
-          <option value="">Tạo đề mới</option>
+          <option value="">{canManage ? "Tạo đề mới" : "Chọn đề để xem cấu hình"}</option>
           {items.map((item) => (
             <option key={item.id} value={item.id}>
               {item.title} · phiên bản {item.policySnapshot.version}
@@ -71,133 +74,142 @@ export function AssessmentPolicies() {
         </button>
       )}
       {!items.length && (
-        <p className="text-muted">Chưa có đề. Nhập tên và cấu hình để tạo đề đầu tiên.</p>
+        <p className="text-muted">
+          {canManage
+            ? "Chưa có đề. Nhập tên và cấu hình để tạo đề đầu tiên."
+            : "Chưa có đề để xem."}
+        </p>
       )}
-      <form
-        key={`${selected?.id ?? "new"}-${selected?.policySnapshot.version ?? 0}`}
-        onSubmit={submit}
-        onChange={clearMessages}
-        className="grid gap-4"
-      >
-        <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
-          <label className="sm:col-span-2">
-            Tên đề
-            <input
-              className={inputClass}
-              name="title"
-              required
-              maxLength={160}
-              defaultValue={selected?.title ?? ""}
-            />
-            {fieldErrors.title && <span role="alert">{fieldErrors.title}</span>}
-          </label>
-          {(
-            [
-              [
-                "durationSeconds",
-                "Thời gian làm bài (giây)",
-                policy?.durationSeconds ?? 3600,
-                1,
-                604800,
-              ],
-              ["maxAttempts", "Số lần làm tối đa", policy?.maxAttempts ?? 1, 1, 100],
-              [
-                "reconnectGraceSeconds",
-                "Thời gian kết nối lại (giây; 0 = tắt)",
-                policy?.reconnectGraceSeconds ?? 0,
-                0,
-                604800,
-              ],
-            ] as const
-          ).map(([name, label, value, min, max]) => (
-            <label key={name}>
-              {label}
+      {selected && <p>Phiên bản cấu hình: {selected.policySnapshot.version}</p>}
+      {(canManage || selected) && (
+        <form
+          key={`${selected?.id ?? "new"}-${selected?.policySnapshot.version ?? 0}`}
+          onSubmit={submit}
+          onChange={clearMessages}
+          className="grid gap-4"
+        >
+          <fieldset disabled={busy || !canManage} className="grid gap-4 sm:grid-cols-2">
+            <label className="sm:col-span-2">
+              Tên đề
               <input
                 className={inputClass}
-                type="number"
-                name={name}
+                name="title"
                 required
-                min={min}
-                max={max}
-                step={1}
-                defaultValue={value}
+                maxLength={160}
+                defaultValue={selected?.title ?? ""}
               />
-              {fieldErrors[name] && <span role="alert">{fieldErrors[name]}</span>}
+              {fieldErrors.title && <span role="alert">{fieldErrors.title}</span>}
             </label>
-          ))}
-          <label>
-            Thời điểm công bố phản hồi
-            <select
-              className={inputClass}
-              name="feedbackReleaseMode"
-              defaultValue={policy?.feedbackReleaseMode ?? "AFTER_WINDOW_CLOSE"}
-            >
-              {Object.entries(releaseModeLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Mức phản hồi
-            <select
-              className={inputClass}
-              name="feedbackDetailLevel"
-              defaultValue={policy?.feedbackDetailLevel ?? "SCORE_AND_CORRECTNESS"}
-            >
-              {Object.entries(detailLevelLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {(
-            [
-              ["opensAt", "Mở đề", policy?.opensAt],
-              ["closesAt", "Đóng đề", policy?.closesAt],
-            ] as const
-          ).map(([name, label, value]) => (
-            <label key={name}>
-              {label} (Asia/Ho_Chi_Minh)
-              <input
+            {(
+              [
+                [
+                  "durationSeconds",
+                  "Thời gian làm bài (giây)",
+                  policy?.durationSeconds ?? 3600,
+                  1,
+                  604800,
+                ],
+                ["maxAttempts", "Số lần làm tối đa", policy?.maxAttempts ?? 1, 1, 100],
+                [
+                  "reconnectGraceSeconds",
+                  "Thời gian kết nối lại (giây; 0 = tắt)",
+                  policy?.reconnectGraceSeconds ?? 0,
+                  0,
+                  604800,
+                ],
+              ] as const
+            ).map(([name, label, value, min, max]) => (
+              <label key={name}>
+                {label}
+                <input
+                  className={inputClass}
+                  type="number"
+                  name={name}
+                  required
+                  min={min}
+                  max={max}
+                  step={1}
+                  defaultValue={value}
+                />
+                {fieldErrors[name] && <span role="alert">{fieldErrors[name]}</span>}
+              </label>
+            ))}
+            <label>
+              Thời điểm công bố phản hồi
+              <select
                 className={inputClass}
-                type="datetime-local"
-                name={name}
-                required
-                step={1}
-                defaultValue={value ? toVietnamTime(value) : ""}
-              />
-              {fieldErrors[name] && <span role="alert">{fieldErrors[name]}</span>}
+                name="feedbackReleaseMode"
+                defaultValue={policy?.feedbackReleaseMode ?? "AFTER_WINDOW_CLOSE"}
+              >
+                {Object.entries(releaseModeLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             </label>
-          ))}
-          <label>
-            <input
-              type="checkbox"
-              name="shuffleQuestions"
-              defaultChecked={policy?.shuffleQuestions ?? false}
-            />{" "}
-            Xáo trộn câu hỏi
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              name="shuffleAnswers"
-              defaultChecked={policy?.shuffleAnswers ?? false}
-            />{" "}
-            Xáo trộn lựa chọn đáp án
-          </label>
-        </fieldset>
-        <div className="flex flex-wrap gap-3">
-          <button className={buttonClass} disabled={busy} type="submit" value="preview">
-            Xem trước
-          </button>
-          <button className={buttonClass} disabled={busy} type="submit" value="save">
-            {busy ? "Đang xử lý…" : "Lưu cấu hình"}
-          </button>
-        </div>
-      </form>
+            <label>
+              Mức phản hồi
+              <select
+                className={inputClass}
+                name="feedbackDetailLevel"
+                defaultValue={policy?.feedbackDetailLevel ?? "SCORE_AND_CORRECTNESS"}
+              >
+                {Object.entries(detailLevelLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {(
+              [
+                ["opensAt", "Mở đề", policy?.opensAt],
+                ["closesAt", "Đóng đề", policy?.closesAt],
+              ] as const
+            ).map(([name, label, value]) => (
+              <label key={name}>
+                {label} (Asia/Ho_Chi_Minh)
+                <input
+                  className={inputClass}
+                  type="datetime-local"
+                  name={name}
+                  required
+                  step={1}
+                  defaultValue={value ? toVietnamTime(value) : ""}
+                />
+                {fieldErrors[name] && <span role="alert">{fieldErrors[name]}</span>}
+              </label>
+            ))}
+            <label>
+              <input
+                type="checkbox"
+                name="shuffleQuestions"
+                defaultChecked={policy?.shuffleQuestions ?? false}
+              />{" "}
+              Xáo trộn câu hỏi
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                name="shuffleAnswers"
+                defaultChecked={policy?.shuffleAnswers ?? false}
+              />{" "}
+              Xáo trộn lựa chọn đáp án
+            </label>
+          </fieldset>
+          {canManage && (
+            <div className="flex flex-wrap gap-3">
+              <button className={buttonClass} disabled={busy} type="submit" value="preview">
+                Xem trước
+              </button>
+              <button className={buttonClass} disabled={busy} type="submit" value="save">
+                {busy ? "Đang xử lý…" : "Lưu cấu hình"}
+              </button>
+            </div>
+          )}
+        </form>
+      )}
       {preview && (
         <div role="status" className="border-line bg-paper rounded-xl border p-5">
           <h2 className="font-semibold">Xem trước theo giờ máy chủ</h2>

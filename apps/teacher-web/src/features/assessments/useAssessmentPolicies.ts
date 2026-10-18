@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import { ApiError } from "@teachmate/api-client";
-import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { assessmentAccess } from "./access";
 import {
   assessmentApi,
   fromVietnamTime,
@@ -19,9 +20,7 @@ export function useAssessmentPolicies() {
     () => (session && workspaceId ? assessmentApi(baseUrl, session, workspaceId) : null),
     [session, workspaceId],
   );
-  const allowed = Boolean(
-    session && workspaceId && hasPermission(session, "ASSESSMENT_MANAGE", workspaceId),
-  );
+  const { canRead, canManage } = assessmentAccess(session, workspaceId);
   const [items, setItems] = useState<Assessment[]>([]);
   const [selected, setSelected] = useState<Assessment | null>(null);
   const [loading, setLoading] = useState(true);
@@ -36,7 +35,7 @@ export function useAssessmentPolicies() {
   const [draftId, setDraftId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     let active = true;
-    if (api && allowed)
+    if (api && canRead)
       void api
         .list()
         .then((page) => {
@@ -53,11 +52,11 @@ export function useAssessmentPolicies() {
     return () => {
       active = false;
     };
-  }, [api, allowed]);
+  }, [api, canRead]);
 
   async function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
-    if (!api) return;
+    if (!api || !canManage) return;
     const form = new FormData(event.currentTarget);
     const policy: AssessmentPolicy = {
       durationSeconds: Number(form.get("durationSeconds")),
@@ -112,7 +111,7 @@ export function useAssessmentPolicies() {
     }
   }
   async function loadMore() {
-    if (!api || !nextCursor) return;
+    if (!api || !canRead || !nextCursor) return;
     setBusy(true);
     try {
       const page = await api.list(nextCursor);
@@ -142,7 +141,8 @@ export function useAssessmentPolicies() {
   }
 
   return {
-    allowed,
+    canRead,
+    canManage,
     items,
     selected,
     loading,
