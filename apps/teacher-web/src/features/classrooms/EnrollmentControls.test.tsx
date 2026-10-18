@@ -83,3 +83,47 @@ describe("teacher enrollment controls", () => {
     },
   );
 });
+
+it.each([
+  ["ACTIVE", "2026-12-01T00:00:00Z", true],
+  ["ACTIVE", null, false],
+  ["WITHDRAWN", "2026-12-01T00:00:00Z", false],
+] as const)(
+  "shows masked identity and return time only for reactivated active students (%s, %s)",
+  (status, statusChangedAt, showsReturn) => {
+    vi.mocked(useClassroomRoster).mockReturnValue({
+      data: {
+        items: [
+          {
+            id: "enrollment",
+            studentDisplayName: null,
+            studentMaskedEmail: "ng***@example.test",
+            studentEmail: null,
+            status,
+            joinedAt: "2026-09-01T00:00:00Z",
+            statusChangedAt,
+          },
+        ],
+        page: 0,
+        size: 20,
+        totalItems: 1,
+        totalPages: 1,
+        hasNext: false,
+      },
+      page: 0,
+      error: "",
+      loading: false,
+      removing: "",
+      refresh: vi.fn(),
+      nextPage: vi.fn(),
+      previousPage: vi.fn(),
+      remove: vi.fn(),
+      restore: vi.fn(),
+    });
+    const html = renderToStaticMarkup(<RosterContent {...props} />);
+    expect(html).toContain("Chưa cập nhật tên");
+    expect(html).toContain("ng***@example.test");
+    expect(html).toContain("Tham gia lần đầu lúc");
+    expect(html.includes("Quay lại lúc")).toBe(showsReturn);
+  },
+);

@@ -25,6 +25,10 @@ export function RosterContent({ session, tenantId, classroomId }: RosterProps) {
     useClassroomRoster(session, tenantId, classroomId);
   return (
     <>
+      <p className="text-muted mt-2 text-sm">
+        Tên do học sinh tự khai. Email đã che giúp đối chiếu tài khoản, không xác minh danh tính và
+        có thể trùng.
+      </p>
       <button className="text-brand mt-3" type="button" disabled={loading} onClick={refresh}>
         Làm mới
       </button>
@@ -39,14 +43,26 @@ export function RosterContent({ session, tenantId, classroomId }: RosterProps) {
           {data.items.map((student) => (
             <li className="break-words text-sm" key={student.id}>
               <strong>{student.studentDisplayName || "Chưa cập nhật tên"}</strong>
-              {student.studentEmail && <span> · {student.studentEmail}</span>} ·{" "}
+              {(student.studentEmail || student.studentMaskedEmail) && (
+                <span> · {student.studentEmail || student.studentMaskedEmail}</span>
+              )}{" "}
+              ·{" "}
               {student.status === "ACTIVE"
                 ? "Đang tham gia"
                 : student.status === "REMOVED"
                   ? "Đã gỡ khỏi lớp"
                   : "Đã rời lớp"}{" "}
-              ·{" "}
+              · Tham gia lần đầu lúc{" "}
               {new Date(student.joinedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
+              {student.status === "ACTIVE" && student.statusChangedAt && (
+                <span>
+                  {" "}
+                  · Quay lại lúc{" "}
+                  {new Date(student.statusChangedAt).toLocaleString("vi-VN", {
+                    timeZone: "Asia/Ho_Chi_Minh",
+                  })}
+                </span>
+              )}
               {student.status === "ACTIVE" &&
                 hasPermission(session, "CLASSROOM_MANAGE", tenantId) && (
                   <button

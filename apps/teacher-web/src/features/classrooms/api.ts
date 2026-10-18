@@ -108,9 +108,11 @@ function mutateClassroom(
 export type ClassroomStudent = {
   id: string;
   studentDisplayName?: string | null;
+  studentMaskedEmail?: string | null;
   studentEmail: string | null;
   status: "ACTIVE" | "REMOVED" | "WITHDRAWN";
   joinedAt: string;
+  statusChangedAt?: string | null;
 };
 export type ClassroomRosterPage = {
   items: ClassroomStudent[];

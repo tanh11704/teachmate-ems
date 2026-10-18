@@ -34,22 +34,11 @@ public class ClassroomRosterService implements ClassroomRosterUseCase {
         result.items().stream()
             .map(
                 item ->
-                    new EnrollmentView(
-                        item.id(),
-                        item.classroomId(),
-                        item.studentId(),
-                        identities
-                            .getOrDefault(
-                                item.studentId(),
-                                new AccountDirectoryUseCase.StudentIdentity(null, null))
-                            .displayName(),
-                        identities
-                            .getOrDefault(
-                                item.studentId(),
-                                new AccountDirectoryUseCase.StudentIdentity(null, null))
-                            .email(),
-                        item.status().name(),
-                        item.joinedAt()))
+                    toView(
+                        item,
+                        identities.getOrDefault(
+                            item.studentId(),
+                            new AccountDirectoryUseCase.StudentIdentity(null, null, null))))
             .toList();
     return new EnrollmentPageView(
         items,
@@ -58,5 +47,18 @@ public class ClassroomRosterService implements ClassroomRosterUseCase {
         result.totalItems(),
         result.totalPages(),
         result.hasNext());
+  }
+
+  private EnrollmentView toView(Enrollment item, AccountDirectoryUseCase.StudentIdentity identity) {
+    return new EnrollmentView(
+        item.id(),
+        item.classroomId(),
+        item.studentId(),
+        identity.displayName(),
+        identity.maskedEmail(),
+        identity.email(),
+        item.status().name(),
+        item.joinedAt(),
+        item.statusChangedAt());
   }
 }

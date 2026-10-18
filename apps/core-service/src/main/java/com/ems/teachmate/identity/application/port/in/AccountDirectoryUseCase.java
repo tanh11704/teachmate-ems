@@ -8,5 +8,5 @@ import java.util.UUID;
 public interface AccountDirectoryUseCase {
   Map<UUID, StudentIdentity> studentsByIds(TenantContext tenant, Collection<UUID> accountIds);
 
-  record StudentIdentity(String displayName, String email) {}
+  record StudentIdentity(String displayName, String maskedEmail, String email) {}
 }

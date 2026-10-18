@@ -83,8 +83,10 @@ function StudentJoinForm({
           )}
           {enrollment && (
             <p className="mt-5" role="status">
-              Đã tham gia lớp. Thời điểm:{" "}
-              {new Date(enrollment.joinedAt).toLocaleString("vi-VN", {
+              {enrollment.statusChangedAt
+                ? "Đã quay lại lớp lúc: "
+                : "Đã tham gia lớp lần đầu lúc: "}
+              {new Date(enrollment.statusChangedAt ?? enrollment.joinedAt).toLocaleString("vi-VN", {
                 timeZone: "Asia/Ho_Chi_Minh",
               })}
               . Bài kiểm tra bổ sung do giáo viên lựa chọn khi cần.

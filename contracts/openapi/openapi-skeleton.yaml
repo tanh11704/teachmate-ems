@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.11.0
+  version: 0.12.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1644,12 +1644,19 @@ components:
         classroomId: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
         status: { type: string, enum: [ACTIVE, REMOVED, WITHDRAWN] }
+        statusChangedAt:
+          type: [string, "null"]
+          format: date-time
+          description: Server time of the latest lifecycle transition; ACTIVE with non-null value denotes reactivation. Audit/display metadata only, never assignment authorization.
         joinedAt:
           {
             type: string,
             format: date-time,
-            description: "Server UTC first-enrollment timestamp, preserved on retries and reactivation.",
+            description: "Server UTC first-enrollment timestamp, preserved on retries and reactivation. Never use this timestamp to authorize assignment access.",
           }
+        studentMaskedEmail:
+          type: [string, "null"]
+          description: Server-masked email for authorized roster readers; retains up to two local-part characters and the domain, always hides at least one character. Not unique or identity verification.
         studentEmail:
           { type: [string, "null"], description: Included only in the authorized teacher roster. }
         studentDisplayName:
@@ -2114,6 +2121,10 @@ components:
             - ACTIVE
             - REMOVED
             - WITHDRAWN
+        statusChangedAt:
+          type: [string, "null"]
+          format: date-time
+          description: Server time of the latest lifecycle transition; ACTIVE with non-null value denotes reactivation. Audit/display metadata only, never assignment authorization.
         joinedAt:
           type: string
           format: date-time

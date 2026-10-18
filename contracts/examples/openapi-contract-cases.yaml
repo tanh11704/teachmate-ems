@@ -585,7 +585,21 @@ cases:
         code: REQUEST_SUCCEEDED
         message: Yêu cầu đã được xử lý thành công.
         data:
-          { items: [*enrollment], page: 0, size: 20, totalItems: 1, totalPages: 1, hasNext: false }
+          items:
+            - id: 44444444-4444-4444-8444-444444444444
+              classroomId: 33333333-3333-4333-8333-333333333333
+              studentId: 55555555-5555-4555-8555-555555555555
+              studentDisplayName: Nguyễn Minh An
+              studentMaskedEmail: ng***@example.test
+              studentEmail: null
+              status: ACTIVE
+              joinedAt: 2026-10-17T08:00:00Z
+              statusChangedAt: 2026-12-01T00:00:00Z
+          page: 0
+          size: 20
+          totalItems: 1
+          totalPages: 1
+          hasNext: false
         meta: *meta
   - name: getClassroomJoinSettings succeeds
     operationId: getClassroomJoinSettings
@@ -737,6 +751,7 @@ cases:
           classroomId: 33333333-3333-4333-8333-333333333333
           studentId: 55555555-5555-4555-8555-555555555555
           status: ACTIVE
+          statusChangedAt: 2026-12-01T00:00:00Z
           joinedAt: 2026-10-18T00:00:00Z
   - name: updateAccountDisplayName succeeds
     operationId: updateAccountDisplayName

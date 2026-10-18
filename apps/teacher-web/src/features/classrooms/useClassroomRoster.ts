@@ -36,7 +36,12 @@ export function useClassroomRoster(session: LoginSession, tenantId: string, clas
     };
   }, [session, tenantId, classroomId, page, refresh]);
   async function changeStatus(student: ClassroomStudent, restore = false) {
-    const label = student.studentDisplayName || "học sinh chưa cập nhật tên";
+    const label = [
+      student.studentDisplayName || "học sinh chưa cập nhật tên",
+      student.studentEmail || student.studentMaskedEmail,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     if (
       !window.confirm(
         restore

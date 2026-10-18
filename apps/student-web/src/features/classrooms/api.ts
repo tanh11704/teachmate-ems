@@ -12,6 +12,7 @@ export type Enrollment = {
   studentId: string;
   status: "ACTIVE" | "REMOVED" | "WITHDRAWN";
   joinedAt: string;
+  statusChangedAt?: string | null;
 };
 export function previewClassroom(
   baseUrl: string,
@@ -58,6 +59,7 @@ export type MyEnrollment = {
   classroomStatus: "ACTIVE" | "ARCHIVED";
   status: "ACTIVE" | "REMOVED" | "WITHDRAWN";
   joinedAt: string;
+  statusChangedAt?: string | null;
 };
 export type MyEnrollmentPage = {
   items: MyEnrollment[];

@@ -8,6 +8,8 @@ public record EnrollmentView(
     UUID classroomId,
     UUID studentId,
     String studentDisplayName,
+    String studentMaskedEmail,
     String studentEmail,
     String status,
-    Instant joinedAt) {}
+    Instant joinedAt,
+    Instant statusChangedAt) {}

@@ -40,6 +40,19 @@ public class AccountDirectoryService implements AccountDirectoryUseCase {
                 Account::id,
                 account ->
                     new StudentIdentity(
-                        account.displayName(), includeEmail ? account.email() : null)));
+                        account.displayName(),
+                        maskEmail(account.email()),
+                        includeEmail ? account.email() : null)));
+  }
+
+  private static String maskEmail(String email) {
+    if (email == null) return null;
+    int separator = email.lastIndexOf('@');
+    if (separator < 1 || separator == email.length() - 1) return null;
+    String local = email.substring(0, separator);
+    int visible = Math.min(2, local.codePointCount(0, local.length()) - 1);
+    return local.substring(0, local.offsetByCodePoints(0, visible))
+        + "***"
+        + email.substring(separator);
   }
 }

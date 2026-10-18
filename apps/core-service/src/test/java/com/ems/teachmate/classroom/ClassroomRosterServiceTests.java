@@ -38,9 +38,11 @@ class ClassroomRosterServiceTests {
         .thenReturn(
             Map.of(
                 ids.get(0),
-                new AccountDirectoryUseCase.StudentIdentity("Nguyễn An", null),
+                new AccountDirectoryUseCase.StudentIdentity(
+                    "Nguyễn An", "ng***@example.test", null),
                 ids.get(1),
-                new AccountDirectoryUseCase.StudentIdentity("Trần Bình", null)));
+                new AccountDirectoryUseCase.StudentIdentity(
+                    "Trần Bình", "tr***@example.test", null)));
     assertThat(service.roster(tenant, classroomId, 0, 2).items())
         .extracting(item -> item.studentDisplayName())
         .containsExactly("Nguyễn An", "Trần Bình");
@@ -64,6 +66,7 @@ class ClassroomRosterServiceTests {
         classroomId,
         UUID.randomUUID(),
         com.ems.teachmate.classroom.domain.model.EnrollmentStatus.ACTIVE,
-        Instant.parse("2026-10-18T00:00:00Z"));
+        Instant.parse("2026-10-18T00:00:00Z"),
+        null);
   }
 }

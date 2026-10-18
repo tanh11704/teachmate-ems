@@ -32,9 +32,17 @@ export function MyClassrooms({ session, revision }: { session: LoginSession; rev
                       : "Đã rời lớp"}
               </p>
               <p className="text-muted text-sm">
-                Tham gia lúc{" "}
+                Tham gia lần đầu lúc{" "}
                 {new Date(item.joinedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
               </p>
+              {item.status === "ACTIVE" && item.statusChangedAt && (
+                <p className="text-muted text-sm">
+                  Quay lại lúc{" "}
+                  {new Date(item.statusChangedAt).toLocaleString("vi-VN", {
+                    timeZone: "Asia/Ho_Chi_Minh",
+                  })}
+                </p>
+              )}
               {item.status === "ACTIVE" && (
                 <button
                   className="text-brand mt-2"

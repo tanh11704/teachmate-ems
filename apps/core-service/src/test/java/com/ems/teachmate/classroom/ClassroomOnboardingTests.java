@@ -659,6 +659,31 @@ class ClassroomOnboardingTests {
     assertThat(rejoined.path("id")).isEqualTo(original.path("id"));
     assertThat(rejoined.path("joinedAt")).isEqualTo(original.path("joinedAt"));
     assertThat(rejoined.path("status").asString()).isEqualTo("ACTIVE");
+    assertThat(original.path("statusChangedAt").isNull()).isTrue();
+    assertThat(rejoined.path("statusChangedAt").asString()).isNotBlank();
+    assertThat(java.time.Instant.parse(rejoined.path("statusChangedAt").asString()))
+        .isAfter(java.time.Instant.parse(original.path("joinedAt").asString()));
+    JsonNode ownAfterRejoin =
+        json.readTree(
+                get("/api/v1/classrooms/my-enrollments", student.token(), student.tenantId())
+                    .body())
+            .path("data")
+            .path("items")
+            .get(0);
+    JsonNode rosterAfterRejoin =
+        json.readTree(get(path + "/enrollments", teacher.token(), teacher.tenantId()).body())
+            .path("data")
+            .path("items")
+            .get(0);
+    assertThat(ownAfterRejoin.path("statusChangedAt")).isEqualTo(rejoined.path("statusChangedAt"));
+    assertThat(rosterAfterRejoin.path("statusChangedAt"))
+        .isEqualTo(rejoined.path("statusChangedAt"));
+    JsonNode retry =
+        json.readTree(
+                post("/api/v1/classrooms/join", body, student.token(), student.tenantId()).body())
+            .path("data");
+    assertThat(retry.path("statusChangedAt")).isEqualTo(rejoined.path("statusChangedAt"));
+
     String enrollmentPath = path + "/enrollments/" + enrollmentId;
     assertThat(
             post(enrollmentPath + "/remove", "", teacher.token(), teacher.tenantId()).statusCode())
@@ -705,6 +730,18 @@ class ClassroomOnboardingTests {
     assertThat(restored.path("status").asString()).isEqualTo("ACTIVE");
     assertThat(restored.path("id")).isEqualTo(original.path("id"));
     assertThat(restored.path("joinedAt")).isEqualTo(original.path("joinedAt"));
+    assertThat(java.time.Instant.parse(restored.path("statusChangedAt").asString()))
+        .isAfter(java.time.Instant.parse(rejoined.path("statusChangedAt").asString()));
+    assertThat(
+            json.readTree(
+                    get("/api/v1/classrooms/my-enrollments", student.token(), student.tenantId())
+                        .body())
+                .path("data")
+                .path("items")
+                .get(0)
+                .path("statusChangedAt"))
+        .isEqualTo(restored.path("statusChangedAt"));
+
     int eventsBeforeRetry = statusEventCount(id);
     assertThat(post(restore, "", teacher.token(), teacher.tenantId()).statusCode()).isEqualTo(200);
     assertThat(statusEventCount(id)).isEqualTo(eventsBeforeRetry);
@@ -796,6 +833,15 @@ class ClassroomOnboardingTests {
         get("/api/v1/classrooms/" + id + "/enrollments", teacher.token(), teacher.tenantId());
     assertThat(roster.statusCode()).isEqualTo(200);
     assertThat(roster.body()).contains("Nguyễn Minh An").doesNotContain(email);
+    assertThat(
+            json.readTree(roster.body())
+                .path("data")
+                .path("items")
+                .get(0)
+                .path("studentMaskedEmail")
+                .asString())
+        .isEqualTo(email.substring(0, 2) + "***" + email.substring(email.indexOf('@')));
+
     // Account mutations such as avatar changes must preserve the display name.
     assertThat(put("/api/v1/auth/me/avatar", "{\"mediaId\":null}", student).body())
         .contains("Nguyễn Minh An");

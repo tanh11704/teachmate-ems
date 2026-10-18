@@ -12,4 +12,5 @@ public record StudentEnrollmentView(
     String subject,
     ClassroomStatus classroomStatus,
     EnrollmentStatus status,
-    Instant joinedAt) {}
+    Instant joinedAt,
+    Instant statusChangedAt) {}
