@@ -32,8 +32,12 @@ public class PolicySnapshotEntity {
   private int maxAttempts;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "feedback_mode", nullable = false)
-  private AssessmentPolicy.FeedbackMode feedbackMode;
+  @Column(name = "feedback_release_mode", nullable = false)
+  private AssessmentPolicy.FeedbackReleaseMode feedbackReleaseMode;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "feedback_detail_level", nullable = false)
+  private AssessmentPolicy.FeedbackDetailLevel feedbackDetailLevel;
 
   @Column(name = "shuffle_questions", nullable = false)
   private boolean shuffleQuestions;

@@ -2,15 +2,18 @@ package com.ems.teachmate.assessment.presentation.controller;
 
 import com.ems.teachmate.assessment.application.port.in.AssessmentQueries;
 import com.ems.teachmate.assessment.application.port.in.ConfigureAssessmentPolicy;
+import com.ems.teachmate.assessment.application.port.in.ConfigureAssessmentPolicy.Outcome;
 import com.ems.teachmate.assessment.application.port.in.PreviewAssessmentPolicy;
-import com.ems.teachmate.assessment.application.query.PolicyPreview;
-import com.ems.teachmate.assessment.domain.model.*;
+import com.ems.teachmate.assessment.domain.model.AssessmentPolicy;
+import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyResponses.*;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,53 +21,61 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("${teachmate.api.prefix}/assessments")
 @RequiredArgsConstructor
 public class AssessmentPolicyController {
+  private static final String CONFIGURATION_READ =
+      "@tenantAuthorization.hasPermission(authentication, #tenant, 'ASSESSMENT_MANAGE')"
+          + " or @tenantAuthorization.hasPermission(authentication, #tenant, 'ASSESSMENT_REVIEW')";
+
   private final AssessmentQueries queries;
   private final ConfigureAssessmentPolicy configuration;
   private final PreviewAssessmentPolicy previews;
   private final AssessmentPolicyRequestMapper mapper;
+  private final AssessmentPolicyResponseMapper responses;
 
   @GetMapping
-  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'ASSESSMENT_READ')")
-  List<Assessment> list(@RequestAttribute("tenantContext") TenantContext tenant) {
-    return queries.list(tenant);
+  @PreAuthorize(CONFIGURATION_READ)
+  List<AssessmentResponse> list(@RequestAttribute("tenantContext") TenantContext tenant) {
+    return responses.toResponses(queries.list(tenant));
   }
 
   @GetMapping("/{assessmentId}")
-  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'ASSESSMENT_READ')")
-  Assessment get(
+  @PreAuthorize(CONFIGURATION_READ)
+  AssessmentResponse get(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID assessmentId) {
-    return queries.get(tenant, assessmentId);
+    return responses.toResponse(queries.get(tenant, assessmentId));
   }
 
   @PutMapping("/{assessmentId}")
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'ASSESSMENT_MANAGE')")
-  Assessment configure(
+  ResponseEntity<ConfiguredAssessmentResponse> configure(
       @RequestAttribute("tenantContext") TenantContext tenant,
       @PathVariable UUID assessmentId,
       @Valid @RequestBody ConfigureRequest request) {
-    return configuration.configure(
-        tenant,
-        assessmentId,
-        request.title(),
-        request.expectedVersion(),
-        mapper.toConfigurationPolicy(request.policy()));
+    ConfigureAssessmentPolicy.Result result =
+        configuration.configure(
+            tenant,
+            assessmentId,
+            request.title(),
+            request.expectedVersion(),
+            mapper.toConfigurationPolicy(request.policy()));
+    HttpStatus status = result.outcome() == Outcome.CREATED ? HttpStatus.CREATED : HttpStatus.OK;
+    return ResponseEntity.status(status).body(responses.toResponse(result));
   }
 
   @PostMapping("/policy-previews")
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'ASSESSMENT_MANAGE')")
-  PolicyPreview preview(
+  PolicyPreviewResponse preview(
       @RequestAttribute("tenantContext") TenantContext tenant,
       @Valid @RequestBody PolicyRequest request) {
-    return previews.preview(tenant, mapper.toPolicy(request));
+    return responses.toResponse(previews.preview(tenant, mapper.toPolicy(request)));
   }
 
   @GetMapping("/{assessmentId}/policy-versions/{version}")
-  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'ASSESSMENT_READ')")
-  PolicySnapshot snapshot(
+  @PreAuthorize(CONFIGURATION_READ)
+  PolicySnapshotResponse snapshot(
       @RequestAttribute("tenantContext") TenantContext tenant,
       @PathVariable UUID assessmentId,
       @PathVariable @Min(1) int version) {
-    return queries.snapshot(tenant, assessmentId, version);
+    return responses.toResponse(queries.snapshot(tenant, assessmentId, version));
   }
 
   record ConfigureRequest(
@@ -75,7 +86,8 @@ public class AssessmentPolicyController {
   public record PolicyRequest(
       @NotNull @Min(1) @Max(604800) Integer durationSeconds,
       @NotNull @Min(1) @Max(100) Integer maxAttempts,
-      @NotNull AssessmentPolicy.FeedbackMode feedbackMode,
+      @NotNull AssessmentPolicy.FeedbackReleaseMode feedbackReleaseMode,
+      @NotNull AssessmentPolicy.FeedbackDetailLevel feedbackDetailLevel,
       @NotNull Boolean shuffleQuestions,
       @NotNull Boolean shuffleAnswers,
       @NotNull Instant opensAt,

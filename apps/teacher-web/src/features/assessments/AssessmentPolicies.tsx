@@ -1,4 +1,10 @@
-import { toVietnamTime } from "./api";
+import { toVietnamTime, type PolicyWarning } from "./api";
+import {
+  availabilityLabels,
+  detailLevelLabels,
+  releaseModeLabels,
+  warningLabels,
+} from "./policyLabels";
 import { useAssessmentPolicies } from "./useAssessmentPolicies";
 
 const inputClass = "border-line bg-paper text-ink w-full rounded-lg border p-3 focus:outline-brand";
@@ -14,6 +20,7 @@ export function AssessmentPolicies() {
     error,
     preview,
     notice,
+    warnings,
     fieldErrors,
     submit,
     selectAssessment,
@@ -39,6 +46,7 @@ export function AssessmentPolicies() {
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
+      <WarningList warnings={warnings} />
       <label>
         Chọn đề
         <select
@@ -111,15 +119,31 @@ export function AssessmentPolicies() {
             </label>
           ))}
           <label>
-            Đáp án và phản hồi
+            Thời điểm công bố phản hồi
             <select
               className={inputClass}
-              name="feedbackMode"
-              defaultValue={policy?.feedbackMode ?? "HIDDEN"}
+              name="feedbackReleaseMode"
+              defaultValue={policy?.feedbackReleaseMode ?? "AFTER_WINDOW_CLOSE"}
             >
-              <option value="HIDDEN">Ẩn</option>
-              <option value="AFTER_SUBMIT">Sau khi nộp</option>
-              <option value="AFTER_WINDOW">Sau khi đóng đề</option>
+              {Object.entries(releaseModeLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Mức phản hồi
+            <select
+              className={inputClass}
+              name="feedbackDetailLevel"
+              defaultValue={policy?.feedbackDetailLevel ?? "SCORE_AND_CORRECTNESS"}
+            >
+              {Object.entries(detailLevelLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </select>
           </label>
           {(
@@ -171,34 +195,50 @@ export function AssessmentPolicies() {
         <div role="status" className="border-line bg-paper rounded-xl border p-5">
           <h2 className="font-semibold">Xem trước theo giờ máy chủ</h2>
           <p>Giờ hiện tại: {displayTime(preview.serverTime)}</p>
-          <p>
-            {preview.canStart
-              ? `Nếu bắt đầu ngay, hạn nộp: ${displayTime(preview.latestDeadline!)}`
-              : "Hiện tại đề chưa mở hoặc đã đóng."}
-          </p>
+          <p>{availabilityLabels[preview.availabilityStatus]}.</p>
+          {preview.hypotheticalStartAt && preview.hypotheticalDeadlineAt && (
+            <p>
+              Giả định bắt đầu lúc {displayTime(preview.hypotheticalStartAt)}: hạn nộp{" "}
+              {displayTime(preview.hypotheticalDeadlineAt)}. Hạn thật phụ thuộc thời điểm học sinh
+              bắt đầu.
+            </p>
+          )}
+          {preview.latestFullDurationStartAt && (
+            <p>
+              Bắt đầu muộn nhất {displayTime(preview.latestFullDurationStartAt)} để đủ thời gian làm
+              bài.
+            </p>
+          )}
           <p>
             Tối đa {preview.policy.maxAttempts} lần · {preview.policy.durationSeconds} giây/lần ·
             Kết nối lại: {preview.policy.reconnectGraceSeconds} giây.
           </p>
           <p>
-            Đáp án và phản hồi:{" "}
-            {
-              { HIDDEN: "Ẩn", AFTER_SUBMIT: "Sau khi nộp", AFTER_WINDOW: "Sau khi đóng đề" }[
-                preview.policy.feedbackMode
-              ]
-            }
-            .
+            Phản hồi: {releaseModeLabels[preview.policy.feedbackReleaseMode]} ·{" "}
+            {detailLevelLabels[preview.policy.feedbackDetailLevel]}.
           </p>
           <p>
             Xáo trộn câu: {preview.policy.shuffleQuestions ? "Có" : "Không"} · Xáo trộn đáp án:{" "}
             {preview.policy.shuffleAnswers ? "Có" : "Không"}.
           </p>
+          <WarningList warnings={preview.warnings} />
           <p className="text-muted">Xem trước không tạo bài làm hoặc gia hạn thời gian.</p>
         </div>
       )}
     </section>
   );
 }
+function WarningList({ warnings }: { warnings: PolicyWarning[] }) {
+  if (!warnings.length) return null;
+  return (
+    <ul role="alert" className="grid gap-1">
+      {warnings.map((warning) => (
+        <li key={warning}>⚠ {warningLabels[warning]}</li>
+      ))}
+    </ul>
+  );
+}
+
 function displayTime(value: string) {
   return new Intl.DateTimeFormat("vi-VN", {
     dateStyle: "short",

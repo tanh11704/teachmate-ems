@@ -27,7 +27,8 @@ class AssessmentPolicyApiTests {
   private final HttpClient client = HttpClient.newHttpClient();
   private static final String POLICY =
       """
-      {"durationSeconds":3600,"maxAttempts":2,"feedbackMode":"AFTER_WINDOW",
+      {"durationSeconds":3600,"maxAttempts":2,"feedbackReleaseMode":"AFTER_WINDOW_CLOSE",
+      "feedbackDetailLevel":"SCORE_AND_CORRECTNESS",
       "shuffleQuestions":true,"shuffleAnswers":false,"opensAt":"2026-10-17T08:00:00+07:00",
       "closesAt":"2026-10-17T10:00:00+07:00","reconnectGraceSeconds":60}
       """;
@@ -38,7 +39,8 @@ class AssessmentPolicyApiTests {
     String id = UUID.randomUUID().toString();
     String path = "/api/v1/assessments/" + id;
     HttpResponse<String> created = request("PUT", path, body(0, POLICY), teacher);
-    assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    assertThat(data(created).path("warnings").get(0).asString()).isEqualTo("WINDOW_ALREADY_CLOSED");
     assertThat(data(created).path("policySnapshot").path("version").asInt()).isEqualTo(1);
     assertThat(data(created).path("policySnapshot").path("policy").path("opensAt").asString())
         .isEqualTo("2026-10-17T01:00:00Z");
@@ -65,8 +67,15 @@ class AssessmentPolicyApiTests {
             request("PUT", path, body(2, POLICY.replace("\"maxAttempts\":2,", "")), teacher)
                 .statusCode())
         .isEqualTo(422);
-    assertThat(request("POST", "/api/v1/assessments/policy-previews", POLICY, teacher).statusCode())
-        .isEqualTo(200);
+    String future =
+        POLICY.replace("2026-10-17T08", "2099-10-17T08").replace("2026-10-17T10", "2099-10-17T10");
+    HttpResponse<String> preview =
+        request("POST", "/api/v1/assessments/policy-previews", future, teacher);
+    assertThat(preview.statusCode()).as(preview.body()).isEqualTo(200);
+    assertThat(data(preview).path("availabilityStatus").asString()).isEqualTo("NOT_OPEN_YET");
+    assertThat(data(preview).path("canStartNow").asBoolean()).isFalse();
+    assertThat(data(preview).path("hypotheticalDeadlineAt").asString())
+        .isEqualTo("2099-10-17T02:00:00Z");
     HttpResponse<String> invalidPreview =
         request(
             "POST",
@@ -80,7 +89,7 @@ class AssessmentPolicyApiTests {
     assertThat(request("GET", path + "/policy-versions/0", null, teacher).statusCode())
         .isEqualTo(422);
     assertThat(
-            request("PUT", path, body(2, POLICY.replace("AFTER_WINDOW", "UNKNOWN")), teacher)
+            request("PUT", path, body(2, POLICY.replace("AFTER_WINDOW_CLOSE", "UNKNOWN")), teacher)
                 .statusCode())
         .isEqualTo(400);
     assertThat(request("PUT", path, "{", teacher).statusCode()).isEqualTo(400);
@@ -98,7 +107,7 @@ class AssessmentPolicyApiTests {
     Session a = register("TEACHING");
     Session b = register("TEACHING");
     String path = "/api/v1/assessments/" + UUID.randomUUID();
-    assertThat(request("PUT", path, body(0, POLICY), a).statusCode()).isEqualTo(200);
+    assertThat(request("PUT", path, body(0, POLICY), a).statusCode()).isEqualTo(201);
     assertThat(request("GET", path, null, new Session(a.token(), null)).statusCode())
         .isEqualTo(400);
     assertThat(request("GET", path, null, new Session(a.token(), b.tenant())).statusCode())
@@ -123,11 +132,53 @@ class AssessmentPolicyApiTests {
   }
 
   @Test
+  void reviewerReadsThroughDatabasePermissionsButCannotManage() throws Exception {
+    Session teacher = register("TEACHING");
+    String path = "/api/v1/assessments/" + UUID.randomUUID();
+    assertThat(request("PUT", path, body(0, POLICY), teacher).statusCode()).isEqualTo(201);
+    String account =
+        jdbc.queryForObject(
+            "SELECT account_id::text FROM identity.memberships WHERE workspace_id=?::uuid LIMIT 1",
+            String.class,
+            teacher.tenant());
+    jdbc.update("DELETE FROM identity.memberships WHERE workspace_id=?::uuid", teacher.tenant());
+    jdbc.update(
+        "INSERT INTO identity.memberships(id,account_id,workspace_id,role,status) VALUES (?::uuid,?::uuid,?::uuid,'REVIEWER','ACTIVE')",
+        UUID.randomUUID().toString(),
+        account,
+        teacher.tenant());
+    assertThat(request("GET", path, null, teacher).statusCode()).isEqualTo(200);
+    assertThat(request("PUT", path, body(1, POLICY.replace("3600", "1800")), teacher).statusCode())
+        .isEqualTo(403);
+  }
+
+  @Test
+  void concurrentCreatesOfOneIdReplayOrConflictWithoutAborting() throws Exception {
+    Session teacher = register("TEACHING");
+    String same = "/api/v1/assessments/" + UUID.randomUUID();
+    List<Integer> replay = sendTogether(same, body(0, POLICY), body(0, POLICY), teacher);
+    assertThat(replay).containsExactlyInAnyOrder(201, 200);
+    String different = "/api/v1/assessments/" + UUID.randomUUID();
+    List<Integer> conflict =
+        sendTogether(different, body(0, POLICY), body(0, POLICY.replace("3600", "900")), teacher);
+    assertThat(conflict).containsExactlyInAnyOrder(201, 409);
+    assertThat(count(same.substring(same.lastIndexOf('/') + 1))).isEqualTo(1);
+  }
+
+  private List<Integer> sendTogether(String path, String first, String second, Session session) {
+    CompletableFuture<HttpResponse<String>> a =
+        client.sendAsync(build("PUT", path, first, session), HttpResponse.BodyHandlers.ofString());
+    CompletableFuture<HttpResponse<String>> b =
+        client.sendAsync(build("PUT", path, second, session), HttpResponse.BodyHandlers.ofString());
+    return List.of(a.join().statusCode(), b.join().statusCode());
+  }
+
+  @Test
   void concurrentEditsCreateOnlyOneNewVersion() throws Exception {
     Session teacher = register("TEACHING");
     String id = UUID.randomUUID().toString();
     String path = "/api/v1/assessments/" + id;
-    assertThat(request("PUT", path, body(0, POLICY), teacher).statusCode()).isEqualTo(200);
+    assertThat(request("PUT", path, body(0, POLICY), teacher).statusCode()).isEqualTo(201);
     CompletableFuture<HttpResponse<String>> a =
         client.sendAsync(
             build("PUT", path, body(1, POLICY.replace("3600", "1800")), teacher),

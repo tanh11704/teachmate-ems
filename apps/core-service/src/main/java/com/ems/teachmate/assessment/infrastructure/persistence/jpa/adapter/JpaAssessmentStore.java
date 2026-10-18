@@ -1,6 +1,7 @@
 package com.ems.teachmate.assessment.infrastructure.persistence.jpa.adapter;
 
-import com.ems.teachmate.assessment.application.port.out.AssessmentStore;
+import com.ems.teachmate.assessment.application.port.out.AssessmentReader;
+import com.ems.teachmate.assessment.application.port.out.AssessmentWriter;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyError;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.domain.model.*;
@@ -11,13 +12,11 @@ import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.persistence.EntityManager;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.exception.ConstraintViolationException;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
-class JpaAssessmentStore implements AssessmentStore {
+class JpaAssessmentStore implements AssessmentReader, AssessmentWriter {
   private final AssessmentRepository assessments;
   private final PolicySnapshotRepository snapshots;
   private final PolicySnapshotMapper mapper;
@@ -50,42 +49,36 @@ class JpaAssessmentStore implements AssessmentStore {
   }
 
   @Override
-  public Assessment create(TenantContext tenant, Assessment assessment) {
+  public boolean createIfAbsent(TenantContext tenant, Assessment assessment) {
     requireWorkspace(tenant, assessment);
-    AssessmentEntity entity = new AssessmentEntity();
-    entity.setId(assessment.id());
-    entity.setWorkspaceId(tenant.tenantId());
-    entity.setTitle(assessment.title());
-    entity.setCurrentVersion(assessment.policySnapshot().version());
-    try {
-      // Persist, never merge: a colliding ID must not overwrite another workspace.
-      entityManager.persist(entity);
-      assessments.flush();
-    } catch (DataIntegrityViolationException | ConstraintViolationException exception) {
-      if (violatesConstraint(exception, "assessments_pkey"))
-        throw new AssessmentPolicyException(
-            AssessmentPolicyError.ASSESSMENT_NOT_FOUND, null, "Không tìm thấy đề.");
-      throw exception;
-    }
+    // Never merge: an ID owned by another workspace must not be overwritten.
+    int inserted =
+        assessments.insertIfAbsent(
+            assessment.id(),
+            tenant.tenantId(),
+            assessment.title(),
+            assessment.policySnapshot().version());
+    if (inserted == 0) return false;
     appendSnapshot(assessment.policySnapshot());
-    return assessment;
+    return true;
   }
 
   @Override
-  public Assessment update(TenantContext tenant, Assessment assessment) {
+  public void update(TenantContext tenant, int previousVersion, Assessment assessment) {
     requireWorkspace(tenant, assessment);
-    AssessmentEntity entity =
-        assessments
-            .findLocked(assessment.id(), tenant.tenantId())
-            .orElseThrow(
-                () ->
-                    new AssessmentPolicyException(
-                        AssessmentPolicyError.ASSESSMENT_NOT_FOUND, null, "Không tìm thấy đề."));
-    entity.setTitle(assessment.title());
-    entity.setCurrentVersion(assessment.policySnapshot().version());
-    assessments.flush();
+    int updated =
+        assessments.advance(
+            assessment.id(),
+            tenant.tenantId(),
+            assessment.title(),
+            assessment.policySnapshot().version(),
+            previousVersion);
+    if (updated == 0)
+      throw new AssessmentPolicyException(
+          AssessmentPolicyError.POLICY_VERSION_CONFLICT,
+          null,
+          "Cấu hình đã thay đổi. Vui lòng tải lại đề.");
     appendSnapshot(assessment.policySnapshot());
-    return assessment;
   }
 
   private void requireWorkspace(TenantContext tenant, Assessment assessment) {
@@ -97,14 +90,6 @@ class JpaAssessmentStore implements AssessmentStore {
   private void appendSnapshot(PolicySnapshot snapshot) {
     entityManager.persist(mapper.toEntity(snapshot));
     entityManager.flush();
-  }
-
-  private boolean violatesConstraint(Throwable exception, String constraint) {
-    for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
-      if (cause instanceof ConstraintViolationException violation
-          && constraint.equals(violation.getConstraintName())) return true;
-    }
-    return false;
   }
 
   private Assessment domain(TenantContext tenant, AssessmentEntity entity) {

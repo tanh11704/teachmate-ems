@@ -3,7 +3,8 @@ package com.ems.teachmate.assessment.domain.model;
 import static org.assertj.core.api.Assertions.*;
 
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
-import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackMode;
+import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackDetailLevel;
+import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackReleaseMode;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -15,7 +16,15 @@ class AssessmentRevisionTests {
   private final Instant now = Instant.parse("2026-10-17T01:00:00Z");
   private final AssessmentPolicy policy =
       new AssessmentPolicy(
-          3600, 1, FeedbackMode.HIDDEN, false, false, now, now.plusSeconds(7200), 0);
+          3600,
+          1,
+          FeedbackReleaseMode.AFTER_WINDOW_CLOSE,
+          FeedbackDetailLevel.SCORE_ONLY,
+          false,
+          false,
+          now,
+          now.plusSeconds(7200),
+          0);
 
   @Test
   void draftNormalizesTitleAndOwnsItsInitialSnapshot() {

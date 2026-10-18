@@ -1,39 +1,38 @@
 package com.ems.teachmate.assessment.application.service;
 
+import com.ems.teachmate.assessment.application.port.out.WorkspacePermissions;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyError;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
-import com.ems.teachmate.identity.application.port.out.MembershipStore;
-import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.util.List;
 import org.springframework.stereotype.Component;
 
 @Component
 public class AssessmentAuthorization {
-  private final MembershipStore memberships;
-  private final RbacStore rbac;
+  private final WorkspacePermissions permissions;
 
-  public AssessmentAuthorization(MembershipStore memberships, RbacStore rbac) {
-    this.memberships = memberships;
-    this.rbac = rbac;
+  public AssessmentAuthorization(WorkspacePermissions permissions) {
+    this.permissions = permissions;
   }
 
-  public void requireRead(TenantContext tenant) {
-    require(tenant, "ASSESSMENT_READ");
+  // ASSESSMENT_READ is also granted to learners for assigned work, so configuration (including
+  // unpublished schedules) is limited to people who manage or review assessments.
+  public void requireConfigurationRead(TenantContext tenant) {
+    requireAny(tenant, List.of("ASSESSMENT_MANAGE", "ASSESSMENT_REVIEW"));
   }
 
   public void requireManage(TenantContext tenant) {
-    require(tenant, "ASSESSMENT_MANAGE");
+    requireAny(tenant, List.of("ASSESSMENT_MANAGE"));
   }
 
-  private void require(TenantContext tenant, String permission) {
-    boolean teacher =
-        memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "TEACHER")
-            || memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "ORG_OWNER")
-            || memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "ORG_MANAGER");
-    if (!teacher || !rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), permission))
+  // Effective permissions come from the database: an ACTIVE membership in this workspace, role
+  // grants and account overrides. Roles are not listed here, so custom roles work.
+  private void requireAny(TenantContext tenant, List<String> required) {
+    boolean granted = required.stream().anyMatch(permission -> permissions.has(tenant, permission));
+    if (!granted)
       throw new AssessmentPolicyException(
           AssessmentPolicyError.ASSESSMENT_ACCESS_DENIED,
           null,
-          "Không có quyền cấu hình bài đánh giá.");
+          "Không có quyền truy cập bài đánh giá.");
   }
 }

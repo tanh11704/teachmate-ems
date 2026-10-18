@@ -1,6 +1,8 @@
 package com.ems.teachmate.assessment.application.service;
 
 import com.ems.teachmate.assessment.application.port.in.AttemptPolicyEnforcement;
+import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackDetailLevel;
+import com.ems.teachmate.assessment.domain.model.FeedbackFacts;
 import com.ems.teachmate.assessment.domain.model.PolicySnapshot;
 import java.time.Clock;
 import java.time.Instant;
@@ -23,8 +25,8 @@ public class AttemptPolicyService implements AttemptPolicyEnforcement {
   }
 
   @Override
-  public void submit(PolicySnapshot snapshot, Instant startedAt) {
-    snapshot.policy().requireSubmission(clock.instant(), startedAt);
+  public void submit(PolicySnapshot snapshot, Instant startedAt, Instant receivedAt) {
+    snapshot.policy().requireSubmission(receivedAt, startedAt);
   }
 
   @Override
@@ -33,7 +35,7 @@ public class AttemptPolicyService implements AttemptPolicyEnforcement {
   }
 
   @Override
-  public void feedback(PolicySnapshot snapshot, Instant submittedAt) {
-    snapshot.policy().requireFeedback(clock.instant(), submittedAt);
+  public FeedbackDetailLevel feedback(PolicySnapshot snapshot, FeedbackFacts facts) {
+    return snapshot.policy().requireFeedback(clock.instant(), facts);
   }
 }

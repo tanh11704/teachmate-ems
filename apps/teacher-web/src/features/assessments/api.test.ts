@@ -11,7 +11,8 @@ const session: LoginSession = {
 const policy: AssessmentPolicy = {
   durationSeconds: 3600,
   maxAttempts: 2,
-  feedbackMode: "AFTER_WINDOW",
+  feedbackReleaseMode: "AFTER_WINDOW_CLOSE",
+  feedbackDetailLevel: "SCORE_AND_CORRECTNESS",
   shuffleQuestions: true,
   shuffleAnswers: false,
   opensAt: "2026-10-17T01:00:00Z",
@@ -78,7 +79,7 @@ describe("assessment policy API", () => {
   });
   it("previews without client timestamps or attempt facts", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ success: true, data: { canStart: false } }), {
+      new Response(JSON.stringify({ success: true, data: { canStartNow: false } }), {
         headers: { "Content-Type": "application/json" },
       }),
     );

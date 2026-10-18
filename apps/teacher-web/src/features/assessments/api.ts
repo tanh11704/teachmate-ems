@@ -4,7 +4,8 @@ import type { LoginSession } from "@teachmate/auth";
 export type AssessmentPolicy = {
   durationSeconds: number;
   maxAttempts: number;
-  feedbackMode: "HIDDEN" | "AFTER_SUBMIT" | "AFTER_WINDOW";
+  feedbackReleaseMode: "AFTER_WINDOW_CLOSE" | "AFTER_FINAL_SUBMISSION" | "MANUAL_RELEASE";
+  feedbackDetailLevel: "SCORE_ONLY" | "SCORE_AND_CORRECTNESS" | "FULL_EXPLANATION";
   shuffleQuestions: boolean;
   shuffleAnswers: boolean;
   opensAt: string;
@@ -24,12 +25,18 @@ export type Assessment = {
     createdAt: string;
   };
 };
+export type PolicyWarning =
+  "WINDOW_ALREADY_CLOSED" | "DURATION_EXCEEDS_WINDOW" | "EARLY_FEEDBACK_WITH_RETAKES";
+export type ConfiguredAssessment = Assessment & { warnings: PolicyWarning[] };
 export type PolicyPreview = {
   policy: AssessmentPolicy;
   serverTime: string;
-  latestDeadline: string | null;
-  canStart: boolean;
-  blockedCode: string | null;
+  availabilityStatus: "NOT_OPEN_YET" | "OPEN" | "CLOSED";
+  canStartNow: boolean;
+  hypotheticalStartAt: string | null;
+  hypotheticalDeadlineAt: string | null;
+  latestFullDurationStartAt: string | null;
+  warnings: PolicyWarning[];
 };
 export function assessmentApi(baseUrl: string, session: LoginSession, workspaceId: string) {
   const headers = {
@@ -40,7 +47,7 @@ export function assessmentApi(baseUrl: string, session: LoginSession, workspaceI
   return {
     list: () => requestApi<Assessment[]>(baseUrl, "/api/v1/assessments", { headers }),
     configure: (id: string, title: string, expectedVersion: number, policy: AssessmentPolicy) =>
-      requestApi<Assessment>(baseUrl, `/api/v1/assessments/${id}`, {
+      requestApi<ConfiguredAssessment>(baseUrl, `/api/v1/assessments/${id}`, {
         method: "PUT",
         headers,
         body: JSON.stringify({ title, expectedVersion, policy }),

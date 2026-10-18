@@ -5,44 +5,64 @@ Giáo viên mở **Bài đánh giá** (`/assessments`) để tạo đề nháp, 
 ## Contract và lưu trữ
 
 - `listAssessments` / `getAssessment`: danh sách đề và cấu hình hiện tại.
-- `configureAssessmentPolicy`: `PUT /assessments/{assessmentId}` với `title`, `expectedVersion`, `policy`. Client tự tạo UUID cho đề mới, giữ ID qua lần retry; UI không yêu cầu người dùng nhập ID. `expectedVersion=0` tạo đề, các lần sửa dùng phiên bản hiện tại. Replay ngay với cùng payload trả cùng snapshot. Replay cũ sau một lần sửa khác trả 409; tải lại trước khi sửa tiếp.
-- `previewAssessmentPolicy`: validate cấu hình và trả `serverTime`, khả năng bắt đầu ngay (giả định chưa làm lần nào), deadline nếu bắt đầu ngay. Không lưu dữ liệu, không tạo bài làm. Header idempotency được chấp nhận theo REST convention nhưng không cần lưu vì không có side effect.
+- `configureAssessmentPolicy`: `PUT /assessments/{assessmentId}` với `title`, `expectedVersion`, `policy`. Client tự tạo UUID cho đề mới và giữ ID qua các lần retry.
+  - Tạo lần đầu (`expectedVersion=0`): **201**, phiên bản 1.
+  - Retry cùng ID và payload, kể cả khi chạy song song với request tạo: **200**, trả phiên bản hiện có, không ghi thêm.
+  - Cùng ID nhưng payload khác, hoặc `expectedVersion` cũ: **409**.
+  - ID thuộc workspace khác: **404**, không ghi đè.
+  - Sửa với phiên bản hiện tại: **200**, gắn phiên bản mới.
+  - Response có `warnings`; cảnh báo không chặn lưu nháp.
+- `previewAssessmentPolicy`: validate cấu hình, trả `serverTime`, `availabilityStatus` (`NOT_OPEN_YET` / `OPEN` / `CLOSED`), `canStartNow`, `hypotheticalStartAt` / `hypotheticalDeadlineAt` (bắt đầu ngay khi đang mở, tại `opensAt` khi chưa mở, `null` khi đã đóng), `latestFullDurationStartAt` và `warnings`. Giá trị giả định không phải deadline của attempt thật. Không lưu dữ liệu, không tạo bài làm.
 - `getAssessmentPolicyVersion`: đọc snapshot lịch sử theo đề, workspace và version.
 
-Mọi endpoint dùng `TenantContext`, membership hiện hành của TEACHER / ORG_OWNER / ORG_MANAGER và quyền `ASSESSMENT_READ` hoặc `ASSESSMENT_MANAGE`. Học sinh không đọc cấu hình qua các endpoint quản lý. Tra cứu và khóa dữ liệu luôn chứa workspace. ID thuộc workspace khác được che bằng 404, kể cả PUT tạo mới dùng ID trùng.
+Response dùng DTO riêng của presentation (`AssessmentPolicyResponses`), không serialize trực tiếp domain record.
 
-Migration `V202610170001` tạo đề và snapshot với foreign key ghép workspace/đề/version, check constraint và trigger cấm update/delete snapshot. Khóa dòng đề tuần tự hóa các lần sửa; `expectedVersion` chặn ghi đè. Không sửa snapshot cũ khi thay đổi đề. Giới hạn kỹ thuật: thời lượng 1–604800 giây, 1–100 lần làm, reconnect 0–604800 giây; số 0 tắt reconnect.
+Tạo đề dùng `INSERT ... ON CONFLICT (id) DO NOTHING`: request thua cuộc chờ request kia commit rồi nhận 0 dòng, sau đó khóa dòng theo workspace để so sánh payload. Transaction không bị PostgreSQL đánh dấu lỗi vì không có unique violation. Sửa đề khóa dòng đề và cập nhật có điều kiện `current_version = previousVersion`.
+
+Migration `V202610170001` tạo đề và snapshot với foreign key ghép workspace/đề/version, check constraint và trigger cấm update/delete snapshot. Giới hạn kỹ thuật: thời lượng 1–604800 giây, 1–100 lần làm, reconnect 0–604800 giây; số 0 tắt reconnect.
+
+## Phân quyền
+
+Mọi endpoint dùng `TenantContext`. `@PreAuthorize` đọc quyền trong JWT để chặn sớm; quyết định cuối nằm ở `AssessmentAuthorization`, kiểm tra effective permission trong database (membership ACTIVE trong workspace, quyền của role và override GRANT/DENY). Không liệt kê role trong code.
+
+- Đọc cấu hình: `ASSESSMENT_MANAGE` hoặc `ASSESSMENT_REVIEW`. `ASSESSMENT_READ` không đủ vì học sinh cũng có quyền này để xem đề được giao; cấu hình và lịch chưa phát hành không trả cho học sinh. REVIEWER đọc được, không sửa được.
+- Sửa và xem trước: `ASSESSMENT_MANAGE`.
+
+Chưa có quy tắc sở hữu theo người tạo trong cùng workspace (giáo viên A sửa đề của giáo viên B); cần PO quyết khi có yêu cầu.
 
 ## Phân chia trách nhiệm
 
-- `Assessment` giữ invariant của đề và quy tắc tạo/revise phiên bản, retry và stale write; kết quả `Revision` trả rõ assessment và cờ `changed`, không dựa vào identity của object. `PolicySnapshot` tự kiểm tra dữ liệu snapshot.
-- `AssessmentConfigurationService` điều phối transaction cấu hình, thông qua input port `ConfigureAssessmentPolicy`.
-- `AssessmentQueryService` chỉ đọc đề/lịch sử qua `AssessmentQueries`; `AssessmentPolicyPreviewService` chỉ tính preview qua `PreviewAssessmentPolicy`, không phụ thuộc persistence.
-- `AssessmentAuthorization` tập trung kiểm tra membership và quyền ở application boundary. Kiểm tra HTTP vẫn giữ để bảo vệ endpoint.
-- `JpaAssessmentStore` chỉ xử lý tenant-scoped persistence, lock và append snapshot. `create`/`update` và `find`/`findForUpdate` là thao tác riêng, không dùng cờ boolean. Vi phạm constraint được diễn giải trong adapter; presentation không phụ thuộc exception của database.
-- `assessmentClock` được inject cho các use case dùng thời gian; cấu hình Clock nằm ở infrastructure.
-- `useAssessmentPolicies` quản lý request và trạng thái editor; component `AssessmentPolicies` render form và thông báo.
+- `AssessmentPolicy`: invariant của policy và các gate theo thời gian (start, submit, reconnect, feedback). `PolicyWarning`: mỗi cảnh báo tự mang điều kiện của nó; thêm cảnh báo không sửa `AssessmentPolicy`.
+- `Assessment`: invariant của đề, quy tắc revise phiên bản, retry và stale write; `Revision` trả assessment và cờ `changed`.
+- `AssessmentConfigurationService` điều phối transaction cấu hình và trả `Outcome` (`CREATED` / `REVISED` / `UNCHANGED`); controller ánh xạ sang 201/200.
+- `AssessmentQueryService` chỉ đọc qua `AssessmentReader`; `AssessmentConfigurationService` chỉ dùng `AssessmentWriter`; `AssessmentPolicyPreviewService` không phụ thuộc persistence.
+- `AssessmentAuthorization` phụ thuộc port `WorkspacePermissions` của module assessment; adapter `RbacWorkspacePermissions` nối sang identity.
+- `JpaAssessmentStore` chỉ xử lý persistence theo tenant, lock và append snapshot.
+- `assessmentClock` được inject cho các use case dùng thời gian.
+- Frontend: `useAssessmentPolicies` quản lý request và trạng thái; `AssessmentPolicies` render form; `policyLabels` giữ nhãn hiển thị.
 
-## Enforcement và ranh giới tích hợp
+## Thời gian và nộp bài (D01 — đã chấp nhận 2026-10-18)
 
-`AttemptPolicyEnforcement` là application port nội bộ, dùng Clock UTC phía server. Khi module attempt được triển khai, nó phải:
+- API và database dùng UTC instant; UI nhập và hiển thị theo Asia/Ho_Chi_Minh, độ chính xác đến giây.
+- Bắt đầu khi `opensAt <= serverNow < closesAt`. Deadline = min(bắt đầu + thời lượng, `closesAt`). Gia hạn (sự cố, accommodation) là override có audit ở TM-147, không sửa snapshot.
+- Nộp bài: `AttemptPolicyEnforcement.submit` nhận `receivedAt` do luồng submit (TM-66) chụp một lần khi core-service đã nhận đủ request; chấp nhận khi `startedAt <= receivedAt <= deadline`. Không dùng giờ client hoặc header. Không có grace tự động.
+- Reconnect trong grace (kể cả bằng hạn) và chưa quá deadline; không tự gia hạn; grace 0 chặn reconnect.
 
-1. Kiểm tra tenant, học sinh được giao đề, membership và quyền làm bài; trong transaction/lock của attempt, đếm số lần đã dùng ở database rồi gọi `start`.
-2. Lưu `(workspaceId, assessmentId, policyVersion)` cùng thời điểm bắt đầu và deadline từ `StartDecision`. Tải đúng snapshot đã lưu cho mọi lần submit/reconnect/feedback; không đọc policy hiện tại thay thế.
-3. Lấy thời điểm mất kết nối, trạng thái đã nộp từ dữ liệu server; gọi gate trước khi lưu bài, resume hoặc trả đáp án/feedback. Không nhận các facts này từ client. Chỉ cho feedback khi trạng thái nộp đã được server xác nhận.
-4. Khi dựng đề, áp dụng các cờ shuffle và lưu thứ tự vào snapshot bài làm; reconnect giữ nguyên thứ tự. Việc xáo trộn và dựng nội dung thuộc luồng làm bài, chưa tồn tại trong repository.
+## Phản hồi (D07 — đã chấp nhận 2026-10-18)
 
-Port này không được expose thành API cho client tự khai số lần làm, phiên bản, deadline hoặc giờ mất kết nối. Hiện chưa có attempt lifecycle trong repository nên AC1 và enforcement xuyên suốt học sinh chưa thể nghiệm thu; TM-61/TM-65/TM-66/TM-67 cần nối port trên. Không tạo API bắt đầu/nộp bài giả trong story cấu hình.
+- `feedbackReleaseMode`: `AFTER_WINDOW_CLOSE` (giờ server >= `closesAt`), `AFTER_FINAL_SUBMISSION`, `MANUAL_RELEASE` (sau thời điểm giáo viên công bố).
+- `feedbackDetailLevel`: `SCORE_ONLY`, `SCORE_AND_CORRECTNESS`, `FULL_EXPLANATION`.
+- Mọi chế độ cần bài nộp cuối và chấm xong (`FeedbackFacts`); bài đang chờ chấm tay không được coi là điểm cuối. Gate `feedback` trả mức chi tiết được phép; luồng trả kết quả (TM-67) phải loại bỏ mọi thứ vượt mức đó ở API.
+- Cảnh báo `EARLY_FEEDBACK_WITH_RETAKES` khi còn nhiều lượt và phản hồi có đúng/sai trước khi đóng đề.
 
-## D01 / D07 cần PO xác nhận trước release
+## Ranh giới tích hợp
 
-Decision register vẫn giữ trạng thái **Đề xuất**. Implementation hiện dùng semantics đề xuất để review/test; không coi đây là quyết định sản phẩm đã duyệt:
+`AttemptPolicyEnforcement` là application port nội bộ, không expose cho client. Các story downstream phải:
 
-- API/database dùng UTC instants có offset; UI hiển thị và nhập Asia/Ho_Chi_Minh theo RULES.md, giữ độ chính xác đến giây.
-- Bắt đầu trong `[opensAt, closesAt)`. Deadline bằng min(bắt đầu + thời lượng, đóng đề). Gate nộp chấp nhận giờ server `<= deadline`; hiện đo lúc gọi application port, chưa có HTTP ingress nhận bài để chốt `receivedAt`. PO + Backend cần chốt cách lấy receivedAt ở luồng submit.
-- Reconnect trong grace (kể cả thời điểm bằng hạn) và chưa quá deadline. Không tự gia hạn hoặc thay đổi snapshot; grace 0 chặn reconnect.
-- `HIDDEN` không hiện đáp án/feedback; `AFTER_SUBMIT` cần đã nộp; `AFTER_WINDOW` cần đã nộp và giờ server >= đóng đề. Công bố điểm là luồng riêng, không suy ra từ feedback mode.
+1. TM-61: kiểm tra tenant, học sinh được giao đề và quyền làm bài; trong transaction/lock của attempt, đếm số lần đã dùng ở database rồi gọi `start`; lưu `(workspaceId, assessmentId, policyVersion)`, thời điểm bắt đầu, deadline. Không nhận `policyVersion` từ client. API học sinh dùng DTO riêng, không trả đáp án.
+2. TM-65 / TM-66 / TM-67: tải đúng snapshot đã lưu; lấy thời điểm mất kết nối, `receivedAt`, trạng thái nộp/chấm/công bố từ server rồi gọi gate tương ứng.
+3. Khi dựng đề, áp dụng cờ shuffle và lưu thứ tự vào snapshot bài làm; reconnect giữ nguyên thứ tự.
 
-Kiểm thử: `AssessmentPolicyTests` kiểm tra timing/limit/reconnect/feedback/authorization bằng Clock cố định; `AssessmentPolicyApiTests` chạy HTTP + PostgreSQL thật, kiểm tra version/replay/concurrency/immutability/validation/tenant/role/revocation. Contract examples và Vitest kiểm tra payload, timezone và lỗi field.
+Còn mở cho TM-58: chặn phát hành khi `WINDOW_ALREADY_CLOSED`, đóng băng policy/chế độ công bố khi đã có attempt, ràng buộc assignment với revision đã phát hành, quy tắc `maxAttempts` theo assignment và loại assessment (benchmark không cho công bố đáp án sớm).
 
-Domain dùng enum `AssessmentPolicyError`; presentation ánh xạ HTTP status bằng switch đầy đủ, không mặc định mã lỗi mới thành 409. Mapper của request cấu hình cung cấp đường dẫn `policy.<field>` khi validation policy thất bại; preview giữ field ở gốc. Error handler không suy đoán cấu trúc payload từ HTTP method.
+Kiểm thử: `AssessmentPolicyTests` kiểm tra timing/limit/reconnect/feedback/preview/authorization/race tạo đề bằng Clock cố định; `AssessmentPolicyApiTests` chạy HTTP + PostgreSQL thật, kiểm tra 201/200/409, tạo đồng thời cùng ID, version, immutability, validation, tenant, REVIEWER, học sinh và revocation. Contract examples và Vitest kiểm tra payload, timezone và lỗi field.

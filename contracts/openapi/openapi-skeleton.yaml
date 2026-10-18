@@ -1039,6 +1039,8 @@ paths:
     get:
       operationId: listAssessments
       summary: List assessment drafts in the active workspace
+      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW; ASSESSMENT_READ alone
+        (granted to learners) is not enough to read configuration.
       responses:
         "200":
           description: Thành công
@@ -1118,9 +1120,9 @@ paths:
               $ref: "#/components/schemas/ConfigureAssessmentPolicyRequest"
       responses:
         "200":
-          description: Thành công
+          description: Phiên bản mới được gắn, hoặc replay giống hệt trả phiên bản hiện tại
           headers: *assessmentHeaders
-          content:
+          content: &configuredAssessmentContent
             application/json:
               schema:
                 allOf:
@@ -1130,7 +1132,11 @@ paths:
                       - data
                     properties:
                       data:
-                        $ref: "#/components/schemas/Assessment"
+                        $ref: "#/components/schemas/ConfiguredAssessment"
+        "201":
+          description: Đề nháp được tạo với phiên bản 1
+          headers: *assessmentHeaders
+          content: *configuredAssessmentContent
         "400": *assessmentProblem
         "401": *assessmentProblem
         "403": *assessmentProblem
@@ -1138,10 +1144,11 @@ paths:
         "409": *assessmentProblem
         "422": *assessmentProblem
         default: *assessmentProblem
-      description: expectedVersion=0 creates a draft. Existing drafts require their
-        current version. An identical immediate PUT replay returns the same
-        version. Stale or conflicting requests return 409; other workspaces are
-        never overwritten.
+      description: expectedVersion=0 creates a draft (201). Existing drafts require
+        their current version (200). An identical immediate PUT replay, including
+        one racing the creating request, returns the same version (200). Stale or
+        conflicting requests return 409; IDs of other workspaces return 404 and are
+        never overwritten. Warnings never block saving a draft.
   /assessments/policy-previews:
     parameters:
       - *assessmentCorrelation
@@ -1275,7 +1282,8 @@ components:
       required:
         - durationSeconds
         - maxAttempts
-        - feedbackMode
+        - feedbackReleaseMode
+        - feedbackDetailLevel
         - shuffleQuestions
         - shuffleAnswers
         - opensAt
@@ -1290,12 +1298,18 @@ components:
           type: integer
           minimum: 1
           maximum: 100
-        feedbackMode:
+        feedbackReleaseMode:
           type: string
           enum:
-            - HIDDEN
-            - AFTER_SUBMIT
-            - AFTER_WINDOW
+            - AFTER_WINDOW_CLOSE
+            - AFTER_FINAL_SUBMISSION
+            - MANUAL_RELEASE
+        feedbackDetailLevel:
+          type: string
+          enum:
+            - SCORE_ONLY
+            - SCORE_AND_CORRECTNESS
+            - FULL_EXPLANATION
         shuffleQuestions:
           type: boolean
         shuffleAnswers:
@@ -1309,9 +1323,10 @@ components:
           minimum: 0
           maximum: 604800
       description: UTC instants; closesAt must be later than opensAt. Deadline is
-        min(start + duration, closesAt); reconnect cannot extend it. HIDDEN never
-        releases answers; other modes also require submission. Score publication is
-        separate. D01/D07 remain proposed and need product review before release.
+        min(start + duration, closesAt); reconnect cannot extend it. Submission is
+        accepted when the server receivedAt <= deadline (D01). Feedback requires
+        a final submission and completed grading; the release mode decides when and
+        the detail level decides how much is shown (D07).
     ConfigureAssessmentPolicyRequest:
       type: object
       required:
@@ -1363,29 +1378,60 @@ components:
           type: string
         policySnapshot:
           $ref: "#/components/schemas/AssessmentPolicySnapshot"
+    AssessmentPolicyWarning:
+      type: string
+      enum:
+        - WINDOW_ALREADY_CLOSED
+        - DURATION_EXCEEDS_WINDOW
+        - EARLY_FEEDBACK_WITH_RETAKES
+    ConfiguredAssessment:
+      allOf:
+        - $ref: "#/components/schemas/Assessment"
+        - type: object
+          required:
+            - warnings
+          properties:
+            warnings:
+              type: array
+              items:
+                $ref: "#/components/schemas/AssessmentPolicyWarning"
     AssessmentPolicyPreview:
       type: object
       required:
         - policy
         - serverTime
-        - latestDeadline
-        - canStart
-        - blockedCode
+        - availabilityStatus
+        - canStartNow
+        - hypotheticalStartAt
+        - hypotheticalDeadlineAt
+        - latestFullDurationStartAt
+        - warnings
       properties:
         policy:
           $ref: "#/components/schemas/AssessmentPolicy"
         serverTime: *policyInstant
-        latestDeadline:
+        availabilityStatus:
+          type: string
+          enum:
+            - NOT_OPEN_YET
+            - OPEN
+            - CLOSED
+        canStartNow:
+          type: boolean
+        hypotheticalStartAt: &nullablePolicyInstant
           type:
             - string
             - "null"
           format: date-time
-        canStart:
-          type: boolean
-        blockedCode:
-          type:
-            - string
-            - "null"
+        hypotheticalDeadlineAt: *nullablePolicyInstant
+        latestFullDurationStartAt: *nullablePolicyInstant
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssessmentPolicyWarning"
+      description: Hypothetical values describe an attempt started now (OPEN) or at
+        opensAt (NOT_OPEN_YET); they are null when CLOSED. They are not the
+        deadline of a real attempt.
     ApiMeta:
       type: object
       additionalProperties: false

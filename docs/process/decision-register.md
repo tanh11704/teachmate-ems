@@ -9,13 +9,13 @@ Trạng thái:
 
 | Mã | Chủ đề | Đề xuất / quy tắc | Người quyết định | Trạng thái | Issue |
 | --- | --- | --- | --- | --- | --- |
-| D01 | Múi giờ, nộp sát deadline | Thời điểm server là nguồn quyết định; cho nộp khi `receivedAt <= deadline` | PO + Backend | Đề xuất | TM-57, TM-58, TM-61, TM-63, TM-66, TM-147 |
+| D01 | Múi giờ, nộp sát deadline | Lưu/so sánh UTC; deadline = min(startedAt + duration, closesAt), gia hạn chỉ qua override có audit. Start khi `opensAt <= serverNow < closesAt`; nộp khi `receivedAt <= deadline`, `receivedAt` chụp một lần khi core-service nhận đủ request, không dùng giờ client. Không grace tự động; retry sau hạn chỉ trả biên nhận của lần nộp đã ghi bền vững | PO + Backend | Đã chấp nhận (PO, 2026-10-18) | TM-57, TM-58, TM-61, TM-63, TM-66, TM-147 |
 | D02 | Nhiều attempt đồng thời, hai tab | Một attempt ACTIVE cho mỗi học sinh / assignment khi policy chỉ cho một lần; resume cùng ID; optimistic locking | PO + Backend | Đề xuất | TM-61, TM-65 |
 | D03 | Autosave sai thứ tự, nhiều tab | `expectedVersion`; lưu cũ trả 409, client tải bản mới nhất và cảnh báo, không tự gộp | PO + FE + BE | Đề xuất | TM-64, TM-65 |
 | D04 | Cùng idempotency key, khác payload | Trả lại response cũ khi payload giống; trả 409 `IDEMPOTENCY_KEY_REUSED` khi khác | PO + Backend | Đề xuất | TM-66 |
 | D05 | Autosave đến sau khi nộp | Mọi lần lưu sau `SUBMITTED` trả 409; biên nhận bất biến; sửa điểm đi qua audit riêng | PO + Backend | Đề xuất | TM-64, TM-66, TM-67 |
 | D06 | Mất mạng gần deadline | Không tự gia hạn; reconnect theo policy đã phát hành; server trả trạng thái chuẩn và hướng dẫn | PO + QA | Đề xuất | TM-65, TM-66 |
-| D07 | Khi nào hiện đáp án / feedback | Cấu hình `HIDDEN` / `AFTER_SUBMIT` / `AFTER_WINDOW`; tách công bố điểm khỏi công bố đáp án | PO + Teacher UX | Đề xuất | TM-57, TM-58, TM-67 |
+| D07 | Khi nào hiện đáp án / feedback | `feedbackReleaseMode` (`AFTER_WINDOW_CLOSE` / `AFTER_FINAL_SUBMISSION` / `MANUAL_RELEASE`) + `feedbackDetailLevel` (`SCORE_ONLY` / `SCORE_AND_CORRECTNESS` / `FULL_EXPLANATION`); luôn cần nộp bài cuối và chấm xong. Benchmark không công bố đáp án đầy đủ trước khi đóng đề; cảnh báo phản hồi sớm khi còn lượt; đóng băng chế độ công bố khi đã có attempt; API học sinh phải loại bỏ đáp án/giải thích bị khóa | PO + Teacher UX | Đã chấp nhận (PO, 2026-10-18) | TM-57, TM-58, TM-67 |
 | D08 | Sửa câu hỏi sau khi phát hành | Snapshot bất biến; sửa ngân hàng không đổi lịch sử; chấm lại phải có lý do, điểm cũ / mới, audit | PO + Backend | Đề xuất | TM-58, TM-61, TM-143 |
 | D09 | Trạng thái job import, ngưỡng tin cậy | `UPLOADED / PROCESSING / REVIEW_REQUIRED / COMMITTED / FAILED`; ngưỡng cấu hình được; không tự duyệt câu thiếu đáp án | PO + AI + Backend | Đề xuất | TM-53, TM-142 |
 | D10 | File upload lỗi / độc hại | Cách ly, kiểm tra kích thước / định dạng; hàng đợi unresolved; không tự phát hành | PO + Security | Đề xuất | TM-53, TM-142 |

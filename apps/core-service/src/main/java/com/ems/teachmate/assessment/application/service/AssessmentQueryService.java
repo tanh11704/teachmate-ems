@@ -1,7 +1,7 @@
 package com.ems.teachmate.assessment.application.service;
 
 import com.ems.teachmate.assessment.application.port.in.AssessmentQueries;
-import com.ems.teachmate.assessment.application.port.out.AssessmentStore;
+import com.ems.teachmate.assessment.application.port.out.AssessmentReader;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyError;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.domain.model.Assessment;
@@ -15,29 +15,29 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class AssessmentQueryService implements AssessmentQueries {
-  private final AssessmentStore store;
+  private final AssessmentReader store;
   private final AssessmentAuthorization authorization;
 
-  public AssessmentQueryService(AssessmentStore store, AssessmentAuthorization authorization) {
+  public AssessmentQueryService(AssessmentReader store, AssessmentAuthorization authorization) {
     this.store = store;
     this.authorization = authorization;
   }
 
   @Override
   public List<Assessment> list(TenantContext tenant) {
-    authorization.requireRead(tenant);
+    authorization.requireConfigurationRead(tenant);
     return store.findAll(tenant);
   }
 
   @Override
   public Assessment get(TenantContext tenant, UUID id) {
-    authorization.requireRead(tenant);
+    authorization.requireConfigurationRead(tenant);
     return store.find(tenant, id).orElseThrow(AssessmentQueryService::notFound);
   }
 
   @Override
   public PolicySnapshot snapshot(TenantContext tenant, UUID id, int version) {
-    authorization.requireRead(tenant);
+    authorization.requireConfigurationRead(tenant);
     return store.snapshot(tenant, id, version).orElseThrow(AssessmentQueryService::notFound);
   }
 
