@@ -12,7 +12,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,9 +22,7 @@ public class AssessmentConfigurationService implements ConfigureAssessmentPolicy
   private final Clock clock;
 
   public AssessmentConfigurationService(
-      AssessmentWriter store,
-      AssessmentAuthorization authorization,
-      @Qualifier("assessmentClock") Clock clock) {
+      AssessmentWriter store, AssessmentAuthorization authorization, Clock clock) {
     this.store = store;
     this.authorization = authorization;
     this.clock = clock;

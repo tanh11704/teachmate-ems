@@ -6,14 +6,13 @@ import com.ems.teachmate.assessment.domain.model.FeedbackFacts;
 import com.ems.teachmate.assessment.domain.model.PolicySnapshot;
 import java.time.Clock;
 import java.time.Instant;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AttemptPolicyService implements AttemptPolicyEnforcement {
   private final Clock clock;
 
-  public AttemptPolicyService(@Qualifier("assessmentClock") Clock clock) {
+  public AttemptPolicyService(Clock clock) {
     this.clock = clock;
   }
 

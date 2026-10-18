@@ -39,7 +39,7 @@ Chưa có quy tắc sở hữu theo người tạo trong cùng workspace (giáo 
 - `AssessmentQueryService` chỉ đọc qua `AssessmentReader`; `AssessmentConfigurationService` chỉ dùng `AssessmentWriter`; `AssessmentPolicyPreviewService` không phụ thuộc persistence.
 - `AssessmentAuthorization` phụ thuộc port `WorkspacePermissions` của module assessment; adapter `RbacWorkspacePermissions` nối sang identity.
 - `JpaAssessmentStore` chỉ xử lý persistence theo tenant, lock và append snapshot.
-- `assessmentClock` được inject cho các use case dùng thời gian.
+- `Clock` UTC dùng chung của core-service được inject cho các use case dùng thời gian.
 - Frontend: `useAssessmentPolicies` quản lý request và trạng thái; `AssessmentPolicies` render form; `policyLabels` giữ nhãn hiển thị.
 
 ## Thời gian và nộp bài (D01 — đã chấp nhận 2026-10-18)
