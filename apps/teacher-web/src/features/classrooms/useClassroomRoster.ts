@@ -8,7 +8,12 @@ import {
   type ClassroomStudent,
 } from "./api";
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
-export function useClassroomRoster(session: LoginSession, tenantId: string, classroomId: string) {
+export function useClassroomRoster(
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  onChanged?: () => void,
+) {
   const [data, setData] = useState<ClassroomRosterPage | null>(null);
   const [removing, setRemoving] = useState("");
   const [page, setPage] = useState(0);
@@ -36,20 +41,6 @@ export function useClassroomRoster(session: LoginSession, tenantId: string, clas
     };
   }, [session, tenantId, classroomId, page, refresh]);
   async function changeStatus(student: ClassroomStudent, restore = false) {
-    const label = [
-      student.studentDisplayName || "học sinh chưa cập nhật tên",
-      student.studentEmail || student.studentMaskedEmail,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    if (
-      !window.confirm(
-        restore
-          ? `Khôi phục ${label} vào lớp?`
-          : `Gỡ ${label} khỏi lớp? Học sinh chỉ quay lại khi giáo viên khôi phục.`,
-      )
-    )
-      return;
     setRemoving(student.id);
     setError("");
     try {
@@ -61,8 +52,11 @@ export function useClassroomRoster(session: LoginSession, tenantId: string, clas
         student.id,
       );
       setRefresh((value) => value + 1);
+      onChanged?.();
+      return true;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Không thể cập nhật học sinh.");
+      return false;
     } finally {
       setRemoving("");
     }

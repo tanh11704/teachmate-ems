@@ -38,14 +38,15 @@ export function useJoinSettings(
     try {
       setSettings(await configureJoin(baseUrl, session, tenantId, classroomId, policy));
       setMessage("Đã lưu điều kiện tham gia.");
+      return true;
     } catch (reason) {
       setError(messageOf(reason));
+      return false;
     } finally {
       setBusy(false);
     }
   }
   async function rotate() {
-    if (!window.confirm("Đổi mã tham gia? Mã cũ sẽ ngừng hoạt động ngay.")) return;
     setBusy(true);
     setError("");
     setMessage("");
@@ -53,9 +54,11 @@ export function useJoinSettings(
       const value = await rotateJoinCode(baseUrl, session, tenantId, classroomId);
       setSettings(value);
       onCodeChange(value.joinCode);
-      setMessage("Đã đổi mã. Hãy chia sẻ lại lời mời cho học sinh.");
+      setMessage("Đã đổi mã. Mã cũ đã ngừng hoạt động.");
+      return true;
     } catch (reason) {
       setError(messageOf(reason));
+      return false;
     } finally {
       setBusy(false);
     }

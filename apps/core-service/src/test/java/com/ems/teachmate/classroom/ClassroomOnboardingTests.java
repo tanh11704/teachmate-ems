@@ -555,6 +555,18 @@ class ClassroomOnboardingTests {
         .doesNotContain(id, enrollmentId);
     HttpResponse<String> hidden = get(path + "/enrollments", teacher.token(), teacher.tenantId());
     assertThat(hidden.body()).doesNotContain(firstEmail);
+    JsonNode card =
+        json.readTree(get(path, teacher.token(), teacher.tenantId()).body()).path("data");
+    assertThat(card.path("activeEnrollmentCount").asInt()).isEqualTo(1);
+    assertThat(card.path("capacity").asInt()).isEqualTo(1);
+    assertThat(
+            json.readTree(get("/api/v1/classrooms", teacher.token(), teacher.tenantId()).body())
+                .path("data")
+                .get(0)
+                .path("activeEnrollmentCount")
+                .asInt())
+        .isEqualTo(1);
+
     UUID teacherId =
         jdbc.queryForObject(
             "SELECT created_by FROM classroom.classrooms WHERE id=?::uuid", UUID.class, id);
@@ -573,6 +585,13 @@ class ClassroomOnboardingTests {
     String removal = path + "/enrollments/" + enrollmentId + "/remove";
     assertThat(post(removal, "", first.token(), first.tenantId()).statusCode()).isEqualTo(403);
     assertThat(post(removal, "", teacher.token(), teacher.tenantId()).statusCode()).isEqualTo(200);
+    assertThat(
+            json.readTree(get(path, teacher.token(), teacher.tenantId()).body())
+                .path("data")
+                .path("activeEnrollmentCount")
+                .asInt())
+        .isZero();
+
     assertThat(post(removal, "", teacher.token(), teacher.tenantId()).statusCode()).isEqualTo(200);
     assertJoinProblem(first, body, 409, "CLASSROOM_ENROLLMENT_INACTIVE");
     HttpResponse<String> secondJoin =
@@ -604,6 +623,12 @@ class ClassroomOnboardingTests {
                 .statusCode())
         .isEqualTo(200);
     assertJoinProblem(first, body, 404, "CLASSROOM_JOIN_CODE_INVALID");
+    assertThat(
+            json.readTree(get(path, teacher.token(), teacher.tenantId()).body())
+                .path("data")
+                .path("joinCodeExpiresAt")
+                .asString())
+        .startsWith("2000-01-01");
   }
 
   @Test

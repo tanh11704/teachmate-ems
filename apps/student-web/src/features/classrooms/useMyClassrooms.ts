@@ -36,11 +36,7 @@ export function useMyClassrooms(session: LoginSession, revision: number) {
     };
   }, [session, tenantId, page, refresh, revision]);
   async function withdraw(id: string) {
-    if (
-      !tenantId ||
-      !window.confirm("Rời lớp học? Bạn có thể tham gia lại bằng mã còn hiệu lực nếu lớp còn chỗ.")
-    )
-      return;
+    if (!tenantId) return;
     setBusy(id);
     setError("");
     try {
@@ -52,6 +48,9 @@ export function useMyClassrooms(session: LoginSession, revision: number) {
       setBusy("");
     }
   }
+  useEffect(() => {
+    setPage(0);
+  }, [revision]);
   return {
     data,
     page,

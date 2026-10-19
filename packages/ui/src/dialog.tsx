@@ -1,0 +1,120 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+
+export function Dialog({
+  title,
+  children,
+  onClose,
+  busy = false,
+  panel = false,
+  description,
+}: {
+  title: string;
+  children: ReactNode;
+  onClose: () => void;
+  busy?: boolean;
+  panel?: boolean;
+  description?: string;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  const [previous] = useState(() =>
+    typeof document === "undefined" ? null : document.activeElement,
+  );
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => {
+      dialog?.close();
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [previous]);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
+      aria-modal="true"
+      className={`border-line bg-paper text-ink backdrop:bg-ink/40 fixed rounded-xl border p-5 shadow-2xl sm:p-7 ${panel ? "inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-4xl overflow-y-auto rounded-none" : "m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto"}`}
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!busy) onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busy) {
+          const box = event.currentTarget.getBoundingClientRect();
+          if (
+            event.clientX < box.left ||
+            event.clientX > box.right ||
+            event.clientY < box.top ||
+            event.clientY > box.bottom
+          )
+            onClose();
+        }
+      }}
+    >
+      <div className="mb-5 flex items-start justify-between gap-4">
+        <h2 id={titleId} className="text-xl font-bold">
+          {title}
+        </h2>
+        <button
+          type="button"
+          className="text-muted rounded-md px-2 py-1"
+          aria-label="Đóng hộp thoại"
+          disabled={busy}
+          onClick={onClose}
+        >
+          ✕
+        </button>
+      </div>
+      {description && (
+        <p id={descriptionId} className="text-muted">
+          {description}
+        </p>
+      )}
+      {children}
+    </dialog>
+  );
+}
+export function ConfirmDialog({
+  title,
+  description,
+  confirmLabel = "Xác nhận",
+  onConfirm,
+  onCancel,
+  busy = false,
+  warning = false,
+}: {
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  busy?: boolean;
+  warning?: boolean;
+}) {
+  return (
+    <Dialog title={title} description={description} onClose={onCancel} busy={busy}>
+      <div className="mt-6 flex flex-wrap justify-end gap-3">
+        <button
+          type="button"
+          autoFocus
+          disabled={busy}
+          onClick={onCancel}
+          className="border-line rounded-md border px-4 py-2"
+        >
+          Hủy
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onConfirm}
+          className={`rounded-md px-4 py-2 font-semibold disabled:opacity-50 ${warning ? "bg-danger-soft text-danger" : "bg-brand text-white"}`}
+        >
+          {busy ? "Đang xử lý…" : confirmLabel}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
