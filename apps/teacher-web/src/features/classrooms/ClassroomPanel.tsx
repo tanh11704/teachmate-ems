@@ -1,6 +1,7 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { motion } from "framer-motion";
 import type { LoginSession } from "@teachmate/auth";
-import { Dialog } from "@teachmate/ui";
+import { ActiveIndicator, Dialog, panelTransition } from "@teachmate/ui";
 import type { Classroom } from "./api";
 import { ControlsForm } from "./JoinControls";
 import { RosterContent } from "./Roster";
@@ -53,18 +54,23 @@ export function ClassroomPanel({
       {canManage && (
         <div className="my-5 flex flex-wrap gap-3">
           <button
-            className="text-brand"
+            className={actionButton}
             type="button"
             disabled={busy || classroom.status === "ARCHIVED"}
             onClick={onEdit}
           >
             Chỉnh sửa lớp
           </button>
-          <button className="text-brand" type="button" disabled={busy} onClick={onClone}>
+          <button className={actionButton} type="button" disabled={busy} onClick={onClone}>
             Nhân bản lớp
           </button>
           {classroom.status === "ACTIVE" && (
-            <button className="text-danger" type="button" disabled={busy} onClick={onArchive}>
+            <button
+              className="border-line text-danger enabled:hover:border-danger/40 enabled:hover:bg-danger-soft rounded-md border px-3 py-2 text-sm font-semibold disabled:opacity-50"
+              type="button"
+              disabled={busy}
+              onClick={onArchive}
+            >
               Lưu trữ lớp
             </button>
           )}
@@ -94,8 +100,9 @@ export function ClassroomPanel({
             onKeyDown={(event) => navigate(event, index)}
             type="button"
             onClick={() => setTab(value)}
-            className={`rounded-md px-4 py-2 font-semibold ${tab === value ? "bg-brand-soft text-brand" : "text-muted"}`}
+            className={`relative isolate rounded-md px-4 py-2 font-semibold ${tab === value ? "text-brand" : "text-muted hover:bg-app hover:text-ink"}`}
           >
+            {tab === value && <ActiveIndicator layoutId={`classroom-${classroom.id}-tab`} />}
             {label}
           </button>
         ))}
@@ -108,13 +115,15 @@ export function ClassroomPanel({
         className="pt-4"
       >
         {tab === "students" && (
-          <RosterContent
-            session={session}
-            tenantId={tenantId}
-            classroomId={classroom.id}
-            summary={classroom}
-            onChanged={onChanged}
-          />
+          <TabContent>
+            <RosterContent
+              session={session}
+              tenantId={tenantId}
+              classroomId={classroom.id}
+              summary={classroom}
+              onChanged={onChanged}
+            />
+          </TabContent>
         )}
       </div>
       <div
@@ -125,7 +134,7 @@ export function ClassroomPanel({
         className="pt-4"
       >
         {tab === "join" && (
-          <>
+          <TabContent>
             <ClassroomShare classroom={classroom} />
             {canManage && classroom.status === "ACTIVE" ? (
               <ControlsForm
@@ -142,9 +151,22 @@ export function ClassroomPanel({
                   : "Bạn chỉ có quyền xem điều kiện tham gia."}
               </p>
             )}
-          </>
+          </TabContent>
         )}
       </div>
     </Dialog>
+  );
+}
+const actionButton =
+  "border-line text-brand enabled:hover:border-brand enabled:hover:bg-brand-soft rounded-md border px-3 py-2 text-sm font-semibold disabled:opacity-50";
+function TabContent({ children }: { children: ReactNode }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={panelTransition}
+    >
+      {children}
+    </motion.div>
   );
 }

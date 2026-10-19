@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AnimatePresence } from "framer-motion";
 import { hasPermission } from "@teachmate/auth/react";
 import type { LoginSession } from "@teachmate/auth";
 import { ConfirmDialog } from "@teachmate/ui";
@@ -18,7 +19,9 @@ export function Roster(props: RosterProps) {
       className="border-line mt-4 border-t pt-4"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="cursor-pointer font-semibold">Danh sách học sinh</summary>
+      <summary className="hover:text-brand cursor-pointer rounded-md font-semibold">
+        Danh sách học sinh
+      </summary>
       {open && (
         <RosterContent
           key={`${props.tenantId}:${props.classroomId}:${props.session.user.id}`}
@@ -88,7 +91,7 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
                   {canManage &&
                     (student.status === "ACTIVE" ? (
                       <button
-                        className="bg-danger-soft text-danger whitespace-nowrap rounded-md px-3 py-2 font-semibold"
+                        className="bg-danger-soft text-danger enabled:hover:bg-danger whitespace-nowrap rounded-md px-3 py-2 font-semibold enabled:hover:text-white disabled:opacity-50"
                         type="button"
                         disabled={Boolean(removing)}
                         onClick={() => setAction({ student, restore: false })}
@@ -97,7 +100,7 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
                       </button>
                     ) : student.status === "REMOVED" ? (
                       <button
-                        className="text-brand whitespace-nowrap font-semibold"
+                        className="action-link text-brand whitespace-nowrap"
                         type="button"
                         disabled={Boolean(removing) || summary?.status === "ARCHIVED"}
                         onClick={() => setAction({ student, restore: true })}
@@ -122,7 +125,7 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
             : "Danh sách học sinh"}
         </p>
         <button
-          className="text-brand text-sm"
+          className="action-link text-brand text-sm"
           type="button"
           disabled={loading}
           onClick={() => {
@@ -157,7 +160,7 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
           )}
           {inactive.length > 0 && (
             <details className="border-line mt-5 border-t pt-4">
-              <summary className="text-muted cursor-pointer font-semibold">
+              <summary className="text-muted hover:text-ink cursor-pointer rounded-md font-semibold">
                 Đã rời / đã gỡ ({inactive.length})
               </summary>
               {rows(inactive)}
@@ -168,7 +171,7 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
       {data && data.totalPages > 1 && (
         <nav className="mt-4 flex flex-wrap items-center gap-3" aria-label="Phân trang học sinh">
           <button
-            className="text-brand disabled:opacity-50"
+            className="action-link text-brand"
             type="button"
             disabled={loading || page === 0}
             onClick={previousPage}
@@ -179,7 +182,7 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
             Trang {page + 1}/{data.totalPages}
           </span>
           <button
-            className="text-brand disabled:opacity-50"
+            className="action-link text-brand"
             type="button"
             disabled={loading || !data.hasNext}
             onClick={nextPage}
@@ -188,23 +191,25 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
           </button>
         </nav>
       )}
-      {action && (
-        <ConfirmDialog
-          title={action.restore ? "Khôi phục học sinh?" : "Gỡ học sinh khỏi lớp?"}
-          description={`${action.student.studentDisplayName || "Học sinh chưa cập nhật tên"} · ${action.student.studentEmail || action.student.studentMaskedEmail || "Chưa có định danh"}. ${action.restore ? "Học sinh sẽ trở lại danh sách đang học nếu lớp còn chỗ." : "Học sinh chỉ quay lại khi giáo viên khôi phục."}`}
-          confirmLabel={action.restore ? "Khôi phục" : "Gỡ khỏi lớp"}
-          warning={!action.restore}
-          busy={Boolean(removing)}
-          onCancel={() => setAction(null)}
-          onConfirm={() =>
-            void (action.restore ? restore(action.student) : remove(action.student)).then(
-              (success) => {
-                if (success) setAction(null);
-              },
-            )
-          }
-        />
-      )}
+      <AnimatePresence>
+        {action && (
+          <ConfirmDialog
+            title={action.restore ? "Khôi phục học sinh?" : "Gỡ học sinh khỏi lớp?"}
+            description={`${action.student.studentDisplayName || "Học sinh chưa cập nhật tên"} · ${action.student.studentEmail || action.student.studentMaskedEmail || "Chưa có định danh"}. ${action.restore ? "Học sinh sẽ trở lại danh sách đang học nếu lớp còn chỗ." : "Học sinh chỉ quay lại khi giáo viên khôi phục."}`}
+            confirmLabel={action.restore ? "Khôi phục" : "Gỡ khỏi lớp"}
+            warning={!action.restore}
+            busy={Boolean(removing)}
+            onCancel={() => setAction(null)}
+            onConfirm={() =>
+              void (action.restore ? restore(action.student) : remove(action.student)).then(
+                (success) => {
+                  if (success) setAction(null);
+                },
+              )
+            }
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }

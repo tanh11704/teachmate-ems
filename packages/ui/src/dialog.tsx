@@ -1,5 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { motion, useIsPresent } from "framer-motion";
+import { panelTransition } from "./motion";
 
+/**
+ * Native modal dialog. Render it inside `<AnimatePresence>` at the call site so closing plays the
+ * exit animation before the element (and its modal state) is removed.
+ */
 export function Dialog({
   title,
   children,
@@ -18,6 +24,7 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
+  const isPresent = useIsPresent();
   const [previous] = useState(() =>
     typeof document === "undefined" ? null : document.activeElement,
   );
@@ -30,19 +37,24 @@ export function Dialog({
     };
   }, [previous]);
   return (
-    <dialog
+    <motion.dialog
       ref={ref}
+      data-state={isPresent ? "open" : "closed"}
+      initial={panel ? { x: "100%" } : { opacity: 0, scale: 0.96, y: 8 }}
+      animate={panel ? { x: 0 } : { opacity: 1, scale: 1, y: 0 }}
+      exit={panel ? { x: "100%" } : { opacity: 0, scale: 0.96, y: 8 }}
+      transition={panelTransition}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       aria-modal="true"
-      className={`border-line bg-paper text-ink backdrop:bg-ink/40 fixed rounded-xl border p-5 shadow-2xl sm:p-7 ${panel ? "inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-4xl overflow-y-auto rounded-none" : "m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto"}`}
+      className={`tm-dialog border-line bg-paper text-ink backdrop:bg-ink/40 fixed rounded-xl border p-5 shadow-2xl sm:p-7 ${panel ? "inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-4xl overflow-y-auto rounded-none" : "m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto"}`}
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (!busy) onClose();
+        if (!busy && isPresent) onClose();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget && !busy) {
+        if (event.target === event.currentTarget && !busy && isPresent) {
           const box = event.currentTarget.getBoundingClientRect();
           if (
             event.clientX < box.left ||
@@ -60,9 +72,9 @@ export function Dialog({
         </h2>
         <button
           type="button"
-          className="text-muted rounded-md px-2 py-1"
+          className="text-muted enabled:hover:bg-app enabled:hover:text-ink grid size-9 shrink-0 place-items-center rounded-md disabled:opacity-50"
           aria-label="Đóng hộp thoại"
-          disabled={busy}
+          disabled={busy || !isPresent}
           onClick={onClose}
         >
           ✕
@@ -74,7 +86,7 @@ export function Dialog({
         </p>
       )}
       {children}
-    </dialog>
+    </motion.dialog>
   );
 }
 export function ConfirmDialog({
@@ -102,7 +114,7 @@ export function ConfirmDialog({
           autoFocus
           disabled={busy}
           onClick={onCancel}
-          className="border-line rounded-md border px-4 py-2"
+          className="border-line enabled:hover:bg-app rounded-md border px-4 py-2 font-semibold disabled:opacity-50"
         >
           Hủy
         </button>
@@ -110,7 +122,7 @@ export function ConfirmDialog({
           type="button"
           disabled={busy}
           onClick={onConfirm}
-          className={`rounded-md px-4 py-2 font-semibold disabled:opacity-50 ${warning ? "bg-danger-soft text-danger" : "bg-brand text-white"}`}
+          className={`rounded-md px-4 py-2 font-semibold disabled:opacity-50 ${warning ? "bg-danger-soft text-danger enabled:hover:bg-danger enabled:hover:text-white" : "bg-brand text-white enabled:hover:brightness-95"}`}
         >
           {busy ? "Đang xử lý…" : confirmLabel}
         </button>

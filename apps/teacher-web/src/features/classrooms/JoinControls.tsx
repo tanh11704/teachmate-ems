@@ -1,4 +1,5 @@
 import { useEffect, useState, type SyntheticEvent } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import type { LoginSession } from "@teachmate/auth";
 import { ConfirmDialog } from "@teachmate/ui";
 import { useJoinSettings } from "./useJoinSettings";
@@ -17,7 +18,9 @@ export function JoinControls(props: Props) {
       className="border-line mt-4 border-t pt-4"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="cursor-pointer font-semibold">Cấu hình tham gia lớp</summary>
+      <summary className="hover:text-brand cursor-pointer rounded-md font-semibold">
+        Cấu hình tham gia lớp
+      </summary>
       {open && <ControlsForm {...props} />}
     </details>
   );
@@ -125,7 +128,7 @@ export function ControlsForm({
             <div className="flex flex-wrap gap-3" aria-label="Chọn nhanh thời hạn">
               {([1, 7] as const).map((days) => (
                 <button
-                  className="text-brand text-sm"
+                  className={quickPick}
                   type="button"
                   key={days}
                   disabled={busy}
@@ -140,7 +143,7 @@ export function ControlsForm({
               <button
                 type="button"
                 disabled={busy}
-                className="text-brand text-sm"
+                className={quickPick}
                 onClick={() => {
                   setExpiry("");
                   setValidation("");
@@ -149,17 +152,22 @@ export function ControlsForm({
                 Không hết hạn
               </button>
             </div>
-            {validation && (
-              <p
-                id="expiry-error"
-                className="bg-danger-soft text-danger rounded-md p-3"
-                role="alert"
-              >
-                {validation}
-              </p>
-            )}
+            <AnimatePresence initial={false}>
+              {validation && (
+                <motion.p
+                  animate={{ opacity: 1, height: "auto" }}
+                  className="bg-danger-soft text-danger overflow-hidden rounded-md p-3"
+                  exit={{ opacity: 0, height: 0, paddingBlock: 0 }}
+                  id="expiry-error"
+                  initial={{ opacity: 0, height: 0, paddingBlock: 0 }}
+                  role="alert"
+                >
+                  {validation}
+                </motion.p>
+              )}
+            </AnimatePresence>
             <button
-              className="bg-brand rounded-md px-4 py-3 font-semibold text-white disabled:opacity-50"
+              className="bg-brand rounded-md px-4 py-3 font-semibold text-white enabled:hover:brightness-95 disabled:opacity-50"
               disabled={busy}
               type="submit"
             >
@@ -168,7 +176,7 @@ export function ControlsForm({
           </form>
           <div className="border-line flex flex-wrap gap-4 border-t pt-4">
             <button
-              className="text-brand font-semibold"
+              className="action-link text-brand"
               type="button"
               disabled={busy}
               onClick={() => setRotating(true)}
@@ -176,7 +184,7 @@ export function ControlsForm({
               Đổi mã tham gia
             </button>
             <button
-              className={stopped ? "text-brand font-semibold" : "text-danger font-semibold"}
+              className={`action-link ${stopped ? "text-brand" : "text-danger"}`}
               type="button"
               disabled={busy}
               onClick={() =>
@@ -188,25 +196,29 @@ export function ControlsForm({
           </div>
         </>
       )}
-      {rotating && (
-        <ConfirmDialog
-          title="Đổi mã tham gia?"
-          description="Mã cũ sẽ ngừng hoạt động ngay. Thời hạn hiện tại vẫn được giữ, kể cả khi lớp đang dừng nhận."
-          confirmLabel="Đổi mã"
-          busy={busy}
-          onCancel={() => setRotating(false)}
-          onConfirm={() =>
-            void rotate().then((success) => {
-              if (success) {
-                setRotating(false);
-              }
-            })
-          }
-        />
-      )}
+      <AnimatePresence>
+        {rotating && (
+          <ConfirmDialog
+            title="Đổi mã tham gia?"
+            description="Mã cũ sẽ ngừng hoạt động ngay. Thời hạn hiện tại vẫn được giữ, kể cả khi lớp đang dừng nhận."
+            confirmLabel="Đổi mã"
+            busy={busy}
+            onCancel={() => setRotating(false)}
+            onConfirm={() =>
+              void rotate().then((success) => {
+                if (success) {
+                  setRotating(false);
+                }
+              })
+            }
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
+const quickPick =
+  "border-line text-brand enabled:hover:border-brand enabled:hover:bg-brand-soft rounded-full border px-3 py-1.5 text-sm font-semibold disabled:opacity-50";
 function localDate(value: string | null) {
   if (!value) return "";
   const date = new Date(value);

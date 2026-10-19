@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence } from "framer-motion";
 import type { LoginSession } from "@teachmate/auth";
 import { ConfirmDialog } from "@teachmate/ui";
 import type { MyEnrollment } from "./api";
@@ -56,7 +57,7 @@ export function MyClassrooms({
             )}
             {item.status === "ACTIVE" && (
               <button
-                className="text-danger mt-3 text-sm font-semibold"
+                className="action-link text-danger mt-3 text-sm"
                 type="button"
                 disabled={Boolean(busy)}
                 onClick={() => setLeaving(item)}
@@ -79,7 +80,12 @@ export function MyClassrooms({
         <h2 id="my-classrooms-title" className="text-xl font-bold">
           Lớp học của tôi
         </h2>
-        <button className="text-brand text-sm" onClick={refresh} disabled={loading} type="button">
+        <button
+          className="action-link text-brand text-sm"
+          onClick={refresh}
+          disabled={loading}
+          type="button"
+        >
           Làm mới
         </button>
       </div>
@@ -104,7 +110,7 @@ export function MyClassrooms({
           )}
           {inactive.length > 0 && (
             <details className="border-line mt-5 border-t pt-4">
-              <summary className="text-muted cursor-pointer font-semibold">
+              <summary className="text-muted hover:text-ink cursor-pointer rounded-md font-semibold">
                 Lớp đã rời / đã được gỡ ({inactive.length})
               </summary>
               {rows(inactive)}
@@ -115,7 +121,7 @@ export function MyClassrooms({
       {data && data.totalPages > 1 && (
         <nav className="mt-5 flex items-center gap-3" aria-label="Phân trang lớp học">
           <button
-            className="text-brand disabled:opacity-50"
+            className="action-link text-brand"
             disabled={loading || page === 0}
             onClick={() => setPage((v) => v - 1)}
             type="button"
@@ -126,7 +132,7 @@ export function MyClassrooms({
             Trang {page + 1}/{data.totalPages}
           </span>
           <button
-            className="text-brand disabled:opacity-50"
+            className="action-link text-brand"
             disabled={loading || !data.hasNext}
             onClick={() => setPage((v) => v + 1)}
             type="button"
@@ -135,17 +141,19 @@ export function MyClassrooms({
           </button>
         </nav>
       )}
-      {leaving && (
-        <ConfirmDialog
-          title={`Rời lớp ${leaving.classroomName}?`}
-          description="Bạn có thể tham gia lại bằng mã còn hiệu lực nếu lớp còn chỗ."
-          confirmLabel="Rời lớp"
-          warning
-          busy={Boolean(busy)}
-          onCancel={() => setLeaving(null)}
-          onConfirm={() => void withdraw(leaving.id).then(() => setLeaving(null))}
-        />
-      )}
+      <AnimatePresence>
+        {leaving && (
+          <ConfirmDialog
+            title={`Rời lớp ${leaving.classroomName}?`}
+            description="Bạn có thể tham gia lại bằng mã còn hiệu lực nếu lớp còn chỗ."
+            confirmLabel="Rời lớp"
+            warning
+            busy={Boolean(busy)}
+            onCancel={() => setLeaving(null)}
+            onConfirm={() => void withdraw(leaving.id).then(() => setLeaving(null))}
+          />
+        )}
+      </AnimatePresence>
     </section>
   );
 }
