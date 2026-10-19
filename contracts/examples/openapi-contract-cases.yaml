@@ -1356,3 +1356,27 @@ cases:
           concepts: []
           gradingGuide: Chấm theo lập luận.
         meta: *questionMeta
+
+  - name: delete an unpublished question and its revisions
+    operationId: deleteQuestion
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: '@DeleteMapping("/{questionId}")'
+    response:
+      status: 204
+
+  - name: reject deletion of a published question with archive guidance
+    operationId: deleteQuestion
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: '@DeleteMapping("/{questionId}")'
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/question_already_published
+        title: Không thể xoá câu hỏi đã phát hành
+        status: 409
+        detail: Câu hỏi đã được phát hành. Vui lòng chuyển sang Lưu trữ thay vì xoá.
+        code: QUESTION_ALREADY_PUBLISHED
+        correlationId: contract-delete-published-question

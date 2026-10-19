@@ -5,6 +5,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface QuestionStore {
+  void delete(Question question);
+
   Question save(Question question);
 
   Optional<Question> findById(UUID workspaceId, UUID questionId);

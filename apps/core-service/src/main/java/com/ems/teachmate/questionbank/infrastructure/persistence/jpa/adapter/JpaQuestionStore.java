@@ -34,6 +34,12 @@ class JpaQuestionStore implements QuestionStore {
   private final QuestionDifficultyPolicyV1 difficultyPolicy;
 
   @Override
+  public void delete(Question question) {
+    repository.delete(mapper.toEntity(question));
+    repository.flush();
+  }
+
+  @Override
   public Question save(Question question) {
     return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(question)));
   }

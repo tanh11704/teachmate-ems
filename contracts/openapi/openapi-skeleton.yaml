@@ -1287,6 +1287,27 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteQuestion
+      summary: Delete an authored question only if it has never been published
+      description: Requires current CONTENT_AUTHOR, original authorship and expectedVersion. Published questions return QUESTION_ALREADY_PUBLISHED (409) and must be archived. Legacy attempt contributions also block deletion with QUESTION_HAS_ATTEMPT_HISTORY (409). Only unpublished questions without attempt history can be deleted; their revisions are removed atomically.
+      parameters:
+        - name: expectedVersion
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Unpublished question and its revision history deleted.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /questions/{questionId}/audit:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }

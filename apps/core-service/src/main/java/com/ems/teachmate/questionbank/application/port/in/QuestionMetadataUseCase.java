@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.UUID;
 
 public interface QuestionMetadataUseCase {
+  void delete(TenantContext tenant, UUID questionId, int expectedVersion);
+
   QuestionView create(SaveQuestionCommand command);
 
   QuestionView update(SaveQuestionCommand command);

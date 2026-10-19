@@ -24,6 +24,7 @@ import {
 } from "./api";
 import { QuestionContent, QuestionContentEditor } from "./QuestionContent";
 import { QuestionTypePreview } from "./QuestionTypePreview";
+import { QuestionDeleteAction } from "./QuestionDeleteAction";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 const difficultyNames: Record<EmpiricalDifficulty, string> = {
@@ -265,6 +266,12 @@ export function QuestionBank() {
             question={selected}
             canAuthor={canAuthor}
             onEdit={() => setEditing(selected)}
+            onDeleted={async () => {
+              setSelected(null);
+              const next = { ...filters, page: 0 };
+              setFilters(next);
+              await load(next);
+            }}
           />
         </QuestionModal>
       ) : null}
@@ -565,10 +572,12 @@ function QuestionDetail({
   question,
   canAuthor,
   onEdit,
+  onDeleted,
 }: {
   question: Question;
   canAuthor: boolean;
   onEdit: () => void;
+  onDeleted: () => Promise<void>;
 }) {
   const session = useAuthSession()!.session!;
   const workspace = useActiveWorkspace()!.activeWorkspace!;
@@ -623,6 +632,22 @@ function QuestionDetail({
           </button>
         )}
       </div>
+      {question.visibility === "PRIVATE" && (
+        <p className="text-muted mt-4 text-sm">
+          Khi phát hành, người chấm của đề sẽ xem được nội dung và đáp án phiên bản v
+          {question.version}. Câu hỏi trong ngân hàng vẫn Riêng tư.
+        </p>
+      )}
+      {canAuthor && question.authorId === session.user.id && (
+        <QuestionDeleteAction
+          key={question.id}
+          baseUrl={apiBaseUrl}
+          session={session}
+          workspaceId={workspace.workspaceId}
+          question={question}
+          onDeleted={onDeleted}
+        />
+      )}
       <div className="question-content mt-7 text-lg leading-8">
         <QuestionContent
           session={session}

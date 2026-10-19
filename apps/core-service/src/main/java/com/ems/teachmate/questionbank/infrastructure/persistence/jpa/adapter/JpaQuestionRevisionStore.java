@@ -1,6 +1,8 @@
 package com.ems.teachmate.questionbank.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.questionbank.application.port.out.QuestionRevisionStore;
+import com.ems.teachmate.questionbank.application.query.QuestionUsagePage;
+import com.ems.teachmate.questionbank.application.query.QuestionUsageView;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.model.Question;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.*;
@@ -8,6 +10,9 @@ import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;
 
@@ -18,6 +23,62 @@ class JpaQuestionRevisionStore implements QuestionRevisionStore {
   private final JpaQuestionPublicationRepository publications;
   private final JpaQuestionAttemptUsageRepository usages;
   private final ObjectMapper json;
+
+  @Override
+  public boolean hasAttemptHistory(UUID workspaceId, UUID questionId) {
+    return usages.existsByWorkspaceIdAndQuestionId(workspaceId, questionId)
+        || usages.hasLegacyAttemptHistory(workspaceId, questionId);
+  }
+
+  @Override
+  public boolean hasPublications(UUID workspaceId, UUID questionId) {
+    return publications.existsByWorkspaceIdAndQuestionId(workspaceId, questionId);
+  }
+
+  @Override
+  public QuestionUsagePage usageForAssessment(
+      UUID workspaceId, UUID assessmentId, UUID questionId, int version, int page, int size) {
+    Page<QuestionAttemptUsageEntity> result =
+        usages.findByWorkspaceIdAndAssessmentIdAndQuestionIdAndVersion(
+            workspaceId,
+            assessmentId,
+            questionId,
+            version,
+            PageRequest.of(
+                page, size, Sort.by(Sort.Order.desc("recordedAt"), Sort.Order.desc("attemptId"))));
+    return usagePage(result);
+  }
+
+  @Override
+  public QuestionUsagePage usage(
+      UUID workspaceId, UUID questionId, int version, int page, int size) {
+    Page<QuestionAttemptUsageEntity> result =
+        usages.findByWorkspaceIdAndQuestionIdAndVersion(
+            workspaceId,
+            questionId,
+            version,
+            PageRequest.of(
+                page, size, Sort.by(Sort.Order.desc("recordedAt"), Sort.Order.desc("attemptId"))));
+    return usagePage(result);
+  }
+
+  private QuestionUsagePage usagePage(Page<QuestionAttemptUsageEntity> result) {
+    return new QuestionUsagePage(
+        result.stream()
+            .map(
+                entry ->
+                    new QuestionUsageView(
+                        entry.getQuestionId(),
+                        entry.getVersion(),
+                        entry.getAssessmentId(),
+                        entry.getAttemptId(),
+                        entry.getRecordedAt()))
+            .toList(),
+        result.getNumber(),
+        result.getSize(),
+        result.getTotalElements(),
+        result.hasNext());
+  }
 
   @Override
   public void append(Question question) {

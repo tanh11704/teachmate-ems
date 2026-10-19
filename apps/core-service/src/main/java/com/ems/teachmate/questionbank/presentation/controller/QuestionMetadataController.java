@@ -28,6 +28,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -81,6 +82,16 @@ public class QuestionMetadataController {
   QuestionView get(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID questionId) {
     return questions.get(tenant, questionId);
+  }
+
+  @DeleteMapping("/{questionId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
+  void delete(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID questionId,
+      @RequestParam @Min(1) int expectedVersion) {
+    questions.delete(tenant, questionId, expectedVersion);
   }
 
   @GetMapping("/{questionId}/audit")

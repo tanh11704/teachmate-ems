@@ -245,3 +245,17 @@ export function getQuestionRevision(
     { headers: headers(session, workspaceId) },
   );
 }
+
+export function deleteQuestion(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+  expectedVersion: number,
+): Promise<void> {
+  return requestApi<void>(
+    baseUrl,
+    `/api/v1/questions/${questionId}?expectedVersion=${expectedVersion}`,
+    { method: "DELETE", headers: headers(session, workspaceId) },
+  );
+}

@@ -8,7 +8,13 @@ import com.ems.teachmate.identity.domain.model.MembershipStatus;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.MembershipEntity;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaAccountRepository;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaMembershipRepository;
+import com.ems.teachmate.questionbank.application.command.ApplyQuestionContributionCommand;
+import com.ems.teachmate.questionbank.application.command.AssessmentSnapshotPermission;
+import com.ems.teachmate.questionbank.application.command.AuthorizedAssessmentContext;
 import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCase;
+import com.ems.teachmate.questionbank.application.port.in.QuestionStatisticsUseCase;
+import com.ems.teachmate.questionbank.application.query.QuestionUsagePage;
+import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotReadyException;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
@@ -30,6 +36,7 @@ import java.net.http.HttpRequest.Builder;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -65,6 +72,7 @@ class QuestionMetadataTests {
   @Autowired EntityManager entityManager;
   @Autowired TransactionTemplate transactions;
   @Autowired QuestionSnapshotUseCase snapshots;
+  @Autowired QuestionStatisticsUseCase contributions;
 
   private final HttpClient client = HttpClient.newHttpClient();
 
@@ -80,7 +88,7 @@ class QuestionMetadataTests {
             {"content":"  Đạo hàm của x² là gì?  ","type":"MULTIPLE_CHOICE",\
             "answerItems":[{"itemKey":"A","content":"2x","correct":true},{"itemKey":"B","content":"x","correct":false},{"itemKey":"C","content":"x²","correct":false},{"itemKey":"D","content":"2","correct":false}],\
             "subject":"Toán","expectedTimeSeconds":45,"cognitiveLevel":"VAN_DUNG",\
-            "lifecycle":"READY","visibility":"PLATFORM","source":" Đề minh họa ",\
+            "lifecycle":"READY","visibility":"PRIVATE","source":" Đề minh họa ",\
             "sourceDocument":"Tài liệu Bộ GDĐT","sourceVersion":"2026.1","sourceExam":"Đề minh họa 2026",\
             "importBatch":"batch-2026-01","sourcePage":12,\
             "concepts":["Đạo hàm","đạo hàm"," Hàm số "]}
@@ -99,7 +107,7 @@ class QuestionMetadataTests {
     assertThat(question.path("quality").asString()).isEqualTo("INSUFFICIENT_DATA");
     assertThat(question.path("exposure").asString()).isEqualTo("UNUSED");
     assertThat(question.path("source").asString()).isEqualTo("Đề minh họa");
-    assertThat(question.path("visibility").asString()).isEqualTo("PLATFORM");
+    assertThat(question.path("visibility").asString()).isEqualTo("PRIVATE");
     assertThat(question.path("sourceDocument").asString()).isEqualTo("Tài liệu Bộ GDĐT");
     assertThat(question.path("sourceVersion").asString()).isEqualTo("2026.1");
     assertThat(question.path("sourcePage").asInt()).isEqualTo(12);
@@ -113,7 +121,7 @@ class QuestionMetadataTests {
     HttpResponse<String> search =
         send(
             "GET",
-            "/api/v1/questions?q=%C4%91%E1%BA%A1o&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PLATFORM",
+            "/api/v1/questions?q=%C4%91%E1%BA%A1o&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PRIVATE",
             null,
             teacher);
     assertThat(search.statusCode()).isEqualTo(200);
@@ -148,10 +156,27 @@ class QuestionMetadataTests {
             UUID.fromString(teacher.tenantId()),
             UUID.fromString(question.path("authorId").asString()),
             "snapshot-test");
-    snapshots.publish(context, assessmentId, UUID.fromString(questionId), 1);
-    snapshots.publish(context, assessmentId, UUID.fromString(questionId), 1);
-    snapshots.recordAttempt(context, assessmentId, attemptId, UUID.fromString(questionId));
-    snapshots.recordAttempt(context, assessmentId, attemptId, UUID.fromString(questionId));
+    AuthorizedAssessmentContext publication =
+        new AuthorizedAssessmentContext(
+            context.tenantId(),
+            assessmentId,
+            context.accountId(),
+            attemptId,
+            Set.of(AssessmentSnapshotPermission.values()));
+    snapshots.publish(context, publication, UUID.fromString(questionId), 1);
+    UUID otherAssessmentId = UUID.randomUUID();
+    AuthorizedAssessmentContext otherAssessment =
+        new AuthorizedAssessmentContext(
+            context.tenantId(),
+            otherAssessmentId,
+            context.accountId(),
+            null,
+            Set.of(AssessmentSnapshotPermission.PUBLISH, AssessmentSnapshotPermission.TRACE_USAGE));
+    snapshots.publish(context, otherAssessment, UUID.fromString(questionId), 1);
+
+    snapshots.publish(context, publication, UUID.fromString(questionId), 1);
+    snapshots.recordAttempt(publication, UUID.fromString(questionId));
+    snapshots.recordAttempt(publication, UUID.fromString(questionId));
 
     HttpResponse<String> updated =
         send(
@@ -170,7 +195,7 @@ class QuestionMetadataTests {
         .isEqualTo(email);
     assertThat(json.readTree(updated.body()).path("data").path("version").asInt()).isEqualTo(2);
 
-    assertThat(snapshots.published(context, assessmentId, UUID.fromString(questionId)).type())
+    assertThat(snapshots.gradingKey(publication, UUID.fromString(questionId)).type())
         .isEqualTo(QuestionType.MULTIPLE_CHOICE);
     HttpResponse<String> historical =
         send("GET", "/api/v1/questions/" + questionId + "/versions/1", null, teacher);
@@ -179,6 +204,48 @@ class QuestionMetadataTests {
     assertThat(old.path("type").asString()).isEqualTo("MULTIPLE_CHOICE");
     assertThat(old.path("answerItems").get(0).path("correct").asBoolean()).isTrue();
     assertThat(old.path("version").asInt()).isEqualTo(1);
+    QuestionUsagePage usage = snapshots.usage(context, UUID.fromString(questionId), 1, 0, 1);
+    assertThat(usage.totalItems()).isEqualTo(1);
+    assertThat(usage.items().get(0).attemptId()).isEqualTo(attemptId);
+    assertThat(usage.items().get(0).assessmentId()).isEqualTo(assessmentId);
+    assertThat(usage.items().get(0).recordedAt()).isNotNull();
+    assertThat(snapshots.usage(context, UUID.fromString(questionId), 2, 0, 20).items()).isEmpty();
+    assertThat(snapshots.usage(context, UUID.fromString(questionId), 1, 1, 1).items()).isEmpty();
+    UUID secondAttempt = UUID.randomUUID();
+    snapshots.recordAttempt(
+        new AuthorizedAssessmentContext(
+            context.tenantId(),
+            assessmentId,
+            context.accountId(),
+            secondAttempt,
+            Set.of(AssessmentSnapshotPermission.RECORD_ATTEMPT)),
+        UUID.fromString(questionId));
+    QuestionUsagePage firstPage = snapshots.usage(context, UUID.fromString(questionId), 1, 0, 1);
+    QuestionUsagePage secondPage = snapshots.usage(context, UUID.fromString(questionId), 1, 1, 1);
+    assertThat(firstPage.totalItems()).isEqualTo(2);
+    assertThat(firstPage.hasNext()).isTrue();
+    assertThat(secondPage.hasNext()).isFalse();
+    assertThat(
+            snapshots
+                .usageForAssessment(publication, UUID.fromString(questionId), 0, 20)
+                .totalItems())
+        .isEqualTo(2);
+    assertThat(
+            snapshots
+                .usageForAssessment(otherAssessment, UUID.fromString(questionId), 0, 20)
+                .items())
+        .isEmpty();
+
+    assertThat(List.of(firstPage.items().get(0).attemptId(), secondPage.items().get(0).attemptId()))
+        .containsExactlyInAnyOrder(attemptId, secondAttempt);
+
+    HttpResponse<String> blockedDelete =
+        send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=2", null, teacher);
+    assertThat(blockedDelete.statusCode()).isEqualTo(409);
+    assertThat(json.readTree(blockedDelete.body()).path("code").asString())
+        .isEqualTo("QUESTION_ALREADY_PUBLISHED");
+    assertThat(blockedDelete.headers().firstValue("Content-Type").orElse(""))
+        .contains("application/problem+json");
     UUID workspaceId = UUID.fromString(teacher.tenantId());
     UUID questionUuid = UUID.fromString(questionId);
     QuestionPublicationEntity.Key publicationKey =
@@ -197,7 +264,13 @@ class QuestionMetadataTests {
     assertThatThrownBy(
             () ->
                 snapshots.recordAttempt(
-                    context, UUID.randomUUID(), UUID.randomUUID(), questionUuid))
+                    new AuthorizedAssessmentContext(
+                        context.tenantId(),
+                        UUID.randomUUID(),
+                        context.accountId(),
+                        UUID.randomUUID(),
+                        Set.of(AssessmentSnapshotPermission.RECORD_ATTEMPT)),
+                    questionUuid))
         .isInstanceOf(QuestionNotFoundException.class);
     QuestionPublicationEntity pinned = publications.findById(publicationKey).orElseThrow();
     pinned.setVersion(2);
@@ -205,7 +278,7 @@ class QuestionMetadataTests {
         .isInstanceOf(DataAccessException.class);
     assertThatThrownBy(() -> usages.deleteById(usageKey)).isInstanceOf(DataAccessException.class);
     assertThat(usages.findById(usageKey).orElseThrow().getVersion()).isEqualTo(1);
-    assertThatThrownBy(() -> snapshots.publish(context, assessmentId, questionUuid, 2))
+    assertThatThrownBy(() -> snapshots.publish(context, publication, questionUuid, 2))
         .isInstanceOf(QuestionNotReadyException.class);
     QuestionRevisionEntity original = revisions.findById(revisionKey).orElseThrow();
     original.setSnapshot("{}");
@@ -226,6 +299,55 @@ class QuestionMetadataTests {
     HttpResponse<String> detail = send("GET", "/api/v1/questions/" + questionId, null, teacher);
     assertThat(detail.statusCode()).isEqualTo(200);
     assertThat(detail.body()).contains("SGK Toán 12", "VAN_DUNG_CAO");
+    AuthorizedAssessmentContext student =
+        new AuthorizedAssessmentContext(
+            context.tenantId(),
+            assessmentId,
+            UUID.randomUUID(),
+            attemptId,
+            Set.of(AssessmentSnapshotPermission.CONTENT_FOR_ATTEMPT));
+    JsonNode attemptContent =
+        json.valueToTree(snapshots.contentForAttempt(student, UUID.fromString(questionId)));
+    assertThat(attemptContent.has("shortAnswer")).isFalse();
+    assertThat(attemptContent.has("gradingGuide")).isFalse();
+    for (JsonNode item : attemptContent.path("answerItems"))
+      assertThat(item.has("correct")).isFalse();
+    assertThatThrownBy(() -> snapshots.gradingKey(student, UUID.fromString(questionId)))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    AuthorizedAssessmentContext foreign =
+        new AuthorizedAssessmentContext(
+            UUID.randomUUID(),
+            assessmentId,
+            UUID.randomUUID(),
+            null,
+            Set.of(AssessmentSnapshotPermission.GRADING_KEY));
+    assertThatThrownBy(() -> snapshots.gradingKey(foreign, UUID.fromString(questionId)))
+        .isInstanceOf(QuestionNotFoundException.class);
+    MembershipEntity formerAuthor =
+        memberships
+            .findByAccountIdAndWorkspaceIdAndRole(
+                context.accountId(), context.tenantId(), "TEACHER")
+            .orElseThrow();
+    formerAuthor.setStatus(MembershipStatus.SUSPENDED);
+    memberships.saveAndFlush(formerAuthor);
+    AuthorizedAssessmentContext grader =
+        new AuthorizedAssessmentContext(
+            context.tenantId(),
+            assessmentId,
+            UUID.randomUUID(),
+            null,
+            Set.of(AssessmentSnapshotPermission.GRADING_KEY));
+    assertThat(
+            snapshots
+                .gradingKey(grader, UUID.fromString(questionId))
+                .answerItems()
+                .get(0)
+                .correct())
+        .isTrue();
+    assertThat(snapshots.contentForAttempt(student, UUID.fromString(questionId)).version())
+        .isEqualTo(1);
+    assertThatThrownBy(() -> snapshots.revision(context, UUID.fromString(questionId), 1))
+        .isInstanceOf(QuestionAccessDeniedException.class);
   }
 
   @Test
@@ -502,6 +624,90 @@ class QuestionMetadataTests {
                 .path("data")
                 .size())
         .isEqualTo(6);
+  }
+
+  @Test
+  void unpublishedQuestionDeletionCascadesHistoryAndChecksVersionAndTenant() throws Exception {
+    Session author = registerTeacher("delete-author-" + UUID.randomUUID() + "@example.test");
+    Session outsider = registerTeacher("delete-outsider-" + UUID.randomUUID() + "@example.test");
+    String questionId = createQuestionAtVersionFive(author);
+    assertThatThrownBy(
+            () ->
+                revisions.deleteById(
+                    new QuestionRevisionEntity.Key(
+                        UUID.fromString(author.tenantId()), UUID.fromString(questionId), 1)))
+        .isInstanceOf(DataAccessException.class);
+
+    assertThat(
+            send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=5", null, outsider)
+                .statusCode())
+        .isEqualTo(404);
+    assertThat(
+            send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=4", null, author)
+                .statusCode())
+        .isEqualTo(409);
+    HttpResponse<String> invalidVersion =
+        send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=0", null, author);
+    assertThat(invalidVersion.statusCode()).isEqualTo(422);
+    assertThat(json.readTree(invalidVersion.body()).path("code").asString())
+        .isEqualTo("VALIDATION_ERROR");
+    assertThat(json.readTree(invalidVersion.body()).path("errors").get(0).path("field").asString())
+        .isEqualTo("/expectedVersion");
+    assertThat(json.readTree(invalidVersion.body()).path("correlationId").asString()).isNotBlank();
+    assertThat(send("DELETE", "/api/v1/questions/" + questionId, null, author).statusCode())
+        .isEqualTo(400);
+    assertThat(
+            send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=abc", null, author)
+                .statusCode())
+        .isEqualTo(400);
+    assertThat(
+            send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=5", null, author)
+                .statusCode())
+        .isEqualTo(204);
+    assertThat(send("GET", "/api/v1/questions/" + questionId, null, author).statusCode())
+        .isEqualTo(404);
+    assertThat(
+            revisions.countByWorkspaceIdAndQuestionId(
+                UUID.fromString(author.tenantId()), UUID.fromString(questionId)))
+        .isZero();
+    assertThat(
+            send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=5", null, author)
+                .statusCode())
+        .isEqualTo(404);
+  }
+
+  @Test
+  void legacyAttemptContributionsPreventDeletionWithoutInventingPublicationHistory()
+      throws Exception {
+    Session author = registerTeacher("legacy-history-" + UUID.randomUUID() + "@example.test");
+    String questionId = createQuestionAtVersionFive(author);
+    UUID legacyAttempt = UUID.randomUUID();
+    contributions.apply(
+        new ApplyQuestionContributionCommand(
+            legacyAttempt, UUID.fromString(questionId), 1, true, true, null, null, Instant.now()));
+    contributions.apply(
+        new ApplyQuestionContributionCommand(
+            legacyAttempt,
+            UUID.fromString(questionId),
+            2,
+            false,
+            false,
+            null,
+            null,
+            Instant.now()));
+    assertThat(statistics.findById(UUID.fromString(questionId)).orElseThrow().getSampleSize())
+        .isZero();
+    HttpResponse<String> blocked =
+        send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=5", null, author);
+    assertThat(blocked.statusCode()).isEqualTo(409);
+    assertThat(json.readTree(blocked.body()).path("code").asString())
+        .isEqualTo("QUESTION_HAS_ATTEMPT_HISTORY");
+    assertThatThrownBy(() -> questions.deleteById(UUID.fromString(questionId)))
+        .isInstanceOf(DataAccessException.class);
+    assertThat(
+            revisions.countByWorkspaceIdAndQuestionId(
+                UUID.fromString(author.tenantId()), UUID.fromString(questionId)))
+        .isEqualTo(5);
   }
 
   @Test

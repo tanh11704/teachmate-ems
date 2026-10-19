@@ -2,6 +2,7 @@ import type { LoginSession } from "@teachmate/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createQuestion,
+  deleteQuestion,
   getQuestionAudit,
   getQuestionRevision,
   loadQuestionImage,
@@ -242,4 +243,40 @@ it("loads an immutable revision with authenticated tenant context", async () => 
       }),
     }),
   );
+});
+
+it("deletes with expected version and current tenant authorization", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(
+    deleteQuestion("http://localhost:8080", session, "workspace-1", "question-1", 3),
+  ).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledWith(
+    "http://localhost:8080/api/v1/questions/question-1?expectedVersion=3",
+    {
+      method: "DELETE",
+      headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" },
+    },
+  );
+});
+it("preserves published-question conflict details for the archive guidance", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          code: "QUESTION_ALREADY_PUBLISHED",
+          detail: "Vui lòng chuyển sang Lưu trữ.",
+        }),
+        { status: 409, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    ),
+  );
+  await expect(
+    deleteQuestion("http://localhost:8080", session, "workspace-1", "question-1", 3),
+  ).rejects.toMatchObject({
+    code: "QUESTION_ALREADY_PUBLISHED",
+    status: 409,
+    message: "Vui lòng chuyển sang Lưu trữ.",
+  });
 });

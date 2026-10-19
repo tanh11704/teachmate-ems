@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.*;
 
 public interface JpaQuestionPublicationRepository
     extends JpaRepository<QuestionPublicationEntity, QuestionPublicationEntity.Key> {
+  boolean existsByWorkspaceIdAndQuestionId(UUID workspaceId, UUID questionId);
+
   // PostgreSQL atomic insert preserves idempotency under concurrent retries.
   @Modifying
   @Query(

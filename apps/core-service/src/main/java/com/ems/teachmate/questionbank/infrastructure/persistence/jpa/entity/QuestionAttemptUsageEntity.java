@@ -2,6 +2,7 @@ package com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity;
 
 import jakarta.persistence.*;
 import java.io.Serializable;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.*;
 
@@ -29,6 +30,9 @@ public class QuestionAttemptUsageEntity {
 
   @Column(name = "version", nullable = false)
   private int version;
+
+  @Column(name = "recorded_at", nullable = false, insertable = false, updatable = false)
+  private Instant recordedAt;
 
   @Getter
   @Setter

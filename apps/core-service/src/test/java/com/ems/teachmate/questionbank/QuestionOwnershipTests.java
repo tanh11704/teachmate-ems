@@ -13,6 +13,7 @@ import com.ems.teachmate.questionbank.application.port.out.*;
 import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.application.service.QuestionMetadataService;
+import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
@@ -166,6 +167,23 @@ class QuestionOwnershipTests {
         .isEqualTo(
             visibility == QuestionVisibility.ORGANIZATION
                 || visibility == QuestionVisibility.PLATFORM);
+  }
+
+  @Test
+  void deletionRequiresOriginalAuthorMatchingVersionAndNoPublication() {
+    Question shared = question(QuestionVisibility.ORGANIZATION);
+    when(questions.findForUpdate(owner.tenantId(), shared.id())).thenReturn(Optional.of(shared));
+    assertThatThrownBy(() -> service.delete(peer, shared.id(), shared.version()))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    assertThatThrownBy(() -> service.delete(owner, shared.id(), shared.version() - 1))
+        .isInstanceOf(QuestionVersionConflictException.class);
+    when(revisions.hasPublications(owner.tenantId(), shared.id())).thenReturn(true);
+    assertThatThrownBy(() -> service.delete(owner, shared.id(), shared.version()))
+        .isInstanceOf(PublishedQuestionDeletionException.class);
+    verify(questions, never()).delete(any());
+    when(revisions.hasPublications(owner.tenantId(), shared.id())).thenReturn(false);
+    service.delete(owner, shared.id(), shared.version());
+    verify(questions).delete(shared);
   }
 
   private Question question(QuestionVisibility visibility) {

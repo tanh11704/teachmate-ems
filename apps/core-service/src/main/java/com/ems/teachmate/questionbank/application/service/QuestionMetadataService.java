@@ -13,7 +13,9 @@ import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
 import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
+import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionHasAttemptHistoryException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibilityException;
@@ -61,6 +63,24 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     this.difficultyPolicy = difficultyPolicy;
     this.audit = audit;
     this.revisions = revisions;
+  }
+
+  @Override
+  @Transactional
+  public void delete(TenantContext tenant, UUID questionId, int expectedVersion) {
+    requirePermission(tenant, "CONTENT_AUTHOR");
+    Question question =
+        questions
+            .findForUpdate(tenant.tenantId(), questionId)
+            .filter(existing -> existing.isReadableBy(tenant.accountId()))
+            .orElseThrow(QuestionNotFoundException::new);
+    if (!question.authorId().equals(tenant.accountId())) throw new QuestionAccessDeniedException();
+    if (question.version() != expectedVersion) throw new QuestionVersionConflictException();
+    if (revisions.hasPublications(tenant.tenantId(), questionId))
+      throw new PublishedQuestionDeletionException();
+    if (revisions.hasAttemptHistory(tenant.tenantId(), questionId))
+      throw new QuestionHasAttemptHistoryException();
+    questions.delete(question);
   }
 
   @Override
