@@ -144,6 +144,7 @@ function TeacherNavigation({
     { label: "Bài đánh giá", to: "/assessments" },
     { label: "Tổ chức", to: "/organization" },
     ...(canReadMembers ? [{ label: "Thành viên", to: "/members" }] : []),
+    ...(canReadQuestions ? [{ label: "Chương trình học", to: "/curriculum" }] : []),
     ...(canReadQuestions ? [{ label: "Ngân hàng câu hỏi", to: "/questions" }] : []),
   ];
   return (

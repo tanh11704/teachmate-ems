@@ -1,0 +1,154 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { LoginSession } from "@teachmate/auth";
+import { ApiError } from "@teachmate/api-client";
+import type { Subject } from "./api";
+import { CurriculumPage } from "./CurriculumPage";
+
+const mocks = vi.hoisted(() => ({
+  listSubjects: vi.fn(),
+  createSubject: vi.fn(),
+  session: null as LoginSession | null,
+}));
+vi.mock("@teachmate/auth/react", async (original) => ({
+  ...(await original<typeof import("@teachmate/auth/react")>()),
+  useAuthSession: () => ({ session: mocks.session }),
+  useActiveWorkspace: () => ({
+    activeWorkspace: { workspaceId: "workspace", workspaceName: "Cá nhân" },
+  }),
+}));
+vi.mock("./api", async (original) => ({
+  ...(await original<typeof import("./api")>()),
+  curriculumApi: () => ({ listSubjects: mocks.listSubjects, createSubject: mocks.createSubject }),
+}));
+
+const subject: Subject = {
+  id: "subject-1",
+  workspaceId: "workspace",
+  name: "Toán",
+  gradeLevel: "Lớp 10",
+  framework: "GDPT 2018",
+  status: "ACTIVE",
+  createdAt: "2026-10-18T00:00:00Z",
+  updatedAt: "2026-10-18T00:00:00Z",
+};
+let container: HTMLDivElement;
+let root: Root;
+
+function signIn(permissions: string[]) {
+  mocks.session = {
+    accessToken: "test",
+    expiresAt: "2099-01-01T00:00:00Z",
+    user: {
+      id: "teacher",
+      email: "teacher@example.test",
+      avatarUrl: "",
+      memberships: [
+        {
+          workspaceId: "workspace",
+          workspaceName: "Cá nhân",
+          workspaceType: "PERSONAL",
+          roles: ["TEACHER"],
+          permissions,
+        },
+      ],
+    },
+  };
+}
+
+async function render() {
+  await act(async () => root.render(<CurriculumPage />));
+}
+
+function type(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  setter?.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mocks.listSubjects.mockResolvedValue([subject]);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+});
+
+it("lists active subjects and searches with the chosen filters", async () => {
+  signIn(["CONTENT_READ", "CONTENT_AUTHOR"]);
+  await render();
+
+  expect(mocks.listSubjects).toHaveBeenCalledWith({ status: "ACTIVE" });
+  expect(container.textContent).toContain("Lớp 10 · GDPT 2018");
+
+  const searchForm = container.querySelector<HTMLFormElement>('form[aria-label="Tìm môn học"]');
+  type(container.querySelector<HTMLInputElement>('input[name="q"]')!, " toán ");
+  await act(async () => searchForm?.requestSubmit());
+
+  expect(mocks.listSubjects).toHaveBeenLastCalledWith({
+    q: "toán",
+    gradeLevel: "",
+    status: "ACTIVE",
+  });
+
+  const status = container.querySelector<HTMLSelectElement>('select[name="status"]')!;
+  status.value = "ARCHIVED";
+  await act(async () => status.dispatchEvent(new Event("change", { bubbles: true })));
+
+  expect(mocks.listSubjects).toHaveBeenLastCalledWith({
+    q: "toán",
+    gradeLevel: "",
+    status: "ARCHIVED",
+  });
+});
+
+it("shows the server field error under the subject name", async () => {
+  signIn(["CONTENT_READ", "CONTENT_AUTHOR"]);
+  mocks.createSubject.mockRejectedValue(
+    new ApiError(422, {
+      code: "VALIDATION_FAILED",
+      detail: "Dữ liệu chưa hợp lệ.",
+      errors: [
+        { field: "/name", code: "CURRICULUM_NAME_INVALID", message: "Tên môn không hợp lệ." },
+      ],
+    }),
+  );
+  await render();
+
+  const createForm = container.querySelector<HTMLFormElement>('form[aria-label="Tạo môn học"]');
+  type(container.querySelector<HTMLInputElement>("#create-subject-name")!, "Toán");
+  type(container.querySelector<HTMLInputElement>("#create-subject-gradeLevel")!, "Lớp 10");
+  await act(async () => createForm?.requestSubmit());
+
+  expect(mocks.createSubject).toHaveBeenCalledWith({
+    name: "Toán",
+    gradeLevel: "Lớp 10",
+    framework: "",
+  });
+  expect(container.querySelector("#create-subject-name")?.getAttribute("aria-invalid")).toBe(
+    "true",
+  );
+  expect(container.querySelector("#create-subject-name-error")?.textContent).toBe(
+    "Tên môn không hợp lệ.",
+  );
+});
+
+it("keeps readers in view-only mode", async () => {
+  signIn(["CONTENT_READ"]);
+  await render();
+
+  expect(container.textContent).toContain("Bạn không có quyền soạn chương trình");
+  expect(container.querySelector('form[aria-label="Tạo môn học"]')).toBeNull();
+  expect([...container.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+    "Tìm",
+  ]);
+});
