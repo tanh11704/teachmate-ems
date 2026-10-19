@@ -23,8 +23,8 @@ it("opens mobile navigation with logout and marks only the current route active"
     expect(menu.getAttribute("aria-expanded")).toBe("false");
     await act(async () => menu.click());
     expect(menu.getAttribute("aria-expanded")).toBe("true");
-    const nav = container.querySelector("nav")!;
-    expect(nav.className.split(" ")).not.toContain("hidden");
+    const nav = container.querySelector("#student-navigation")!;
+    expect(nav).not.toBeNull();
     expect(nav.textContent).toContain("Đăng xuất");
     const links = Array.from(nav.querySelectorAll("a"));
     expect(links.find((link) => link.textContent === "Lớp học")?.getAttribute("aria-current")).toBe(

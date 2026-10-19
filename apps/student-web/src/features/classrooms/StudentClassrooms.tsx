@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { panelTransition } from "@teachmate/ui";
 import { MyClassrooms } from "./MyClassrooms";
 import type { LoginSession } from "@teachmate/auth";
 import { useAuthSession } from "@teachmate/auth/react";
@@ -123,75 +125,88 @@ export function StudentJoinForm({
               />
             </label>
             <button
-              className="bg-brand rounded-md px-5 py-3 font-semibold text-white disabled:opacity-60"
+              className="bg-brand rounded-md px-5 py-3 font-semibold text-white enabled:hover:brightness-95 disabled:opacity-60"
               disabled={busy}
               type="submit"
             >
               {busy ? "Đang xử lý…" : "Tìm lớp"}
             </button>
           </form>
-          {preview && (
-            <form
-              className="border-brand bg-brand-soft mt-5 space-y-4 rounded-lg border p-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void confirm();
-              }}
-              aria-labelledby="preview-title"
-            >
-              <div>
-                <h3 id="preview-title" className="text-xl font-semibold">
-                  {preview.name}
-                </h3>
-                <p className="text-muted">
-                  {preview.subject} {preview.gradeLevel}
-                </p>
-              </div>
-              {!knownName || editingName ? (
-                <label className="block text-sm font-semibold" htmlFor="join-name">
-                  Tên của bạn trong lớp{" "}
-                  <span className="text-muted font-normal">(không bắt buộc)</span>
-                  <input
-                    id="join-name"
-                    value={displayName}
-                    onChange={(event) => setDisplayName(event.target.value)}
-                    maxLength={100}
-                    autoComplete="name"
-                    placeholder="Ví dụ: Nguyễn Minh An"
-                    aria-describedby="join-name-help"
-                    className="border-line bg-paper mt-2 w-full rounded-md border p-3"
-                    disabled={busy}
-                  />
-                  <span id="join-name-help" className="text-muted mt-1 block font-normal">
-                    {knownName ? "Để trống để giữ tên hiện tại. " : ""}Tên này sẽ hiển thị với giáo
-                    viên ở các lớp bạn tham gia.
-                  </span>
-                </label>
-              ) : (
-                <p className="text-sm">
-                  Tên trong lớp: <strong>{knownName}</strong> ·{" "}
-                  <button
-                    type="button"
-                    className="text-brand underline"
-                    onClick={() => setEditingName(true)}
-                  >
-                    Sửa
-                  </button>
-                </p>
-              )}
-              <button
-                className="bg-brand rounded-md px-5 py-3 font-semibold text-white disabled:opacity-60"
-                type="submit"
-                disabled={busy}
+          <AnimatePresence initial={false}>
+            {preview && (
+              <motion.form
+                key={preview.name}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={panelTransition}
+                className="border-brand bg-brand-soft mt-5 space-y-4 rounded-lg border p-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void confirm();
+                }}
+                aria-labelledby="preview-title"
               >
-                {busy ? "Đang tham gia…" : "Xác nhận tham gia"}
-              </button>
-            </form>
-          )}
+                <div>
+                  <h3 id="preview-title" className="text-xl font-semibold">
+                    {preview.name}
+                  </h3>
+                  <p className="text-muted">
+                    {preview.subject} {preview.gradeLevel}
+                  </p>
+                </div>
+                {!knownName || editingName ? (
+                  <label className="block text-sm font-semibold" htmlFor="join-name">
+                    Tên của bạn trong lớp{" "}
+                    <span className="text-muted font-normal">(không bắt buộc)</span>
+                    <input
+                      id="join-name"
+                      value={displayName}
+                      onChange={(event) => setDisplayName(event.target.value)}
+                      maxLength={100}
+                      autoComplete="name"
+                      placeholder="Ví dụ: Nguyễn Minh An"
+                      aria-describedby="join-name-help"
+                      className="border-line bg-paper mt-2 w-full rounded-md border p-3"
+                      disabled={busy}
+                    />
+                    <span id="join-name-help" className="text-muted mt-1 block font-normal">
+                      {knownName ? "Để trống để giữ tên hiện tại. " : ""}Tên này sẽ hiển thị với
+                      giáo viên ở các lớp bạn tham gia.
+                    </span>
+                  </label>
+                ) : (
+                  <p className="text-sm">
+                    Tên trong lớp: <strong>{knownName}</strong> ·{" "}
+                    <button
+                      type="button"
+                      className="action-link text-brand"
+                      onClick={() => setEditingName(true)}
+                    >
+                      Sửa
+                    </button>
+                  </p>
+                )}
+                <button
+                  className="bg-brand rounded-md px-5 py-3 font-semibold text-white enabled:hover:brightness-95 disabled:opacity-60"
+                  type="submit"
+                  disabled={busy}
+                >
+                  {busy ? "Đang tham gia…" : "Xác nhận tham gia"}
+                </button>
+              </motion.form>
+            )}
+          </AnimatePresence>
           {joinedClass && (
-            <p role="status" className="border-success text-success mt-5 rounded-md border p-4">
+            <motion.p
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={panelTransition}
+              role="status"
+              className="border-success text-success mt-5 rounded-md border p-4"
+            >
               Bạn đã vào lớp <strong>{joinedClass.name}</strong>.
-            </p>
+            </motion.p>
           )}
           {nameWarning && (
             <form
@@ -218,7 +233,7 @@ export function StudentJoinForm({
                 />
               </label>
               <button
-                className="border-line rounded-md border px-4 py-2 font-semibold disabled:opacity-60"
+                className="border-line enabled:hover:bg-app rounded-md border px-4 py-2 font-semibold disabled:opacity-60"
                 type="submit"
                 disabled={busy || !displayName.trim()}
               >

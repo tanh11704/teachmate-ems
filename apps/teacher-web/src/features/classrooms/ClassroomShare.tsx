@@ -25,7 +25,7 @@ export function ClassroomShare({ classroom }: { classroom: Classroom }) {
     }
   }
   return (
-    <div className="border-line mt-4 border-t pt-4">
+    <div className="border-line mb-5 mt-4 border-t pt-4">
       {!stopped && <span className="text-success text-xs font-semibold">Đang nhận học sinh</span>}
       {stopped && (
         <span className="bg-danger-soft text-danger inline-block rounded-full px-3 py-1 text-xs font-semibold">
@@ -42,14 +42,14 @@ export function ClassroomShare({ classroom }: { classroom: Classroom }) {
         <div className="mt-3 flex flex-wrap gap-3">
           <button
             type="button"
-            className="text-brand text-sm font-semibold"
+            className="action-link text-brand text-sm"
             onClick={() => void copy(false)}
           >
             Sao chép mã
           </button>
           <button
             type="button"
-            className="text-brand text-sm font-semibold"
+            className="action-link text-brand text-sm"
             onClick={() => void copy(true)}
           >
             Sao chép liên kết

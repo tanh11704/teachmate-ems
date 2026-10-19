@@ -1,4 +1,5 @@
 import { useState, type SyntheticEvent } from "react";
+import { AnimatePresence } from "framer-motion";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
 import type { LoginSession } from "@teachmate/auth";
 import { ConfirmDialog, Dialog } from "@teachmate/ui";
@@ -67,7 +68,7 @@ function WorkspaceClassrooms({
         {canManage && (
           <a
             href="#create-classroom"
-            className="bg-brand rounded-md px-4 py-3 font-semibold text-white"
+            className="bg-brand rounded-md px-4 py-3 font-semibold text-white no-underline shadow-sm hover:shadow-md hover:brightness-95 active:scale-[0.98]"
           >
             Tạo lớp mới
           </a>
@@ -85,24 +86,24 @@ function WorkspaceClassrooms({
           ) : !classrooms.length ? (
             <EmptyState />
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid auto-rows-fr gap-4 sm:grid-cols-2">
               {classrooms.map((classroom) => (
                 <article
-                  className="border-line bg-paper min-w-0 rounded-xl border p-5"
+                  className={`border-line bg-paper hover:border-brand/40 flex min-w-0 flex-col rounded-xl border p-5 transition-[border-color,box-shadow] duration-200 hover:shadow-[var(--surface-shadow)] ${classroom.status === "ARCHIVED" ? "bg-app/60" : ""}`}
                   key={classroom.id}
                 >
-                  <p className="text-brand text-sm">
+                  <p className="text-brand truncate text-sm">
                     {classroom.subject} {classroom.gradeLevel}
                   </p>
-                  <h2 className="mt-2 text-xl font-bold">{classroom.name}</h2>
-                  {classroom.status === "ARCHIVED" && (
-                    <p className="text-muted mt-2 text-sm">Đã lưu trữ</p>
-                  )}
+                  {/* One-line title keeps the share block and action aligned across cards. */}
+                  <h2 className="mt-2 truncate text-xl font-bold" title={classroom.name}>
+                    {classroom.name}
+                  </h2>
                   <EnrollmentCount classroom={classroom} />
                   <ClassroomShare classroom={classroom} />
                   <button
                     type="button"
-                    className="border-line text-brand mt-5 rounded-md border px-4 py-2 font-semibold"
+                    className="border-line text-brand hover:border-brand hover:bg-brand-soft mt-auto self-start rounded-md border px-4 py-2 font-semibold"
                     onClick={() => setSelectedId(classroom.id)}
                   >
                     Chi tiết lớp
@@ -156,7 +157,7 @@ function WorkspaceClassrooms({
               maxLength={80}
             />
             <button
-              className="bg-brand mt-7 w-full cursor-pointer rounded-md px-5 py-3 font-semibold text-white shadow-sm transition hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
+              className="bg-brand mt-7 w-full cursor-pointer rounded-md px-5 py-3 font-semibold text-white shadow-sm enabled:hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
               disabled={creating}
               type="submit"
             >
@@ -174,46 +175,52 @@ function WorkspaceClassrooms({
           </aside>
         )}
       </div>
-      {selected && (
-        <ClassroomPanel
-          key={selected.id}
-          classroom={selected}
-          session={session}
-          tenantId={workspace.workspaceId}
-          canManage={canManage}
-          busy={Boolean(busyClassroomId)}
-          error={error}
-          onClose={() => setSelectedId("")}
-          onEdit={() => setEditing(selected)}
-          onClone={() => clone(selected)}
-          onArchive={() => setArchiving(selected)}
-          onChanged={() => void refreshOne(selected.id)}
-        />
-      )}
-      {editing && (
-        <EditClassroomForm
-          classroom={editing}
-          error={error}
-          saving={busyClassroomId === editing.id}
-          onCancel={() => setEditing(null)}
-          onSubmit={saveEdit}
-        />
-      )}
-      {archiving && (
-        <ConfirmDialog
-          title={`Lưu trữ lớp ${archiving.name}?`}
-          description="Học sinh sẽ không thể tiếp tục tham gia bằng mã. Dữ liệu lớp vẫn được giữ lại."
-          confirmLabel="Lưu trữ lớp"
-          warning
-          busy={Boolean(busyClassroomId)}
-          onCancel={() => setArchiving(null)}
-          onConfirm={() =>
-            void archiveItem(archiving).then((success) => {
-              if (success) setArchiving(null);
-            })
-          }
-        />
-      )}
+      <AnimatePresence>
+        {selected && (
+          <ClassroomPanel
+            key={selected.id}
+            classroom={selected}
+            session={session}
+            tenantId={workspace.workspaceId}
+            canManage={canManage}
+            busy={Boolean(busyClassroomId)}
+            error={error}
+            onClose={() => setSelectedId("")}
+            onEdit={() => setEditing(selected)}
+            onClone={() => clone(selected)}
+            onArchive={() => setArchiving(selected)}
+            onChanged={() => void refreshOne(selected.id)}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {editing && (
+          <EditClassroomForm
+            classroom={editing}
+            error={error}
+            saving={busyClassroomId === editing.id}
+            onCancel={() => setEditing(null)}
+            onSubmit={saveEdit}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {archiving && (
+          <ConfirmDialog
+            title={`Lưu trữ lớp ${archiving.name}?`}
+            description="Học sinh sẽ không thể tiếp tục tham gia bằng mã. Dữ liệu lớp vẫn được giữ lại."
+            confirmLabel="Lưu trữ lớp"
+            warning
+            busy={Boolean(busyClassroomId)}
+            onCancel={() => setArchiving(null)}
+            onConfirm={() =>
+              void archiveItem(archiving).then((success) => {
+                if (success) setArchiving(null);
+              })
+            }
+          />
+        )}
+      </AnimatePresence>
     </section>
   );
 }
@@ -269,14 +276,14 @@ function EditClassroomForm({
         />
         <div className="mt-7 flex justify-end gap-3">
           <button
-            className="border-line cursor-pointer rounded-md border bg-transparent px-4 py-2.5 font-semibold"
+            className="border-line hover:bg-app cursor-pointer rounded-md border bg-transparent px-4 py-2.5 font-semibold"
             onClick={onCancel}
             type="button"
           >
             Hủy
           </button>
           <button
-            className="bg-brand cursor-pointer rounded-md px-4 py-2.5 font-semibold text-white disabled:opacity-60"
+            className="bg-brand cursor-pointer rounded-md px-4 py-2.5 font-semibold text-white enabled:hover:brightness-95 disabled:opacity-60"
             disabled={saving}
             type="submit"
           >
@@ -329,7 +336,7 @@ function EmptyState() {
         Đây là không gian cá nhân dành riêng cho bạn. Tạo lớp đầu tiên rồi chia sẻ mã tham gia cho
         học sinh.
       </p>
-      <a className="text-brand mt-5 font-semibold no-underline" href="#create-classroom">
+      <a className="action-link text-brand mt-5 self-start" href="#create-classroom">
         Điền thông tin lớp học →
       </a>
     </div>

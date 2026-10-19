@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { AccountAvatarButton } from "@teachmate/auth/react";
+import { ActiveIndicator } from "@teachmate/ui";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
@@ -16,7 +17,7 @@ export function AdminLayout() {
         <div className="flex items-center justify-between gap-3">
           <a
             href="/"
-            className="font-display flex items-center gap-3 text-xl font-bold no-underline"
+            className="font-display flex items-center gap-3 rounded-lg text-xl font-bold no-underline hover:opacity-80"
           >
             <span className="twin-signal" aria-hidden="true" /> ExamTwin
           </a>
@@ -32,17 +33,22 @@ export function AdminLayout() {
               key={path}
               to={path}
               className={({ isActive }) =>
-                `whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-semibold no-underline transition ${isActive ? "bg-brand-soft text-brand" : "text-muted hover:bg-app hover:text-ink"}`
+                `relative isolate whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-semibold no-underline active:scale-[0.98] ${isActive ? "text-brand" : "text-muted hover:bg-app hover:text-ink"}`
               }
             >
-              {label}
+              {({ isActive }) => (
+                <>
+                  {isActive && <ActiveIndicator layoutId="admin-navigation-active" />}
+                  {label}
+                </>
+              )}
             </NavLink>
           ))}
         </nav>
         <button
           type="button"
           onClick={logoutCompletely}
-          className="border-line text-muted mt-6 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold lg:absolute lg:bottom-8"
+          className="border-line text-muted hover:border-danger/40 hover:bg-danger-soft hover:text-danger mt-6 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold lg:absolute lg:bottom-8"
         >
           Đăng xuất
         </button>
