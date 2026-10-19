@@ -1,0 +1,138 @@
+package com.ems.teachmate.curriculum;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class ConceptApiTests extends CurriculumApiTestSupport {
+  @Test
+  void teacherManagesConceptsOfALesson() throws Exception {
+    Account teacher = register("TEACHING");
+    String subject = createSubject(teacher, "Toán");
+    String chapter = createTopic(teacher, subject, null, "Chương 1");
+    String lesson = createTopic(teacher, subject, chapter, "Bài 1");
+    String otherLesson = createTopic(teacher, subject, chapter, "Bài 2");
+
+    HttpResponse<String> created = postConcept(teacher, lesson, "Mệnh đề", "Câu khẳng định");
+    assertThat(created.statusCode()).isEqualTo(201);
+    assertThat(data(created).path("lessonId").asString()).isEqualTo(lesson);
+    String first = data(created).path("id").asString();
+    String second = createConcept(teacher, lesson, "Phủ định");
+
+    HttpResponse<String> reordered =
+        send(
+            "PUT",
+            API + "/topics/" + lesson + "/concepts/order",
+            "{\"conceptIds\":[\"" + second + "\",\"" + first + "\"]}",
+            teacher,
+            null);
+    assertThat(reordered.statusCode()).isEqualTo(200);
+    assertThat(conceptNames(lesson)).containsExactly("Phủ định", "Mệnh đề");
+
+    HttpResponse<String> updated =
+        send(
+            "PATCH",
+            API + "/concepts/" + first,
+            "{\"name\":\"Mệnh đề toán học\",\"description\":\"\",\"lessonId\":\""
+                + otherLesson
+                + "\"}",
+            teacher,
+            null);
+    assertThat(updated.statusCode()).isEqualTo(200);
+    assertThat(data(updated).path("description").isNull()).isTrue();
+    assertThat(conceptNames(otherLesson)).containsExactly("Mệnh đề toán học");
+
+    assertThat(send("DELETE", API + "/concepts/" + second, null, teacher, null).statusCode())
+        .isEqualTo(204);
+    assertThat(conceptNames(lesson)).isEmpty();
+  }
+
+  @Test
+  void rejectsInvalidPlacementDuplicatesAndDeletingUsedData() throws Exception {
+    Account teacher = register("TEACHING");
+    String subject = createSubject(teacher, "Toán");
+    String chapter = createTopic(teacher, subject, null, "Chương 1");
+    String lesson = createTopic(teacher, subject, chapter, "Bài 1");
+    String concept = createConcept(teacher, lesson, "Mệnh đề");
+
+    assertProblem(postConcept(teacher, chapter, "Tập hợp", null), 422, "CURRICULUM_INVALID_PARENT");
+    assertProblem(postConcept(teacher, lesson, "MỆNH ĐỀ", null), 422, "CURRICULUM_NAME_DUPLICATE");
+    assertProblem(
+        send(
+            "PUT",
+            API + "/topics/" + lesson + "/concepts/order",
+            "{\"conceptIds\":[]}",
+            teacher,
+            null),
+        422,
+        "CURRICULUM_ORDER_INVALID");
+    assertProblem(
+        send("DELETE", API + "/topics/" + lesson, null, teacher, null),
+        409,
+        "CURRICULUM_HAS_CHILDREN");
+
+    // Stands in for question mappings (TM-45), which will reference concepts the same way.
+    String table = "curriculum.test_concept_refs_" + UUID.randomUUID().toString().replace("-", "");
+    jdbc.execute("CREATE TABLE " + table + " (concept_id UUID REFERENCES curriculum.concepts(id))");
+    try {
+      jdbc.update("INSERT INTO " + table + " VALUES (?)", UUID.fromString(concept));
+      assertProblem(
+          send("DELETE", API + "/concepts/" + concept, null, teacher, null),
+          409,
+          "CURRICULUM_CONCEPT_IN_USE");
+      assertThat(conceptNames(lesson)).containsExactly("Mệnh đề");
+    } finally {
+      jdbc.execute("DROP TABLE " + table);
+    }
+  }
+
+  @Test
+  void protectsOtherWorkspacesArchivedSubjectsAndReadOnlyRoles() throws Exception {
+    Account owner = register("TEACHING");
+    String subject = createSubject(owner, "Toán");
+    String chapter = createTopic(owner, subject, null, "Chương 1");
+    String lesson = createTopic(owner, subject, chapter, "Bài 1");
+    String concept = createConcept(owner, lesson, "Mệnh đề");
+
+    Account other = register("TEACHING");
+    HttpResponse<String> foreignEdit =
+        send("PATCH", API + "/concepts/" + concept, "{\"name\":\"Đổi tên\"}", other, null);
+    assertProblem(foreignEdit, 404, "CURRICULUM_NOT_FOUND");
+    assertThat(foreignEdit.body()).doesNotContain("Mệnh đề");
+    assertProblem(postConcept(other, lesson, "Tập hợp", null), 404, "CURRICULUM_NOT_FOUND");
+
+    Account student = register("LEARNING");
+    assertThat(postConcept(student, lesson, "Tập hợp", null).statusCode()).isEqualTo(403);
+
+    send("POST", API + "/subjects/" + subject + "/archive", null, owner, null);
+    assertProblem(postConcept(owner, lesson, "Tập hợp", null), 409, "CURRICULUM_SUBJECT_ARCHIVED");
+    assertThat(conceptNames(lesson)).containsExactly("Mệnh đề");
+  }
+
+  private String createConcept(Account teacher, String lesson, String name) throws Exception {
+    HttpResponse<String> response = postConcept(teacher, lesson, name, null);
+    assertThat(response.statusCode()).isEqualTo(201);
+    return data(response).path("id").asString();
+  }
+
+  private HttpResponse<String> postConcept(
+      Account teacher, String lesson, String name, String description) throws Exception {
+    String text = description == null ? "null" : "\"" + description + "\"";
+    return send(
+        "POST",
+        API + "/topics/" + lesson + "/concepts",
+        "{\"name\":\"" + name + "\",\"description\":" + text + "}",
+        teacher,
+        null);
+  }
+
+  private List<String> conceptNames(String lesson) {
+    return jdbc.queryForList(
+        "SELECT name FROM curriculum.concepts WHERE topic_id = ? ORDER BY sort_order, id",
+        String.class,
+        UUID.fromString(lesson));
+  }
+}

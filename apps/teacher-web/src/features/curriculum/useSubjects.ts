@@ -1,0 +1,76 @@
+import { useEffect, useMemo, useState } from "react";
+import type { LoginSession } from "@teachmate/auth";
+import { ApiError, type ApiFieldError } from "@teachmate/api-client";
+import { curriculumApi, type SaveSubjectInput, type Subject, type SubjectFilter } from "./api";
+
+const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+
+export function useSubjects(session: LoginSession, tenantId: string, filter: SubjectFilter) {
+  const api = useMemo(() => curriculumApi(baseUrl, session, tenantId), [session, tenantId]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<ApiFieldError[]>([]);
+  const [reloadCount, setReloadCount] = useState(0);
+  const { q, gradeLevel, status } = filter;
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    void api
+      .listSubjects({ q, gradeLevel, status })
+      .then((items) => {
+        if (active) setSubjects(items);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(messageOf(reason));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, q, gradeLevel, status, reloadCount]);
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    setError("");
+    setFieldErrors([]);
+    try {
+      await action();
+      // Reloading keeps the list in server order and honours the active filter.
+      setReloadCount((count) => count + 1);
+      return true;
+    } catch (reason) {
+      setError(messageOf(reason));
+      if (reason instanceof ApiError) setFieldErrors(reason.fieldErrors);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return {
+    subjects,
+    loading,
+    busy,
+    error,
+    fieldErrors,
+    create: (input: SaveSubjectInput) => run(() => api.createSubject(input)),
+    update: (id: string, input: SaveSubjectInput) => run(() => api.updateSubject(id, input)),
+    archive: (id: string) => run(() => api.archiveSubject(id)),
+    clearErrors() {
+      setError("");
+      setFieldErrors([]);
+    },
+  };
+}
+
+export function messageOf(reason: unknown) {
+  return reason instanceof Error
+    ? reason.message
+    : "Không thể cập nhật chương trình học. Vui lòng thử lại.";
+}
