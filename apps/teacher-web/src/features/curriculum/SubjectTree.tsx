@@ -1,14 +1,15 @@
-import { useState, type ReactNode, type SyntheticEvent } from "react";
+import { useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
 import { AnimatePresence } from "framer-motion";
 import type { LoginSession } from "@teachmate/auth";
 import type { ApiFieldError } from "@teachmate/api-client";
 import { ConfirmDialog, Dialog } from "@teachmate/ui";
 import type { Subject } from "./api";
 import { CurriculumNodeDialog } from "./CurriculumNodeDialog";
-import { LEVEL_LABELS, type CurriculumNode } from "./nodeLabels";
+import { LEVELS, type CurriculumNode, type ParentOption } from "./nodeLabels";
 import { useSubjectTree } from "./useSubjectTree";
 
-type Adding = { level: CurriculumNode["level"]; parentId: string | null };
+type Level = CurriculumNode["level"];
+type Adding = { level: Level; parentId: string | null; parentName?: string };
 
 export function SubjectTree({
   session,
@@ -28,82 +29,156 @@ export function SubjectTree({
   const [adding, setAdding] = useState<Adding | null>(null);
   const [editing, setEditing] = useState<CurriculumNode | null>(null);
   const [deleting, setDeleting] = useState<CurriculumNode | null>(null);
+  const [notice, setNotice] = useState("");
   const current = tree?.subject ?? subject;
   const editable = canAuthor && current.status === "ACTIVE";
+  const chapterOptions: ParentOption[] =
+    tree?.chapters.map((chapter) => ({ id: chapter.id, label: chapter.name })) ?? [];
+  const lessonOptions: ParentOption[] =
+    tree?.chapters.flatMap((chapter) =>
+      chapter.lessons.map((lesson) => ({
+        id: lesson.id,
+        label: `${chapter.name} › ${lesson.name}`,
+      })),
+    ) ?? [];
 
+  /** Every change reports its outcome in words, so the teacher never has to guess if it saved. */
+  async function perform(action: () => Promise<boolean>, success: string) {
+    setNotice("");
+    const saved = await action();
+    if (saved) setNotice(success);
+    return saved;
+  }
   function startAdding(next: Adding) {
     state.clearErrors();
+    setNotice("");
     setAdding(next);
   }
   function startEditing(node: CurriculumNode) {
     state.clearErrors();
+    setNotice("");
     setEditing(node);
   }
-  async function submitAdd(name: string) {
-    if (!adding) return;
-    const saved =
-      adding.level === "CONCEPT"
-        ? await state.addConcept(adding.parentId ?? "", name)
-        : await state.addTopic(adding.parentId, name);
-    if (saved) setAdding(null);
+  function submitAdd(name: string) {
+    if (!adding) return Promise.resolve(false);
+    const { level, parentId } = adding;
+    return perform(
+      () =>
+        level === "CONCEPT"
+          ? state.addConcept(parentId ?? "", name)
+          : state.addTopic(parentId, name),
+      `Đã thêm ${LEVELS[level].label} “${name.trim()}”. Bạn có thể nhập tiếp hoặc bấm “Xong”.`,
+    );
   }
-  async function save(input: { name: string; description: string }) {
+  async function save(input: { name: string; description: string; parentId: string }) {
     if (!editing) return;
-    const saved =
-      editing.level === "CONCEPT"
-        ? await state.updateConcept(editing.id, input)
-        : await state.renameTopic(editing.id, input.name);
+    const { name, description, parentId } = input;
+    // The server ignores an unchanged parent, so it is always sent along with the edit.
+    const saved = await perform(
+      () =>
+        editing.level === "CONCEPT"
+          ? state.updateConcept(editing.id, { name, description, lessonId: parentId })
+          : state.updateTopic(editing.id, {
+              name,
+              parentId: editing.level === "LESSON" ? parentId : undefined,
+            }),
+      `Đã lưu thay đổi cho ${LEVELS[editing.level].label} “${name.trim()}”.`,
+    );
     if (saved) setEditing(null);
   }
   async function confirmDelete() {
     if (!deleting) return;
-    if (deleting.level === "CONCEPT") await state.deleteConcept(deleting.id);
-    else await state.deleteTopic(deleting.id);
+    const { level, id, name } = deleting;
+    await perform(
+      () => (level === "CONCEPT" ? state.deleteConcept(id) : state.deleteTopic(id)),
+      `Đã xóa ${LEVELS[level].label} “${name}”.`,
+    );
     // A refused delete (409) is explained in the panel alert, so the confirmation closes either way.
     setDeleting(null);
   }
-  function addRow(level: CurriculumNode["level"], parentId: string | null) {
+
+  function addArea(level: Level, parentId: string | null, parentName?: string) {
     if (!editable) return null;
     const open = adding?.level === level && adding.parentId === parentId;
+    const target = parentName ? ` vào “${parentName}”` : "";
     return open ? (
       <AddForm
         busy={busy}
         fieldError={fieldErrors.find((item) => item.field === "/name")}
-        label={`Tên ${LEVEL_LABELS[level]} mới`}
-        onCancel={() => setAdding(null)}
-        onSubmit={(name) => void submitAdd(name)}
+        level={level}
+        title={`Thêm ${LEVELS[level].label}${target}`}
+        onDone={() => setAdding(null)}
+        onSubmit={submitAdd}
       />
     ) : (
       <button
-        className="text-brand hover:bg-brand-soft mt-2 cursor-pointer rounded-md px-2 py-1 text-sm font-semibold"
-        onClick={() => startAdding({ level, parentId })}
+        className="border-line text-brand hover:border-brand hover:bg-brand-soft mt-3 flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg border border-dashed px-4 py-2 text-left font-semibold"
+        onClick={() => startAdding({ level, parentId, parentName })}
         type="button"
       >
-        + Thêm {LEVEL_LABELS[level]}
+        <span aria-hidden="true" className="text-lg leading-none">
+          +
+        </span>
+        Thêm {LEVELS[level].label}
+        {target}
       </button>
     );
   }
-  function actions(node: CurriculumNode) {
-    if (!editable) return null;
+  function nodeRow(
+    node: CurriculumNode,
+    siblingIds: string[],
+    reorder: (ids: string[]) => Promise<boolean>,
+    content: ReactNode,
+  ) {
+    const index = siblingIds.indexOf(node.id);
+    const label = `${LEVELS[node.level].label} “${node.name}”`;
+    function move(offset: -1 | 1) {
+      const ids = [...siblingIds];
+      [ids[index], ids[index + offset]] = [ids[index + offset], ids[index]];
+      void perform(() => reorder(ids), `Đã đổi vị trí ${label}.`);
+    }
     return (
-      <span className="ml-auto flex shrink-0 gap-1">
-        <button
-          aria-label={`Sửa ${LEVEL_LABELS[node.level]} ${node.name}`}
-          className={iconButton}
-          onClick={() => startEditing(node)}
-          type="button"
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <span
+          className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${levelBadge[node.level]}`}
         >
-          Sửa
-        </button>
-        <button
-          aria-label={`Xóa ${LEVEL_LABELS[node.level]} ${node.name}`}
-          className={`${iconButton} hover:text-danger`}
-          onClick={() => setDeleting(node)}
-          type="button"
-        >
-          Xóa
-        </button>
-      </span>
+          {LEVELS[node.level].badge}
+        </span>
+        <div className="min-w-0 flex-1 basis-48">{content}</div>
+        {editable && (
+          <div className="flex flex-wrap gap-1.5">
+            <ActionButton
+              ariaLabel={`Đưa ${label} lên trên`}
+              disabled={busy || index === 0}
+              onClick={() => move(-1)}
+            >
+              ↑ Lên
+            </ActionButton>
+            <ActionButton
+              ariaLabel={`Đưa ${label} xuống dưới`}
+              disabled={busy || index === siblingIds.length - 1}
+              onClick={() => move(1)}
+            >
+              ↓ Xuống
+            </ActionButton>
+            <ActionButton
+              ariaLabel={`Sửa ${label}`}
+              disabled={busy}
+              onClick={() => startEditing(node)}
+            >
+              Sửa
+            </ActionButton>
+            <ActionButton
+              ariaLabel={`Xóa ${label}`}
+              danger
+              disabled={busy}
+              onClick={() => setDeleting(node)}
+            >
+              Xóa
+            </ActionButton>
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -112,66 +187,98 @@ export function SubjectTree({
       <p className="text-muted">
         {current.gradeLevel}
         {current.framework && ` · ${current.framework}`}
-        {current.status === "ARCHIVED" && " · Đã lưu trữ, chỉ xem"}
       </p>
+      {current.status === "ARCHIVED" ? (
+        <p className="bg-app text-muted mt-4 rounded-md p-3">
+          Môn này đã được lưu trữ nên chỉ xem được, không thể thêm hoặc sửa.
+        </p>
+      ) : (
+        editable && (
+          <p className="text-muted mt-4 text-sm leading-6">
+            Chương trình gồm 3 cấp: <strong className="text-ink">Chương</strong> →{" "}
+            <strong className="text-ink">Bài học</strong> →{" "}
+            <strong className="text-ink">Khái niệm</strong>. Dùng nút “Lên”, “Xuống” để đổi thứ tự,
+            nút “Sửa” để đổi tên hoặc chuyển sang chỗ khác.
+          </p>
+        )
+      )}
       {error && !editing && (
         <p className="bg-danger-soft text-danger mt-4 rounded-md p-3" role="alert">
           {error}
         </p>
       )}
+      {notice && !error && (
+        <p className="border-success/30 text-success mt-4 rounded-md border p-3" role="status">
+          ✓ {notice}
+        </p>
+      )}
       {loading && !tree ? (
         <p className="mt-6" role="status">
-          Đang tải cây chương trình…
+          Đang tải chương trình…
         </p>
       ) : tree && !tree.chapters.length ? (
-        <p className="border-line text-muted mt-6 rounded-xl border p-6">Môn này chưa có chương.</p>
+        <div className="border-line mt-6 rounded-xl border border-dashed p-6 text-center">
+          <p className="font-semibold">Môn này chưa có chương nào.</p>
+          {editable && (
+            <p className="text-muted mt-1 text-sm">
+              Bắt đầu bằng cách bấm “Thêm chương” ở bên dưới.
+            </p>
+          )}
+        </div>
       ) : (
         <ol aria-label="Cây chương trình" className="mt-6 grid gap-4">
           {tree?.chapters.map((chapter) => (
-            <li className="border-line rounded-xl border p-4" key={chapter.id}>
-              <NodeRow>
-                <h3 className="font-bold">{chapter.name}</h3>
-                {actions({ level: "CHAPTER", id: chapter.id, name: chapter.name })}
-              </NodeRow>
-              <ol className="border-line ml-3 mt-2 grid gap-2 border-l pl-4">
+            <li className="border-line bg-paper rounded-xl border p-4" key={chapter.id}>
+              {nodeRow(
+                { level: "CHAPTER", id: chapter.id, name: chapter.name },
+                tree.chapters.map((item) => item.id),
+                (ids) => state.reorderTopics(null, ids),
+                <h3 className="text-lg font-bold">{chapter.name}</h3>,
+              )}
+              <ol className="border-line ml-2 mt-3 grid gap-3 border-l-2 pl-4">
                 {chapter.lessons.map((lesson) => (
                   <li key={lesson.id}>
-                    <NodeRow>
-                      <span className="font-semibold">{lesson.name}</span>
-                      {actions({ level: "LESSON", id: lesson.id, name: lesson.name })}
-                    </NodeRow>
-                    <ul className="ml-3 grid gap-1 pl-4">
+                    {nodeRow(
+                      { level: "LESSON", id: lesson.id, name: lesson.name, parentId: chapter.id },
+                      chapter.lessons.map((item) => item.id),
+                      (ids) => state.reorderTopics(chapter.id, ids),
+                      <span className="font-semibold">{lesson.name}</span>,
+                    )}
+                    <ul className="border-line ml-2 mt-2 grid gap-2 border-l-2 border-dotted pl-4">
                       {lesson.concepts.map((concept) => (
                         <li key={concept.id}>
-                          <NodeRow>
-                            <span className="min-w-0">
-                              {concept.name}
+                          {nodeRow(
+                            {
+                              level: "CONCEPT",
+                              id: concept.id,
+                              name: concept.name,
+                              description: concept.description,
+                              parentId: lesson.id,
+                            },
+                            lesson.concepts.map((item) => item.id),
+                            (ids) => state.reorderConcepts(lesson.id, ids),
+                            <>
+                              <span>{concept.name}</span>
                               {concept.description && (
                                 <span className="text-muted block text-sm">
                                   {concept.description}
                                 </span>
                               )}
-                            </span>
-                            {actions({
-                              level: "CONCEPT",
-                              id: concept.id,
-                              name: concept.name,
-                              description: concept.description,
-                            })}
-                          </NodeRow>
+                            </>,
+                          )}
                         </li>
                       ))}
                     </ul>
-                    <div className="ml-7">{addRow("CONCEPT", lesson.id)}</div>
+                    <div className="ml-6">{addArea("CONCEPT", lesson.id, lesson.name)}</div>
                   </li>
                 ))}
               </ol>
-              <div className="ml-7">{addRow("LESSON", chapter.id)}</div>
+              <div className="ml-6">{addArea("LESSON", chapter.id, chapter.name)}</div>
             </li>
           ))}
         </ol>
       )}
-      {tree && addRow("CHAPTER", null)}
+      {tree && addArea("CHAPTER", null)}
       <AnimatePresence>
         {editing && (
           <CurriculumNodeDialog
@@ -179,6 +286,7 @@ export function SubjectTree({
             error={error}
             fieldErrors={fieldErrors}
             node={editing}
+            parents={editing.level === "CONCEPT" ? lessonOptions : chapterOptions}
             onCancel={() => setEditing(null)}
             onSave={(input) => void save(input)}
           />
@@ -187,9 +295,9 @@ export function SubjectTree({
       <AnimatePresence>
         {deleting && (
           <ConfirmDialog
-            title={`Xóa ${LEVEL_LABELS[deleting.level]} ${deleting.name}?`}
-            description="Chỉ xóa được khi không còn nội dung bên trong và không được câu hỏi nào sử dụng."
-            confirmLabel="Xóa"
+            title={`Xóa ${LEVELS[deleting.level].label} “${deleting.name}”?`}
+            description={`${LEVELS[deleting.level].deleteRule} Sau khi xóa sẽ không khôi phục được.`}
+            confirmLabel={`Xóa ${LEVELS[deleting.level].label}`}
             warning
             busy={busy}
             onCancel={() => setDeleting(null)}
@@ -201,64 +309,114 @@ export function SubjectTree({
   );
 }
 
-function NodeRow({ children }: { children: ReactNode }) {
-  return <div className="hover:bg-app flex items-start gap-2 rounded-md px-2 py-1">{children}</div>;
+function ActionButton({
+  ariaLabel,
+  danger = false,
+  disabled,
+  onClick,
+  children,
+}: {
+  ariaLabel: string;
+  danger?: boolean;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      aria-label={ariaLabel}
+      className={`border-line bg-paper min-h-10 cursor-pointer rounded-md border px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${danger ? "text-danger enabled:hover:border-danger/40 enabled:hover:bg-danger-soft" : "text-ink enabled:hover:border-brand enabled:hover:bg-brand-soft"}`}
+      disabled={disabled}
+      onClick={onClick}
+      title={ariaLabel}
+      type="button"
+    >
+      {children}
+    </button>
+  );
 }
 
 function AddForm({
-  label,
+  level,
+  title,
   busy,
   fieldError,
   onSubmit,
-  onCancel,
+  onDone,
 }: {
-  label: string;
+  level: Level;
+  title: string;
   busy: boolean;
   fieldError?: ApiFieldError;
-  onSubmit: (name: string) => void;
-  onCancel: () => void;
+  onSubmit: (name: string) => Promise<boolean>;
+  onDone: () => void;
 }) {
-  function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
+  const inputId = `add-${level.toLowerCase()}-name`;
+  async function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
-    onSubmit(String(new FormData(event.currentTarget).get("name") ?? ""));
+    const form = event.currentTarget;
+    // The form stays open after a save so several items can be typed in a row.
+    if (await onSubmit(String(new FormData(form).get("name") ?? ""))) {
+      form.reset();
+      form.querySelector("input")?.focus();
+    }
+  }
+  function closeOnEscape(event: KeyboardEvent<HTMLFormElement>) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    onDone();
   }
   return (
-    <form className="mt-2 flex flex-wrap items-start gap-2" onSubmit={submit}>
-      <span className="min-w-48 flex-1">
-        <input
-          aria-describedby={fieldError ? "add-node-error" : undefined}
-          aria-invalid={Boolean(fieldError)}
-          aria-label={label}
-          autoFocus
-          className="border-line bg-paper focus:border-brand w-full rounded-md border px-3 py-2 outline-none"
-          maxLength={160}
-          name="name"
-          placeholder={label}
-          required
-        />
-        {fieldError && (
-          <span className="text-danger mt-1 block text-sm" id="add-node-error">
-            {fieldError.message}
-          </span>
-        )}
-      </span>
-      <button
-        className="bg-brand cursor-pointer rounded-md px-3 py-2 font-semibold text-white disabled:opacity-60"
-        disabled={busy}
-        type="submit"
-      >
-        {busy ? "Đang lưu…" : "Thêm"}
-      </button>
-      <button
-        className="border-line hover:bg-app cursor-pointer rounded-md border px-3 py-2 font-semibold"
-        onClick={onCancel}
-        type="button"
-      >
-        Hủy
-      </button>
+    <form
+      aria-label={title}
+      className="border-brand/40 bg-brand-soft/40 mt-3 rounded-lg border p-4"
+      onKeyDown={closeOnEscape}
+      onSubmit={(event) => void submit(event)}
+    >
+      <p className="font-semibold">{title}</p>
+      <p className="text-muted mt-1 text-sm">{LEVELS[level].hint}</p>
+      <label className="mt-3 block text-sm font-semibold" htmlFor={inputId}>
+        Tên {LEVELS[level].label}
+      </label>
+      <input
+        aria-describedby={fieldError ? `${inputId}-error` : undefined}
+        aria-invalid={Boolean(fieldError)}
+        autoFocus
+        className="border-line bg-paper focus:border-brand mt-1 min-h-11 w-full rounded-md border px-3 py-2 outline-none"
+        id={inputId}
+        maxLength={160}
+        name="name"
+        placeholder={LEVELS[level].example}
+        required
+      />
+      {fieldError && (
+        <p className="text-danger mt-1 text-sm" id={`${inputId}-error`}>
+          {fieldError.message}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          className="bg-brand min-h-11 cursor-pointer rounded-md px-4 font-semibold text-white enabled:hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
+          disabled={busy}
+          type="submit"
+        >
+          {busy ? "Đang lưu…" : `Lưu ${LEVELS[level].label}`}
+        </button>
+        <button
+          className="border-line bg-paper hover:bg-app min-h-11 cursor-pointer rounded-md border px-4 font-semibold"
+          onClick={onDone}
+          type="button"
+        >
+          Xong
+        </button>
+      </div>
     </form>
   );
 }
 
-const iconButton =
-  "text-muted hover:bg-paper hover:text-ink cursor-pointer rounded-md px-2 py-1 text-sm font-semibold";
+const levelBadge: Record<Level, string> = {
+  CHAPTER: "bg-brand text-white",
+  LESSON: "bg-brand-soft text-brand",
+  CONCEPT: "bg-app text-muted",
+};

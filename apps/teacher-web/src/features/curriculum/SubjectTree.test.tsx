@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   getTree: vi.fn(),
   createTopic: vi.fn(),
   deleteTopic: vi.fn(),
+  reorderTopics: vi.fn(),
+  updateConcept: vi.fn(),
 }));
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -50,7 +52,7 @@ function treeOf(status: Subject["status"]): Tree {
         id: "chapter-2",
         name: "Chương 2. Hàm số",
         sortOrder: 0,
-        lessons: [],
+        lessons: [{ id: "lesson-2", name: "Bài 2", sortOrder: 0, concepts: [] }],
       },
       {
         id: "chapter-1",
@@ -125,8 +127,9 @@ it("adds a lesson under its chapter and reloads the tree", async () => {
   mocks.createTopic.mockResolvedValue({});
   await render();
 
-  await act(async () => button("+ Thêm bài học").click());
-  const input = container.querySelector<HTMLInputElement>('input[aria-label="Tên bài học mới"]')!;
+  await act(async () => button("+Thêm bài học vào “Chương 2. Hàm số”").click());
+  const input = container.querySelector<HTMLInputElement>("#add-lesson-name")!;
+  expect(input.placeholder).toBe("Ví dụ: Bài 1. Mệnh đề");
   input.value = "Bài 1. Hàm số";
   await act(async () => input.form?.requestSubmit());
 
@@ -135,7 +138,11 @@ it("adds a lesson under its chapter and reloads the tree", async () => {
     name: "Bài 1. Hàm số",
   });
   expect(mocks.getTree).toHaveBeenCalledTimes(2);
-  expect(container.querySelector('input[aria-label="Tên bài học mới"]')).toBeNull();
+  expect(container.querySelector('[role="status"]')?.textContent).toContain(
+    "Đã thêm bài học “Bài 1. Hàm số”",
+  );
+  // The form stays open and empty so the next lesson can be typed straight away.
+  expect(container.querySelector<HTMLInputElement>("#add-lesson-name")?.value).toBe("");
 });
 
 it("explains a refused delete with the server message", async () => {
@@ -147,8 +154,8 @@ it("explains a refused delete with the server message", async () => {
   );
   await render();
 
-  await act(async () => button("Xóa chương Chương 1. Mệnh đề").click());
-  await act(async () => button("Xóa").click());
+  await act(async () => button("Xóa chương “Chương 1. Mệnh đề”").click());
+  await act(async () => button("Xóa chương").click());
 
   expect(mocks.deleteTopic).toHaveBeenCalledWith("chapter-1");
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(
@@ -165,5 +172,36 @@ it.each([
 
   const labels = [...container.querySelectorAll("button")].map((item) => item.textContent);
   expect(labels).not.toContain("Sửa");
-  expect(labels.some((label) => label?.startsWith("+ Thêm"))).toBe(false);
+  expect(labels.some((label) => label?.includes("Thêm"))).toBe(false);
+});
+
+it("moves a chapter down by sending the swapped sibling order", async () => {
+  mocks.reorderTopics.mockResolvedValue([]);
+  await render();
+
+  expect(button("Đưa chương “Chương 2. Hàm số” lên trên").disabled).toBe(true);
+  await act(async () => button("Đưa chương “Chương 2. Hàm số” xuống dưới").click());
+
+  expect(mocks.reorderTopics).toHaveBeenCalledWith("subject-1", null, ["chapter-1", "chapter-2"]);
+  expect(mocks.getTree).toHaveBeenCalledTimes(2);
+});
+
+it("moves a concept to the lesson picked in the edit dialog", async () => {
+  mocks.updateConcept.mockResolvedValue({});
+  await render();
+
+  await act(async () => button("Sửa khái niệm “Mệnh đề phủ định”").click());
+  const parent = container.querySelector<HTMLSelectElement>("#node-parent")!;
+  expect([...parent.options].map((option) => option.textContent)).toEqual([
+    "Chương 2. Hàm số › Bài 2",
+    "Chương 1. Mệnh đề › Bài 1",
+  ]);
+  parent.value = "lesson-2";
+  await act(async () => parent.form?.requestSubmit());
+
+  expect(mocks.updateConcept).toHaveBeenCalledWith("concept-1", {
+    name: "Mệnh đề phủ định",
+    description: "Phủ định của một mệnh đề",
+    lessonId: "lesson-2",
+  });
 });

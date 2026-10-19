@@ -35,6 +35,7 @@ function WorkspaceCurriculum({
   const [editing, setEditing] = useState<Subject | null>(null);
   const [archiving, setArchiving] = useState<Subject | null>(null);
   const [selectedId, setSelectedId] = useState("");
+  const [notice, setNotice] = useState("");
   const selected = subjects.find((subject) => subject.id === selectedId);
 
   function search(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
@@ -49,15 +50,27 @@ function WorkspaceCurriculum({
   async function submitCreate(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
     const formElement = event.currentTarget;
-    if (await create(subjectInput(new FormData(formElement)))) formElement.reset();
+    const input = subjectInput(new FormData(formElement));
+    setNotice("");
+    if (await create(input)) {
+      formElement.reset();
+      setNotice(
+        `Đã tạo môn “${input.name.trim()}”. Bấm “Soạn chương trình” ở môn đó để thêm chương và bài học.`,
+      );
+    }
   }
   async function submitEdit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
-    if (editing && (await update(editing.id, subjectInput(new FormData(event.currentTarget)))))
+    if (!editing) return;
+    const input = subjectInput(new FormData(event.currentTarget));
+    if (await update(editing.id, input)) {
       setEditing(null);
+      setNotice(`Đã lưu thay đổi cho môn “${input.name.trim()}”.`);
+    }
   }
   function openEdit(subject: Subject) {
     clearErrors();
+    setNotice("");
     setEditing(subject);
   }
 
@@ -65,43 +78,48 @@ function WorkspaceCurriculum({
     <section>
       <p className="text-brand text-sm font-semibold">{workspace.workspaceName}</p>
       <h1 className="mt-2 text-3xl font-bold">Chương trình học</h1>
-      <p className="text-muted mt-3">Quản lý Môn → Chương → Bài học → Concept.</p>
+      <p className="text-muted mt-3">
+        Mỗi môn học gồm các chương, mỗi chương gồm các bài học, mỗi bài học gồm các khái niệm.
+      </p>
       {error && !editing && (
         <p className="bg-danger-soft text-danger mt-5 rounded-md p-3" role="alert">
           {error}
+        </p>
+      )}
+      {notice && !error && (
+        <p className="border-success/30 text-success mt-5 rounded-md border p-3" role="status">
+          ✓ {notice}
         </p>
       )}
       <div className="mt-8 grid items-start gap-6 xl:grid-cols-[1.3fr_.7fr]">
         <div className="min-w-0">
           <form
             aria-label="Tìm môn học"
-            className="border-line bg-paper grid gap-3 rounded-xl border p-4 sm:grid-cols-[1fr_10rem_10rem_auto]"
+            className="border-line bg-paper grid items-end gap-3 rounded-xl border p-4 sm:grid-cols-[1fr_10rem_10rem_auto]"
             onSubmit={search}
           >
-            <input
-              aria-label="Tên môn"
-              className={inputClass}
-              name="q"
-              placeholder="Tìm theo tên môn"
-            />
-            <input
-              aria-label="Khối"
-              className={inputClass}
-              name="gradeLevel"
-              placeholder="Lớp 10"
-            />
-            <select
-              aria-label="Trạng thái"
-              className={inputClass}
-              defaultValue="ACTIVE"
-              name="status"
-              onChange={(event) => event.currentTarget.form?.requestSubmit()}
-            >
-              <option value="ACTIVE">Đang dùng</option>
-              <option value="ARCHIVED">Đã lưu trữ</option>
-              <option value="">Tất cả</option>
-            </select>
-            <button className={secondaryButton} type="submit">
+            <label className={filterLabel}>
+              Tìm theo tên môn
+              <input className={inputClass} name="q" placeholder="Ví dụ: Toán" />
+            </label>
+            <label className={filterLabel}>
+              Khối
+              <input className={inputClass} name="gradeLevel" placeholder="Ví dụ: Lớp 10" />
+            </label>
+            <label className={filterLabel}>
+              Hiển thị
+              <select
+                className={inputClass}
+                defaultValue="ACTIVE"
+                name="status"
+                onChange={(event) => event.currentTarget.form?.requestSubmit()}
+              >
+                <option value="ACTIVE">Môn đang dùng</option>
+                <option value="ARCHIVED">Môn đã lưu trữ</option>
+                <option value="">Tất cả môn</option>
+              </select>
+            </label>
+            <button className={`${secondaryButton} min-h-12`} type="submit">
               Tìm
             </button>
           </form>
@@ -110,8 +128,12 @@ function WorkspaceCurriculum({
               Đang tải môn học…
             </p>
           ) : !subjects.length ? (
-            <p className="border-line bg-paper text-muted mt-6 rounded-xl border p-8">
-              Chưa có môn học nào khớp bộ lọc.
+            <p className="border-line bg-paper text-muted mt-6 rounded-xl border border-dashed p-8">
+              {filter.q || filter.gradeLevel
+                ? "Không tìm thấy môn học phù hợp. Hãy thử xóa bớt từ khóa rồi bấm “Tìm”."
+                : canAuthor && filter.status === "ACTIVE"
+                  ? "Chưa có môn học nào. Hãy tạo môn học đầu tiên ở khung “Tạo môn học”."
+                  : "Chưa có môn học nào ở mục này."}
             </p>
           ) : (
             <ul className="mt-6 grid gap-3">
@@ -129,11 +151,13 @@ function WorkspaceCurriculum({
                     </p>
                   </div>
                   <button
-                    className={secondaryButton}
+                    className={primaryButton}
                     onClick={() => setSelectedId(subject.id)}
                     type="button"
                   >
-                    Mở chương trình
+                    {canAuthor && subject.status === "ACTIVE"
+                      ? "Soạn chương trình"
+                      : "Xem chương trình"}
                   </button>
                   {canAuthor && subject.status === "ACTIVE" && (
                     <>
@@ -142,7 +166,7 @@ function WorkspaceCurriculum({
                         onClick={() => openEdit(subject)}
                         type="button"
                       >
-                        Sửa
+                        Sửa thông tin
                       </button>
                       <button
                         className={secondaryButton}
@@ -165,9 +189,12 @@ function WorkspaceCurriculum({
             onSubmit={(event) => void submitCreate(event)}
           >
             <h2 className="text-2xl font-bold">Tạo môn học</h2>
+            <p className="text-muted mt-2 text-sm leading-6">
+              Điền tên môn và khối lớp. Sau khi tạo, bạn sẽ thêm chương và bài học cho môn này.
+            </p>
             <SubjectFields fieldErrors={editing ? [] : fieldErrors} idPrefix="create" />
             <button className={`${primaryButton} mt-7 w-full`} disabled={busy} type="submit">
-              {busy ? "Đang lưu…" : "Tạo môn"}
+              {busy ? "Đang lưu…" : "Tạo môn học"}
             </button>
           </form>
         ) : (
@@ -191,7 +218,11 @@ function WorkspaceCurriculum({
       </AnimatePresence>
       <AnimatePresence>
         {editing && (
-          <Dialog title="Sửa môn học" onClose={() => setEditing(null)} busy={busy}>
+          <Dialog
+            title={`Sửa thông tin môn “${editing.name}”`}
+            onClose={() => setEditing(null)}
+            busy={busy}
+          >
             <form onSubmit={(event) => void submitEdit(event)}>
               {error && (
                 <p className="bg-danger-soft text-danger rounded-md p-3" role="alert">
@@ -214,15 +245,17 @@ function WorkspaceCurriculum({
       <AnimatePresence>
         {archiving && (
           <ConfirmDialog
-            title={`Lưu trữ môn ${archiving.name}?`}
-            description="Môn đã lưu trữ chỉ còn xem được, không thể sửa cây chương trình."
+            title={`Lưu trữ môn “${archiving.name}”?`}
+            description="Môn sẽ chuyển sang mục “Môn đã lưu trữ”. Bạn vẫn xem được nội dung nhưng không thể thêm hoặc sửa nữa."
             confirmLabel="Lưu trữ môn"
             warning
             busy={busy}
             onCancel={() => setArchiving(null)}
             onConfirm={() =>
               void archive(archiving.id).then((success) => {
-                if (success) setArchiving(null);
+                if (!success) return;
+                setNotice(`Đã lưu trữ môn “${archiving.name}”.`);
+                setArchiving(null);
               })
             }
           />
@@ -242,12 +275,24 @@ function SubjectFields({
   fieldErrors: ApiFieldError[];
 }) {
   const fields = [
-    { name: "name", label: "Tên môn", placeholder: "Toán", maxLength: 160, required: true },
-    { name: "gradeLevel", label: "Khối", placeholder: "Lớp 10", maxLength: 80, required: true },
+    {
+      name: "name",
+      label: "Tên môn học",
+      placeholder: "Ví dụ: Toán",
+      maxLength: 160,
+      required: true,
+    },
+    {
+      name: "gradeLevel",
+      label: "Khối lớp",
+      placeholder: "Ví dụ: Lớp 10",
+      maxLength: 80,
+      required: true,
+    },
     {
       name: "framework",
-      label: "Bộ chương trình (không bắt buộc)",
-      placeholder: "GDPT 2018",
+      label: "Bộ chương trình (có thể để trống)",
+      placeholder: "Ví dụ: GDPT 2018",
       maxLength: 120,
       required: false,
     },
@@ -291,5 +336,6 @@ const inputClass =
   "border-line bg-paper focus:border-brand rounded-md border px-4 py-3 outline-none transition";
 const primaryButton =
   "bg-brand cursor-pointer rounded-md px-4 py-2.5 font-semibold text-white enabled:hover:brightness-95 disabled:cursor-wait disabled:opacity-60";
+const filterLabel = "grid gap-1 text-sm font-semibold";
 const secondaryButton =
   "border-line hover:border-brand hover:bg-brand-soft text-brand cursor-pointer rounded-md border px-4 py-2 font-semibold";

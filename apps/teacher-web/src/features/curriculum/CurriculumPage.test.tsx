@@ -150,6 +150,6 @@ it("keeps readers in view-only mode", async () => {
   expect(container.querySelector('form[aria-label="Tạo môn học"]')).toBeNull();
   expect([...container.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
     "Tìm",
-    "Mở chương trình",
+    "Xem chương trình",
   ]);
 });

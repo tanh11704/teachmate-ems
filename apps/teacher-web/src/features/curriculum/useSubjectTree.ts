@@ -60,12 +60,17 @@ export function useSubjectTree(session: LoginSession, tenantId: string, subjectI
     fieldErrors,
     addTopic: (parentId: string | null, name: string) =>
       run(() => api.createTopic(subjectId, { parentId, name })),
-    renameTopic: (id: string, name: string) => run(() => api.updateTopic(id, { name })),
+    updateTopic: (id: string, input: { name: string; parentId?: string }) =>
+      run(() => api.updateTopic(id, input)),
+    reorderTopics: (parentId: string | null, topicIds: string[]) =>
+      run(() => api.reorderTopics(subjectId, parentId, topicIds)),
     deleteTopic: (id: string) => run(() => api.deleteTopic(id)),
     addConcept: (lessonId: string, name: string) =>
       run(() => api.createConcept(lessonId, { name })),
-    updateConcept: (id: string, input: { name: string; description: string }) =>
+    updateConcept: (id: string, input: { name: string; description: string; lessonId: string }) =>
       run(() => api.updateConcept(id, input)),
+    reorderConcepts: (lessonId: string, conceptIds: string[]) =>
+      run(() => api.reorderConcepts(lessonId, conceptIds)),
     deleteConcept: (id: string) => run(() => api.deleteConcept(id)),
     clearErrors() {
       setError("");
