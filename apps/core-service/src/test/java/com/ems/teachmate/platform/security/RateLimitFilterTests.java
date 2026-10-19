@@ -15,7 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 class RateLimitFilterTests {
   private final RateLimitFilter filter =
       new RateLimitFilter(
-          new InMemoryRateLimiter(), new ObjectMapper(), "/api/v1", 1, 1, Duration.ofMinutes(1));
+          new InMemoryRateLimiter(), new ObjectMapper(), "/api/v1", 1, 1, 2, Duration.ofMinutes(1));
 
   @AfterEach
   void clear() {
@@ -36,6 +36,16 @@ class RateLimitFilterTests {
   void anonymousAuthBucketsIgnoreForgedForwardedHeaders() throws Exception {
     assertThat(request("/api/v1/auth/login", "203.0.113.1", "198.51.100.1")).isEqualTo(200);
     assertThat(request("/api/v1/auth/login", "203.0.113.1", "198.51.100.2")).isEqualTo(429);
+  }
+
+  @Test
+  void sessionUpkeepUsesItsOwnBucketAndNeverConsumesCredentialAttempts() throws Exception {
+    assertThat(request("/api/v1/auth/refresh", "203.0.113.9", "x")).isEqualTo(200);
+    assertThat(request("/api/v1/auth/token", "203.0.113.9", "x")).isEqualTo(200);
+    assertThat(request("/api/v1/auth/logout", "203.0.113.9", "x")).isEqualTo(429);
+    // The class's portal refreshes did not spend the strict login/register budget.
+    assertThat(request("/api/v1/auth/login", "203.0.113.9", "x")).isEqualTo(200);
+    assertThat(request("/api/v1/auth/register", "203.0.113.9", "x")).isEqualTo(429);
   }
 
   private void authenticate(String subject) {

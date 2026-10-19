@@ -7,6 +7,7 @@ teachmate:
       provider: memory
       general-capacity: 10000
       auth-capacity: 10000
+      session-capacity: 10000
 
 management:
   health:

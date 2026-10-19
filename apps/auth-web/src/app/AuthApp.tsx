@@ -45,6 +45,7 @@ export function AuthApp() {
       googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
       workspace={intent}
       enforcePortalAccess={false}
+      restoreWithoutHint
     >
       <BrowserRouter>
         <Routes>

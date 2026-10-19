@@ -1,272 +1,117 @@
-import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
-import { JoinControls } from "./JoinControls";
-import { Roster } from "./Roster";
-import { motion } from "framer-motion";
-import {
-  archiveClassroom,
-  cloneClassroom,
-  createClassroom,
-  listClassrooms,
-  updateClassroom,
-  type Classroom,
-} from "./api";
-
-const studentWebUrl = import.meta.env.VITE_STUDENT_WEB_URL ?? "http://localhost:5174";
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
-
+import type { LoginSession } from "@teachmate/auth";
+import { ConfirmDialog, Dialog } from "@teachmate/ui";
+import type { Classroom } from "./api";
+import { useTeacherClassrooms } from "./useTeacherClassrooms";
+import { ClassroomShare, EnrollmentCount } from "./ClassroomShare";
+import { ClassroomPanel } from "./ClassroomPanel";
 export function TeacherClassrooms() {
   const session = useAuthSession()?.session;
   const workspace = useActiveWorkspace()?.activeWorkspace;
-  const canManage = Boolean(
-    session && workspace && hasPermission(session, "CLASSROOM_MANAGE", workspace.workspaceId),
-  );
-  const [classrooms, setClassrooms] = useState<Classroom[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [busyClassroomId, setBusyClassroomId] = useState("");
-  const [editing, setEditing] = useState<Classroom | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    setClassrooms([]);
-    setError("");
-    setLoading(true);
-    if (!session || !workspace) {
-      setLoading(false);
-      return;
-    }
-    let active = true;
-    void listClassrooms(apiBaseUrl, session, workspace.workspaceId)
-      .then((items) => active && setClassrooms(items))
-      .catch((reason: unknown) => active && setError(messageOf(reason)))
-      .finally(() => active && setLoading(false));
-    return () => {
-      active = false;
-    };
-  }, [session, workspace]);
-
   if (!session || !workspace) return null;
-
+  return (
+    <WorkspaceClassrooms
+      key={`${session.user.id}:${workspace.workspaceId}`}
+      session={session}
+      workspace={workspace}
+    />
+  );
+}
+function WorkspaceClassrooms({
+  session,
+  workspace,
+}: {
+  session: LoginSession;
+  workspace: { workspaceId: string; workspaceName: string };
+}) {
+  const {
+    classrooms,
+    loading,
+    creating,
+    busyClassroomId,
+    error,
+    create,
+    update,
+    archive: archiveItem,
+    clone: cloneItem,
+    refreshOne,
+  } = useTeacherClassrooms(session, workspace.workspaceId);
+  const canManage = hasPermission(session, "CLASSROOM_MANAGE", workspace.workspaceId);
+  const [editing, setEditing] = useState<Classroom | null>(null);
+  const [selectedId, setSelectedId] = useState("");
+  const [archiving, setArchiving] = useState<Classroom | null>(null);
+  const selected = classrooms.find((item) => item.id === selectedId);
   async function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
-    setCreating(true);
-    setError("");
-    try {
-      const created = await createClassroom(apiBaseUrl, session!, workspace!.workspaceId, {
-        name: String(form.get("name") ?? ""),
-        subject: String(form.get("subject") ?? ""),
-        gradeLevel: String(form.get("gradeLevel") ?? ""),
-      });
-      setClassrooms((current) => [created, ...current]);
-      formElement.reset();
-    } catch (reason) {
-      setError(messageOf(reason));
-    } finally {
-      setCreating(false);
-    }
+    if (await create(input(form))) formElement.reset();
   }
-
   async function saveEdit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
-    if (!editing) return;
-    const form = new FormData(event.currentTarget);
-    setBusyClassroomId(editing.id);
-    setError("");
-    try {
-      const updated = await updateClassroom(
-        apiBaseUrl,
-        session!,
-        workspace!.workspaceId,
-        editing.id,
-        {
-          name: String(form.get("name") ?? ""),
-          subject: String(form.get("subject") ?? ""),
-          gradeLevel: String(form.get("gradeLevel") ?? ""),
-        },
-      );
-      replaceClassroom(updated);
+    if (editing && (await update(editing.id, input(new FormData(event.currentTarget)))))
       setEditing(null);
-    } catch (reason) {
-      setError(messageOf(reason));
-    } finally {
-      setBusyClassroomId("");
-    }
   }
-
-  async function archive(item: Classroom) {
-    if (!window.confirm(`Lưu trữ lớp “${item.name}”? Học sinh sẽ không thể tiếp tục tham gia.`))
-      return;
-    await runLifecycle(item.id, async () => {
-      const archived = await archiveClassroom(
-        apiBaseUrl,
-        session!,
-        workspace!.workspaceId,
-        item.id,
-      );
-      replaceClassroom(archived);
-      if (editing?.id === item.id) setEditing(null);
-    });
+  function clone(item: Classroom) {
+    void cloneItem(item);
   }
-
-  async function clone(item: Classroom) {
-    await runLifecycle(item.id, async () => {
-      const cloned = await cloneClassroom(apiBaseUrl, session!, workspace!.workspaceId, item.id);
-      setClassrooms((current) => [cloned, ...current]);
-    });
-  }
-
-  async function runLifecycle(classroomId: string, action: () => Promise<void>) {
-    setBusyClassroomId(classroomId);
-    setError("");
-    try {
-      await action();
-    } catch (reason) {
-      setError(messageOf(reason));
-    } finally {
-      setBusyClassroomId("");
-    }
-  }
-
-  function replaceClassroom(updated: Classroom) {
-    setClassrooms((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-  }
-
   return (
-    <motion.section initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
-      <p className="text-brand text-sm font-semibold uppercase tracking-[.16em]">
-        {workspace.workspaceName}
-      </p>
-      <div className="mt-3 flex flex-wrap items-end justify-between gap-5">
+    <section>
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-ink text-3xl font-bold tracking-[-.04em] sm:text-4xl md:text-6xl">
-            Lớp học của bạn
-          </h1>
-          <p className="text-muted mt-4 max-w-2xl text-base sm:text-lg">
-            Bắt đầu ngay trong không gian cá nhân. Bạn chưa cần tạo tổ chức hay thiết lập thanh
-            toán.
-          </p>
+          <p className="text-brand text-sm font-semibold">{workspace.workspaceName}</p>
+          <h1 className="mt-2 text-3xl font-bold">Lớp học của bạn</h1>
+          <p className="text-muted mt-3">Mở một lớp để quản lý học sinh và điều kiện tham gia.</p>
         </div>
-        {!loading && classrooms.length > 0 && canManage && (
+        {canManage && (
           <a
-            className="bg-brand rounded-md px-5 py-3 font-semibold text-white no-underline shadow-sm transition hover:opacity-90"
             href="#create-classroom"
+            className="bg-brand rounded-md px-4 py-3 font-semibold text-white"
           >
             Tạo lớp mới
           </a>
         )}
       </div>
-
       {error && (
-        <p className="mt-6 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p className="bg-danger-soft text-danger mt-5 rounded-md p-3" role="alert">
           {error}
         </p>
       )}
-
-      <div className="mt-10 grid gap-6 xl:grid-cols-[1.3fr_.7fr]">
+      <div className="mt-8 grid items-start gap-6 xl:grid-cols-[1.3fr_.7fr]">
         <div>
           {loading ? (
-            <p className="text-muted">Đang tải lớp học…</p>
-          ) : classrooms.length === 0 ? (
+            <p role="status">Đang tải lớp học…</p>
+          ) : !classrooms.length ? (
             <EmptyState />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
-              {classrooms.map((classroom, index) => (
-                <motion.article
-                  className="border-line bg-paper rounded-xl border p-5 shadow-sm sm:p-6"
+              {classrooms.map((classroom) => (
+                <article
+                  className="border-line bg-paper min-w-0 rounded-xl border p-5"
                   key={classroom.id}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.05 }}
-                  whileHover={{ y: -3 }}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
-                    <div>
-                      <p className="text-brand text-xs font-bold uppercase tracking-[.12em]">
-                        {classroom.subject}
-                      </p>
-                      <h2 className="mt-2 text-xl font-bold">{classroom.name}</h2>
-                      {classroom.gradeLevel && (
-                        <p className="text-muted mt-1 text-sm">{classroom.gradeLevel}</p>
-                      )}
-                    </div>
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-bold ${classroom.status === "ACTIVE" ? "bg-brand-soft text-brand" : "bg-slate-100 text-slate-500"}`}
-                    >
-                      {classroom.status === "ACTIVE" ? "Đang hoạt động" : "Đã lưu trữ"}
-                    </span>
-                  </div>
-                  <div className="border-line mt-7 border-t pt-4">
-                    <span className="text-muted text-xs uppercase tracking-wide">Mã tham gia</span>
-                    <p className="mt-1 font-mono text-lg font-bold tracking-[.18em]">
-                      {classroom.joinCode}
-                    </p>
-                    {classroom.status === "ACTIVE" && (
-                      <a
-                        className="text-brand mt-2 inline-block text-sm"
-                        href={`${studentWebUrl}/classrooms?code=${encodeURIComponent(classroom.joinCode)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Liên kết mời học sinh
-                      </a>
-                    )}
-                  </div>
-                  {canManage && (
-                    <div
-                      aria-label={`Thao tác với lớp ${classroom.name}`}
-                      className="mt-5 flex items-center gap-2"
-                      role="group"
-                    >
-                      <ClassroomAction
-                        label="Chỉnh sửa lớp"
-                        disabled={
-                          busyClassroomId === classroom.id || classroom.status === "ARCHIVED"
-                        }
-                        onClick={() => setEditing(classroom)}
-                      >
-                        <EditIcon />
-                      </ClassroomAction>
-                      <ClassroomAction
-                        label="Nhân bản lớp"
-                        disabled={busyClassroomId === classroom.id}
-                        onClick={() => void clone(classroom)}
-                      >
-                        <CloneIcon />
-                      </ClassroomAction>
-                      {classroom.status === "ACTIVE" && (
-                        <ClassroomAction
-                          label="Lưu trữ lớp"
-                          tone="warning"
-                          disabled={busyClassroomId === classroom.id}
-                          onClick={() => void archive(classroom)}
-                        >
-                          <ArchiveIcon />
-                        </ClassroomAction>
-                      )}
-                    </div>
+                  <p className="text-brand text-sm">
+                    {classroom.subject} {classroom.gradeLevel}
+                  </p>
+                  <h2 className="mt-2 text-xl font-bold">{classroom.name}</h2>
+                  {classroom.status === "ARCHIVED" && (
+                    <p className="text-muted mt-2 text-sm">Đã lưu trữ</p>
                   )}
-                  {canManage && classroom.status === "ACTIVE" && (
-                    <JoinControls
-                      session={session}
-                      tenantId={workspace.workspaceId}
-                      classroomId={classroom.id}
-                      onCodeChange={(code) => replaceClassroom({ ...classroom, joinCode: code })}
-                    />
-                  )}
-                  <Roster
-                    session={session}
-                    tenantId={workspace.workspaceId}
-                    classroomId={classroom.id}
-                  />
-                </motion.article>
+                  <EnrollmentCount classroom={classroom} />
+                  <ClassroomShare classroom={classroom} />
+                  <button
+                    type="button"
+                    className="border-line text-brand mt-5 rounded-md border px-4 py-2 font-semibold"
+                    onClick={() => setSelectedId(classroom.id)}
+                  >
+                    Chi tiết lớp
+                  </button>
+                </article>
               ))}
             </div>
           )}
         </div>
-
         {canManage ? (
           <form
             className="border-line bg-paper rounded-xl border p-6 shadow-sm"
@@ -315,7 +160,7 @@ export function TeacherClassrooms() {
               disabled={creating}
               type="submit"
             >
-              {creating ? "Đang tạo lớp…" : "Tạo lớp đầu tiên"}
+              {creating ? "Đang tạo lớp…" : classrooms.length ? "Tạo lớp" : "Tạo lớp đầu tiên"}
             </button>
           </form>
         ) : (
@@ -329,48 +174,77 @@ export function TeacherClassrooms() {
           </aside>
         )}
       </div>
+      {selected && (
+        <ClassroomPanel
+          key={selected.id}
+          classroom={selected}
+          session={session}
+          tenantId={workspace.workspaceId}
+          canManage={canManage}
+          busy={Boolean(busyClassroomId)}
+          error={error}
+          onClose={() => setSelectedId("")}
+          onEdit={() => setEditing(selected)}
+          onClone={() => clone(selected)}
+          onArchive={() => setArchiving(selected)}
+          onChanged={() => void refreshOne(selected.id)}
+        />
+      )}
       {editing && (
         <EditClassroomForm
           classroom={editing}
+          error={error}
           saving={busyClassroomId === editing.id}
           onCancel={() => setEditing(null)}
           onSubmit={saveEdit}
         />
       )}
-    </motion.section>
+      {archiving && (
+        <ConfirmDialog
+          title={`Lưu trữ lớp ${archiving.name}?`}
+          description="Học sinh sẽ không thể tiếp tục tham gia bằng mã. Dữ liệu lớp vẫn được giữ lại."
+          confirmLabel="Lưu trữ lớp"
+          warning
+          busy={Boolean(busyClassroomId)}
+          onCancel={() => setArchiving(null)}
+          onConfirm={() =>
+            void archiveItem(archiving).then((success) => {
+              if (success) setArchiving(null);
+            })
+          }
+        />
+      )}
+    </section>
   );
 }
-
+function input(form: FormData) {
+  return {
+    name: String(form.get("name") ?? ""),
+    subject: String(form.get("subject") ?? ""),
+    gradeLevel: String(form.get("gradeLevel") ?? ""),
+  };
+}
 function EditClassroomForm({
+  error,
   classroom,
   saving,
   onCancel,
   onSubmit,
 }: {
   classroom: Classroom;
+  error: string;
   saving: boolean;
   onCancel: () => void;
   onSubmit: (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => Promise<void>;
 }) {
   return (
-    <motion.div
-      className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4 backdrop-blur-sm"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="edit-classroom-title"
-    >
-      <motion.form
-        className="border-line bg-paper w-full max-w-lg rounded-2xl border p-7 shadow-2xl"
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        onSubmit={(event) => void onSubmit(event)}
-      >
-        <p className="text-brand text-xs font-bold uppercase tracking-[.12em]">Thông tin lớp học</p>
-        <h2 className="mt-2 text-2xl font-bold" id="edit-classroom-title">
-          Chỉnh sửa lớp
-        </h2>
+    <Dialog title="Chỉnh sửa lớp" onClose={onCancel} busy={saving}>
+      <form onSubmit={(event) => void onSubmit(event)}>
+        {error && (
+          <p role="alert" className="bg-danger-soft text-danger rounded-md p-3">
+            {error}
+          </p>
+        )}
         <FormField
           id="edit-name"
           label="Tên lớp"
@@ -409,8 +283,8 @@ function EditClassroomForm({
             {saving ? "Đang lưu…" : "Lưu thay đổi"}
           </button>
         </div>
-      </motion.form>
-    </motion.div>
+      </form>
+    </Dialog>
   );
 }
 
@@ -444,86 +318,6 @@ function FormField({
   );
 }
 
-function ClassroomAction({
-  label,
-  tone = "default",
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  tone?: "default" | "warning";
-  disabled: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  const toneClasses =
-    tone === "warning"
-      ? "border-amber-200 text-amber-700 hover:border-amber-300 hover:bg-amber-50"
-      : "border-line text-muted hover:border-brand hover:bg-brand-soft hover:text-brand";
-  return (
-    <span className="group/action relative inline-flex">
-      <button
-        aria-label={label}
-        className={`grid size-10 cursor-pointer place-items-center rounded-full border bg-transparent transition disabled:cursor-not-allowed disabled:opacity-40 ${toneClasses}`}
-        disabled={disabled}
-        onClick={onClick}
-        type="button"
-      >
-        {children}
-      </button>
-      <span
-        className="bg-ink pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition group-focus-within/action:visible group-focus-within/action:translate-y-0 group-focus-within/action:opacity-100 group-hover/action:visible group-hover/action:translate-y-0 group-hover/action:opacity-100"
-        role="tooltip"
-      >
-        {label}
-      </span>
-    </span>
-  );
-}
-
-function EditIcon() {
-  return (
-    <svg aria-hidden="true" className="size-5" fill="none" viewBox="0 0 24 24">
-      <path
-        d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Zm9.5-13.5 4 4"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.8"
-      />
-    </svg>
-  );
-}
-
-function CloneIcon() {
-  return (
-    <svg aria-hidden="true" className="size-5" fill="none" viewBox="0 0 24 24">
-      <rect height="13" rx="2" stroke="currentColor" strokeWidth="1.8" width="13" x="8" y="8" />
-      <path
-        d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="1.8"
-      />
-    </svg>
-  );
-}
-
-function ArchiveIcon() {
-  return (
-    <svg aria-hidden="true" className="size-5" fill="none" viewBox="0 0 24 24">
-      <path
-        d="M4 7h16v13H4V7Zm-1-4h18v4H3V3Zm6 9h6"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.8"
-      />
-    </svg>
-  );
-}
-
 function EmptyState() {
   return (
     <div className="border-line bg-paper flex min-h-80 flex-col justify-center rounded-xl border p-8">
@@ -540,8 +334,4 @@ function EmptyState() {
       </a>
     </div>
   );
-}
-
-function messageOf(reason: unknown) {
-  return reason instanceof Error ? reason.message : "Đã có lỗi xảy ra. Vui lòng thử lại.";
 }

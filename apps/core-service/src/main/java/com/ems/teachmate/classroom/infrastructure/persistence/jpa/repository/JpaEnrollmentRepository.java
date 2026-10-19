@@ -26,6 +26,6 @@ public interface JpaEnrollmentRepository extends JpaRepository<EnrollmentEntity,
   Optional<EnrollmentEntity> findByIdAndStudentId(UUID id, UUID studentId);
 
   @Query(
-      "select new com.ems.teachmate.classroom.application.query.StudentEnrollmentView(e.id,c.id,c.name,c.subject,c.status,e.status,e.joinedAt,e.statusChangedAt) from EnrollmentEntity e join ClassroomEntity c on e.workspaceId=c.workspaceId and e.classroomId=c.id where e.studentId=:studentId order by e.joinedAt desc,e.id desc")
+      "select new com.ems.teachmate.classroom.application.query.StudentEnrollmentView(e.id,c.id,c.name,c.subject,c.status,e.status,e.joinedAt,e.statusChangedAt) from EnrollmentEntity e join ClassroomEntity c on e.workspaceId=c.workspaceId and e.classroomId=c.id where e.studentId=:studentId order by coalesce(e.statusChangedAt,e.joinedAt) desc,e.id desc")
   Page<StudentEnrollmentView> findStudentEnrollments(UUID studentId, Pageable pageable);
 }

@@ -1,11 +1,14 @@
 import { useEffect, useState, type SyntheticEvent } from "react";
 import type { LoginSession } from "@teachmate/auth";
+import { ConfirmDialog } from "@teachmate/ui";
 import { useJoinSettings } from "./useJoinSettings";
+import { useExpiredAt } from "./useExpiredAt";
 type Props = {
   session: LoginSession;
   tenantId: string;
   classroomId: string;
   onCodeChange: (code: string) => void;
+  onSettingsChange?: () => void;
 };
 export function JoinControls(props: Props) {
   const [open, setOpen] = useState(false);
@@ -19,105 +22,187 @@ export function JoinControls(props: Props) {
     </details>
   );
 }
-export function ControlsForm({ session, tenantId, classroomId, onCodeChange }: Props) {
+export function ControlsForm({
+  session,
+  tenantId,
+  classroomId,
+  onCodeChange,
+  onSettingsChange,
+}: Props) {
   const { settings, busy, error, message, savePolicy, rotate } = useJoinSettings(
     session,
     tenantId,
     classroomId,
     onCodeChange,
   );
-  const [now, setNow] = useState(Date.now);
+  const [capacity, setCapacity] = useState("");
+  const [expiry, setExpiry] = useState("");
+  const [validation, setValidation] = useState("");
+  const [rotating, setRotating] = useState(false);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const stopped = Boolean(
-    settings?.joinCodeExpiresAt && Date.parse(settings.joinCodeExpiresAt) <= now,
-  );
+    if (settings) {
+      setCapacity(settings.capacity?.toString() ?? "");
+      setExpiry(localDate(settings.joinCodeExpiresAt));
+    }
+  }, [settings]);
+  const stopped = useExpiredAt(settings?.joinCodeExpiresAt);
+  async function save(nextCapacity: number | null, nextExpiry: string | null) {
+    if (await savePolicy({ capacity: nextCapacity, joinCodeExpiresAt: nextExpiry }))
+      onSettingsChange?.();
+  }
   function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const capacity = String(form.get("capacity") ?? "").trim();
-    const expiry = String(form.get("expiry") ?? "");
-    void savePolicy({
-      capacity: capacity ? Number(capacity) : null,
-      joinCodeExpiresAt: expiry ? new Date(expiry).toISOString() : null,
-    });
+    if (expiry && new Date(expiry).getTime() <= Date.now()) {
+      setValidation("Chọn thời hạn trong tương lai hoặc chọn Không hết hạn.");
+      return;
+    }
+    setValidation("");
+    void save(capacity ? Number(capacity) : null, expiry ? new Date(expiry).toISOString() : null);
   }
   return (
-    <div className="mt-3 space-y-3">
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
+    <div className="space-y-4">
+      {error && (
+        <p role="alert" className="bg-danger-soft text-danger rounded-md p-3">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="text-success">
+          {message}
+        </p>
+      )}
       {!settings ? (
-        !error && <p>Đang tải cấu hình…</p>
+        !error && <p role="status">Đang tải cấu hình…</p>
       ) : (
         <>
-          <p role="status">{stopped ? "Đang dừng nhận học sinh" : "Đang nhận học sinh bằng mã"}</p>
+          <p
+            role="status"
+            className={stopped ? "text-danger font-semibold" : "text-success font-semibold"}
+          >
+            {stopped ? "Đang dừng nhận học sinh" : "Đang nhận học sinh bằng mã"}
+          </p>
           {stopped && (
-            <p className="text-muted">
+            <p className="text-muted text-sm">
               Đổi mã không mở lại lớp. Chọn “Mở lại” để bỏ thời hạn đã hết; giới hạn sĩ số vẫn áp
               dụng.
             </p>
           )}
-          <form
-            key={`${settings.capacity}:${settings.joinCodeExpiresAt}`}
-            onSubmit={submit}
-            className="space-y-3"
-          >
-            <label className="block">
+          <form onSubmit={submit} className="space-y-4">
+            <label className="block font-semibold">
               Sĩ số tối đa
               <input
                 name="capacity"
                 type="number"
                 min={1}
-                defaultValue={settings.capacity ?? ""}
+                value={capacity}
+                onChange={(event) => setCapacity(event.target.value)}
                 placeholder="Không giới hạn"
-                className="border-line mt-1 w-full rounded-md border p-2"
+                className="border-line mt-2 w-full rounded-md border p-3 font-normal"
                 disabled={busy}
               />
             </label>
-            <label className="block">
+            <label className="block font-semibold" htmlFor="join-expiry">
               Mã hết hạn lúc (giờ trên thiết bị của bạn)
               <input
+                id="join-expiry"
                 name="expiry"
                 type="datetime-local"
-                defaultValue={localDate(settings.joinCodeExpiresAt)}
-                className="border-line mt-1 w-full rounded-md border p-2"
+                min={localDate(new Date().toISOString())}
+                value={expiry}
+                onChange={(event) => {
+                  setExpiry(event.target.value);
+                  setValidation("");
+                }}
+                aria-describedby={validation ? "expiry-error" : "expiry-help"}
+                aria-invalid={Boolean(validation)}
+                className="border-line mt-2 w-full rounded-md border p-3 font-normal"
                 disabled={busy}
               />
             </label>
+            <p id="expiry-help" className="text-muted text-sm">
+              Để trống nếu không giới hạn thời gian. Thời hạn trong quá khứ sẽ dừng nhận học sinh.
+            </p>
+            <div className="flex flex-wrap gap-3" aria-label="Chọn nhanh thời hạn">
+              {([1, 7] as const).map((days) => (
+                <button
+                  className="text-brand text-sm"
+                  type="button"
+                  key={days}
+                  disabled={busy}
+                  onClick={() => {
+                    setExpiry(localDate(new Date(Date.now() + days * 86400000).toISOString()));
+                    setValidation("");
+                  }}
+                >
+                  Hết hạn sau {days} ngày
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={busy}
+                className="text-brand text-sm"
+                onClick={() => {
+                  setExpiry("");
+                  setValidation("");
+                }}
+              >
+                Không hết hạn
+              </button>
+            </div>
+            {validation && (
+              <p
+                id="expiry-error"
+                className="bg-danger-soft text-danger rounded-md p-3"
+                role="alert"
+              >
+                {validation}
+              </p>
+            )}
             <button
-              className="bg-brand rounded-md px-3 py-2 text-white disabled:opacity-50"
+              className="bg-brand rounded-md px-4 py-3 font-semibold text-white disabled:opacity-50"
               disabled={busy}
               type="submit"
             >
               Lưu điều kiện
             </button>
           </form>
-          <div className="flex flex-wrap gap-3">
+          <div className="border-line flex flex-wrap gap-4 border-t pt-4">
             <button
-              className="text-brand"
+              className="text-brand font-semibold"
               type="button"
               disabled={busy}
-              onClick={() => void rotate()}
+              onClick={() => setRotating(true)}
             >
               Đổi mã tham gia
             </button>
             <button
-              className="text-brand"
+              className={stopped ? "text-brand font-semibold" : "text-danger font-semibold"}
               type="button"
               disabled={busy}
               onClick={() =>
-                void savePolicy({
-                  capacity: settings.capacity,
-                  joinCodeExpiresAt: stopped ? null : new Date().toISOString(),
-                })
+                void save(settings.capacity, stopped ? null : new Date().toISOString())
               }
             >
               {stopped ? "Mở lại" : "Dừng nhận học sinh ngay"}
             </button>
           </div>
         </>
+      )}
+      {rotating && (
+        <ConfirmDialog
+          title="Đổi mã tham gia?"
+          description="Mã cũ sẽ ngừng hoạt động ngay. Thời hạn hiện tại vẫn được giữ, kể cả khi lớp đang dừng nhận."
+          confirmLabel="Đổi mã"
+          busy={busy}
+          onCancel={() => setRotating(false)}
+          onConfirm={() =>
+            void rotate().then((success) => {
+              if (success) {
+                setRotating(false);
+              }
+            })
+          }
+        />
       )}
     </div>
   );

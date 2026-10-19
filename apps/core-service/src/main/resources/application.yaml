@@ -66,6 +66,7 @@ teachmate:
       provider: ${API_RATE_LIMIT_PROVIDER:redis}
       general-capacity: ${API_RATE_LIMIT_GENERAL_CAPACITY:240}
       auth-capacity: ${API_RATE_LIMIT_AUTH_CAPACITY:30}
+      session-capacity: ${API_RATE_LIMIT_SESSION_CAPACITY:300}
       window: ${API_RATE_LIMIT_WINDOW:PT1M}
     upload:
       max-bytes: ${API_UPLOAD_MAX_BYTES:15728640}

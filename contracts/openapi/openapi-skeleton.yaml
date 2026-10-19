@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.12.0
+  version: 0.13.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1973,6 +1973,12 @@ components:
       additionalProperties: false
       required: [id, workspaceId, name, subject, joinCode, status, createdAt]
       properties:
+        capacity: { type: [integer, "null"], minimum: 1 }
+        joinCodeExpiresAt: { type: [string, "null"], format: date-time }
+        activeEnrollmentCount:
+          type: integer
+          minimum: 0
+          description: Count of ACTIVE enrollments, aggregated per classroom in one tenant-scoped batch query.
         id: { type: string, format: uuid }
         workspaceId: { type: string, format: uuid }
         name: { type: string, minLength: 1, maxLength: 160 }

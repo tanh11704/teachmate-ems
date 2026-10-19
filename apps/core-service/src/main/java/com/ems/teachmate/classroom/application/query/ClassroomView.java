@@ -13,8 +13,11 @@ public record ClassroomView(
     String joinCode,
     String status,
     Instant createdAt,
-    Instant updatedAt) {
-  public static ClassroomView from(Classroom classroom) {
+    Instant updatedAt,
+    Integer capacity,
+    Instant joinCodeExpiresAt,
+    long activeEnrollmentCount) {
+  public static ClassroomView from(Classroom classroom, ClassroomJoinSummary summary) {
     return new ClassroomView(
         classroom.id(),
         classroom.workspaceId(),
@@ -24,6 +27,9 @@ public record ClassroomView(
         classroom.joinCode(),
         classroom.status().name(),
         classroom.createdAt(),
-        classroom.updatedAt());
+        classroom.updatedAt(),
+        summary.capacity(),
+        summary.joinCodeExpiresAt(),
+        summary.activeEnrollmentCount());
   }
 }

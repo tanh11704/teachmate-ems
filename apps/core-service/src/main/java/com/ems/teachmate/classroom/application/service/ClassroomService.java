@@ -5,6 +5,7 @@ import com.ems.teachmate.classroom.application.command.UpdateClassroomCommand;
 import com.ems.teachmate.classroom.application.port.in.ClassroomAccess;
 import com.ems.teachmate.classroom.application.port.in.ClassroomUseCase;
 import com.ems.teachmate.classroom.application.port.out.ClassroomStore;
+import com.ems.teachmate.classroom.application.query.ClassroomJoinSummary;
 import com.ems.teachmate.classroom.application.query.ClassroomView;
 import com.ems.teachmate.classroom.domain.exception.ArchivedClassroomModificationException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomAccessDeniedException;
@@ -81,14 +82,17 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
                 "classroomId", created.id().toString(),
                 "createdBy", created.createdBy().toString(),
                 "name", created.name())));
-    return ClassroomView.from(created);
+    return view(tenant, created);
   }
 
   @Transactional(readOnly = true)
   @Override
   public List<ClassroomView> findAll(TenantContext tenant) {
     requirePermission(tenant, "CLASSROOM_READ");
-    return classrooms.findAll(tenant).stream().map(ClassroomView::from).toList();
+    List<Classroom> items = classrooms.findAll(tenant);
+    Map<UUID, ClassroomJoinSummary> summaries =
+        classrooms.joinSummaries(tenant, items.stream().map(Classroom::id).toList());
+    return items.stream().map(item -> ClassroomView.from(item, summaries.get(item.id()))).toList();
   }
 
   @Transactional(readOnly = true)
@@ -97,7 +101,7 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
     requirePermission(tenant, "CLASSROOM_READ");
     return classrooms
         .findById(tenant, classroomId)
-        .map(ClassroomView::from)
+        .map(item -> view(tenant, item))
         .orElseThrow(ClassroomNotFoundException::new);
   }
 
@@ -109,7 +113,8 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
     Classroom classroom = find(tenant, command.classroomId());
     if (classroom.status() == ClassroomStatus.ARCHIVED)
       throw new ArchivedClassroomModificationException();
-    return ClassroomView.from(
+    return view(
+        tenant,
         classrooms.save(
             tenant,
             classroom.update(
@@ -123,7 +128,8 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
   @Override
   public ClassroomView archive(TenantContext tenant, UUID classroomId) {
     requirePermission(tenant, "CLASSROOM_MANAGE");
-    return ClassroomView.from(
+    return view(
+        tenant,
         classrooms.save(tenant, find(tenant, classroomId).archive(Clock.systemUTC().instant())));
   }
 
@@ -145,7 +151,7 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
             ClassroomStatus.ACTIVE,
             now,
             now);
-    return ClassroomView.from(classrooms.create(tenant, cloned));
+    return view(tenant, classrooms.create(tenant, cloned));
   }
 
   @Override
@@ -160,6 +166,11 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
   public void requireManageable(TenantContext tenant, UUID classroomId) {
     requirePermission(tenant, "CLASSROOM_MANAGE");
     find(tenant, classroomId);
+  }
+
+  private ClassroomView view(TenantContext tenant, Classroom item) {
+    return ClassroomView.from(
+        item, classrooms.joinSummaries(tenant, List.of(item.id())).get(item.id()));
   }
 
   private Classroom find(TenantContext tenant, UUID classroomId) {

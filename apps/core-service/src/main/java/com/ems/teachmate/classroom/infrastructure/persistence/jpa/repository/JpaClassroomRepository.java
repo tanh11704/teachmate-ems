@@ -1,5 +1,7 @@
 package com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository;
 
+import com.ems.teachmate.classroom.application.query.ClassroomJoinSummary;
+import com.ems.teachmate.classroom.domain.model.EnrollmentStatus;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.entity.ClassroomEntity;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -36,6 +38,11 @@ public interface JpaClassroomRepository extends JpaRepository<ClassroomEntity, U
   @Query(
       "select c from ClassroomEntity c where c.workspaceId = :workspaceId and c.id = :classroomId")
   Optional<ClassroomEntity> lockByWorkspaceIdAndId(UUID workspaceId, UUID classroomId);
+
+  @Query(
+      "select new com.ems.teachmate.classroom.application.query.ClassroomJoinSummary(c.id,c.capacity,c.joinCodeExpiresAt,count(e.id)) from ClassroomEntity c left join EnrollmentEntity e on e.classroomId=c.id and e.workspaceId=c.workspaceId and e.status=:status where c.workspaceId=:workspaceId and c.id in :classroomIds group by c.id,c.capacity,c.joinCodeExpiresAt")
+  List<ClassroomJoinSummary> joinSummaries(
+      UUID workspaceId, List<UUID> classroomIds, EnrollmentStatus status);
 
   boolean existsByJoinCode(String joinCode);
 }

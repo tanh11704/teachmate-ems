@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ApiError } from "@teachmate/api-client";
 import type { AuthContextValue } from "./AuthContext";
 import {
   exchangeAuthorizationCode,
@@ -19,6 +20,12 @@ export type AuthSessionOptions = {
   workspace: Workspace;
   googleClientId?: string;
   enforcePortalAccess?: boolean;
+  /**
+   * Try to restore a session on load even without this origin's session hint. Only the central
+   * identity app needs this: portals without a hint redirect there, and it must still recognise a
+   * browser whose refresh cookie predates the hint.
+   */
+  restoreWithoutHint?: boolean;
 };
 
 export function useAuthSessionController({
@@ -26,6 +33,7 @@ export function useAuthSessionController({
   workspace,
   googleClientId,
   enforcePortalAccess = true,
+  restoreWithoutHint = false,
 }: AuthSessionOptions): { auth: AuthContextValue; initializing: boolean } {
   const [session, setSession] = useState<LoginSession | null>(null);
   // Tăng khi logout bắt đầu để bỏ qua kết quả refresh đã khởi chạy trước đó.
@@ -36,6 +44,7 @@ export function useAuthSessionController({
     (next: LoginSession) => {
       if (enforcePortalAccess) ensurePortalAccess(next, workspace);
       setSession(next);
+      setSessionHint(true);
     },
     [enforcePortalAccess, workspace],
   );
@@ -45,7 +54,9 @@ export function useAuthSessionController({
       window.location.pathname.endsWith("/auth/callback") &&
       new URLSearchParams(window.location.search).has("code");
     clearLocalSessions(false);
-    if (isAuthorizationCallback) {
+    // Without a hint this browser never held a session here, so a refresh can only return 401:
+    // skip it instead of spending the shared session rate-limit bucket on anonymous visitors.
+    if (isAuthorizationCallback || (!restoreWithoutHint && !hasSessionHint())) {
       setInitializing(false);
       return;
     }
@@ -55,7 +66,8 @@ export function useAuthSessionController({
       .then((next) => {
         if (active && version === sessionVersion.current) acceptSession(next);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        forgetEndedSession(error);
         if (active && version === sessionVersion.current) setSession(null);
       })
       .finally(() => {
@@ -65,7 +77,7 @@ export function useAuthSessionController({
       active = false;
     };
     // Refresh once when this provider is mounted; scheduled rotation is handled below.
-  }, [acceptSession, baseUrl]);
+  }, [acceptSession, baseUrl, restoreWithoutHint]);
 
   useEffect(() => {
     if (!session) return;
@@ -76,7 +88,8 @@ export function useAuthSessionController({
         .then((next) => {
           if (active && version === sessionVersion.current) acceptSession(next);
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          forgetEndedSession(error);
           if (active && version === sessionVersion.current) setSession(null);
         });
     const remaining = Date.parse(session.expiresAt) - Date.now() - 30_000;
@@ -123,6 +136,7 @@ export function useAuthSessionController({
       throw error;
     }
     clearLocalSessions();
+    setSessionHint(false);
     setSession(null);
   }, [baseUrl]);
 
@@ -148,6 +162,34 @@ export function useAuthSessionController({
   );
 
   return { initializing, auth };
+}
+
+// Non-secret, per-origin marker: "this portal held a session in this browser". It is only a hint
+// to attempt a refresh; the httpOnly refresh cookie remains the sole proof of a session.
+const sessionHintKey = "teachmate.session-hint";
+
+function hasSessionHint() {
+  try {
+    return window.localStorage.getItem(sessionHintKey) === "1";
+  } catch {
+    return true; // Storage unavailable: fall back to always attempting a refresh.
+  }
+}
+
+function setSessionHint(present: boolean) {
+  try {
+    if (present) window.localStorage.setItem(sessionHintKey, "1");
+    else window.localStorage.removeItem(sessionHintKey);
+  } catch {
+    // Storage unavailable; the hint is an optimisation only.
+  }
+}
+
+// Only a definitive rejection ends the session. Network failures and 5xx keep the hint, so a
+// temporary outage does not silently log the user out on their next page load.
+function forgetEndedSession(error: unknown) {
+  if (error instanceof ApiError && (error.status === 401 || error.status === 403))
+    setSessionHint(false);
 }
 
 function clearLocalSessions(includeWorkspace = true) {

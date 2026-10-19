@@ -11,6 +11,9 @@ export type Classroom = {
   status: "ACTIVE" | "ARCHIVED";
   createdAt: string;
   updatedAt: string;
+  capacity?: number | null;
+  joinCodeExpiresAt?: string | null;
+  activeEnrollmentCount?: number;
 };
 
 export type CreateClassroomInput = {
@@ -216,4 +219,15 @@ export function restoreStudent(
       headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
     },
   );
+}
+
+export function getClassroom(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+) {
+  return requestApi<Classroom>(baseUrl, `/api/v1/classrooms/${classroomId}`, {
+    headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+  });
 }

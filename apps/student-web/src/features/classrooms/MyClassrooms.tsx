@@ -1,84 +1,154 @@
+import { useEffect, useRef, useState } from "react";
 import type { LoginSession } from "@teachmate/auth";
+import { ConfirmDialog } from "@teachmate/ui";
+import type { MyEnrollment } from "./api";
 import { useMyClassrooms } from "./useMyClassrooms";
-export function MyClassrooms({ session, revision }: { session: LoginSession; revision: number }) {
+export function MyClassrooms({
+  session,
+  revision,
+  highlightClassroomId = "",
+}: {
+  session: LoginSession;
+  revision: number;
+  highlightClassroomId?: string;
+}) {
   const { data, page, setPage, loading, busy, error, withdraw, refresh } = useMyClassrooms(
     session,
     revision,
   );
+  const [leaving, setLeaving] = useState<MyEnrollment | null>(null);
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (loading || !highlightClassroomId) return;
+    const row = section.current?.querySelector<HTMLElement>("[data-highlighted='true']");
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView?.({
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "nearest",
+    });
+  }, [loading, data, highlightClassroomId]);
+  const active = data?.items.filter((item) => item.status === "ACTIVE") ?? [];
+  const inactive = data?.items.filter((item) => item.status !== "ACTIVE") ?? [];
+  function rows(items: MyEnrollment[]) {
+    return (
+      <ul className="mt-4 space-y-3">
+        {items.map((item) => (
+          <li
+            key={item.id}
+            tabIndex={-1}
+            data-highlighted={item.classroomId === highlightClassroomId}
+            className={`border-line rounded-lg border p-4 ${item.classroomId === highlightClassroomId ? "bg-brand-soft ring-brand ring-2" : ""}`}
+          >
+            <h3 className="font-semibold">{item.classroomName}</h3>
+            <p className="text-muted text-sm">
+              {item.subject} ·{" "}
+              {item.classroomStatus === "ARCHIVED"
+                ? "Lớp đã lưu trữ"
+                : item.status === "ACTIVE"
+                  ? "Đang tham gia"
+                  : item.status === "REMOVED"
+                    ? "Đã được gỡ khỏi lớp"
+                    : "Đã rời lớp"}
+            </p>
+            <p className="text-muted mt-2 text-sm">Tham gia lần đầu lúc {date(item.joinedAt)}</p>
+            {item.status === "ACTIVE" && item.statusChangedAt && (
+              <p className="text-muted text-sm">Quay lại lúc {date(item.statusChangedAt)}</p>
+            )}
+            {item.status === "ACTIVE" && (
+              <button
+                className="text-danger mt-3 text-sm font-semibold"
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => setLeaving(item)}
+              >
+                Rời lớp
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
-    <section className="border-line bg-paper rounded-xl border p-6">
-      <h1 className="text-2xl font-bold">Lớp học của tôi</h1>
-      {loading ? (
-        <p role="status">Đang tải lớp học…</p>
-      ) : error ? (
-        <p role="alert">{error}</p>
-      ) : !data?.items.length ? (
-        <p className="text-muted mt-3">
-          Chưa có lớp học trong trang này. Bạn có thể nhập mã để tham gia lớp.
-        </p>
-      ) : (
-        <ul className="mt-4 space-y-4">
-          {data.items.map((item) => (
-            <li className="border-line rounded-md border p-3" key={item.id}>
-              <h2 className="font-semibold">{item.classroomName}</h2>
-              <p>
-                {item.subject} ·{" "}
-                {item.classroomStatus === "ARCHIVED"
-                  ? "Lớp đã lưu trữ"
-                  : item.status === "ACTIVE"
-                    ? "Đang tham gia"
-                    : item.status === "REMOVED"
-                      ? "Đã được gỡ khỏi lớp"
-                      : "Đã rời lớp"}
-              </p>
-              <p className="text-muted text-sm">
-                Tham gia lần đầu lúc{" "}
-                {new Date(item.joinedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
-              </p>
-              {item.status === "ACTIVE" && item.statusChangedAt && (
-                <p className="text-muted text-sm">
-                  Quay lại lúc{" "}
-                  {new Date(item.statusChangedAt).toLocaleString("vi-VN", {
-                    timeZone: "Asia/Ho_Chi_Minh",
-                  })}
-                </p>
-              )}
-              {item.status === "ACTIVE" && (
-                <button
-                  className="text-brand mt-2"
-                  type="button"
-                  disabled={Boolean(busy)}
-                  onClick={() => void withdraw(item.id)}
-                >
-                  Rời lớp
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-4 flex gap-3">
-        <button
-          className="text-brand disabled:opacity-50"
-          disabled={loading || page === 0}
-          onClick={() => setPage((v) => v - 1)}
-          type="button"
-        >
-          Trang trước
-        </button>
-        <span>Trang {page + 1}</span>
-        <button
-          className="text-brand disabled:opacity-50"
-          disabled={loading || !data?.hasNext}
-          onClick={() => setPage((v) => v + 1)}
-          type="button"
-        >
-          Trang sau
-        </button>
-        <button className="text-brand" onClick={refresh} disabled={loading} type="button">
+    <section
+      ref={section}
+      className="border-line bg-paper rounded-xl border p-5 sm:p-6"
+      aria-labelledby="my-classrooms-title"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="my-classrooms-title" className="text-xl font-bold">
+          Lớp học của tôi
+        </h2>
+        <button className="text-brand text-sm" onClick={refresh} disabled={loading} type="button">
           Làm mới
         </button>
       </div>
+      {loading ? (
+        <p className="text-muted mt-4" role="status">
+          Đang tải lớp học…
+        </p>
+      ) : error ? (
+        <p className="bg-danger-soft text-danger mt-4 rounded-md p-3" role="alert">
+          {error}
+        </p>
+      ) : !data?.totalItems ? (
+        <p className="text-muted mt-3">
+          Bạn chưa tham gia lớp nào. Nhập mã giáo viên chia sẻ để bắt đầu.
+        </p>
+      ) : (
+        <>
+          {active.length ? (
+            rows(active)
+          ) : (
+            <p className="text-muted mt-4">Không có lớp đang học trên trang này.</p>
+          )}
+          {inactive.length > 0 && (
+            <details className="border-line mt-5 border-t pt-4">
+              <summary className="text-muted cursor-pointer font-semibold">
+                Lớp đã rời / đã được gỡ ({inactive.length})
+              </summary>
+              {rows(inactive)}
+            </details>
+          )}
+        </>
+      )}
+      {data && data.totalPages > 1 && (
+        <nav className="mt-5 flex items-center gap-3" aria-label="Phân trang lớp học">
+          <button
+            className="text-brand disabled:opacity-50"
+            disabled={loading || page === 0}
+            onClick={() => setPage((v) => v - 1)}
+            type="button"
+          >
+            Trang trước
+          </button>
+          <span>
+            Trang {page + 1}/{data.totalPages}
+          </span>
+          <button
+            className="text-brand disabled:opacity-50"
+            disabled={loading || !data.hasNext}
+            onClick={() => setPage((v) => v + 1)}
+            type="button"
+          >
+            Trang sau
+          </button>
+        </nav>
+      )}
+      {leaving && (
+        <ConfirmDialog
+          title={`Rời lớp ${leaving.classroomName}?`}
+          description="Bạn có thể tham gia lại bằng mã còn hiệu lực nếu lớp còn chỗ."
+          confirmLabel="Rời lớp"
+          warning
+          busy={Boolean(busy)}
+          onCancel={() => setLeaving(null)}
+          onConfirm={() => void withdraw(leaving.id).then(() => setLeaving(null))}
+        />
+      )}
     </section>
   );
+}
+function date(value: string) {
+  return new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 }

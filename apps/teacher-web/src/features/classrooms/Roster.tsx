@@ -1,8 +1,16 @@
 import { useState } from "react";
 import { hasPermission } from "@teachmate/auth/react";
 import type { LoginSession } from "@teachmate/auth";
+import { ConfirmDialog } from "@teachmate/ui";
+import type { Classroom, ClassroomStudent } from "./api";
 import { useClassroomRoster } from "./useClassroomRoster";
-type RosterProps = { session: LoginSession; tenantId: string; classroomId: string };
+type RosterProps = {
+  session: LoginSession;
+  tenantId: string;
+  classroomId: string;
+  summary?: Classroom;
+  onChanged?: () => void;
+};
 export function Roster(props: RosterProps) {
   const [open, setOpen] = useState(false);
   return (
@@ -20,97 +28,188 @@ export function Roster(props: RosterProps) {
     </details>
   );
 }
-export function RosterContent({ session, tenantId, classroomId }: RosterProps) {
+export function RosterContent({ session, tenantId, classroomId, summary, onChanged }: RosterProps) {
   const { data, page, error, loading, refresh, nextPage, previousPage, remove, restore, removing } =
-    useClassroomRoster(session, tenantId, classroomId);
+    useClassroomRoster(session, tenantId, classroomId, onChanged);
+  const [action, setAction] = useState<{ student: ClassroomStudent; restore: boolean } | null>(
+    null,
+  );
+  const canManage = hasPermission(session, "CLASSROOM_MANAGE", tenantId);
+  const active = data?.items.filter((item) => item.status === "ACTIVE") ?? [];
+  const inactive = data?.items.filter((item) => item.status !== "ACTIVE") ?? [];
+  function rows(items: ClassroomStudent[]) {
+    return (
+      <div
+        className="mt-4 overflow-x-auto"
+        role="region"
+        aria-label="Danh sách học sinh"
+        tabIndex={0}
+      >
+        {/* Below `sm` each row renders as a labelled card; the table semantics stay unchanged. */}
+        <table className="block w-full text-left text-sm sm:table">
+          <thead className="text-muted border-line hidden border-b sm:table-header-group">
+            <tr>
+              {["Tên", "Email / định danh", "Trạng thái", "Thời điểm", "Thao tác"].map((label) => (
+                <th key={label} scope="col" className="px-3 py-3 font-semibold">
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="block space-y-3 sm:table-row-group sm:space-y-0">
+            {items.map((student) => (
+              <tr
+                key={student.id}
+                className="border-line block rounded-lg border p-3 align-top sm:table-row sm:rounded-none sm:border-0 sm:border-b sm:p-0"
+              >
+                <th
+                  scope="row"
+                  className="block text-base font-semibold sm:table-cell sm:min-w-36 sm:px-3 sm:py-4 sm:text-sm"
+                >
+                  {student.studentDisplayName || "Chưa cập nhật tên"}
+                </th>
+                <td data-label="Email / định danh" className={`${cell} wrap-break-word`}>
+                  {student.studentEmail || student.studentMaskedEmail || "Chưa có định danh"}
+                </td>
+                <td data-label="Trạng thái" className={cell}>
+                  {student.status === "ACTIVE"
+                    ? "Đang học"
+                    : student.status === "REMOVED"
+                      ? "Đã gỡ"
+                      : "Đã rời"}
+                </td>
+                <td data-label="Thời điểm" className={`${cell} sm:min-w-44`}>
+                  <p>Tham gia lần đầu lúc {date(student.joinedAt)}</p>
+                  {student.status === "ACTIVE" && student.statusChangedAt && (
+                    <p className="text-muted mt-1">Quay lại lúc {date(student.statusChangedAt)}</p>
+                  )}
+                </td>
+                <td className="block pt-3 empty:hidden sm:table-cell sm:px-3 sm:py-4">
+                  {canManage &&
+                    (student.status === "ACTIVE" ? (
+                      <button
+                        className="bg-danger-soft text-danger whitespace-nowrap rounded-md px-3 py-2 font-semibold"
+                        type="button"
+                        disabled={Boolean(removing)}
+                        onClick={() => setAction({ student, restore: false })}
+                      >
+                        Gỡ khỏi lớp
+                      </button>
+                    ) : student.status === "REMOVED" ? (
+                      <button
+                        className="text-brand whitespace-nowrap font-semibold"
+                        type="button"
+                        disabled={Boolean(removing) || summary?.status === "ARCHIVED"}
+                        onClick={() => setAction({ student, restore: true })}
+                      >
+                        Khôi phục vào lớp
+                      </button>
+                    ) : null)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
   return (
     <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="font-semibold">
+          {summary
+            ? `Đang học: ${summary.activeEnrollmentCount ?? "—"}/${summary.capacity ?? "không giới hạn"}`
+            : "Danh sách học sinh"}
+        </p>
+        <button
+          className="text-brand text-sm"
+          type="button"
+          disabled={loading}
+          onClick={() => {
+            refresh();
+            onChanged?.();
+          }}
+        >
+          Làm mới
+        </button>
+      </div>
       <p className="text-muted mt-2 text-sm">
         Tên do học sinh tự khai. Email đã che giúp đối chiếu tài khoản, không xác minh danh tính và
         có thể trùng.
       </p>
-      <button className="text-brand mt-3" type="button" disabled={loading} onClick={refresh}>
-        Làm mới
-      </button>
-      {loading ? (
-        <p role="status">Đang tải học sinh…</p>
-      ) : error ? (
-        <p role="alert">{error}</p>
-      ) : !data || data.items.length === 0 ? (
-        <p className="text-muted mt-2">Chưa có học sinh trong trang này.</p>
-      ) : (
-        <ul className="mt-3 space-y-2">
-          {data.items.map((student) => (
-            <li className="break-words text-sm" key={student.id}>
-              <strong>{student.studentDisplayName || "Chưa cập nhật tên"}</strong>
-              {(student.studentEmail || student.studentMaskedEmail) && (
-                <span> · {student.studentEmail || student.studentMaskedEmail}</span>
-              )}{" "}
-              ·{" "}
-              {student.status === "ACTIVE"
-                ? "Đang tham gia"
-                : student.status === "REMOVED"
-                  ? "Đã gỡ khỏi lớp"
-                  : "Đã rời lớp"}{" "}
-              · Tham gia lần đầu lúc{" "}
-              {new Date(student.joinedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
-              {student.status === "ACTIVE" && student.statusChangedAt && (
-                <span>
-                  {" "}
-                  · Quay lại lúc{" "}
-                  {new Date(student.statusChangedAt).toLocaleString("vi-VN", {
-                    timeZone: "Asia/Ho_Chi_Minh",
-                  })}
-                </span>
-              )}
-              {student.status === "ACTIVE" &&
-                hasPermission(session, "CLASSROOM_MANAGE", tenantId) && (
-                  <button
-                    className="text-brand ml-2"
-                    type="button"
-                    disabled={Boolean(removing)}
-                    onClick={() => void remove(student)}
-                  >
-                    {removing === student.id ? "Đang gỡ…" : "Gỡ khỏi lớp"}
-                  </button>
-                )}
-              {student.status === "REMOVED" &&
-                hasPermission(session, "CLASSROOM_MANAGE", tenantId) && (
-                  <button
-                    className="text-brand ml-2"
-                    type="button"
-                    disabled={Boolean(removing)}
-                    onClick={() => void restore(student)}
-                  >
-                    {removing === student.id ? "Đang khôi phục…" : "Khôi phục vào lớp"}
-                  </button>
-                )}
-            </li>
-          ))}
-        </ul>
+      {error && (
+        <p role="alert" className="bg-danger-soft text-danger mt-3 rounded-md p-3">
+          {error}
+        </p>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-3" aria-label="Phân trang học sinh">
-        <button
-          className="text-brand disabled:opacity-50"
-          type="button"
-          disabled={loading || page === 0}
-          onClick={previousPage}
-        >
-          Trang trước
-        </button>
-        <span>
-          Trang {page + 1}
-          {data && ` · ${data.totalItems} học sinh`}
-        </span>
-        <button
-          className="text-brand disabled:opacity-50"
-          type="button"
-          disabled={loading || !data?.hasNext}
-          onClick={nextPage}
-        >
-          Trang sau
-        </button>
-      </div>
+      {loading ? (
+        <p role="status" className="mt-4">
+          Đang tải học sinh…
+        </p>
+      ) : !data?.totalItems ? (
+        <p className="text-muted mt-4">Lớp chưa có học sinh.</p>
+      ) : (
+        <>
+          {active.length ? (
+            rows(active)
+          ) : (
+            <p className="text-muted mt-4">Không có học sinh đang học trên trang này.</p>
+          )}
+          {inactive.length > 0 && (
+            <details className="border-line mt-5 border-t pt-4">
+              <summary className="text-muted cursor-pointer font-semibold">
+                Đã rời / đã gỡ ({inactive.length})
+              </summary>
+              {rows(inactive)}
+            </details>
+          )}
+        </>
+      )}
+      {data && data.totalPages > 1 && (
+        <nav className="mt-4 flex flex-wrap items-center gap-3" aria-label="Phân trang học sinh">
+          <button
+            className="text-brand disabled:opacity-50"
+            type="button"
+            disabled={loading || page === 0}
+            onClick={previousPage}
+          >
+            Trang trước
+          </button>
+          <span>
+            Trang {page + 1}/{data.totalPages}
+          </span>
+          <button
+            className="text-brand disabled:opacity-50"
+            type="button"
+            disabled={loading || !data.hasNext}
+            onClick={nextPage}
+          >
+            Trang sau
+          </button>
+        </nav>
+      )}
+      {action && (
+        <ConfirmDialog
+          title={action.restore ? "Khôi phục học sinh?" : "Gỡ học sinh khỏi lớp?"}
+          description={`${action.student.studentDisplayName || "Học sinh chưa cập nhật tên"} · ${action.student.studentEmail || action.student.studentMaskedEmail || "Chưa có định danh"}. ${action.restore ? "Học sinh sẽ trở lại danh sách đang học nếu lớp còn chỗ." : "Học sinh chỉ quay lại khi giáo viên khôi phục."}`}
+          confirmLabel={action.restore ? "Khôi phục" : "Gỡ khỏi lớp"}
+          warning={!action.restore}
+          busy={Boolean(removing)}
+          onCancel={() => setAction(null)}
+          onConfirm={() =>
+            void (action.restore ? restore(action.student) : remove(action.student)).then(
+              (success) => {
+                if (success) setAction(null);
+              },
+            )
+          }
+        />
+      )}
     </>
   );
+}
+const cell =
+  "mt-2 block before:block before:text-xs before:text-muted before:content-[attr(data-label)] sm:mt-0 sm:table-cell sm:px-3 sm:py-4 sm:before:content-none";
+function date(value: string) {
+  return new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 }
