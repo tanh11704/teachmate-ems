@@ -5,6 +5,7 @@ import type { LoginSession } from "@teachmate/auth";
 import type { ApiFieldError } from "@teachmate/api-client";
 import { ConfirmDialog, Dialog } from "@teachmate/ui";
 import type { SaveSubjectInput, Subject, SubjectFilter, SubjectStatus } from "./api";
+import { SubjectTree } from "./SubjectTree";
 import { useSubjects } from "./useSubjects";
 
 export function CurriculumPage() {
@@ -33,6 +34,8 @@ function WorkspaceCurriculum({
   const canAuthor = hasPermission(session, "CONTENT_AUTHOR", workspace.workspaceId);
   const [editing, setEditing] = useState<Subject | null>(null);
   const [archiving, setArchiving] = useState<Subject | null>(null);
+  const [selectedId, setSelectedId] = useState("");
+  const selected = subjects.find((subject) => subject.id === selectedId);
 
   function search(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
@@ -125,6 +128,13 @@ function WorkspaceCurriculum({
                       {subject.status === "ARCHIVED" && " · Đã lưu trữ"}
                     </p>
                   </div>
+                  <button
+                    className={secondaryButton}
+                    onClick={() => setSelectedId(subject.id)}
+                    type="button"
+                  >
+                    Mở chương trình
+                  </button>
                   {canAuthor && subject.status === "ACTIVE" && (
                     <>
                       <button
@@ -167,6 +177,18 @@ function WorkspaceCurriculum({
           </aside>
         )}
       </div>
+      <AnimatePresence>
+        {selected && (
+          <SubjectTree
+            key={selected.id}
+            canAuthor={canAuthor}
+            session={session}
+            subject={selected}
+            tenantId={workspace.workspaceId}
+            onClose={() => setSelectedId("")}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {editing && (
           <Dialog title="Sửa môn học" onClose={() => setEditing(null)} busy={busy}>
