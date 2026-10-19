@@ -26,6 +26,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
   private final String apiPrefix;
   private final int generalCapacity;
   private final int authCapacity;
+  private final int sessionCapacity;
   private final Duration window;
 
   public RateLimitFilter(
@@ -34,12 +35,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
       String apiPrefix,
       int generalCapacity,
       int authCapacity,
+      int sessionCapacity,
       Duration window) {
     this.limiter = limiter;
     this.json = json;
     this.apiPrefix = apiPrefix;
     this.generalCapacity = generalCapacity;
     this.authCapacity = authCapacity;
+    this.sessionCapacity = sessionCapacity;
     this.window = window;
   }
 
@@ -52,18 +55,27 @@ public class RateLimitFilter extends OncePerRequestFilter {
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
-    boolean authentication =
-        "POST".equals(request.getMethod())
+    boolean post = "POST".equals(request.getMethod());
+    // Credential endpoints keep the strict anti-guessing bucket. Session upkeep (code exchange,
+    // refresh, logout) proves possession of a one-time code or refresh cookie, so a class behind
+    // one school IP must not exhaust the credential bucket just by opening the portals.
+    boolean credential =
+        post
             && Set.of(
                     apiPrefix + "/auth/login",
                     apiPrefix + "/auth/register",
-                    apiPrefix + "/auth/google",
+                    apiPrefix + "/auth/google")
+                .contains(request.getRequestURI());
+    boolean session =
+        post
+            && Set.of(
                     apiPrefix + "/auth/token",
                     apiPrefix + "/auth/refresh",
                     apiPrefix + "/auth/logout")
                 .contains(request.getRequestURI());
-    String group = authentication ? "auth" : "api";
-    int capacity = authentication ? authCapacity : generalCapacity;
+    boolean authentication = credential || session;
+    String group = credential ? "auth" : session ? "session" : "api";
+    int capacity = credential ? authCapacity : session ? sessionCapacity : generalCapacity;
     Authentication principal = SecurityContextHolder.getContext().getAuthentication();
     String subject =
         !authentication && principal instanceof JwtAuthenticationToken jwt

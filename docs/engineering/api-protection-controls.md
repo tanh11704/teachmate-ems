@@ -46,12 +46,13 @@ display `error.message` and may map `fieldErrors` to individual inputs.
 
 ## Rate limiting
 
-Credential endpoints (login, registration, Google sign-in, token exchange, refresh and logout) retain fixed-window IP limits. Other API requests use the verified JWT subject when authenticated and the remote address otherwise. The filter runs after bearer authentication; it never parses an unverified token or trusts a caller-supplied forwarding/tenant header as the account bucket key. Authenticated `/auth/me` requests use the general account bucket, so a class sharing one NAT does not share a single general quota.
+Credential endpoints (login, registration and Google sign-in) retain strict fixed-window IP limits. Session upkeep (authorization-code exchange, refresh and logout) uses a separate, larger IP bucket: those calls prove possession of a one-time code or refresh cookie, and a class sharing one school NAT must not exhaust the credential bucket simply by opening portals. Portals only attempt a startup refresh when that browser previously held a session for the portal (a non-secret `localStorage` hint), so anonymous portal visits normally make no refresh call. The central identity app explicitly restores without a hint to recognise existing refresh cookies; browsers that block local storage also fall back to cookie restoration. Other API requests use the verified JWT subject when authenticated and the remote address otherwise. The filter runs after bearer authentication; it never parses an unverified token or trusts a caller-supplied forwarding/tenant header as the account bucket key. Authenticated `/auth/me` requests use the general account bucket, so a class sharing one NAT does not share a single general quota.
 
 | Variable | Default | Meaning |
 | --- | ---: | --- |
 | `API_RATE_LIMIT_PROVIDER` | `redis` | Shared `redis` or test-only `memory` adapter |
-| `API_RATE_LIMIT_AUTH_CAPACITY` | 30 | Auth requests per window |
+| `API_RATE_LIMIT_AUTH_CAPACITY` | 30 | Login/register/Google requests per window |
+| `API_RATE_LIMIT_SESSION_CAPACITY` | 300 | Token exchange/refresh/logout requests per window |
 | `API_RATE_LIMIT_GENERAL_CAPACITY` | 240 | Other API requests per window |
 | `API_RATE_LIMIT_WINDOW` | `PT1M` | ISO-8601 window duration |
 

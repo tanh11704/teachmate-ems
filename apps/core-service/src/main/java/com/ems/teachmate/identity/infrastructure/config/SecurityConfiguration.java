@@ -89,6 +89,7 @@ class SecurityConfiguration {
       ObjectMapper objectMapper,
       @Value("${teachmate.api-protection.rate-limit.general-capacity:240}") int generalCapacity,
       @Value("${teachmate.api-protection.rate-limit.auth-capacity:30}") int authCapacity,
+      @Value("${teachmate.api-protection.rate-limit.session-capacity:300}") int sessionCapacity,
       @Value("${teachmate.api-protection.rate-limit.window:PT1M}") Duration rateLimitWindow,
       @Value("${teachmate.api.prefix}") String apiPrefix)
       throws Exception {
@@ -146,6 +147,7 @@ class SecurityConfiguration {
                 apiPrefix,
                 generalCapacity,
                 authCapacity,
+                sessionCapacity,
                 rateLimitWindow),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
