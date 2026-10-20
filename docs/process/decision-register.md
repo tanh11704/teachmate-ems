@@ -42,10 +42,13 @@ Trạng thái:
 
 | Mã | Quyết định | Trạng thái / phạm vi | Issue liên quan |
 | --- | --- | --- | --- |
-| TM48-B1/B2 | Quyền snapshot đi theo đề; context nội bộ đã kiểm quyền trên đề; tách nội dung không đáp án và grading key | Đã chốt A; module đề chịu trách nhiệm cấp context sau khi kiểm quyền thực | TM-48, story đề/bài làm, TM-143 |
+| TM48-B1/B2 | Quyền snapshot đi theo đề; QUESTIONBANK gọi AssessmentAccessVerifier độc lập; không nhận quyền do caller tự khai; tách nội dung không đáp án và grading key | Đã chốt A; module đề implement verifier kiểm quyền thực; chưa có verifier thì từ chối | TM-48, story đề/bài làm, TM-143 |
 | TM48-PRIVATE | Cho ghim PRIVATE; chỉ cấp quyền trên phiên bản đã ghim; không đổi visibility ngân hàng; hiển thị thông báo cho người ra đề | Đã chốt A; UI xác nhận publish tích hợp khi có module đề | TM-48, story đề |
-| TM48-B3 | Chỉ xoá cứng câu hỏi chưa từng phát hành; đã ghim phải Lưu trữ. Workspace chỉ deactivate trong giai đoạn này | Đã chốt B/A; thời hạn lưu trữ và job ẩn danh/xoá chưa được chốt, cần ticket riêng | TM-48, ticket retention workspace cần tạo |
+| TM48-B3 | Chỉ xoá cứng câu hỏi chưa từng phát hành; đã ghim phải Lưu trữ; dấu vết xoá tối thiểu tồn tại độc lập. Workspace chỉ deactivate trong giai đoạn này | Đã chốt B/A; thời hạn lưu trữ và job ẩn danh/xoá chưa được chốt, cần ticket riêng | TM-48, ticket retention workspace cần tạo |
 | TM48-AC2 | Port truy vết có phân trang, index và test trong TM-48; UI theo tên đề/bài làm ở story sau | Đã chốt B; cần liên kết task hiển thị ở TM-143/story đề | TM-48, TM-143 |
 | TM48-HISTORY | Chia sẻ câu hỏi hiện tại không lộ các revision PRIVATE cũ | Đã chốt giữ kín | TM-48 |
 
 Chi tiết contract, migration, demo và nội dung cần ghi Jira: [Question metadata](../engineering/question-metadata.md#jira-handoff--decisions-from-2026-10-19).
+
+
+Bổ sung sau review TM-48 ngày 2026-10-19: bỏ AuthorizedAssessmentContext public; dùng out-port verifier với mặc định từ chối. Snapshot lưu qua document schemaVersion V1, hỗ trợ legacy backfill V0; API trả DTO riêng. Bảng question_deletions giữ actor/time/version/correlation và không cascade theo nội dung bị xoá. Đây là phần sửa triển khai theo review, không phải PO sign-off.

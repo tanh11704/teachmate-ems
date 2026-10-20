@@ -12,6 +12,7 @@ import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.out.*;
 import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
+import com.ems.teachmate.questionbank.application.service.QuestionHistoryRecorder;
 import com.ems.teachmate.questionbank.application.service.QuestionMetadataService;
 import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
@@ -36,6 +37,7 @@ class QuestionOwnershipTests {
   private final QuestionStore questions = mock(QuestionStore.class);
   private final QuestionRevisionStore revisions = mock(QuestionRevisionStore.class);
   private final QuestionAuditStore audit = mock(QuestionAuditStore.class);
+  private final QuestionDeletionStore deletions = mock(QuestionDeletionStore.class);
   private final RbacStore rbac = mock(RbacStore.class);
   private final TenantContext owner =
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test");
@@ -48,7 +50,8 @@ class QuestionOwnershipTests {
           mock(QuestionStatisticsStore.class),
           new QuestionDifficultyPolicyV1(30, 0.4, 0.7),
           audit,
-          revisions);
+          revisions,
+          new QuestionHistoryRecorder(revisions, audit, deletions));
 
   @BeforeEach
   void permissions() {

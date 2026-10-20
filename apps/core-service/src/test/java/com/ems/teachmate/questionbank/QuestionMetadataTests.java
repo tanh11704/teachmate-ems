@@ -8,21 +8,24 @@ import com.ems.teachmate.identity.domain.model.MembershipStatus;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.MembershipEntity;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaAccountRepository;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaMembershipRepository;
+import com.ems.teachmate.questionbank.AssessmentAuthorizationFixture.Reference;
 import com.ems.teachmate.questionbank.application.command.ApplyQuestionContributionCommand;
 import com.ems.teachmate.questionbank.application.command.AssessmentSnapshotPermission;
-import com.ems.teachmate.questionbank.application.command.AuthorizedAssessmentContext;
 import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCase;
 import com.ems.teachmate.questionbank.application.port.in.QuestionStatisticsUseCase;
+import com.ems.teachmate.questionbank.application.query.AttemptQuestionContent;
 import com.ems.teachmate.questionbank.application.query.QuestionUsagePage;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotReadyException;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionAttemptUsageEntity;
+import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionDeletionEntity;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionPublicationEntity;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionRevisionEntity;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionStatisticsEntity;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionAttemptUsageRepository;
+import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionDeletionRepository;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionPublicationRepository;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionRepository;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionRevisionRepository;
@@ -47,6 +50,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.test.context.ActiveProfiles;
@@ -54,7 +59,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@Import(TestcontainersConfiguration.class)
+@Import({
+  TestcontainersConfiguration.class,
+  QuestionMetadataTests.AssessmentAuthorizationFixtures.class
+})
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class QuestionMetadataTests {
@@ -71,7 +79,18 @@ class QuestionMetadataTests {
   @Autowired JpaMembershipRepository memberships;
   @Autowired EntityManager entityManager;
   @Autowired TransactionTemplate transactions;
+  @Autowired AssessmentAuthorizationFixture assessmentAccess;
+  @Autowired JpaQuestionDeletionRepository deletions;
   @Autowired QuestionSnapshotUseCase snapshots;
+
+  @TestConfiguration(proxyBeanMethods = false)
+  static class AssessmentAuthorizationFixtures {
+    @Bean
+    AssessmentAuthorizationFixture assessmentAccessVerifier() {
+      return new AssessmentAuthorizationFixture();
+    }
+  }
+
   @Autowired QuestionStatisticsUseCase contributions;
 
   private final HttpClient client = HttpClient.newHttpClient();
@@ -156,27 +175,35 @@ class QuestionMetadataTests {
             UUID.fromString(teacher.tenantId()),
             UUID.fromString(question.path("authorId").asString()),
             "snapshot-test");
-    AuthorizedAssessmentContext publication =
-        new AuthorizedAssessmentContext(
+    Reference publication =
+        assessmentAccess.grant(
             context.tenantId(),
             assessmentId,
             context.accountId(),
             attemptId,
             Set.of(AssessmentSnapshotPermission.values()));
-    snapshots.publish(context, publication, UUID.fromString(questionId), 1);
+    snapshots.publish(context, publication.assessmentId(), UUID.fromString(questionId), 1);
     UUID otherAssessmentId = UUID.randomUUID();
-    AuthorizedAssessmentContext otherAssessment =
-        new AuthorizedAssessmentContext(
+    Reference otherAssessment =
+        assessmentAccess.grant(
             context.tenantId(),
             otherAssessmentId,
             context.accountId(),
             null,
             Set.of(AssessmentSnapshotPermission.PUBLISH, AssessmentSnapshotPermission.TRACE_USAGE));
-    snapshots.publish(context, otherAssessment, UUID.fromString(questionId), 1);
+    snapshots.publish(context, otherAssessment.assessmentId(), UUID.fromString(questionId), 1);
 
-    snapshots.publish(context, publication, UUID.fromString(questionId), 1);
-    snapshots.recordAttempt(publication, UUID.fromString(questionId));
-    snapshots.recordAttempt(publication, UUID.fromString(questionId));
+    snapshots.publish(context, publication.assessmentId(), UUID.fromString(questionId), 1);
+    snapshots.recordAttempt(
+        publication.tenant(),
+        publication.assessmentId(),
+        publication.attemptId(),
+        UUID.fromString(questionId));
+    snapshots.recordAttempt(
+        publication.tenant(),
+        publication.assessmentId(),
+        publication.attemptId(),
+        UUID.fromString(questionId));
 
     HttpResponse<String> updated =
         send(
@@ -195,7 +222,11 @@ class QuestionMetadataTests {
         .isEqualTo(email);
     assertThat(json.readTree(updated.body()).path("data").path("version").asInt()).isEqualTo(2);
 
-    assertThat(snapshots.gradingKey(publication, UUID.fromString(questionId)).type())
+    assertThat(
+            snapshots
+                .gradingKey(
+                    publication.tenant(), publication.assessmentId(), UUID.fromString(questionId))
+                .type())
         .isEqualTo(QuestionType.MULTIPLE_CHOICE);
     HttpResponse<String> historical =
         send("GET", "/api/v1/questions/" + questionId + "/versions/1", null, teacher);
@@ -212,8 +243,8 @@ class QuestionMetadataTests {
     assertThat(snapshots.usage(context, UUID.fromString(questionId), 2, 0, 20).items()).isEmpty();
     assertThat(snapshots.usage(context, UUID.fromString(questionId), 1, 1, 1).items()).isEmpty();
     UUID secondAttempt = UUID.randomUUID();
-    snapshots.recordAttempt(
-        new AuthorizedAssessmentContext(
+    recordAttemptWithReference(
+        assessmentAccess.grant(
             context.tenantId(),
             assessmentId,
             context.accountId(),
@@ -227,12 +258,22 @@ class QuestionMetadataTests {
     assertThat(secondPage.hasNext()).isFalse();
     assertThat(
             snapshots
-                .usageForAssessment(publication, UUID.fromString(questionId), 0, 20)
+                .usageForAssessment(
+                    publication.tenant(),
+                    publication.assessmentId(),
+                    UUID.fromString(questionId),
+                    0,
+                    20)
                 .totalItems())
         .isEqualTo(2);
     assertThat(
             snapshots
-                .usageForAssessment(otherAssessment, UUID.fromString(questionId), 0, 20)
+                .usageForAssessment(
+                    otherAssessment.tenant(),
+                    otherAssessment.assessmentId(),
+                    UUID.fromString(questionId),
+                    0,
+                    20)
                 .items())
         .isEmpty();
 
@@ -242,6 +283,7 @@ class QuestionMetadataTests {
     HttpResponse<String> blockedDelete =
         send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=2", null, teacher);
     assertThat(blockedDelete.statusCode()).isEqualTo(409);
+    assertThat(deletions.existsById(UUID.fromString(questionId))).isFalse();
     assertThat(json.readTree(blockedDelete.body()).path("code").asString())
         .isEqualTo("QUESTION_ALREADY_PUBLISHED");
     assertThat(blockedDelete.headers().firstValue("Content-Type").orElse(""))
@@ -263,8 +305,8 @@ class QuestionMetadataTests {
         .isInstanceOf(DataAccessException.class);
     assertThatThrownBy(
             () ->
-                snapshots.recordAttempt(
-                    new AuthorizedAssessmentContext(
+                recordAttemptWithReference(
+                    assessmentAccess.grant(
                         context.tenantId(),
                         UUID.randomUUID(),
                         context.accountId(),
@@ -278,7 +320,8 @@ class QuestionMetadataTests {
         .isInstanceOf(DataAccessException.class);
     assertThatThrownBy(() -> usages.deleteById(usageKey)).isInstanceOf(DataAccessException.class);
     assertThat(usages.findById(usageKey).orElseThrow().getVersion()).isEqualTo(1);
-    assertThatThrownBy(() -> snapshots.publish(context, publication, questionUuid, 2))
+    assertThatThrownBy(
+            () -> snapshots.publish(context, publication.assessmentId(), questionUuid, 2))
         .isInstanceOf(QuestionNotReadyException.class);
     QuestionRevisionEntity original = revisions.findById(revisionKey).orElseThrow();
     original.setSnapshot("{}");
@@ -299,29 +342,40 @@ class QuestionMetadataTests {
     HttpResponse<String> detail = send("GET", "/api/v1/questions/" + questionId, null, teacher);
     assertThat(detail.statusCode()).isEqualTo(200);
     assertThat(detail.body()).contains("SGK Toán 12", "VAN_DUNG_CAO");
-    AuthorizedAssessmentContext student =
-        new AuthorizedAssessmentContext(
+    Reference student =
+        assessmentAccess.grant(
             context.tenantId(),
             assessmentId,
             UUID.randomUUID(),
             attemptId,
             Set.of(AssessmentSnapshotPermission.CONTENT_FOR_ATTEMPT));
     JsonNode attemptContent =
-        json.valueToTree(snapshots.contentForAttempt(student, UUID.fromString(questionId)));
+        json.valueToTree(
+            snapshots.contentForAttempt(
+                student.tenant(),
+                student.assessmentId(),
+                student.attemptId(),
+                UUID.fromString(questionId)));
     assertThat(attemptContent.has("shortAnswer")).isFalse();
     assertThat(attemptContent.has("gradingGuide")).isFalse();
     for (JsonNode item : attemptContent.path("answerItems"))
       assertThat(item.has("correct")).isFalse();
-    assertThatThrownBy(() -> snapshots.gradingKey(student, UUID.fromString(questionId)))
+    assertThatThrownBy(
+            () ->
+                snapshots.gradingKey(
+                    student.tenant(), student.assessmentId(), UUID.fromString(questionId)))
         .isInstanceOf(QuestionAccessDeniedException.class);
-    AuthorizedAssessmentContext foreign =
-        new AuthorizedAssessmentContext(
+    Reference foreign =
+        assessmentAccess.grant(
             UUID.randomUUID(),
             assessmentId,
             UUID.randomUUID(),
             null,
             Set.of(AssessmentSnapshotPermission.GRADING_KEY));
-    assertThatThrownBy(() -> snapshots.gradingKey(foreign, UUID.fromString(questionId)))
+    assertThatThrownBy(
+            () ->
+                snapshots.gradingKey(
+                    foreign.tenant(), foreign.assessmentId(), UUID.fromString(questionId)))
         .isInstanceOf(QuestionNotFoundException.class);
     MembershipEntity formerAuthor =
         memberships
@@ -330,8 +384,8 @@ class QuestionMetadataTests {
             .orElseThrow();
     formerAuthor.setStatus(MembershipStatus.SUSPENDED);
     memberships.saveAndFlush(formerAuthor);
-    AuthorizedAssessmentContext grader =
-        new AuthorizedAssessmentContext(
+    Reference grader =
+        assessmentAccess.grant(
             context.tenantId(),
             assessmentId,
             UUID.randomUUID(),
@@ -339,12 +393,19 @@ class QuestionMetadataTests {
             Set.of(AssessmentSnapshotPermission.GRADING_KEY));
     assertThat(
             snapshots
-                .gradingKey(grader, UUID.fromString(questionId))
+                .gradingKey(grader.tenant(), grader.assessmentId(), UUID.fromString(questionId))
                 .answerItems()
                 .get(0)
                 .correct())
         .isTrue();
-    assertThat(snapshots.contentForAttempt(student, UUID.fromString(questionId)).version())
+    assertThat(
+            snapshots
+                .contentForAttempt(
+                    student.tenant(),
+                    student.assessmentId(),
+                    student.attemptId(),
+                    UUID.fromString(questionId))
+                .version())
         .isEqualTo(1);
     assertThatThrownBy(() -> snapshots.revision(context, UUID.fromString(questionId), 1))
         .isInstanceOf(QuestionAccessDeniedException.class);
@@ -631,6 +692,8 @@ class QuestionMetadataTests {
     Session author = registerTeacher("delete-author-" + UUID.randomUUID() + "@example.test");
     Session outsider = registerTeacher("delete-outsider-" + UUID.randomUUID() + "@example.test");
     String questionId = createQuestionAtVersionFive(author);
+    assertThatThrownBy(() -> questions.deleteById(UUID.fromString(questionId)))
+        .isInstanceOf(DataAccessException.class);
     assertThatThrownBy(
             () ->
                 revisions.deleteById(
@@ -660,10 +723,20 @@ class QuestionMetadataTests {
             send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=abc", null, author)
                 .statusCode())
         .isEqualTo(400);
-    assertThat(
-            send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=5", null, author)
-                .statusCode())
-        .isEqualTo(204);
+    HttpResponse<String> deleted =
+        send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=5", null, author);
+    assertThat(deleted.statusCode()).isEqualTo(204);
+    QuestionDeletionEntity deletion = deletions.findById(UUID.fromString(questionId)).orElseThrow();
+    assertThat(deletion.getWorkspaceId()).isEqualTo(UUID.fromString(author.tenantId()));
+    assertThat(deletion.getLastVersion()).isEqualTo(5);
+    assertThat(deletion.getDeletedAt()).isNotNull();
+    assertThat(accounts.findById(deletion.getActorId()).orElseThrow().getEmail())
+        .startsWith("delete-author-");
+    assertThat(deletion.getCorrelationId())
+        .isEqualTo(deleted.headers().firstValue("X-Correlation-ID").orElseThrow());
+    assertThatThrownBy(() -> deletions.deleteById(UUID.fromString(questionId)))
+        .isInstanceOf(DataAccessException.class);
+
     assertThat(send("GET", "/api/v1/questions/" + questionId, null, author).statusCode())
         .isEqualTo(404);
     assertThat(
@@ -674,6 +747,38 @@ class QuestionMetadataTests {
             send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=5", null, author)
                 .statusCode())
         .isEqualTo(404);
+  }
+
+  @Test
+  void failedQuestionDeleteRollsBackTombstoneAndRetryRecordsExactlyOneDeletion() throws Exception {
+    Session author = registerTeacher("delete-rollback-" + UUID.randomUUID() + "@example.test");
+    String questionId = createQuestionAtVersionFive(author);
+    executeDatabaseDdl(
+        "CREATE FUNCTION questionbank.fail_question_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected deletion failure'; END; $$");
+    executeDatabaseDdl(
+        "CREATE TRIGGER fail_question_delete BEFORE DELETE ON questionbank.questions FOR EACH ROW EXECUTE FUNCTION questionbank.fail_question_delete()");
+    HttpResponse<String> failed;
+    try {
+      failed =
+          send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=5", null, author);
+    } finally {
+      executeDatabaseDdl("DROP TRIGGER fail_question_delete ON questionbank.questions");
+      executeDatabaseDdl("DROP FUNCTION questionbank.fail_question_delete()");
+    }
+    assertThat(failed.statusCode()).isEqualTo(500);
+    assertThat(failed.body()).doesNotContain("injected deletion failure", "SQLException");
+    assertThat(deletions.existsById(UUID.fromString(questionId))).isFalse();
+    assertThat(send("GET", "/api/v1/questions/" + questionId, null, author).statusCode())
+        .isEqualTo(200);
+    assertThat(
+            revisions.countByWorkspaceIdAndQuestionId(
+                UUID.fromString(author.tenantId()), UUID.fromString(questionId)))
+        .isEqualTo(5);
+    assertThat(
+            send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=5", null, author)
+                .statusCode())
+        .isEqualTo(204);
+    assertThat(deletions.existsById(UUID.fromString(questionId))).isTrue();
   }
 
   @Test
@@ -820,4 +925,15 @@ class QuestionMetadataTests {
   }
 
   private record Session(String token, String tenantId) {}
+
+  private void recordAttemptWithReference(Reference reference, UUID questionId) {
+    snapshots.recordAttempt(
+        reference.tenant(), reference.assessmentId(), reference.attemptId(), questionId);
+  }
+
+  private AttemptQuestionContent contentForAttemptWithReference(
+      Reference reference, UUID questionId) {
+    return snapshots.contentForAttempt(
+        reference.tenant(), reference.assessmentId(), reference.attemptId(), questionId);
+  }
 }

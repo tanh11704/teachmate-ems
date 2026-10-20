@@ -5,16 +5,17 @@ import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCas
 import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCase;
 import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
+import com.ems.teachmate.questionbank.application.query.QuestionRevisionView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.domain.model.AnswerItem;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
 import com.ems.teachmate.questionbank.domain.model.EmpiricalDifficulty;
-import com.ems.teachmate.questionbank.domain.model.Question;
 import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
 import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
 import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
+import com.ems.teachmate.questionbank.presentation.mapper.QuestionRevisionViewMapper;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -46,6 +47,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class QuestionMetadataController {
   private final QuestionMetadataUseCase questions;
   private final QuestionSnapshotUseCase snapshots;
+  private final QuestionRevisionViewMapper revisionMapper;
 
   @GetMapping
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
@@ -103,11 +105,11 @@ public class QuestionMetadataController {
 
   @GetMapping("/{questionId}/versions/{version}")
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
-  Question revision(
+  QuestionRevisionView revision(
       @RequestAttribute("tenantContext") TenantContext tenant,
       @PathVariable UUID questionId,
       @PathVariable @Min(1) int version) {
-    return snapshots.revision(tenant, questionId, version);
+    return revisionMapper.toView(snapshots.revision(tenant, questionId, version));
   }
 
   @PostMapping

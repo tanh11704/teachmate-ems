@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.ems.teachmate.identity.application.port.out.RbacStore;
+import com.ems.teachmate.questionbank.AssessmentAuthorizationFixture.Reference;
 import com.ems.teachmate.questionbank.application.command.AssessmentSnapshotPermission;
-import com.ems.teachmate.questionbank.application.command.AuthorizedAssessmentContext;
 import com.ems.teachmate.questionbank.application.port.out.*;
 import com.ems.teachmate.questionbank.application.query.AttemptQuestionContent;
 import com.ems.teachmate.questionbank.application.service.QuestionSnapshotService;
@@ -24,8 +24,10 @@ class QuestionSnapshotTests {
   private final QuestionStore questions = mock(QuestionStore.class);
   private final QuestionRevisionStore revisions = mock(QuestionRevisionStore.class);
   private final RbacStore rbac = mock(RbacStore.class);
+  private final AssessmentAuthorizationFixture assessmentAccess =
+      new AssessmentAuthorizationFixture();
   private final QuestionSnapshotService service =
-      new QuestionSnapshotService(questions, revisions, rbac);
+      new QuestionSnapshotService(questions, revisions, rbac, assessmentAccess);
   private final TenantContext tenant =
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test");
   private final UUID id = UUID.randomUUID();
@@ -76,7 +78,8 @@ class QuestionSnapshotTests {
             () ->
                 service.publish(
                     tenant,
-                    context(UUID.randomUUID(), Set.of(AssessmentSnapshotPermission.PUBLISH)),
+                    (context(UUID.randomUUID(), Set.of(AssessmentSnapshotPermission.PUBLISH)))
+                        .assessmentId(),
                     id,
                     1))
         .isInstanceOf(QuestionNotReadyException.class);
@@ -86,7 +89,8 @@ class QuestionSnapshotTests {
             () ->
                 service.publish(
                     tenant,
-                    context(UUID.randomUUID(), Set.of(AssessmentSnapshotPermission.PUBLISH)),
+                    (context(UUID.randomUUID(), Set.of(AssessmentSnapshotPermission.PUBLISH)))
+                        .assessmentId(),
                     id,
                     2))
         .isInstanceOf(QuestionVersionConflictException.class);
@@ -98,7 +102,8 @@ class QuestionSnapshotTests {
             service
                 .publish(
                     tenant,
-                    context(assessment, Set.of(AssessmentSnapshotPermission.PUBLISH)),
+                    (context(assessment, Set.of(AssessmentSnapshotPermission.PUBLISH)))
+                        .assessmentId(),
                     id,
                     1)
                 .version())
@@ -115,7 +120,8 @@ class QuestionSnapshotTests {
             () ->
                 service.publish(
                     tenant,
-                    context(UUID.randomUUID(), Set.of(AssessmentSnapshotPermission.PUBLISH)),
+                    (context(UUID.randomUUID(), Set.of(AssessmentSnapshotPermission.PUBLISH)))
+                        .assessmentId(),
                     id,
                     1))
         .isInstanceOf(InvalidQuestionAnswerException.class);
@@ -130,11 +136,12 @@ class QuestionSnapshotTests {
             () ->
                 service.publish(
                     tenant,
-                    context(UUID.randomUUID(), Set.of(AssessmentSnapshotPermission.PUBLISH)),
+                    (context(UUID.randomUUID(), Set.of(AssessmentSnapshotPermission.PUBLISH)))
+                        .assessmentId(),
                     id,
                     1))
         .isInstanceOf(QuestionAccessDeniedException.class);
-    assertThatThrownBy(() -> service.recordAttempt(context(UUID.randomUUID(), Set.of()), id))
+    assertThatThrownBy(() -> recordAttemptWithReference(context(UUID.randomUUID(), Set.of()), id))
         .isInstanceOf(QuestionAccessDeniedException.class);
     verifyNoInteractions(questions, revisions);
   }
@@ -148,9 +155,8 @@ class QuestionSnapshotTests {
     verifyNoInteractions(revisions);
   }
 
-  private AuthorizedAssessmentContext context(
-      UUID assessment, Set<AssessmentSnapshotPermission> permissions) {
-    return new AuthorizedAssessmentContext(
+  private Reference context(UUID assessment, Set<AssessmentSnapshotPermission> permissions) {
+    return assessmentAccess.grant(
         tenant.tenantId(), assessment, tenant.accountId(), UUID.randomUUID(), permissions);
   }
 
@@ -159,25 +165,36 @@ class QuestionSnapshotTests {
     UUID assessment = UUID.randomUUID();
     when(revisions.published(tenant.tenantId(), assessment, id))
         .thenReturn(Optional.of(question(QuestionLifecycle.READY)));
-    AuthorizedAssessmentContext student =
+    Reference student =
         context(assessment, Set.of(AssessmentSnapshotPermission.CONTENT_FOR_ATTEMPT));
     String content =
-        JsonMapper.builder().build().writeValueAsString(service.contentForAttempt(student, id));
+        JsonMapper.builder()
+            .build()
+            .writeValueAsString(
+                service.contentForAttempt(
+                    student.tenant(), student.assessmentId(), student.attemptId(), id));
     assertThat(content)
         .doesNotContain(
             "correct", "gradingGuide", "shortAnswer\"", "Hướng dẫn", "authorId", "source");
-    assertThatThrownBy(() -> service.usageForAssessment(student, id, 0, 20))
+    assertThatThrownBy(
+            () -> service.usageForAssessment(student.tenant(), student.assessmentId(), id, 0, 20))
         .isInstanceOf(QuestionAccessDeniedException.class);
-    assertThatThrownBy(() -> service.gradingKey(student, id))
+    assertThatThrownBy(
+            () ->
+                service.contentForAttempt(
+                    student.tenant(), student.assessmentId(), UUID.randomUUID(), id))
         .isInstanceOf(QuestionAccessDeniedException.class);
-    AuthorizedAssessmentContext grader =
-        new AuthorizedAssessmentContext(
+    assertThatThrownBy(() -> service.gradingKey(student.tenant(), student.assessmentId(), id))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    Reference grader =
+        assessmentAccess.grant(
             tenant.tenantId(),
             assessment,
             UUID.randomUUID(),
             null,
             Set.of(AssessmentSnapshotPermission.GRADING_KEY));
-    assertThat(service.gradingKey(grader, id).gradingGuide()).isEqualTo("Hướng dẫn");
+    assertThat(service.gradingKey(grader.tenant(), grader.assessmentId(), id).gradingGuide())
+        .isEqualTo("Hướng dẫn");
     verifyNoInteractions(rbac, questions);
   }
 
@@ -230,30 +247,37 @@ class QuestionSnapshotTests {
 
   @Test
   void mismatchedPublicationContextIsRejectedBeforeBankAccess() {
-    AuthorizedAssessmentContext foreign =
-        new AuthorizedAssessmentContext(
+    Reference foreign =
+        assessmentAccess.grant(
             UUID.randomUUID(),
             UUID.randomUUID(),
             tenant.accountId(),
             null,
             Set.of(AssessmentSnapshotPermission.PUBLISH));
-    assertThatThrownBy(() -> service.publish(tenant, foreign, id, 1))
+    assertThatThrownBy(() -> service.publish(tenant, (foreign).assessmentId(), id, 1))
         .isInstanceOf(QuestionAccessDeniedException.class);
     verifyNoInteractions(rbac, questions, revisions);
   }
 
   @Test
   void attemptRecordingRequiresExplicitGrantAndBoundAttempt() {
-    AuthorizedAssessmentContext missingAttempt =
-        new AuthorizedAssessmentContext(
+    Reference missingAttempt =
+        assessmentAccess.grant(
             tenant.tenantId(),
             UUID.randomUUID(),
             tenant.accountId(),
             null,
             Set.of(AssessmentSnapshotPermission.RECORD_ATTEMPT));
-    assertThatThrownBy(() -> service.recordAttempt(missingAttempt, id))
+    assertThatThrownBy(
+            () ->
+                service.recordAttempt(
+                    missingAttempt.tenant(),
+                    missingAttempt.assessmentId(),
+                    missingAttempt.attemptId(),
+                    id))
         .isInstanceOf(QuestionAccessDeniedException.class);
-    assertThatThrownBy(() -> service.contentForAttempt(context(UUID.randomUUID(), Set.of()), id))
+    assertThatThrownBy(
+            () -> contentForAttemptWithReference(context(UUID.randomUUID(), Set.of()), id))
         .isInstanceOf(QuestionAccessDeniedException.class);
     verifyNoInteractions(revisions);
   }
@@ -281,5 +305,16 @@ class QuestionSnapshotTests {
     assertThatThrownBy(() -> service.revision(peer, id, 1))
         .isInstanceOf(QuestionNotFoundException.class);
     verifyNoInteractions(revisions);
+  }
+
+  private void recordAttemptWithReference(Reference reference, UUID questionId) {
+    service.recordAttempt(
+        reference.tenant(), reference.assessmentId(), reference.attemptId(), questionId);
+  }
+
+  private AttemptQuestionContent contentForAttemptWithReference(
+      Reference reference, UUID questionId) {
+    return service.contentForAttempt(
+        reference.tenant(), reference.assessmentId(), reference.attemptId(), questionId);
   }
 }

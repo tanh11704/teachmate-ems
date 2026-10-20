@@ -2308,7 +2308,7 @@ components:
     QuestionRevision:
       type: object
       additionalProperties: false
-      description: Full immutable question domain snapshot including answers, grading guide and provenance; excludes mutable aggregate statistics.
+      description: Stable immutable question revision API view including answers, grading guide and provenance; separate from domain and versioned storage documents, excludes mutable aggregate statistics.
       required:
         [id, workspaceId, authorId, content, type, version, lifecycle, answerItems, concepts]
       properties:

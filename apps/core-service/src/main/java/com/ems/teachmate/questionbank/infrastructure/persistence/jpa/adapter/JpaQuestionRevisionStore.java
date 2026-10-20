@@ -7,6 +7,7 @@ import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictEx
 import com.ems.teachmate.questionbank.domain.model.Question;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.*;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.*;
+import com.ems.teachmate.questionbank.infrastructure.persistence.snapshot.QuestionSnapshotCodec;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +15,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
-import tools.jackson.databind.ObjectMapper;
 
 @Repository
 @RequiredArgsConstructor
@@ -22,7 +22,7 @@ class JpaQuestionRevisionStore implements QuestionRevisionStore {
   private final JpaQuestionRevisionRepository revisions;
   private final JpaQuestionPublicationRepository publications;
   private final JpaQuestionAttemptUsageRepository usages;
-  private final ObjectMapper json;
+  private final QuestionSnapshotCodec snapshots;
 
   @Override
   public boolean hasAttemptHistory(UUID workspaceId, UUID questionId) {
@@ -86,14 +86,14 @@ class JpaQuestionRevisionStore implements QuestionRevisionStore {
     revision.setWorkspaceId(question.workspaceId());
     revision.setQuestionId(question.id());
     revision.setVersion(question.version());
-    revision.setSnapshot(json.writeValueAsString(question));
+    revision.setSnapshot(snapshots.encode(question));
     revisions.saveAndFlush(revision);
   }
 
   public Optional<Question> find(UUID workspaceId, UUID questionId, int version) {
     return revisions
         .findById(new QuestionRevisionEntity.Key(workspaceId, questionId, version))
-        .map(entity -> json.readValue(entity.getSnapshot(), Question.class));
+        .map(entity -> snapshots.decode(entity.getSnapshot()));
   }
 
   public Optional<Question> published(UUID workspaceId, UUID assessmentId, UUID questionId) {

@@ -35,7 +35,7 @@ class JpaQuestionStore implements QuestionStore {
 
   @Override
   public void delete(Question question) {
-    repository.delete(mapper.toEntity(question));
+    repository.deleteById(question.id());
     repository.flush();
   }
 

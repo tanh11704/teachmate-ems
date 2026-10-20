@@ -47,6 +47,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   private final QuestionDifficultyPolicyV1 difficultyPolicy;
   private final QuestionAuditStore audit;
   private final QuestionRevisionStore revisions;
+  private final QuestionHistoryRecorder history;
 
   public QuestionMetadataService(
       QuestionStore questions,
@@ -55,7 +56,8 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
       QuestionStatisticsStore statistics,
       QuestionDifficultyPolicyV1 difficultyPolicy,
       QuestionAuditStore audit,
-      QuestionRevisionStore revisions) {
+      QuestionRevisionStore revisions,
+      QuestionHistoryRecorder history) {
     this.questions = questions;
     this.accounts = accounts;
     this.rbac = rbac;
@@ -63,6 +65,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     this.difficultyPolicy = difficultyPolicy;
     this.audit = audit;
     this.revisions = revisions;
+    this.history = history;
   }
 
   @Override
@@ -80,6 +83,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
       throw new PublishedQuestionDeletionException();
     if (revisions.hasAttemptHistory(tenant.tenantId(), questionId))
       throw new QuestionHasAttemptHistoryException();
+    history.deleted(question, tenant);
     questions.delete(question);
   }
 
@@ -117,8 +121,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
             now,
             now);
     Question saved = questions.save(question);
-    revisions.append(saved);
-    audit.append(saved, command.tenant().accountId(), "CREATED");
+    history.created(saved, command.tenant());
     return view(saved);
   }
 
@@ -161,8 +164,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
                 command.sourcePage(),
                 normalizeConcepts(command.concepts()),
                 Clock.systemUTC().instant()));
-    revisions.append(saved);
-    audit.append(saved, command.tenant().accountId(), "UPDATED");
+    history.updated(saved, command.tenant());
     return view(saved);
   }
 
