@@ -4,6 +4,7 @@ import {
   createQuestion,
   deleteQuestion,
   getQuestionAudit,
+  getQuestion,
   getQuestionRevision,
   loadQuestionImage,
   searchQuestions,
@@ -78,6 +79,15 @@ describe("question metadata API", () => {
       "http://localhost:8080/api/v1/questions/question-1/audit",
       { headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" } },
     );
+  });
+  it("reloads the authoritative question with authentication and tenant context", async () => {
+    const fetchMock = successfulFetch(question);
+    await expect(
+      getQuestion("http://localhost:8080", session, "workspace-1", question.id),
+    ).resolves.toEqual(question);
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/questions/question-1", {
+      headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" },
+    });
   });
   it("searches with metadata filters in the active tenant", async () => {
     const page = {

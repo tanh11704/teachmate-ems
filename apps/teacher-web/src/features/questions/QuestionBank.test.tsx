@@ -1,0 +1,557 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@teachmate/api-client";
+import type { LoginSession } from "@teachmate/auth";
+import { QuestionBank } from "./QuestionBank";
+import * as api from "./api";
+import { questionInput } from "./questionForm";
+
+const context = vi.hoisted(() => ({
+  session: {
+    accessToken: "test-token",
+    expiresAt: "2099-01-01T00:00:00Z",
+    user: { id: "author-1", email: "teacher@example.test", avatarUrl: "", memberships: [] },
+  } satisfies LoginSession,
+  workspace: { workspaceId: "workspace-1", workspaceName: "Lớp thử nghiệm" },
+  canAuthor: true,
+}));
+vi.mock("@teachmate/auth/react", () => ({
+  useAuthSession: () => ({ session: context.session }),
+  useActiveWorkspace: () => ({ activeWorkspace: context.workspace }),
+  hasPermission: () => context.canAuthor,
+}));
+vi.mock("./api", async (importOriginal) => ({
+  ...(await importOriginal<typeof api>()),
+  searchQuestions: vi.fn(),
+  getQuestion: vi.fn(),
+  createQuestion: vi.fn(),
+  updateQuestion: vi.fn(),
+  getQuestionAudit: vi.fn(),
+  getQuestionRevision: vi.fn(),
+  deleteQuestion: vi.fn(),
+}));
+const question: api.Question = {
+  id: "question-1",
+  workspaceId: "workspace-1",
+  authorId: "author-1",
+  authorEmail: "teacher@example.test",
+  content: "Nội dung ban đầu",
+  type: "MULTIPLE_CHOICE",
+  answerItems: ["A", "B", "C", "D"].map((itemKey, i) => ({
+    itemKey: itemKey as api.AnswerItem["itemKey"],
+    content: `Phương án ${itemKey}`,
+    correct: i === 0,
+  })),
+  shortAnswer: null,
+  shortAnswerMaxLength: null,
+  gradingGuide: null,
+  subject: "Toán",
+  expectedTimeSeconds: 60,
+  cognitiveLevel: "THONG_HIEU",
+  lifecycle: "READY",
+  quality: "INSUFFICIENT_DATA",
+  exposure: "UNUSED",
+  visibility: "PRIVATE",
+  source: null,
+  sourceDocument: null,
+  sourceVersion: null,
+  sourceExam: null,
+  importBatch: null,
+  sourcePage: null,
+  version: 1,
+  concepts: [],
+  statistics: {
+    sampleSize: 0,
+    correctCount: 0,
+    correctRate: null,
+    difficultyIndex: null,
+    difficulty: "INSUFFICIENT_DATA",
+    updatedAt: null,
+  },
+  createdAt: "2026-10-19T00:00:00Z",
+  updatedAt: "2026-10-19T00:00:00Z",
+};
+const latest = { ...question, version: 2, content: "Nội dung từ tab khác", subject: "Vật lý" };
+const conflict = () =>
+  new ApiError(409, { code: "QUESTION_VERSION_CONFLICT", detail: "Phiên bản đã thay đổi." });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  context.canAuthor = true;
+  window.history.replaceState(null, "", "/questions");
+  vi.mocked(api.searchQuestions).mockResolvedValue({
+    items: [question],
+    page: 0,
+    size: 20,
+    totalItems: 1,
+    totalPages: 1,
+    hasNext: false,
+  });
+  vi.mocked(api.getQuestionAudit).mockResolvedValue([]);
+  vi.mocked(api.getQuestion).mockResolvedValue(latest);
+  vi.mocked(api.updateQuestion).mockResolvedValue({ ...latest, version: 3 });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+async function detail() {
+  const user = userEvent.setup();
+  render(<QuestionBank />);
+  const card = await screen.findByRole("button", { name: /Nội dung ban đầu/ });
+  await user.click(card);
+  return { user, card };
+}
+async function editor() {
+  const result = await detail();
+  await result.user.click(screen.getByRole("button", { name: "Chỉnh sửa" }));
+  return result.user;
+}
+async function changeAndSave(user: ReturnType<typeof userEvent.setup>) {
+  const input = screen.getByRole("textbox", { name: "Nội dung soạn thảo" });
+  await user.clear(input);
+  await user.type(input, "Bản đang sửa");
+  await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+}
+
+describe("teacher question version flows", () => {
+  it("shows validation errors inside the editor and retains the draft", async () => {
+    vi.mocked(api.updateQuestion).mockRejectedValue(
+      new ApiError(422, { code: "VALIDATION_ERROR", detail: "Đáp án chưa hợp lệ." }),
+    );
+    const user = await editor();
+    await changeAndSave(user);
+    const modal = screen.getByRole("dialog");
+    expect((await within(modal).findByRole("alert")).textContent).toContain("Đáp án chưa hợp lệ");
+    expect(
+      (screen.getByRole("textbox", { name: "Nội dung soạn thảo" }) as HTMLTextAreaElement).value,
+    ).toBe("Bản đang sửa");
+  });
+  it("fetches the latest version on conflict, preserves draft and requires an explicit choice", async () => {
+    vi.mocked(api.updateQuestion).mockRejectedValueOnce(conflict());
+    const user = await editor();
+    await changeAndSave(user);
+    expect((await screen.findByRole("alert")).textContent).toContain("(v2)");
+    expect(api.getQuestion).toHaveBeenCalledWith(
+      expect.any(String),
+      context.session,
+      "workspace-1",
+      "question-1",
+    );
+    expect(
+      (screen.getByRole("button", { name: "Lưu câu hỏi" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("textbox", { name: "Nội dung soạn thảo" }) as HTMLTextAreaElement).value,
+    ).toBe("Bản đang sửa");
+    await user.click(screen.getByText("Xem khác biệt rồi sửa lại"));
+    expect(within(screen.getByRole("dialog")).getByText("Nội dung từ tab khác")).toBeTruthy();
+    expect(screen.getByText("Nội dung · Cả hai sửa")).toBeTruthy();
+    expect(screen.getByText("Môn học · Người khác sửa")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Áp dụng bản nháp lên v2" }));
+    await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+    await waitFor(() => expect(api.updateQuestion).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.updateQuestion).mock.calls[1][4]).toMatchObject({
+      content: "Bản đang sửa",
+      subject: "Vật lý",
+      expectedVersion: 2,
+    });
+  });
+  it("can discard the draft and load the latest editor values", async () => {
+    vi.mocked(api.updateQuestion).mockRejectedValueOnce(conflict());
+    const user = await editor();
+    await changeAndSave(user);
+    await user.click(await screen.findByRole("button", { name: /Tải bản mới nhất/ }));
+    expect(
+      (screen.getByRole("textbox", { name: "Nội dung soạn thảo" }) as HTMLTextAreaElement).value,
+    ).toBe(latest.content);
+    expect(
+      (
+        within(screen.getByRole("dialog")).getByRole("textbox", {
+          name: /Môn học/,
+        }) as HTMLInputElement
+      ).value,
+    ).toBe(latest.subject);
+    expect(screen.getByText(/Lưu sẽ tạo v3/)).toBeTruthy();
+  });
+  it("reopening the editor after conflict uses the refreshed version", async () => {
+    vi.mocked(api.updateQuestion).mockRejectedValueOnce(conflict());
+    const user = await editor();
+    await changeAndSave(user);
+    await screen.findByRole("button", { name: /Tải bản mới nhất/ });
+    await user.click(screen.getByRole("button", { name: "Hủy" }));
+    await user.click(screen.getByRole("button", { name: "Bỏ thay đổi" }));
+    await user.click(screen.getByRole("button", { name: "Chỉnh sửa" }));
+    expect(
+      (screen.getByRole("textbox", { name: "Nội dung soạn thảo" }) as HTMLTextAreaElement).value,
+    ).toBe(latest.content);
+    await changeAndSave(user);
+    expect(vi.mocked(api.updateQuestion).mock.calls[1][4].expectedVersion).toBe(2);
+  });
+  it("allows retrying a failed conflict refresh without losing the draft", async () => {
+    vi.mocked(api.updateQuestion).mockRejectedValueOnce(conflict());
+    vi.mocked(api.getQuestion).mockRejectedValueOnce(new ApiError(0, { code: "NETWORK_ERROR" }));
+    const user = await editor();
+    await changeAndSave(user);
+    await user.click(await screen.findByRole("button", { name: "Thử tải lại bản mới nhất" }));
+    await screen.findByRole("button", { name: /Tải bản mới nhất/ });
+    expect(
+      (screen.getByRole("textbox", { name: "Nội dung soạn thảo" }) as HTMLTextAreaElement).value,
+    ).toBe("Bản đang sửa");
+  });
+  it.each(["MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "ESSAY"] as const)(
+    "does not send an update for an unchanged %s form",
+    async (type) => {
+      const typedQuestion = {
+        ...question,
+        type,
+        answerItems: type === "SHORT_ANSWER" || type === "ESSAY" ? [] : question.answerItems,
+        shortAnswer: type === "SHORT_ANSWER" ? "1,5" : null,
+        shortAnswerMaxLength: type === "SHORT_ANSWER" ? 4 : null,
+        gradingGuide: type === "ESSAY" ? "Hướng dẫn chấm" : null,
+      };
+      vi.mocked(api.searchQuestions).mockResolvedValue({
+        items: [typedQuestion],
+        page: 0,
+        size: 20,
+        totalItems: 1,
+        totalPages: 1,
+        hasNext: false,
+      });
+      const user = await editor();
+      expect(screen.getByText(/Lưu sẽ tạo v2.*Đề đã phát hành/)).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+      expect(api.updateQuestion).not.toHaveBeenCalled();
+      expect(within(screen.getByRole("dialog")).getByText(/Không có thay đổi/)).toBeTruthy();
+    },
+  );
+  it.each([
+    [404, "Phiên bản này không khả dụng với bạn."],
+    [0, "Không thể kết nối, vui lòng thử lại."],
+  ])("shows a specific revision error for status %s", async (status, message) => {
+    vi.mocked(api.getQuestionAudit).mockResolvedValue([
+      {
+        ...questionInput(question),
+        actorId: "author-1",
+        action: "CREATED",
+        version: 1,
+        occurredAt: question.createdAt,
+      } as api.QuestionAuditEntry,
+    ]);
+    vi.mocked(api.getQuestionRevision).mockRejectedValue(new ApiError(status, {}));
+    const { user } = await detail();
+    await user.click(await screen.findByRole("button", { name: "Xem v1" }));
+    expect(await screen.findByText(message)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Xem v1" }));
+    await waitFor(() => expect(api.getQuestionRevision).toHaveBeenCalledTimes(2));
+  });
+  it("renders the selected revision inline with Markdown, LaTeX and metadata", async () => {
+    vi.mocked(api.getQuestionAudit).mockResolvedValue([
+      {
+        ...questionInput(question),
+        actorId: "author-1",
+        action: "CREATED",
+        version: 1,
+        occurredAt: question.createdAt,
+      } as api.QuestionAuditEntry,
+    ]);
+    vi.mocked(api.getQuestionRevision).mockResolvedValue({
+      ...question,
+      answerItems: [{ itemKey: "A", content: "**Công thức** $x^2$", correct: true }],
+    });
+    const { user } = await detail();
+    const button = await screen.findByRole("button", { name: "Xem v1" });
+    await user.click(button);
+    const revision = await screen.findByRole("region", { name: "Nội dung phiên bản v1" });
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(button.closest("li")?.contains(revision)).toBe(true);
+    expect(revision.querySelector("strong")?.textContent).toBe("A.");
+    expect(revision.querySelector(".katex")).toBeTruthy();
+    expect(within(revision).getByText("Công thức").tagName).toBe("STRONG");
+    expect(within(revision).getByText(/Trắc nghiệm nhiều lựa chọn.*Sẵn sàng/)).toBeTruthy();
+    expect(within(revision).getByText("Đáp án đúng")).toBeTruthy();
+    expect(within(revision).queryByText("Sai")).toBeNull();
+    await user.click(button);
+    expect(screen.queryByRole("region", { name: "Nội dung phiên bản v1" })).toBeNull();
+    expect(api.getQuestionRevision).toHaveBeenCalledTimes(1);
+  });
+  it("offers archive after blocked deletion and archives fresh content with its version", async () => {
+    vi.mocked(api.deleteQuestion).mockRejectedValue(
+      new ApiError(409, { code: "QUESTION_ALREADY_PUBLISHED", detail: "Hãy lưu trữ câu hỏi." }),
+    );
+    const { user } = await detail();
+    await user.click(screen.getByRole("button", { name: "Xoá câu hỏi" }));
+    await user.click(screen.getByRole("button", { name: "Xác nhận xoá" }));
+    await user.click(await screen.findByRole("button", { name: "Lưu trữ câu hỏi" }));
+    await waitFor(() => expect(api.updateQuestion).toHaveBeenCalled());
+    expect(vi.mocked(api.updateQuestion).mock.calls[0][4]).toMatchObject({
+      content: latest.content,
+      subject: latest.subject,
+      expectedVersion: 2,
+      lifecycle: "ARCHIVED",
+    });
+    expect(await within(screen.getByRole("dialog")).findByText("Đã lưu trữ câu hỏi.")).toBeTruthy();
+  });
+  it("keeps an archive conflict visible and lets the teacher retry against a fresh version", async () => {
+    vi.mocked(api.deleteQuestion).mockRejectedValue(
+      new ApiError(409, { code: "QUESTION_ALREADY_PUBLISHED", detail: "Hãy lưu trữ câu hỏi." }),
+    );
+    vi.mocked(api.updateQuestion).mockRejectedValueOnce(conflict());
+    const { user } = await detail();
+    await user.click(screen.getByRole("button", { name: "Xoá câu hỏi" }));
+    await user.click(screen.getByRole("button", { name: "Xác nhận xoá" }));
+    await user.click(await screen.findByRole("button", { name: "Lưu trữ câu hỏi" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Phiên bản đã thay đổi.");
+    expect(screen.queryByText("Đã lưu trữ câu hỏi.")).toBeNull();
+    vi.mocked(api.getQuestion).mockResolvedValue({ ...latest, version: 3 });
+    await user.click(screen.getByRole("button", { name: "Lưu trữ câu hỏi" }));
+    await waitFor(() => expect(api.updateQuestion).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.updateQuestion).mock.calls[1][4].expectedVersion).toBe(3);
+  });
+  it("shows a revoked permission error within the editor", async () => {
+    vi.mocked(api.updateQuestion).mockRejectedValue(
+      new ApiError(403, { code: "ACCESS_DENIED", detail: "Bạn không có quyền chỉnh sửa câu hỏi." }),
+    );
+    const user = await editor();
+    await changeAndSave(user);
+    expect(
+      await within(screen.getByRole("dialog")).findByText(
+        /Câu hỏi đã bị xoá hoặc bạn không còn quyền/,
+      ),
+    ).toBeTruthy();
+  });
+  it("announces successful deletion", async () => {
+    vi.mocked(api.deleteQuestion).mockResolvedValue();
+    const { user } = await detail();
+    await user.click(screen.getByRole("button", { name: "Xoá câu hỏi" }));
+    await user.click(screen.getByRole("button", { name: "Xác nhận xoá" }));
+    expect(await screen.findByText("Đã xoá câu hỏi.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("focuses the modal, traps Tab and restores focus when closing", async () => {
+    const { user, card } = await detail();
+    const modal = screen.getByRole("dialog");
+    const close = within(modal).getByRole("button", { name: "Đóng chi tiết câu hỏi" });
+    expect(document.activeElement).toBe(close);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(within(modal).getByRole("button", { name: "Xoá câu hỏi" }));
+    await user.tab();
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.activeElement).toBe(card);
+  });
+
+  it("shows save success inside the detail dialog and clears it on the next edit", async () => {
+    const user = await editor();
+    await changeAndSave(user);
+    const dialog = screen.getByRole("dialog");
+    expect(await within(dialog).findByText("Đã lưu câu hỏi v3.")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Chỉnh sửa" }));
+    expect(screen.queryByText("Đã lưu câu hỏi v3.")).toBeNull();
+  });
+  it("expires a no-op notice after a few seconds inside the dialog", async () => {
+    const user = await editor();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+    expect(within(screen.getByRole("dialog")).getByText(/Không có thay đổi/)).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(screen.queryByText(/Không có thay đổi/)).toBeNull();
+  });
+  it("keeps another teacher's subject when applying a local answer change", async () => {
+    vi.mocked(api.updateQuestion).mockRejectedValueOnce(conflict());
+    const user = await editor();
+    await user.click(screen.getAllByRole("radio", { name: "Đúng" })[1]);
+    await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+    await user.click(await screen.findByText("Xem khác biệt rồi sửa lại"));
+    expect(screen.getByText("Môn học · Người khác sửa")).toBeTruthy();
+    expect(screen.getByText("Loại câu hỏi và đáp án · Bạn sửa")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Áp dụng bản nháp lên v2" }));
+    await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+    await waitFor(() => expect(api.updateQuestion).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.updateQuestion).mock.calls[1][4]).toMatchObject({
+      content: latest.content,
+      subject: latest.subject,
+      expectedVersion: 2,
+    });
+    expect(vi.mocked(api.updateQuestion).mock.calls[1][4].answerItems[1].correct).toBe(true);
+  });
+  it("keeps type and grading configuration together when both teachers change the answer configuration", async () => {
+    vi.mocked(api.updateQuestion).mockRejectedValueOnce(conflict());
+    vi.mocked(api.getQuestion).mockResolvedValue({
+      ...latest,
+      type: "ESSAY",
+      answerItems: [],
+      gradingGuide: "Rubric của người khác",
+    });
+    const user = await editor();
+    await user.click(screen.getAllByRole("radio", { name: "Đúng" })[1]);
+    await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+    await user.click(await screen.findByText("Xem khác biệt rồi sửa lại"));
+    expect(screen.getByText("Loại câu hỏi và đáp án · Cả hai sửa")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Áp dụng bản nháp lên v2" }));
+    await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+    await waitFor(() => expect(api.updateQuestion).toHaveBeenCalledTimes(2));
+    const input = vi.mocked(api.updateQuestion).mock.calls[1][4];
+    expect(input).toMatchObject({
+      type: "MULTIPLE_CHOICE",
+      gradingGuide: null,
+      shortAnswer: null,
+      shortAnswerMaxLength: null,
+      subject: latest.subject,
+      expectedVersion: 2,
+    });
+    expect(input.answerItems[1].correct).toBe(true);
+  });
+  it.each(["escape", "backdrop", "cancel"])(
+    "asks before discarding a dirty draft through %s",
+    async (action) => {
+      const user = await editor();
+      await user.type(screen.getByRole("textbox", { name: "Nội dung soạn thảo" }), " thêm");
+      if (action === "escape") await user.keyboard("{Escape}");
+      else if (action === "backdrop") await user.click(screen.getByRole("dialog"));
+      else await user.click(screen.getByRole("button", { name: "Hủy" }));
+      expect(screen.getByRole("alertdialog", { name: "Bỏ thay đổi chưa lưu?" })).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Tiếp tục sửa" }));
+      expect(
+        (screen.getByRole("textbox", { name: "Nội dung soạn thảo" }) as HTMLTextAreaElement).value,
+      ).toBe(question.content + " thêm");
+      await user.keyboard("{Escape}");
+      await user.click(screen.getByRole("button", { name: "Bỏ thay đổi" }));
+      expect(screen.queryByRole("textbox", { name: "Nội dung soạn thảo" })).toBeNull();
+    },
+  );
+  it("focuses the safe choice so Escape then Enter keeps the unsaved draft", async () => {
+    const user = await editor();
+    await user.type(screen.getByRole("textbox", { name: "Nội dung soạn thảo" }), " thêm");
+    await user.keyboard("{Escape}");
+    const prompt = screen.getByRole("alertdialog", { name: "Bỏ thay đổi chưa lưu?" });
+    expect(document.activeElement).toBe(
+      within(prompt).getByRole("button", { name: "Tiếp tục sửa" }),
+    );
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(
+      (screen.getByRole("textbox", { name: "Nội dung soạn thảo" }) as HTMLTextAreaElement).value,
+    ).toBe(question.content + " thêm");
+    expect(api.updateQuestion).not.toHaveBeenCalled();
+  });
+  it("does not ask to discard after reverting an uncontrolled metadata field", async () => {
+    const user = await editor();
+    const subject = within(screen.getByRole("dialog")).getByRole("textbox", { name: /Môn học/ });
+    await user.clear(subject);
+    await user.type(subject, "Hoá");
+    await user.clear(subject);
+    await user.type(subject, question.subject);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Nội dung soạn thảo" })).toBeNull();
+  });
+  it.each([403, 404])(
+    "preserves a copyable draft and exit when PATCH directly returns %s",
+    async (status) => {
+      vi.mocked(api.updateQuestion).mockRejectedValueOnce(
+        new ApiError(status, { code: status === 403 ? "ACCESS_DENIED" : "QUESTION_NOT_FOUND" }),
+      );
+      const user = await editor();
+      await changeAndSave(user);
+      expect(
+        await within(screen.getByRole("dialog")).findByText(
+          /Câu hỏi đã bị xoá hoặc bạn không còn quyền/,
+        ),
+      ).toBeTruthy();
+      const copy = screen.getByRole("textbox", {
+        name: "Bản nháp để sao chép",
+      }) as HTMLTextAreaElement;
+      expect(copy.value).toContain("Bản đang sửa");
+      expect(copy.value).toContain("Phương án A");
+      expect(copy.readOnly).toBe(true);
+      await user.click(copy);
+      expect(copy.selectionEnd).toBe(copy.value.length);
+      expect(api.getQuestion).not.toHaveBeenCalled();
+      expect(vi.mocked(api.updateQuestion).mock.calls[0][4].expectedVersion).toBe(1);
+      expect(
+        (screen.getByRole("button", { name: "Lưu câu hỏi" }) as HTMLButtonElement).disabled,
+      ).toBe(true);
+      expect(screen.queryByRole("button", { name: "Thử tải lại bản mới nhất" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: /Đóng editor và tải lại danh sách/ }));
+      await waitFor(() => expect(api.searchQuestions).toHaveBeenCalledTimes(2));
+      expect(api.updateQuestion).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+  it.each([403, 404])(
+    "offers a copyable draft and exit instead of retrying a terminal %s",
+    async (status) => {
+      vi.mocked(api.updateQuestion).mockRejectedValueOnce(conflict());
+      vi.mocked(api.getQuestion).mockRejectedValueOnce(new ApiError(status, {}));
+      const user = await editor();
+      await changeAndSave(user);
+      expect(await screen.findByText(/Câu hỏi đã bị xoá hoặc bạn không còn quyền/)).toBeTruthy();
+      const copy = screen.getByRole("textbox", {
+        name: "Bản nháp để sao chép",
+      }) as HTMLTextAreaElement;
+      expect(copy.value).toContain("Bản đang sửa");
+      expect(copy.value).toContain("Phương án A");
+      await user.click(copy);
+      expect(copy.selectionEnd).toBe(copy.value.length);
+      expect(screen.queryByRole("button", { name: "Thử tải lại bản mới nhất" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: /Đóng editor và tải lại danh sách/ }));
+      await waitFor(() => expect(api.searchQuestions).toHaveBeenCalledTimes(2));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+  it("keeps raw LaTeX unchanged when opening and previewing the real content editor", async () => {
+    const latexQuestion = {
+      ...question,
+      content: String.raw`Tính $\frac{1}{2}$ và \[x^2\].
+
+**Giải thích**`,
+    };
+    vi.mocked(api.searchQuestions).mockResolvedValue({
+      items: [latexQuestion],
+      page: 0,
+      size: 20,
+      totalItems: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+    const user = userEvent.setup();
+    render(<QuestionBank />);
+    const stem = await screen.findByText(
+      (_, element) => element?.tagName === "P" && Boolean(element.textContent?.startsWith("Tính ")),
+    );
+    await user.click(stem.closest("button")!);
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Chỉnh sửa" }));
+    expect(
+      (screen.getByRole("textbox", { name: "Nội dung soạn thảo" }) as HTMLTextAreaElement).value,
+    ).toBe(latexQuestion.content);
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Xem trước" }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Tiếp tục soạn" }),
+    );
+    expect(
+      (
+        within(screen.getByRole("dialog")).getByRole("textbox", {
+          name: "Nội dung soạn thảo",
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe(latexQuestion.content);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Lưu câu hỏi" }),
+    );
+    expect(api.updateQuestion).not.toHaveBeenCalled();
+    expect(within(screen.getByRole("dialog")).getByText(/Không có thay đổi/)).toBeTruthy();
+  });
+  it("hides editing and destructive actions from readers", async () => {
+    context.canAuthor = false;
+    await detail();
+    expect(screen.queryByRole("button", { name: "Chỉnh sửa" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xoá câu hỏi" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tạo câu hỏi" })).toBeNull();
+  });
+});

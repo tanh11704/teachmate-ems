@@ -98,6 +98,7 @@ export function QuestionContentEditor({ value, onChange, session, workspaceId }:
         </div>
       ) : (
         <textarea
+          aria-label="Nội dung soạn thảo"
           className="min-h-52 w-full resize-y bg-transparent px-4 py-3 outline-none"
           maxLength={10000}
           name="content"

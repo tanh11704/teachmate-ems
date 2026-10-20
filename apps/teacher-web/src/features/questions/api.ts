@@ -231,6 +231,8 @@ export type QuestionRevision = Pick<
   | "shortAnswer"
   | "shortAnswerMaxLength"
   | "gradingGuide"
+  | "lifecycle"
+  | "updatedAt"
 >;
 export function getQuestionRevision(
   baseUrl: string,
@@ -258,4 +260,15 @@ export function deleteQuestion(
     `/api/v1/questions/${questionId}?expectedVersion=${expectedVersion}`,
     { method: "DELETE", headers: headers(session, workspaceId) },
   );
+}
+
+export function getQuestion(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+): Promise<Question> {
+  return requestApi<Question>(baseUrl, `/api/v1/questions/${questionId}`, {
+    headers: headers(session, workspaceId),
+  });
 }
