@@ -7,6 +7,7 @@ import com.ems.teachmate.events.application.port.out.DomainEventPublisher;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.Consumer;
@@ -42,8 +43,8 @@ class KafkaOutboxIntegrationTests {
   static final KafkaContainer KAFKA = kafka();
 
   private static KafkaContainer kafka() {
-    KafkaContainer container =
-        new KafkaContainer(DockerImageName.parse("apache/kafka-native:4.1.0"));
+    // Match the Compose JVM image; the native 4.1.0 image segfaults on the CI runner.
+    KafkaContainer container = new KafkaContainer(DockerImageName.parse("apache/kafka:4.1.2"));
     container.start();
     return container;
   }
@@ -92,7 +93,7 @@ class KafkaOutboxIntegrationTests {
         new DefaultKafkaConsumerFactory<String, String>(
                 properties, new StringDeserializer(), new StringDeserializer())
             .createConsumer()) {
-      consumer.subscribe(java.util.List.of(TOPIC));
+      consumer.subscribe(List.of(TOPIC));
       ConsumerRecord<String, String> record =
           KafkaTestUtils.getSingleRecord(consumer, TOPIC, Duration.ofSeconds(20));
       JsonNode envelope = json.readTree(record.value());
@@ -148,7 +149,7 @@ class KafkaOutboxIntegrationTests {
         new DefaultKafkaConsumerFactory<String, String>(
                 properties, new StringDeserializer(), new StringDeserializer())
             .createConsumer()) {
-      consumer.subscribe(java.util.List.of(DEAD_LETTER_TOPIC));
+      consumer.subscribe(List.of(DEAD_LETTER_TOPIC));
       ConsumerRecord<String, String> record =
           KafkaTestUtils.getSingleRecord(consumer, DEAD_LETTER_TOPIC, Duration.ofSeconds(20));
       assertThat(record.key()).isEqualTo(tenantId.toString());
