@@ -63,6 +63,7 @@ public class ConceptService implements ConceptUseCase {
     access.requireAuthor(tenant);
     Concept concept = find(tenant, command.conceptId());
     access.activeSubject(tenant, concept.subjectId());
+    concept.requireActive();
     Instant now = clock.instant();
     Concept updated = concept;
     if (command.name() != null || command.description() != null)
@@ -78,6 +79,24 @@ public class ConceptService implements ConceptUseCase {
               nextSortOrder(tenant, command.lessonId()),
               now);
     return ConceptView.from(concepts.save(tenant, updated));
+  }
+
+  @Override
+  @Transactional
+  public ConceptView archive(TenantContext tenant, UUID conceptId) {
+    access.requireAuthor(tenant);
+    Concept concept = find(tenant, conceptId);
+    access.activeSubject(tenant, concept.subjectId());
+    return ConceptView.from(concepts.save(tenant, concept.archive(clock.instant())));
+  }
+
+  @Override
+  @Transactional
+  public ConceptView restore(TenantContext tenant, UUID conceptId) {
+    access.requireAuthor(tenant);
+    Concept concept = find(tenant, conceptId);
+    access.activeSubject(tenant, concept.subjectId());
+    return ConceptView.from(concepts.save(tenant, concept.restore(clock.instant())));
   }
 
   @Override

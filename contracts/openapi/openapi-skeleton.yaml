@@ -845,6 +845,8 @@ paths:
     patch:
       operationId: updateCurriculumConcept
       summary: Edit a concept or move it to another lesson of the same subject
+      description: Archived concepts reject every update, including an empty patch,
+        with 409 CURRICULUM_CONCEPT_ARCHIVED.
       requestBody:
         required: true
         content:
@@ -3780,6 +3782,7 @@ components:
           type: integer
           minimum: 0
           description: Display order within the lesson; ties are broken by id.
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     CreateCurriculumConceptRequest:

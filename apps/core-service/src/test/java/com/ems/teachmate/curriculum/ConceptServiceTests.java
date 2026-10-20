@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.ems.teachmate.curriculum.application.command.CreateConceptCommand;
@@ -82,6 +84,7 @@ class ConceptServiceTests {
     assertThat(created.subjectId()).isEqualTo(math.id());
     assertThat(created.sortOrder()).isEqualTo(3);
     assertThat(created.description()).isNull();
+    assertThat(created.status()).isEqualTo("ACTIVE");
     assertThatThrownBy(
             () -> service.create(new CreateConceptCommand(TEACHER, chapter.id(), "Tập hợp", null)))
         .isInstanceOfSatisfying(
@@ -107,13 +110,109 @@ class ConceptServiceTests {
   }
 
   @Test
+  void archivesAndRestoresConceptWithinTheActiveSubject() {
+    Concept archived = first.archive(NOW);
+    assertThat(service.archive(TEACHER, first.id()).status()).isEqualTo("ARCHIVED");
+    verify(concepts).save(TEACHER, archived);
+
+    when(concepts.findById(TEACHER, first.id())).thenReturn(Optional.of(archived));
+    assertThat(service.restore(TEACHER, first.id()).status()).isEqualTo("ACTIVE");
+    verify(concepts).save(TEACHER, first);
+  }
+
+  @Test
+  void repeatedStateChangesKeepTheExistingConceptAndTimestamp() {
+    service.restore(TEACHER, first.id());
+    verify(concepts).save(eq(TEACHER), same(first));
+
+    Concept archived =
+        Concept.create(lesson, "Đã ẩn", null, 3, author(), NOW.minusSeconds(120))
+            .archive(NOW.minusSeconds(60));
+    when(concepts.findById(TEACHER, archived.id())).thenReturn(Optional.of(archived));
+    assertThat(service.archive(TEACHER, archived.id()).updatedAt()).isEqualTo(archived.updatedAt());
+    verify(concepts).save(eq(TEACHER), same(archived));
+  }
+
+  @Test
+  void checksAuthorPermissionBeforeAnyLookupForBothStateChanges() {
+    when(rbac.hasEffectivePermission(TEACHER.accountId(), TEACHER.tenantId(), "CONTENT_AUTHOR"))
+        .thenReturn(false);
+    for (Runnable action :
+        new Runnable[] {
+          () -> service.archive(TEACHER, first.id()), () -> service.restore(TEACHER, first.id())
+        }) {
+      assertThatThrownBy(action::run).isInstanceOf(CurriculumAccessDeniedException.class);
+    }
+    verifyNoInteractions(concepts, subjects, topics);
+  }
+
+  @Test
+  void hidesConceptsFromOtherWorkspacesForBothStateChanges() {
+    TenantContext other =
+        new TenantContext(UUID.randomUUID(), TEACHER.accountId(), "other-workspace");
+    when(rbac.hasEffectivePermission(other.accountId(), other.tenantId(), "CONTENT_AUTHOR"))
+        .thenReturn(true);
+    when(concepts.findById(other, first.id())).thenReturn(Optional.empty());
+    for (Runnable action :
+        new Runnable[] {
+          () -> service.archive(other, first.id()), () -> service.restore(other, first.id())
+        }) {
+      assertThatThrownBy(action::run).isInstanceOf(CurriculumNotFoundException.class);
+    }
+    verifyNoInteractions(subjects, topics);
+    verify(concepts, never()).save(any(), any());
+  }
+
+  @Test
+  void archivedSubjectBlocksBothStateChangesIncludingAnActiveRestore() {
+    when(subjects.findById(TEACHER, math.id())).thenReturn(Optional.of(math.archive(NOW)));
+    assertConflict(
+        () -> service.archive(TEACHER, first.id()), CurriculumErrorCode.SUBJECT_ARCHIVED);
+    assertConflict(
+        () -> service.restore(TEACHER, first.id()), CurriculumErrorCode.SUBJECT_ARCHIVED);
+    verify(concepts, never()).save(any(), any());
+  }
+
+  @Test
+  void propagatesTheDuplicateNameErrorWhenRestoringAConcept() {
+    Concept archived = first.archive(NOW);
+    when(concepts.findById(TEACHER, first.id())).thenReturn(Optional.of(archived));
+    when(concepts.save(TEACHER, first))
+        .thenThrow(new InvalidCurriculumDataException(CurriculumErrorCode.NAME_DUPLICATE, "/name"));
+    assertThatThrownBy(() -> service.restore(TEACHER, first.id()))
+        .isInstanceOfSatisfying(
+            InvalidCurriculumDataException.class,
+            exception ->
+                assertThat(exception.errorCode()).isEqualTo(CurriculumErrorCode.NAME_DUPLICATE));
+  }
+
+  @Test
+  void rejectsEveryUpdateOfAnArchivedConceptBeforeSavingOrLookingUpTheTargetLesson() {
+    when(concepts.findById(TEACHER, first.id())).thenReturn(Optional.of(first.archive(NOW)));
+    for (UpdateConceptCommand command :
+        List.of(
+            new UpdateConceptCommand(TEACHER, first.id(), "Tên mới", null, null),
+            new UpdateConceptCommand(TEACHER, first.id(), null, "Mô tả mới", null),
+            new UpdateConceptCommand(TEACHER, first.id(), null, null, otherLesson.id()),
+            new UpdateConceptCommand(TEACHER, first.id(), null, null, null),
+            new UpdateConceptCommand(TEACHER, first.id(), null, null, lesson.id()))) {
+      assertConflict(() -> service.update(command), CurriculumErrorCode.CONCEPT_ARCHIVED);
+    }
+    verifyNoInteractions(topics);
+    verify(concepts, never()).save(any(), any());
+  }
+
+  @Test
   void reordersOnlyWithEveryConceptOfTheLessonListedOnce() {
+    when(concepts.findByLesson(TEACHER, lesson.id()))
+        .thenReturn(List.of(first.archive(NOW), second));
     List<ConceptView> reordered =
         service.reorder(
             new ReorderConceptsCommand(TEACHER, lesson.id(), List.of(second.id(), first.id())));
 
     assertThat(reordered).extracting(ConceptView::name).containsExactly("Phủ định", "Mệnh đề");
     assertThat(reordered).extracting(ConceptView::sortOrder).containsExactly(0, 1);
+    assertThat(reordered).extracting(ConceptView::status).containsExactly("ACTIVE", "ARCHIVED");
     assertThatThrownBy(
             () ->
                 service.reorder(
@@ -142,6 +241,13 @@ class ConceptServiceTests {
             () -> service.create(new CreateConceptCommand(TEACHER, lesson.id(), "Tập hợp", null)))
         .isInstanceOf(CurriculumConflictException.class);
     verify(concepts, never()).create(any(), any());
+  }
+
+  private static void assertConflict(Runnable action, CurriculumErrorCode code) {
+    assertThatThrownBy(action::run)
+        .isInstanceOfSatisfying(
+            CurriculumConflictException.class,
+            exception -> assertThat(exception.errorCode()).isEqualTo(code));
   }
 
   private static UUID author() {

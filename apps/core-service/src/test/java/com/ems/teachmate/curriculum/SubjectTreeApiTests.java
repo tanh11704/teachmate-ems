@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -19,6 +20,10 @@ class SubjectTreeApiTests extends CurriculumApiTestSupport {
     String lessonB = createTopic(teacher, subject, first, "Bài B");
     String conceptX = createConcept(teacher, lessonA, "Concept X");
     String conceptY = createConcept(teacher, lessonA, "Concept Y");
+    jdbc.update(
+        "UPDATE curriculum.concepts SET status = 'ARCHIVED' WHERE id = ? AND workspace_id = ?",
+        UUID.fromString(conceptY),
+        teacher.workspaceId());
 
     reorder(
         teacher,
@@ -45,6 +50,10 @@ class SubjectTreeApiTests extends CurriculumApiTestSupport {
     assertThat(names(lessons)).containsExactly("Bài B", "Bài A");
     assertThat(lessons.get(0).path("concepts")).isEmpty();
     assertThat(names(lessons.get(1).path("concepts"))).containsExactly("Concept Y", "Concept X");
+    assertThat(lessons.get(1).path("concepts").get(0).path("status").asString())
+        .isEqualTo("ARCHIVED");
+    assertThat(lessons.get(1).path("concepts").get(1).path("status").asString())
+        .isEqualTo("ACTIVE");
   }
 
   @Test

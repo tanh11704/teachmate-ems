@@ -2,12 +2,17 @@ package com.ems.teachmate.curriculum;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ems.teachmate.curriculum.application.port.in.ConceptUseCase;
+import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 class ConceptApiTests extends CurriculumApiTestSupport {
+  @Autowired ConceptUseCase concepts;
+
   @Test
   void teacherManagesConceptsOfALesson() throws Exception {
     Account teacher = register("TEACHING");
@@ -19,6 +24,7 @@ class ConceptApiTests extends CurriculumApiTestSupport {
     HttpResponse<String> created = postConcept(teacher, lesson, "Mệnh đề", "Câu khẳng định");
     assertThat(created.statusCode()).isEqualTo(201);
     assertThat(data(created).path("lessonId").asString()).isEqualTo(lesson);
+    assertThat(data(created).path("status").asString()).isEqualTo("ACTIVE");
     String first = data(created).path("id").asString();
     String second = createConcept(teacher, lesson, "Phủ định");
 
@@ -43,11 +49,37 @@ class ConceptApiTests extends CurriculumApiTestSupport {
             null);
     assertThat(updated.statusCode()).isEqualTo(200);
     assertThat(data(updated).path("description").isNull()).isTrue();
+    assertThat(data(updated).path("status").asString()).isEqualTo("ACTIVE");
     assertThat(conceptNames(otherLesson)).containsExactly("Mệnh đề toán học");
 
     assertThat(send("DELETE", API + "/concepts/" + second, null, teacher, null).statusCode())
         .isEqualTo(204);
     assertThat(conceptNames(lesson)).isEmpty();
+  }
+
+  @Test
+  void rejectsUpdatesOfArchivedConceptsIncludingEmptyPatches() throws Exception {
+    Account teacher = register("TEACHING");
+    String subject = createSubject(teacher, "Toán");
+    String chapter = createTopic(teacher, subject, null, "Chương 1");
+    String lesson = createTopic(teacher, subject, chapter, "Bài 1");
+    String concept = createConcept(teacher, lesson, "Mệnh đề");
+    TenantContext tenant =
+        new TenantContext(teacher.workspaceId(), teacher.accountId(), "archived-concept-test");
+    assertThat(concepts.archive(tenant, UUID.fromString(concept)).status()).isEqualTo("ARCHIVED");
+
+    for (String body :
+        List.of("{}", "{\"lessonId\":\"" + lesson + "\"}", "{\"name\":\"Tên mới\"}")) {
+      assertProblem(
+          send("PATCH", API + "/concepts/" + concept, body, teacher, null),
+          409,
+          "CURRICULUM_CONCEPT_ARCHIVED");
+    }
+    assertThat(concepts.restore(tenant, UUID.fromString(concept)).status()).isEqualTo("ACTIVE");
+    HttpResponse<String> restored =
+        send("PATCH", API + "/concepts/" + concept, "{}", teacher, null);
+    assertThat(restored.statusCode()).isEqualTo(200);
+    assertThat(data(restored).path("status").asString()).isEqualTo("ACTIVE");
   }
 
   @Test

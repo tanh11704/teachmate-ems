@@ -11,6 +11,7 @@ public record ConceptView(
     String name,
     String description,
     int sortOrder,
+    String status,
     Instant createdAt,
     Instant updatedAt) {
   public static ConceptView from(Concept concept) {
@@ -21,6 +22,7 @@ public record ConceptView(
         concept.name(),
         concept.description(),
         concept.sortOrder(),
+        concept.status().name(),
         concept.createdAt(),
         concept.updatedAt());
   }

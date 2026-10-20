@@ -1,7 +1,10 @@
 package com.ems.teachmate.curriculum.infrastructure.persistence.jpa.entity;
 
+import com.ems.teachmate.curriculum.domain.model.ConceptStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -35,6 +38,10 @@ public class ConceptEntity {
 
   @Column(name = "sort_order", nullable = false)
   private int sortOrder;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 16)
+  private ConceptStatus status;
 
   @Column(name = "created_by", nullable = false)
   private UUID createdBy;

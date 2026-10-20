@@ -1,5 +1,6 @@
 package com.ems.teachmate.curriculum.domain.model;
 
+import com.ems.teachmate.curriculum.domain.exception.CurriculumConflictException;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumErrorCode;
 import com.ems.teachmate.curriculum.domain.exception.InvalidCurriculumDataException;
 import java.time.Instant;
@@ -15,6 +16,7 @@ public record Concept(
     String name,
     String description,
     int sortOrder,
+    ConceptStatus status,
     UUID createdBy,
     Instant createdAt,
     Instant updatedAt) {
@@ -23,6 +25,7 @@ public record Concept(
     Objects.requireNonNull(workspaceId);
     Objects.requireNonNull(subjectId);
     Objects.requireNonNull(topicId);
+    Objects.requireNonNull(status);
     Objects.requireNonNull(createdBy);
     name =
         CurriculumText.required(
@@ -44,12 +47,14 @@ public record Concept(
         name,
         description,
         sortOrder,
+        ConceptStatus.ACTIVE,
         createdBy,
         now,
         now);
   }
 
   public Concept update(String nextName, String nextDescription, Instant now) {
+    requireActive();
     return new Concept(
         id,
         workspaceId,
@@ -58,6 +63,7 @@ public record Concept(
         nextName,
         nextDescription,
         sortOrder,
+        status,
         createdBy,
         createdAt,
         now);
@@ -65,6 +71,7 @@ public record Concept(
 
   /** Moves the concept to another lesson of the same subject. */
   public Concept moveTo(Topic lesson, int nextSortOrder, Instant now) {
+    requireActive();
     requireLesson(lesson);
     if (!lesson.subjectId().equals(subjectId))
       throw new InvalidCurriculumDataException(CurriculumErrorCode.INVALID_PARENT, "/topicId");
@@ -76,6 +83,7 @@ public record Concept(
         name,
         description,
         nextSortOrder,
+        status,
         createdBy,
         createdAt,
         now);
@@ -90,9 +98,47 @@ public record Concept(
         name,
         description,
         nextSortOrder,
+        status,
         createdBy,
         createdAt,
         now);
+  }
+
+  public Concept archive(Instant now) {
+    if (status == ConceptStatus.ARCHIVED) return this;
+    return new Concept(
+        id,
+        workspaceId,
+        subjectId,
+        topicId,
+        name,
+        description,
+        sortOrder,
+        ConceptStatus.ARCHIVED,
+        createdBy,
+        createdAt,
+        now);
+  }
+
+  public Concept restore(Instant now) {
+    if (status == ConceptStatus.ACTIVE) return this;
+    return new Concept(
+        id,
+        workspaceId,
+        subjectId,
+        topicId,
+        name,
+        description,
+        sortOrder,
+        ConceptStatus.ACTIVE,
+        createdBy,
+        createdAt,
+        now);
+  }
+
+  public void requireActive() {
+    if (status == ConceptStatus.ARCHIVED)
+      throw new CurriculumConflictException(CurriculumErrorCode.CONCEPT_ARCHIVED);
   }
 
   private static void requireLesson(Topic topic) {

@@ -7,6 +7,7 @@ import com.ems.teachmate.curriculum.domain.exception.CurriculumConflictException
 import com.ems.teachmate.curriculum.domain.exception.CurriculumErrorCode;
 import com.ems.teachmate.curriculum.domain.exception.InvalidCurriculumDataException;
 import com.ems.teachmate.curriculum.domain.model.Concept;
+import com.ems.teachmate.curriculum.domain.model.ConceptStatus;
 import com.ems.teachmate.curriculum.domain.model.Subject;
 import com.ems.teachmate.curriculum.domain.model.SubjectStatus;
 import com.ems.teachmate.curriculum.domain.model.Topic;
@@ -83,6 +84,47 @@ class CurriculumModelTests {
     assertThat(concept.workspaceId()).isEqualTo(WORKSPACE);
     assertThat(concept.name()).isEqualTo("Mệnh đề phủ định");
     assertThat(concept.description()).isNull();
+    assertThat(concept.status()).isEqualTo(ConceptStatus.ACTIVE);
+  }
+
+  @Test
+  void archivesAndRestoresConceptWithoutChangingItsIdentity() {
+    Concept concept = Concept.create(lesson, "Mệnh đề", "Khái niệm", 2, TEACHER, NOW);
+    Concept archived = concept.archive(LATER);
+
+    assertThat(archived.status()).isEqualTo(ConceptStatus.ARCHIVED);
+    assertThat(archived.updatedAt()).isEqualTo(LATER);
+    assertThat(archived.archive(NOW)).isSameAs(archived);
+    assertThat(concept.restore(LATER)).isSameAs(concept);
+    Concept restored = archived.restore(LATER);
+    assertThat(restored).isEqualTo(concept.update(concept.name(), concept.description(), LATER));
+    assertThat(restored.restore(NOW)).isSameAs(restored);
+  }
+
+  @Test
+  void archivedConceptRejectsEditingAndMovingButCanStillBeReordered() {
+    Concept archived = Concept.create(lesson, "Mệnh đề", null, 0, TEACHER, NOW).archive(LATER);
+    Topic otherLesson = Topic.createLesson(chapter, "Bài 2", 1, TEACHER, NOW);
+
+    for (Runnable action :
+        new Runnable[] {
+          archived::requireActive,
+          () -> archived.update("Tập hợp", "Mô tả mới", LATER),
+          () -> archived.moveTo(otherLesson, 1, LATER)
+        }) {
+      assertThatThrownBy(action::run)
+          .isInstanceOfSatisfying(
+              CurriculumConflictException.class,
+              exception -> {
+                assertThat(exception.errorCode()).isEqualTo(CurriculumErrorCode.CONCEPT_ARCHIVED);
+                assertThat(exception.getMessage())
+                    .isEqualTo(CurriculumErrorCode.CONCEPT_ARCHIVED.message());
+              });
+    }
+    Concept reordered = archived.withSortOrder(3, LATER);
+    assertThat(reordered.sortOrder()).isEqualTo(3);
+    assertThat(reordered.status()).isEqualTo(ConceptStatus.ARCHIVED);
+    assertThat(reordered.id()).isEqualTo(archived.id());
   }
 
   @Test

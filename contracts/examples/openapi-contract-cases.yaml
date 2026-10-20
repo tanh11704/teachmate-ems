@@ -1619,6 +1619,7 @@ cases:
           name: Mệnh đề phủ định
           description: Phủ định của một mệnh đề
           sortOrder: 0
+          status: ACTIVE
           createdAt: "2026-10-18T07:10:00Z"
           updatedAt: "2026-10-18T07:10:00Z"
         meta:
@@ -1650,6 +1651,7 @@ cases:
             name: Mệnh đề kéo theo
             description: null
             sortOrder: 0
+            status: ACTIVE
             createdAt: "2026-10-18T07:10:00Z"
             updatedAt: "2026-10-18T08:00:00Z"
           - id: 88888888-8888-4888-8888-888888888888
@@ -1658,6 +1660,7 @@ cases:
             name: Mệnh đề phủ định
             description: Phủ định của một mệnh đề
             sortOrder: 1
+            status: ARCHIVED
             createdAt: "2026-10-18T07:10:00Z"
             updatedAt: "2026-10-18T08:00:00Z"
         meta:
@@ -1688,11 +1691,31 @@ cases:
           name: Mệnh đề phủ định
           description: null
           sortOrder: 2
+          status: ACTIVE
           createdAt: "2026-10-18T07:10:00Z"
           updatedAt: "2026-10-18T08:00:00Z"
         meta:
           timestamp: "2026-10-18T08:00:00Z"
           correlationId: contract-curriculum-concept-1
+
+  - name: updating an archived curriculum concept is rejected even with an empty patch
+    operationId: updateCurriculumConcept
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/application/service/ConceptService.java
+      symbol: public ConceptView update(
+    request:
+      mediaType: application/json
+      body: {}
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/curriculum_concept_archived
+        title: Xung đột dữ liệu khung chương trình
+        status: 409
+        detail: Kiến thức đã được ẩn khỏi chương trình, hãy hiện lại trước khi chỉnh sửa.
+        code: CURRICULUM_CONCEPT_ARCHIVED
+        correlationId: contract-curriculum-concept-archived
 
   - name: deleting curriculum concept in use is rejected
     operationId: deleteCurriculumConcept
@@ -1747,6 +1770,7 @@ cases:
                       name: Mệnh đề phủ định
                       description: Phủ định của một mệnh đề
                       sortOrder: 0
+                      status: ARCHIVED
                       createdAt: "2026-10-18T07:10:00Z"
                       updatedAt: "2026-10-18T07:10:00Z"
                 - id: 99999999-9999-4999-8999-999999999999
