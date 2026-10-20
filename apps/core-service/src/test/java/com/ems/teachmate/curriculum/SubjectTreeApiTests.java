@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
 import java.util.List;
-import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -20,10 +19,10 @@ class SubjectTreeApiTests extends CurriculumApiTestSupport {
     String lessonB = createTopic(teacher, subject, first, "Bài B");
     String conceptX = createConcept(teacher, lessonA, "Concept X");
     String conceptY = createConcept(teacher, lessonA, "Concept Y");
-    jdbc.update(
-        "UPDATE curriculum.concepts SET status = 'ARCHIVED' WHERE id = ? AND workspace_id = ?",
-        UUID.fromString(conceptY),
-        teacher.workspaceId());
+    assertThat(
+            send("POST", API + "/concepts/" + conceptY + "/archive", null, teacher, null)
+                .statusCode())
+        .isEqualTo(200);
 
     reorder(
         teacher,

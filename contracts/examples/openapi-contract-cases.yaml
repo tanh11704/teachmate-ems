@@ -1717,6 +1717,78 @@ cases:
         code: CURRICULUM_CONCEPT_ARCHIVED
         correlationId: contract-curriculum-concept-archived
 
+  - name: archive curriculum concept successfully
+    operationId: archiveCurriculumConcept
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptController.java
+      symbol: ConceptView archive(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 88888888-8888-4888-8888-888888888888
+          subjectId: 44444444-4444-4444-8444-444444444444
+          lessonId: 99999999-9999-4999-8999-999999999999
+          name: Mệnh đề phủ định
+          description: null
+          sortOrder: 2
+          status: ARCHIVED
+          createdAt: "2026-10-18T07:10:00Z"
+          updatedAt: "2026-10-20T08:00:00Z"
+        meta:
+          timestamp: "2026-10-20T08:00:00Z"
+          correlationId: contract-curriculum-concept-3
+
+  - name: restore curriculum concept successfully
+    operationId: restoreCurriculumConcept
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptController.java
+      symbol: ConceptView restore(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 88888888-8888-4888-8888-888888888888
+          subjectId: 44444444-4444-4444-8444-444444444444
+          lessonId: 99999999-9999-4999-8999-999999999999
+          name: Mệnh đề phủ định
+          description: null
+          sortOrder: 2
+          status: ACTIVE
+          createdAt: "2026-10-18T07:10:00Z"
+          updatedAt: "2026-10-20T09:00:00Z"
+        meta:
+          timestamp: "2026-10-20T09:00:00Z"
+          correlationId: contract-curriculum-concept-4
+
+  - name: restoring a curriculum concept whose name is taken by an active concept is rejected
+    operationId: restoreCurriculumConcept
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/infrastructure/persistence/jpa/adapter/JpaConceptStore.java
+      symbol: CurriculumErrorCode.NAME_DUPLICATE
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/curriculum_name_duplicate
+        title: Dữ liệu khung chương trình không hợp lệ
+        status: 422
+        detail: Tên đã tồn tại trong cùng cấp của khung chương trình.
+        code: CURRICULUM_NAME_DUPLICATE
+        correlationId: contract-curriculum-concept-5
+        errors:
+          - field: /name
+            code: CURRICULUM_NAME_DUPLICATE
+            message: Tên đã tồn tại trong cùng cấp của khung chương trình.
+
   - name: deleting curriculum concept in use is rejected
     operationId: deleteCurriculumConcept
     implementation:

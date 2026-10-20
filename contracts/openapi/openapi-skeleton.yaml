@@ -876,6 +876,59 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /curriculum/concepts/{conceptId}/archive:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: conceptId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: archiveCurriculumConcept
+      summary: Hide a concept from the curriculum idempotently
+      description: Archiving an already archived concept is a no-op that returns
+        it unchanged. Archived concepts stay in the subject tree and in sibling
+        reorder lists, reject edits with 409 CURRICULUM_CONCEPT_ARCHIVED, and are
+        hidden from new selections. A concept of an archived subject returns 409
+        CURRICULUM_SUBJECT_ARCHIVED.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumConcept" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/concepts/{conceptId}/restore:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: conceptId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: restoreCurriculumConcept
+      summary: Show an archived concept in the curriculum again idempotently
+      description: Restoring an active concept is a no-op. Restoring fails with 422
+        CURRICULUM_NAME_DUPLICATE when an ACTIVE concept with the same name
+        (case-insensitive) already exists in the lesson. A concept of an archived
+        subject returns 409 CURRICULUM_SUBJECT_ARCHIVED.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumConcept" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /rbac/permissions:
     parameters: *correlationParams
     get:

@@ -127,6 +127,17 @@ abstract class CurriculumApiTestSupport {
   /** A null tenant defaults to the account's own personal workspace. */
   HttpResponse<String> send(String method, String path, String body, Account account, UUID tenantId)
       throws Exception {
+    return send(method, path, body, account, tenantId, true);
+  }
+
+  HttpResponse<String> sendWithoutTenant(String method, String path, Account account)
+      throws Exception {
+    return send(method, path, null, account, null, false);
+  }
+
+  private HttpResponse<String> send(
+      String method, String path, String body, Account account, UUID tenantId, boolean withTenant)
+      throws Exception {
     Builder builder =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json")
@@ -138,6 +149,8 @@ abstract class CurriculumApiTestSupport {
                     : HttpRequest.BodyPublishers.ofString(body));
     if (account != null) {
       builder.header("Authorization", "Bearer " + account.accessToken());
+    }
+    if (account != null && withTenant) {
       builder.header(
           "X-Tenant-Id", (tenantId == null ? account.workspaceId() : tenantId).toString());
     }

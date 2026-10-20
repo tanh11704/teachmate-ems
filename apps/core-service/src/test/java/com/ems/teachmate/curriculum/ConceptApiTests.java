@@ -1,18 +1,16 @@
 package com.ems.teachmate.curriculum;
 
+import static java.time.temporal.ChronoUnit.MICROS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
-import com.ems.teachmate.curriculum.application.port.in.ConceptUseCase;
-import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 
 class ConceptApiTests extends CurriculumApiTestSupport {
-  @Autowired ConceptUseCase concepts;
-
   @Test
   void teacherManagesConceptsOfALesson() throws Exception {
     Account teacher = register("TEACHING");
@@ -58,15 +56,22 @@ class ConceptApiTests extends CurriculumApiTestSupport {
   }
 
   @Test
-  void rejectsUpdatesOfArchivedConceptsIncludingEmptyPatches() throws Exception {
+  void teacherArchivesAndRestoresConceptsAndArchivedConceptsRejectUpdates() throws Exception {
     Account teacher = register("TEACHING");
     String subject = createSubject(teacher, "Toán");
     String chapter = createTopic(teacher, subject, null, "Chương 1");
     String lesson = createTopic(teacher, subject, chapter, "Bài 1");
     String concept = createConcept(teacher, lesson, "Mệnh đề");
-    TenantContext tenant =
-        new TenantContext(teacher.workspaceId(), teacher.accountId(), "archived-concept-test");
-    assertThat(concepts.archive(tenant, UUID.fromString(concept)).status()).isEqualTo("ARCHIVED");
+
+    HttpResponse<String> archived = conceptAction(teacher, concept, "archive");
+    assertThat(archived.statusCode()).isEqualTo(200);
+    assertThat(data(archived).path("status").asString()).isEqualTo("ARCHIVED");
+    HttpResponse<String> archivedAgain = conceptAction(teacher, concept, "archive");
+    assertThat(archivedAgain.statusCode()).isEqualTo(200);
+    assertThat(data(archivedAgain).path("status").asString()).isEqualTo("ARCHIVED");
+    // The first response carries the clock instant; PostgreSQL stores it at microsecond precision.
+    assertThat(Instant.parse(data(archivedAgain).path("updatedAt").asString()))
+        .isCloseTo(Instant.parse(data(archived).path("updatedAt").asString()), within(1, MICROS));
 
     for (String body :
         List.of("{}", "{\"lessonId\":\"" + lesson + "\"}", "{\"name\":\"Tên mới\"}")) {
@@ -75,11 +80,18 @@ class ConceptApiTests extends CurriculumApiTestSupport {
           409,
           "CURRICULUM_CONCEPT_ARCHIVED");
     }
-    assertThat(concepts.restore(tenant, UUID.fromString(concept)).status()).isEqualTo("ACTIVE");
-    HttpResponse<String> restored =
-        send("PATCH", API + "/concepts/" + concept, "{}", teacher, null);
+
+    HttpResponse<String> restored = conceptAction(teacher, concept, "restore");
     assertThat(restored.statusCode()).isEqualTo(200);
     assertThat(data(restored).path("status").asString()).isEqualTo("ACTIVE");
+    HttpResponse<String> edited = send("PATCH", API + "/concepts/" + concept, "{}", teacher, null);
+    assertThat(edited.statusCode()).isEqualTo(200);
+    assertThat(data(edited).path("status").asString()).isEqualTo("ACTIVE");
+
+    assertThat(conceptAction(teacher, concept, "archive").statusCode()).isEqualTo(200);
+    createConcept(teacher, lesson, "MỆNH ĐỀ");
+    assertProblem(conceptAction(teacher, concept, "restore"), 422, "CURRICULUM_NAME_DUPLICATE");
+    assertThat(conceptNames(lesson)).containsExactly("Mệnh đề", "MỆNH ĐỀ");
   }
 
   @Test
@@ -138,10 +150,32 @@ class ConceptApiTests extends CurriculumApiTestSupport {
 
     Account student = register("LEARNING");
     assertThat(postConcept(student, lesson, "Tập hợp", null).statusCode()).isEqualTo(403);
+    for (String action : List.of("archive", "restore")) {
+      assertThat(conceptAction(student, concept, action).statusCode()).isEqualTo(403);
+      assertProblem(conceptAction(other, concept, action), 404, "CURRICULUM_NOT_FOUND");
+      assertProblem(
+          sendWithoutTenant("POST", API + "/concepts/" + concept + "/" + action, owner),
+          400,
+          "TENANT_CONTEXT_REQUIRED");
+    }
 
     send("POST", API + "/subjects/" + subject + "/archive", null, owner, null);
     assertProblem(postConcept(owner, lesson, "Tập hợp", null), 409, "CURRICULUM_SUBJECT_ARCHIVED");
     assertThat(conceptNames(lesson)).containsExactly("Mệnh đề");
+    for (String action : List.of("archive", "restore")) {
+      assertProblem(conceptAction(owner, concept, action), 409, "CURRICULUM_SUBJECT_ARCHIVED");
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM curriculum.concepts WHERE id = ?",
+                String.class,
+                UUID.fromString(concept)))
+        .isEqualTo("ACTIVE");
+  }
+
+  private HttpResponse<String> conceptAction(Account account, String concept, String action)
+      throws Exception {
+    return send("POST", API + "/concepts/" + concept + "/" + action, null, account, null);
   }
 
   private String createConcept(Account teacher, String lesson, String name) throws Exception {
