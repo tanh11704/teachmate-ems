@@ -124,6 +124,7 @@ function WorkspaceCurriculum({
               aria-label="Tìm môn học"
               className="curriculum-filters border-line bg-paper items-end gap-4 rounded-xl border p-4"
               onSubmit={search}
+              onReset={() => setFilter({ status: "ACTIVE" })}
             >
               <label className={filterLabel}>
                 Tìm theo tên môn
@@ -146,9 +147,17 @@ function WorkspaceCurriculum({
                   <option value="">Tất cả môn</option>
                 </select>
               </label>
-              <button className={`${secondaryButton} min-h-12`} type="submit">
-                Tìm
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button className={`${secondaryButton} min-h-12 flex-1`} type="submit">
+                  Tìm
+                </button>
+                <button
+                  className={`${secondaryButton} min-h-12 flex-1 whitespace-nowrap`}
+                  type="reset"
+                >
+                  Xóa bộ lọc
+                </button>
+              </div>
             </form>
           </div>
           {loading ? (

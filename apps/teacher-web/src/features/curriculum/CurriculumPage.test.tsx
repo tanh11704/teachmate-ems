@@ -115,15 +115,24 @@ it("lists active subjects and searches with the chosen filters", async () => {
   await act(async () => toggle.click());
   expect(container.querySelector<HTMLInputElement>('input[name="q"]')!.value).toBe(" toán ");
 
+  type(container.querySelector<HTMLInputElement>('input[name="gradeLevel"]')!, "Lớp 10");
   const status = container.querySelector<HTMLSelectElement>('select[name="status"]')!;
   status.value = "ARCHIVED";
   await act(async () => status.dispatchEvent(new Event("change", { bubbles: true })));
 
   expect(mocks.listSubjects).toHaveBeenLastCalledWith({
     q: "toán",
-    gradeLevel: "",
+    gradeLevel: "Lớp 10",
     status: "ARCHIVED",
   });
+
+  await act(async () =>
+    searchForm!.querySelector<HTMLButtonElement>('button[type="reset"]')!.click(),
+  );
+  expect(container.querySelector<HTMLInputElement>('input[name="q"]')!.value).toBe("");
+  expect(container.querySelector<HTMLInputElement>('input[name="gradeLevel"]')!.value).toBe("");
+  expect(status.value).toBe("ACTIVE");
+  expect(mocks.listSubjects).toHaveBeenLastCalledWith({ status: "ACTIVE" });
 });
 
 it("shows the server field error under the subject name", async () => {
@@ -166,6 +175,7 @@ it("keeps readers in view-only mode", async () => {
   expect([...container.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
     "",
     "Tìm",
+    "Xóa bộ lọc",
     "Xem chương trình",
   ]);
 });
