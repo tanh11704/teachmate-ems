@@ -1,3 +1,4 @@
+import { SearchFilterForm } from "../../components/SearchFilterForm";
 import { useState, type SyntheticEvent } from "react";
 import { AnimatePresence } from "framer-motion";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
@@ -28,7 +29,6 @@ function WorkspaceCurriculum({
   session: LoginSession;
   workspace: { workspaceId: string; workspaceName: string };
 }) {
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [filter, setFilter] = useState<SubjectFilter>({ status: "ACTIVE" });
   const { subjects, loading, busy, error, fieldErrors, create, update, archive, clearErrors } =
     useSubjects(session, workspace.workspaceId, filter);
@@ -93,73 +93,40 @@ function WorkspaceCurriculum({
         </p>
       )}
       <div className="mt-8 grid items-start gap-6 xl:grid-cols-[1.3fr_.7fr]">
-        <div className="curriculum-results min-w-0">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="font-semibold">Danh sách môn học</h2>
-            <button
-              type="button"
-              aria-label="Bộ lọc môn học"
-              aria-expanded={filtersOpen}
-              aria-controls="curriculum-filter-panel"
-              title="Bộ lọc môn học"
-              onClick={() => setFiltersOpen((open) => !open)}
-              className={`border-line hover:bg-brand-soft hover:text-brand grid size-10 shrink-0 place-items-center rounded-xl border ${filtersOpen ? "bg-brand-soft text-brand" : "bg-paper text-muted"}`}
-            >
-              <svg
-                aria-hidden="true"
-                className="size-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+        <div className="min-w-0">
+          <h2 className="mb-3 font-semibold">Danh sách môn học</h2>
+          <SearchFilterForm
+            label="Tìm môn học"
+            queryName="q"
+            queryLabel="Tìm theo tên môn"
+            queryPlaceholder="Tìm theo tên môn, ví dụ: Toán"
+            defaultQuery={filter.q}
+            hasAdvancedFilters={Boolean(filter.gradeLevel || filter.status !== "ACTIVE")}
+            onSubmit={search}
+            onClear={() => setFilter({ status: "ACTIVE" })}
+            resetValues={{ status: "ACTIVE" }}
+          >
+            <label className={filterLabel}>
+              Khối
+              <input
+                className={`${inputClass} w-full min-w-0`}
+                name="gradeLevel"
+                placeholder="Ví dụ: Lớp 10"
+              />
+            </label>
+            <label className={filterLabel}>
+              Hiển thị
+              <select
+                className={`${inputClass} w-full min-w-0`}
+                defaultValue="ACTIVE"
+                name="status"
               >
-                <path d="M4 5h16l-6 7v6l-4 2v-8L4 5Z" />
-              </svg>
-            </button>
-          </div>
-          <div id="curriculum-filter-panel" hidden={!filtersOpen}>
-            <form
-              aria-label="Tìm môn học"
-              className="curriculum-filters border-line bg-paper items-end gap-4 rounded-xl border p-4"
-              onSubmit={search}
-              onReset={() => setFilter({ status: "ACTIVE" })}
-            >
-              <label className={filterLabel}>
-                Tìm theo tên môn
-                <input className={inputClass} name="q" placeholder="Ví dụ: Toán" />
-              </label>
-              <label className={filterLabel}>
-                Khối
-                <input className={inputClass} name="gradeLevel" placeholder="Ví dụ: Lớp 10" />
-              </label>
-              <label className={filterLabel}>
-                Hiển thị
-                <select
-                  className={inputClass}
-                  defaultValue="ACTIVE"
-                  name="status"
-                  onChange={(event) => event.currentTarget.form?.requestSubmit()}
-                >
-                  <option value="ACTIVE">Môn đang dùng</option>
-                  <option value="ARCHIVED">Môn đã lưu trữ</option>
-                  <option value="">Tất cả môn</option>
-                </select>
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <button className={`${primaryButton} min-h-12 flex-1`} type="submit">
-                  Tìm
-                </button>
-                <button
-                  className="text-muted hover:bg-app hover:text-ink min-h-12 flex-1 whitespace-nowrap rounded-md px-4 py-2 font-medium"
-                  type="reset"
-                >
-                  Xóa bộ lọc
-                </button>
-              </div>
-            </form>
-          </div>
+                <option value="ACTIVE">Môn đang dùng</option>
+                <option value="ARCHIVED">Môn đã lưu trữ</option>
+                <option value="">Tất cả môn</option>
+              </select>
+            </label>
+          </SearchFilterForm>
           {loading ? (
             <p className="mt-6" role="status">
               Đang tải môn học…

@@ -90,15 +90,11 @@ it("lists active subjects and searches with the chosen filters", async () => {
   expect(mocks.listSubjects).toHaveBeenCalledWith({ status: "ACTIVE" });
   expect(container.textContent).toContain("Lớp 10 · GDPT 2018");
 
-  const toggle = container.querySelector<HTMLButtonElement>(
-    '[aria-controls="curriculum-filter-panel"]',
-  )!;
-  const panel = container.querySelector<HTMLElement>("#curriculum-filter-panel")!;
-  expect(panel.hidden).toBe(true);
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  const panel = container.querySelector<HTMLDetailsElement>("details")!;
+  const toggle = panel.querySelector("summary")!;
+  expect(panel.open).toBe(false);
   await act(async () => toggle.click());
-  expect(panel.hidden).toBe(false);
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(panel.open).toBe(true);
 
   const searchForm = container.querySelector<HTMLFormElement>('form[aria-label="Tìm môn học"]');
   type(container.querySelector<HTMLInputElement>('input[name="q"]')!, " toán ");
@@ -111,14 +107,14 @@ it("lists active subjects and searches with the chosen filters", async () => {
   });
 
   await act(async () => toggle.click());
-  expect(panel.hidden).toBe(true);
+  expect(panel.open).toBe(false);
   await act(async () => toggle.click());
   expect(container.querySelector<HTMLInputElement>('input[name="q"]')!.value).toBe(" toán ");
 
   type(container.querySelector<HTMLInputElement>('input[name="gradeLevel"]')!, "Lớp 10");
   const status = container.querySelector<HTMLSelectElement>('select[name="status"]')!;
   status.value = "ARCHIVED";
-  await act(async () => status.dispatchEvent(new Event("change", { bubbles: true })));
+  await act(async () => searchForm!.requestSubmit());
 
   expect(mocks.listSubjects).toHaveBeenLastCalledWith({
     q: "toán",
@@ -173,8 +169,8 @@ it("keeps readers in view-only mode", async () => {
   expect(container.textContent).toContain("Bạn không có quyền soạn chương trình");
   expect(container.querySelector('form[aria-label="Tạo môn học"]')).toBeNull();
   expect([...container.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
-    "",
-    "Tìm",
+    "Tìm kiếm",
+    "Áp dụng bộ lọc",
     "Xóa bộ lọc",
     "Xem chương trình",
   ]);

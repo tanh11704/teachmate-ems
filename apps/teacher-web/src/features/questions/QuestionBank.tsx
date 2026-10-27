@@ -1,3 +1,4 @@
+import { SearchFilterForm } from "../../components/SearchFilterForm";
 import {
   useCallback,
   useId,
@@ -604,111 +605,78 @@ function QuestionFiltersForm({
     filters.visibility,
   );
   return (
-    <form className="border-line bg-paper mt-9 rounded-2xl border p-4 shadow-sm" onSubmit={submit}>
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <label className="sr-only" htmlFor="question-query">
-          Tìm câu hỏi
-        </label>
-        <input
-          className="border-line focus:border-brand min-w-0 rounded-xl border bg-transparent px-4 py-3 outline-none"
-          defaultValue={filters.query}
-          id="question-query"
-          name="query"
-          placeholder="Tìm theo nội dung hoặc nguồn"
-        />
-        <button
-          className="bg-ink cursor-pointer rounded-xl px-6 py-3 font-semibold text-white"
-          type="submit"
-        >
-          Tìm kiếm
-        </button>
-      </div>
-      <details className="mt-3" open={hasAdvancedFilters}>
-        <summary className="text-brand cursor-pointer py-2 text-sm font-bold">
-          Bộ lọc nâng cao
-        </summary>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <input
-            aria-label="Môn học"
-            className="border-line focus:border-brand min-w-0 rounded-xl border bg-transparent px-4 py-3 outline-none"
-            defaultValue={filters.subject}
-            name="subject"
-            placeholder="Môn học, ví dụ: Toán"
-          />
-          <input
-            aria-label="Khái niệm"
-            className="border-line focus:border-brand min-w-0 rounded-xl border bg-transparent px-4 py-3 outline-none"
-            defaultValue={filters.concept}
-            name="concept"
-            placeholder="Khái niệm, ví dụ: Đạo hàm"
-          />
-          <FilterSelect defaultValue={filters.difficulty} name="difficulty" label="Độ khó">
-            {Object.entries(difficultyNames).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </FilterSelect>
-          <FilterSelect
-            defaultValue={filters.cognitiveLevel}
-            name="cognitiveLevel"
-            label="Mức độ nhận thức"
-          >
-            {Object.entries(cognitiveNames).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </FilterSelect>
-          <FilterSelect defaultValue={filters.lifecycle} name="lifecycle" label="Trạng thái">
-            {Object.entries(lifecycleNames).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </FilterSelect>
-          <FilterSelect defaultValue={filters.quality} name="quality" label="Chất lượng">
-            {Object.entries(qualityNames).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </FilterSelect>
-          <FilterSelect defaultValue={filters.exposure} name="exposure" label="Mức sử dụng">
-            {Object.entries(exposureNames).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </FilterSelect>
-          <FilterSelect defaultValue={filters.visibility} name="visibility" label="Phạm vi sở hữu">
-            {userManagedVisibilities.map((value) => (
-              <option key={value} value={value}>
-                {visibilityNames[value]}
-              </option>
-            ))}
-          </FilterSelect>
-        </div>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button
-            className="bg-brand cursor-pointer rounded-xl px-5 py-3 text-sm font-semibold text-white"
-            type="submit"
-          >
-            Áp dụng bộ lọc
-          </button>
-          <button
-            className="border-line cursor-pointer rounded-xl border px-5 py-3 text-sm font-semibold"
-            onClick={(event) => {
-              event.currentTarget.form?.reset();
-              onApply({});
-            }}
-            type="button"
-          >
-            Xóa bộ lọc
-          </button>
-        </div>
-      </details>
-    </form>
+    <SearchFilterForm
+      label="Tìm câu hỏi"
+      queryName="query"
+      queryLabel="Tìm câu hỏi"
+      queryPlaceholder="Tìm theo nội dung hoặc nguồn"
+      defaultQuery={filters.query}
+      hasAdvancedFilters={hasAdvancedFilters}
+      onSubmit={submit}
+      onClear={() => onApply({})}
+      className="mt-9"
+    >
+      <input
+        aria-label="Môn học"
+        className="border-line focus:border-brand min-w-0 rounded-xl border bg-transparent px-4 py-3 outline-none"
+        defaultValue={filters.subject}
+        name="subject"
+        placeholder="Môn học, ví dụ: Toán"
+      />
+      <input
+        aria-label="Khái niệm"
+        className="border-line focus:border-brand min-w-0 rounded-xl border bg-transparent px-4 py-3 outline-none"
+        defaultValue={filters.concept}
+        name="concept"
+        placeholder="Khái niệm, ví dụ: Đạo hàm"
+      />
+      <FilterSelect defaultValue={filters.difficulty} name="difficulty" label="Độ khó">
+        {Object.entries(difficultyNames).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </FilterSelect>
+      <FilterSelect
+        defaultValue={filters.cognitiveLevel}
+        name="cognitiveLevel"
+        label="Mức độ nhận thức"
+      >
+        {Object.entries(cognitiveNames).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </FilterSelect>
+      <FilterSelect defaultValue={filters.lifecycle} name="lifecycle" label="Trạng thái">
+        {Object.entries(lifecycleNames).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </FilterSelect>
+      <FilterSelect defaultValue={filters.quality} name="quality" label="Chất lượng">
+        {Object.entries(qualityNames).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </FilterSelect>
+      <FilterSelect defaultValue={filters.exposure} name="exposure" label="Mức sử dụng">
+        {Object.entries(exposureNames).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </FilterSelect>
+      <FilterSelect defaultValue={filters.visibility} name="visibility" label="Phạm vi sở hữu">
+        {userManagedVisibilities.map((value) => (
+          <option key={value} value={value}>
+            {visibilityNames[value]}
+          </option>
+        ))}
+      </FilterSelect>
+    </SearchFilterForm>
   );
 }
 

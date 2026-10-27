@@ -241,28 +241,3 @@ select.assessment-input {
   border-color: var(--brand-primary);
   box-shadow: 0 0 0 1px var(--brand-primary);
 }
-.curriculum-results {
-  container-type: inline-size;
-}
-.curriculum-filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-.curriculum-filters > label {
-  min-width: 0;
-}
-.curriculum-filters :is(input, select) {
-  width: 100%;
-  min-width: 0;
-  font-weight: 400;
-}
-@container (min-width: 30rem) {
-  .curriculum-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container (min-width: 54rem) {
-  .curriculum-filters {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
-  }
-}
