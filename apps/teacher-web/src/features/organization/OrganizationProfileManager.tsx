@@ -407,8 +407,9 @@ function Field({
 function HelpIndicator() {
   return (
     <span
-      aria-hidden="true"
-      className="peer/help border-line text-muted hover:border-brand hover:text-brand ml-2 inline-grid size-4 cursor-help place-items-center rounded-full border text-[10px] font-bold transition"
+      tabIndex={0}
+      aria-label="Thông tin trợ giúp"
+      className="help-indicator peer/help border-line text-muted hover:border-brand hover:text-brand ml-2 inline-grid size-4 cursor-help place-items-center rounded-full border text-[10px] font-bold transition"
     >
       ?
     </span>
@@ -420,7 +421,7 @@ function FieldTooltip({ id, children }: { id: string; children: string }) {
     <span
       id={id}
       role="tooltip"
-      className="bg-ink pointer-events-none invisible absolute left-0 top-full z-30 mt-2 w-full translate-y-1 rounded-lg px-3 py-2 text-xs font-normal leading-5 text-white opacity-0 shadow-xl transition duration-150 peer-hover/help:visible peer-hover/help:translate-y-0 peer-hover/help:opacity-100"
+      className="bg-ink pointer-events-none invisible absolute left-0 top-full z-30 mt-2 w-full translate-y-1 rounded-lg px-3 py-2 text-xs font-normal leading-5 text-white opacity-0 shadow-xl transition duration-150 peer-hover/help:visible peer-hover/help:translate-y-0 peer-hover/help:opacity-100 peer-focus/help:visible peer-focus/help:translate-y-0 peer-focus/help:opacity-100"
     >
       {children}
     </span>

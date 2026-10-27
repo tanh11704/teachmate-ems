@@ -1,3 +1,4 @@
+import { SearchFilterForm } from "../../components/SearchFilterForm";
 import { useState, type SyntheticEvent } from "react";
 import { AnimatePresence } from "framer-motion";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
@@ -28,6 +29,7 @@ function WorkspaceCurriculum({
   session: LoginSession;
   workspace: { workspaceId: string; workspaceName: string };
 }) {
+  const [createOpen, setCreateOpen] = useState(false);
   const [filter, setFilter] = useState<SubjectFilter>({ status: "ACTIVE" });
   const { subjects, loading, busy, error, fieldErrors, create, update, archive, clearErrors } =
     useSubjects(session, workspace.workspaceId, filter);
@@ -91,38 +93,57 @@ function WorkspaceCurriculum({
           ✓ {notice}
         </p>
       )}
-      <div className="mt-8 grid items-start gap-6 xl:grid-cols-[1.3fr_.7fr]">
+      {canAuthor && (
+        <div className="mt-6 flex justify-end">
+          <button
+            type="button"
+            className={primaryButton}
+            aria-expanded={createOpen}
+            aria-controls="create-subject-panel"
+            onClick={() => setCreateOpen((open) => !open)}
+          >
+            {createOpen ? "Đóng form tạo" : "Tạo môn học"}
+          </button>
+        </div>
+      )}
+      <div
+        className={`mt-8 grid items-start gap-6 ${canAuthor && createOpen ? "xl:grid-cols-[1.3fr_.7fr]" : ""}`}
+      >
         <div className="min-w-0">
-          <form
-            aria-label="Tìm môn học"
-            className="border-line bg-paper grid items-end gap-3 rounded-xl border p-4 sm:grid-cols-[1fr_10rem_10rem_auto]"
+          <h2 className="mb-3 font-semibold">Danh sách môn học</h2>
+          <SearchFilterForm
+            label="Tìm môn học"
+            filtersClassName="sm:grid-cols-2"
+            queryName="q"
+            queryLabel="Tìm theo tên môn"
+            queryPlaceholder="Tìm theo tên môn, ví dụ: Toán"
+            defaultQuery={filter.q}
+            hasAdvancedFilters={Boolean(filter.gradeLevel || filter.status !== "ACTIVE")}
             onSubmit={search}
+            onClear={() => setFilter({ status: "ACTIVE" })}
+            resetValues={{ status: "ACTIVE" }}
           >
             <label className={filterLabel}>
-              Tìm theo tên môn
-              <input className={inputClass} name="q" placeholder="Ví dụ: Toán" />
-            </label>
-            <label className={filterLabel}>
               Khối
-              <input className={inputClass} name="gradeLevel" placeholder="Ví dụ: Lớp 10" />
+              <input
+                className={`${inputClass} w-full min-w-0`}
+                name="gradeLevel"
+                placeholder="Ví dụ: Lớp 10"
+              />
             </label>
             <label className={filterLabel}>
               Hiển thị
               <select
-                className={inputClass}
+                className={`${inputClass} w-full min-w-0`}
                 defaultValue="ACTIVE"
                 name="status"
-                onChange={(event) => event.currentTarget.form?.requestSubmit()}
               >
                 <option value="ACTIVE">Môn đang dùng</option>
                 <option value="ARCHIVED">Môn đã lưu trữ</option>
                 <option value="">Tất cả môn</option>
               </select>
             </label>
-            <button className={`${secondaryButton} min-h-12`} type="submit">
-              Tìm
-            </button>
-          </form>
+          </SearchFilterForm>
           {loading ? (
             <p className="mt-6" role="status">
               Đang tải môn học…
@@ -132,7 +153,7 @@ function WorkspaceCurriculum({
               {filter.q || filter.gradeLevel
                 ? "Không tìm thấy môn học phù hợp. Hãy thử xóa bớt từ khóa rồi bấm “Tìm”."
                 : canAuthor && filter.status === "ACTIVE"
-                  ? "Chưa có môn học nào. Hãy tạo môn học đầu tiên ở khung “Tạo môn học”."
+                  ? "Chưa có môn học nào. Bấm “Tạo môn học” để thêm môn học đầu tiên."
                   : "Chưa có môn học nào ở mục này."}
             </p>
           ) : (
@@ -183,20 +204,26 @@ function WorkspaceCurriculum({
           )}
         </div>
         {canAuthor ? (
-          <form
-            aria-label="Tạo môn học"
-            className="border-line bg-paper rounded-xl border p-6 shadow-sm"
-            onSubmit={(event) => void submitCreate(event)}
+          <div
+            id="create-subject-panel"
+            hidden={!createOpen}
+            className="order-first min-w-0 xl:order-last"
           >
-            <h2 className="text-2xl font-bold">Tạo môn học</h2>
-            <p className="text-muted mt-2 text-sm leading-6">
-              Điền tên môn và khối lớp. Sau khi tạo, bạn sẽ thêm chương và bài học cho môn này.
-            </p>
-            <SubjectFields fieldErrors={editing ? [] : fieldErrors} idPrefix="create" />
-            <button className={`${primaryButton} mt-7 w-full`} disabled={busy} type="submit">
-              {busy ? "Đang lưu…" : "Tạo môn học"}
-            </button>
-          </form>
+            <form
+              aria-label="Tạo môn học"
+              className="border-line bg-paper rounded-xl border p-6 shadow-sm"
+              onSubmit={(event) => void submitCreate(event)}
+            >
+              <h2 className="text-2xl font-bold">Tạo môn học</h2>
+              <p className="text-muted mt-2 text-sm leading-6">
+                Điền tên môn và khối lớp. Sau khi tạo, bạn sẽ thêm chương và bài học cho môn này.
+              </p>
+              <SubjectFields fieldErrors={editing ? [] : fieldErrors} idPrefix="create" />
+              <button className={`${primaryButton} mt-7 w-full`} disabled={busy} type="submit">
+                {busy ? "Đang lưu…" : "Tạo môn học"}
+              </button>
+            </form>
+          </div>
         ) : (
           <aside className="border-line bg-paper rounded-xl border p-6 shadow-sm">
             <p className="text-brand text-xs font-bold uppercase tracking-[.12em]">Chỉ xem</p>

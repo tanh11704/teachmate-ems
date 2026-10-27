@@ -90,6 +90,12 @@ it("lists active subjects and searches with the chosen filters", async () => {
   expect(mocks.listSubjects).toHaveBeenCalledWith({ status: "ACTIVE" });
   expect(container.textContent).toContain("Lớp 10 · GDPT 2018");
 
+  const panel = container.querySelector<HTMLDetailsElement>("details")!;
+  const toggle = panel.querySelector("summary")!;
+  expect(panel.open).toBe(false);
+  await act(async () => toggle.click());
+  expect(panel.open).toBe(true);
+
   const searchForm = container.querySelector<HTMLFormElement>('form[aria-label="Tìm môn học"]');
   type(container.querySelector<HTMLInputElement>('input[name="q"]')!, " toán ");
   await act(async () => searchForm?.requestSubmit());
@@ -100,15 +106,48 @@ it("lists active subjects and searches with the chosen filters", async () => {
     status: "ACTIVE",
   });
 
+  await act(async () => toggle.click());
+  expect(panel.open).toBe(false);
+  await act(async () => toggle.click());
+  expect(container.querySelector<HTMLInputElement>('input[name="q"]')!.value).toBe(" toán ");
+
+  type(container.querySelector<HTMLInputElement>('input[name="gradeLevel"]')!, "Lớp 10");
   const status = container.querySelector<HTMLSelectElement>('select[name="status"]')!;
   status.value = "ARCHIVED";
-  await act(async () => status.dispatchEvent(new Event("change", { bubbles: true })));
+  await act(async () => searchForm!.requestSubmit());
 
   expect(mocks.listSubjects).toHaveBeenLastCalledWith({
     q: "toán",
-    gradeLevel: "",
+    gradeLevel: "Lớp 10",
     status: "ARCHIVED",
   });
+
+  await act(async () =>
+    searchForm!.querySelector<HTMLButtonElement>('button[type="reset"]')!.click(),
+  );
+  expect(container.querySelector<HTMLInputElement>('input[name="q"]')!.value).toBe("");
+  expect(container.querySelector<HTMLInputElement>('input[name="gradeLevel"]')!.value).toBe("");
+  expect(status.value).toBe("ACTIVE");
+  expect(mocks.listSubjects).toHaveBeenLastCalledWith({ status: "ACTIVE" });
+});
+
+it("opens the create form on demand and preserves its draft when collapsed", async () => {
+  signIn(["CONTENT_READ", "CONTENT_AUTHOR"]);
+  await render();
+  const toggle = container.querySelector<HTMLButtonElement>(
+    '[aria-controls="create-subject-panel"]',
+  )!;
+  const panel = container.querySelector<HTMLElement>("#create-subject-panel")!;
+  expect(panel.hidden).toBe(true);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => toggle.click());
+  expect(panel.hidden).toBe(false);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  type(container.querySelector<HTMLInputElement>("#create-subject-name")!, "Vật lý");
+  await act(async () => toggle.click());
+  expect(panel.hidden).toBe(true);
+  await act(async () => toggle.click());
+  expect(container.querySelector<HTMLInputElement>("#create-subject-name")!.value).toBe("Vật lý");
 });
 
 it("shows the server field error under the subject name", async () => {
@@ -124,6 +163,9 @@ it("shows the server field error under the subject name", async () => {
   );
   await render();
 
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('[aria-controls="create-subject-panel"]')!.click(),
+  );
   const createForm = container.querySelector<HTMLFormElement>('form[aria-label="Tạo môn học"]');
   type(container.querySelector<HTMLInputElement>("#create-subject-name")!, "Toán");
   type(container.querySelector<HTMLInputElement>("#create-subject-gradeLevel")!, "Lớp 10");
@@ -149,7 +191,9 @@ it("keeps readers in view-only mode", async () => {
   expect(container.textContent).toContain("Bạn không có quyền soạn chương trình");
   expect(container.querySelector('form[aria-label="Tạo môn học"]')).toBeNull();
   expect([...container.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
-    "Tìm",
+    "Tìm kiếm",
+    "Áp dụng bộ lọc",
+    "Xóa bộ lọc",
     "Xem chương trình",
   ]);
 });
