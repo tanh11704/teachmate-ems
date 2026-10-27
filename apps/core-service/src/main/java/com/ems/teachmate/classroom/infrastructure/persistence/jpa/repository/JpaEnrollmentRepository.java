@@ -11,6 +11,19 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 public interface JpaEnrollmentRepository extends JpaRepository<EnrollmentEntity, UUID> {
+  // Account-scoped gate: classroom ownership is resolved by the join, never a caller tenant header.
+  @Query(
+      """
+      select count(e) > 0 from EnrollmentEntity e
+      join ClassroomEntity c on c.workspaceId = e.workspaceId and c.id = e.classroomId
+      join EnrollmentPeriodEntity p on p.workspaceId = c.workspaceId and p.enrollmentId = e.id
+      where e.studentId = :studentId and c.id = :classroomId
+        and e.status = com.ems.teachmate.classroom.domain.model.EnrollmentStatus.ACTIVE
+        and c.status = com.ems.teachmate.classroom.domain.model.ClassroomStatus.ACTIVE
+        and p.endedAt is null
+      """)
+  boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
+
   Optional<EnrollmentEntity> findByWorkspaceIdAndClassroomIdAndStudentId(
       UUID workspaceId, UUID classroomId, UUID studentId);
 

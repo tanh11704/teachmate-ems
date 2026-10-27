@@ -4,9 +4,11 @@ import com.ems.teachmate.classroom.application.port.in.ClassroomAccess;
 import com.ems.teachmate.classroom.application.port.in.ClassroomRosterUseCase;
 import com.ems.teachmate.classroom.application.port.out.EnrollmentStore;
 import com.ems.teachmate.classroom.application.query.EnrollmentPageView;
+import com.ems.teachmate.classroom.application.query.EnrollmentPeriodView;
 import com.ems.teachmate.classroom.application.query.EnrollmentView;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
 import com.ems.teachmate.classroom.domain.model.EnrollmentPage;
+import com.ems.teachmate.classroom.domain.model.EnrollmentPeriod;
 import com.ems.teachmate.identity.application.port.in.AccountDirectoryUseCase;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.List;
@@ -30,6 +32,9 @@ public class ClassroomRosterService implements ClassroomRosterUseCase {
     EnrollmentPage result = enrollments.roster(tenant.tenantId(), classroomId, page, size);
     Map<UUID, AccountDirectoryUseCase.StudentIdentity> identities =
         accounts.studentsByIds(tenant, result.items().stream().map(Enrollment::studentId).toList());
+    Map<UUID, List<EnrollmentPeriod>> periods =
+        enrollments.periods(
+            tenant.tenantId(), result.items().stream().map(Enrollment::id).toList());
     List<EnrollmentView> items =
         result.items().stream()
             .map(
@@ -38,7 +43,8 @@ public class ClassroomRosterService implements ClassroomRosterUseCase {
                         item,
                         identities.getOrDefault(
                             item.studentId(),
-                            new AccountDirectoryUseCase.StudentIdentity(null, null, null))))
+                            new AccountDirectoryUseCase.StudentIdentity(null, null, null)),
+                        periods.getOrDefault(item.id(), List.of())))
             .toList();
     return new EnrollmentPageView(
         items,
@@ -49,7 +55,10 @@ public class ClassroomRosterService implements ClassroomRosterUseCase {
         result.hasNext());
   }
 
-  private EnrollmentView toView(Enrollment item, AccountDirectoryUseCase.StudentIdentity identity) {
+  private EnrollmentView toView(
+      Enrollment item,
+      AccountDirectoryUseCase.StudentIdentity identity,
+      List<EnrollmentPeriod> periods) {
     return new EnrollmentView(
         item.id(),
         item.classroomId(),
@@ -59,6 +68,14 @@ public class ClassroomRosterService implements ClassroomRosterUseCase {
         identity.email(),
         item.status().name(),
         item.joinedAt(),
-        item.statusChangedAt());
+        item.statusChangedAt(),
+        periods.stream()
+            .map(
+                period ->
+                    new EnrollmentPeriodView(
+                        period.startedAt(),
+                        period.endedAt(),
+                        period.endStatus() == null ? null : period.endStatus().name()))
+            .toList());
   }
 }

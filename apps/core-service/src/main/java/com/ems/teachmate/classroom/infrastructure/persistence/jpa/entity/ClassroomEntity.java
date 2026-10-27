@@ -38,6 +38,9 @@ public class ClassroomEntity {
   @Column(name = "grade_level", length = 80)
   private String gradeLevel;
 
+  @Column(name = "academic_year", length = 9)
+  private String academicYear;
+
   @Column(name = "join_code", nullable = false, unique = true, length = 8)
   private String joinCode;
 

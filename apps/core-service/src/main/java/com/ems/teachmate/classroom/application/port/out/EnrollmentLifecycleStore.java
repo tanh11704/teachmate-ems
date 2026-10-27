@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface EnrollmentLifecycleStore {
+  boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
+
   String currentCode(TenantContext tenant, UUID classroomId);
 
   JoinTarget findClass(TenantContext tenant, UUID classroomId);

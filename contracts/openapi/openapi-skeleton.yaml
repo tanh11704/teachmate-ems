@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.15.0
+  version: 0.16.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -317,6 +317,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createClassroom
+      description: Invalid academicYear returns 422 CLASSROOM_ACADEMIC_YEAR_INVALID or field validation.
       summary: Create the teacher's first or subsequent class without organization setup
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -422,7 +423,7 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
-      description: Bounded roster ordered by joinedAt and enrollment ID; identity lookup is batched per page. Display names are returned to roster readers; emails require CLASSROOM_ROSTER_EMAIL_READ. Unreleased TM-37 response changed from an array to a page object in API contract 0.9.0; teacher-web is updated together.
+      description: Includes all enrollment periods, including inactive students and archived classes. Bounded roster ordered by joinedAt and enrollment ID; identity lookup is batched per page. Display names are returned to roster readers; emails require CLASSROOM_ROSTER_EMAIL_READ. Unreleased TM-37 response changed from an array to a page object in API contract 0.9.0; teacher-web is updated together.
   /classrooms/{classroomId}:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -463,6 +464,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     patch:
       operationId: updateClassroom
+      description: Full metadata replacement; omitted or null academicYear clears the label. Invalid consecutive-year labels return 422 CLASSROOM_ACADEMIC_YEAR_INVALID or field validation.
       summary: Update an active classroom within the tenant context
       requestBody:
         required: true
@@ -2364,6 +2366,10 @@ components:
       additionalProperties: false
       required: [id, workspaceId, name, subject, joinCode, status, createdAt]
       properties:
+        academicYear:
+          type: [string, "null"]
+          pattern: "^[0-9]{4}-[0-9]{4}$"
+          description: Optional teacher-declared school year label with consecutive years; null or omission on metadata replacement clears it.
         capacity: { type: [integer, "null"], minimum: 1 }
         joinCodeExpiresAt: { type: [string, "null"], format: date-time }
         activeEnrollmentCount:
@@ -2399,10 +2405,22 @@ components:
         name: { type: string }
         subject: { type: string }
         gradeLevel: { type: [string, "null"] }
+    EnrollmentPeriod:
+      type: object
+      additionalProperties: false
+      required: [startedAt, endedAt, endStatus]
+      properties:
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, "null"], format: date-time }
+        endStatus: { type: [string, "null"], enum: [REMOVED, WITHDRAWN, null] }
     Enrollment:
       type: object
       required: [id, classroomId, studentId, status, joinedAt]
       properties:
+        periods:
+          type: array
+          items: { $ref: "#/components/schemas/EnrollmentPeriod" }
+          description: Roster-only append-only history for audit/display; never an access grant.
         id: { type: string, format: uuid }
         classroomId: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
@@ -2433,6 +2451,10 @@ components:
       additionalProperties: false
       required: [name, subject]
       properties:
+        academicYear:
+          type: [string, "null"]
+          pattern: "^[0-9]{4}-[0-9]{4}$"
+          description: Optional teacher-declared school year label with consecutive years; null or omission on metadata replacement clears it.
         name: { type: string, minLength: 1, maxLength: 160 }
         subject: { type: string, minLength: 1, maxLength: 120 }
         gradeLevel: { type: [string, "null"], maxLength: 80 }

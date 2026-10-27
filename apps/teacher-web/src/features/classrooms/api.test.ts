@@ -190,3 +190,28 @@ it("updates join conditions without a consent field and scopes rotation/removal 
     "http://localhost:8080/api/v1/classrooms/classroom-1/enrollments/enrollment-1/remove",
   );
 });
+
+it("sends academicYear on create and metadata replacement", async () => {
+  const api = await import("./api");
+  const fetchMock = vi.fn().mockImplementation(() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ success: true, data: classroom }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("crypto", { randomUUID: () => "test-key" });
+  await api.createClassroom("http://localhost:8080", session, "workspace-1", {
+    name: "Lớp",
+    subject: "Toán",
+    academicYear: "2026-2027",
+  });
+  await api.updateClassroom("http://localhost:8080", session, "workspace-1", "classroom-1", {
+    name: "Lớp",
+    subject: "Toán",
+    academicYear: null,
+  });
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).academicYear).toBe("2026-2027");
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body).academicYear).toBeNull();
+});
