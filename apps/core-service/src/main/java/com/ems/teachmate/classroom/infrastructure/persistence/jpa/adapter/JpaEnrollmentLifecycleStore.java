@@ -33,6 +33,11 @@ class JpaEnrollmentLifecycleStore implements EnrollmentLifecycleStore {
   private final JpaEnrollmentRepository enrollments;
   private final ClassroomMapper classMapper;
   private final EnrollmentMapper mapper;
+  private final JpaEnrollmentPeriods periods;
+
+  public boolean hasCurrentEnrollment(UUID studentId, UUID classroomId) {
+    return enrollments.hasCurrentEnrollment(studentId, classroomId);
+  }
 
   public String currentCode(TenantContext tenant, UUID classroomId) {
     return entity(tenant, classroomId).getJoinCode();
@@ -76,6 +81,11 @@ class JpaEnrollmentLifecycleStore implements EnrollmentLifecycleStore {
       EnrollmentStatus status,
       Instant now) {
     EnrollmentEntity entity = enrollment(tenant, classroomId, enrollmentId);
+    // All status transitions must use this path under the class lock to preserve history.
+    if (entity.getStatus() == status) return mapper.toDomain(entity);
+    if (status == EnrollmentStatus.ACTIVE)
+      periods.open(tenant.tenantId(), enrollmentId, now, tenant.accountId());
+    else periods.close(tenant.tenantId(), enrollmentId, status, now, tenant.accountId());
     entity.setStatus(status);
     // PostgreSQL TIMESTAMPTZ stores microseconds; keep immediate responses equal to reloads.
     entity.setStatusChangedAt(now.truncatedTo(ChronoUnit.MICROS));

@@ -8,6 +8,8 @@ import { TeacherClassrooms } from "./TeacherClassrooms";
 import { ClassroomShare } from "./ClassroomShare";
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
   get: vi.fn(),
   roster: vi.fn(),
   settings: vi.fn(),
@@ -28,6 +30,8 @@ vi.mock("@teachmate/auth/react", async (original) => ({
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
   listClassrooms: mocks.list,
+  createClassroom: mocks.create,
+  updateClassroom: mocks.update,
   getClassroom: mocks.get,
   listClassroomEnrollments: mocks.roster,
   getJoinSettings: mocks.settings,
@@ -235,4 +239,81 @@ it("updates admission at the deadline using a timeout, without a polling interva
   expect(container.textContent).toContain("Đang dừng nhận");
   expect(container.textContent).not.toContain("Sao chép liên kết");
   expect(interval).not.toHaveBeenCalled();
+});
+
+it("filters years including archived and unassigned classes with an empty state", async () => {
+  classroom.academicYear = "2026-2027";
+  mocks.list.mockResolvedValue([
+    { ...classroom },
+    { ...classroom, id: "old", name: "Lớp cũ", academicYear: "2025-2026", status: "ARCHIVED" },
+    { ...classroom, id: "legacy", name: "Lớp chưa gán", academicYear: null },
+  ]);
+  await render();
+  const select = container.querySelector<HTMLSelectElement>("#year-filter")!;
+  expect(container.querySelectorAll("article")).toHaveLength(3);
+  async function filter(value: string) {
+    await act(async () => {
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+  await filter("2025-2026");
+  expect(container.querySelectorAll("article")).toHaveLength(1);
+  expect(container.querySelector("article")!.textContent).toContain("Lớp cũ");
+  await filter("unassigned");
+  expect(container.querySelector("article")!.textContent).toContain("Lớp chưa gán");
+  await click("Chi tiết lớp");
+  await click("Chỉnh sửa lớp");
+  mocks.update.mockResolvedValue({
+    ...classroom,
+    id: "legacy",
+    name: "Lớp chưa gán",
+    academicYear: "2026-2027",
+  });
+  const editYear = container.querySelector<HTMLInputElement>("#edit-year")!;
+  editYear.value = "2026-2027";
+  await act(async () => {
+    editYear.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(container.textContent).toContain("Không có lớp trong năm học này.");
+  await filter("");
+  expect(container.querySelectorAll("article")).toHaveLength(3);
+});
+
+it("validates and submits the optional year in create and edit forms", async () => {
+  classroom.academicYear = "2025-2026";
+  mocks.create.mockResolvedValue({ ...classroom, id: "created" });
+  mocks.update.mockResolvedValue({ ...classroom, id: "created", academicYear: "2026-2027" });
+  await render();
+  const form = container.querySelector<HTMLFormElement>("#create-classroom")!;
+  form.querySelector<HTMLInputElement>('[name="name"]')!.value = "Lớp";
+  form.querySelector<HTMLInputElement>('[name="subject"]')!.value = "Toán";
+  const year = form.querySelector<HTMLInputElement>('[name="academicYear"]')!;
+  expect(year.getAttribute("aria-describedby")).toBeTruthy();
+  year.value = "2026-2028";
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(container.textContent).toContain("Năm học phải có dạng YYYY-YYYY gồm hai năm liên tiếp.");
+  expect(mocks.create).not.toHaveBeenCalled();
+  year.value = "2026-2027";
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(mocks.create.mock.calls[0][3].academicYear).toBe("2026-2027");
+  await click("Chi tiết lớp");
+  await click("Chỉnh sửa lớp");
+  const editYear = container.querySelector<HTMLInputElement>("#edit-year")!;
+  expect(editYear.value).toBe("2025-2026");
+  editYear.value = "26-27";
+  await act(async () => {
+    editYear.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(container.querySelectorAll("dialog")[1].textContent).toContain("Năm học phải có dạng");
+  expect(mocks.update).not.toHaveBeenCalled();
+  editYear.value = "2026-2027";
+  await act(async () => {
+    editYear.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(mocks.update.mock.calls[0][4].academicYear).toBe("2026-2027");
 });

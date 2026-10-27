@@ -61,6 +61,7 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
             command.name().trim(),
             command.subject().trim(),
             normalizeOptional(command.gradeLevel()),
+            Classroom.normalizeAcademicYear(command.academicYear()),
             codes.generate(tenant),
             ClassroomStatus.ACTIVE,
             now,
@@ -121,6 +122,7 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
                 command.name().trim(),
                 command.subject().trim(),
                 normalizeOptional(command.gradeLevel()),
+                Classroom.normalizeAcademicYear(command.academicYear()),
                 Clock.systemUTC().instant())));
   }
 
@@ -147,6 +149,7 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
             name == null || name.isBlank() ? "Bản sao - " + source.name() : name.trim(),
             source.subject(),
             source.gradeLevel(),
+            source.academicYear(),
             codes.generate(tenant),
             ClassroomStatus.ACTIVE,
             now,

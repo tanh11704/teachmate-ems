@@ -7,6 +7,12 @@ import type { Classroom } from "./api";
 import { useTeacherClassrooms } from "./useTeacherClassrooms";
 import { ClassroomShare, EnrollmentCount } from "./ClassroomShare";
 import { ClassroomPanel } from "./ClassroomPanel";
+import {
+  academicYearOptions,
+  filterByAcademicYear,
+  isValidAcademicYear,
+  UNASSIGNED_YEAR,
+} from "./academicYear";
 export function TeacherClassrooms() {
   const session = useAuthSession()?.session;
   const workspace = useActiveWorkspace()?.activeWorkspace;
@@ -42,17 +48,29 @@ function WorkspaceClassrooms({
   const [editing, setEditing] = useState<Classroom | null>(null);
   const [selectedId, setSelectedId] = useState("");
   const [archiving, setArchiving] = useState<Classroom | null>(null);
+  const [yearFilter, setYearFilter] = useState("");
+  const [yearError, setYearError] = useState("");
+  const visibleClassrooms = filterByAcademicYear(classrooms, yearFilter);
+  function valid(form: FormData) {
+    const ok = isValidAcademicYear(String(form.get("academicYear") ?? ""));
+    setYearError(ok ? "" : "Năm học phải có dạng YYYY-YYYY gồm hai năm liên tiếp.");
+    return ok;
+  }
   const selected = classrooms.find((item) => item.id === selectedId);
   async function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
+    if (!valid(form)) return;
+    if (!event.currentTarget.reportValidity()) return;
     if (await create(input(form))) formElement.reset();
   }
   async function saveEdit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
-    if (editing && (await update(editing.id, input(new FormData(event.currentTarget)))))
-      setEditing(null);
+    const form = new FormData(event.currentTarget);
+    if (!valid(form)) return;
+    if (!event.currentTarget.reportValidity()) return;
+    if (editing && (await update(editing.id, input(form)))) setEditing(null);
   }
   function clone(item: Classroom) {
     void cloneItem(item);
@@ -81,13 +99,31 @@ function WorkspaceClassrooms({
       )}
       <div className="mt-8 grid items-start gap-6 xl:grid-cols-[1.3fr_.7fr]">
         <div>
+          <label className="mb-4 block" htmlFor="year-filter">
+            Lọc theo năm học
+            <select
+              id="year-filter"
+              className="border-line bg-paper mt-2 block rounded-md border p-2"
+              value={yearFilter}
+              onChange={(event) => setYearFilter(event.target.value)}
+            >
+              <option value="">Tất cả năm học</option>
+              {academicYearOptions(classrooms).map((year) => (
+                <option key={year} value={year}>
+                  {year === UNASSIGNED_YEAR ? "Chưa gán năm học" : year}
+                </option>
+              ))}
+            </select>
+          </label>
           {loading ? (
             <p role="status">Đang tải lớp học…</p>
           ) : !classrooms.length ? (
             <EmptyState />
+          ) : !visibleClassrooms.length ? (
+            <p>Không có lớp trong năm học này.</p>
           ) : (
             <div className="grid auto-rows-fr gap-4 sm:grid-cols-2">
-              {classrooms.map((classroom) => (
+              {visibleClassrooms.map((classroom) => (
                 <article
                   className={`border-line bg-paper hover:border-brand/40 flex min-w-0 flex-col rounded-xl border p-5 transition-[border-color,box-shadow] duration-200 hover:shadow-[var(--surface-shadow)] ${classroom.status === "ARCHIVED" ? "bg-app/60" : ""}`}
                   key={classroom.id}
@@ -99,6 +135,11 @@ function WorkspaceClassrooms({
                   <h2 className="mt-2 truncate text-xl font-bold" title={classroom.name}>
                     {classroom.name}
                   </h2>
+                  <p className="text-muted mt-2 text-sm">
+                    {classroom.academicYear
+                      ? `Năm học ${classroom.academicYear}`
+                      : "Chưa gán năm học"}
+                  </p>
                   <EnrollmentCount classroom={classroom} />
                   <ClassroomShare classroom={classroom} />
                   <button
@@ -118,12 +159,13 @@ function WorkspaceClassrooms({
             className="border-line bg-paper rounded-xl border p-6 shadow-sm"
             id="create-classroom"
             onSubmit={submit}
+            noValidate
           >
             <p className="text-brand text-xs font-bold uppercase tracking-[.12em]">
               Khởi tạo nhanh
             </p>
             <h2 className="mt-2 text-2xl font-bold">Tạo lớp học</h2>
-            <p className="text-muted mt-2 text-sm">Chỉ cần ba thông tin cơ bản để bắt đầu.</p>
+            <p className="text-muted mt-2 text-sm">Điền thông tin cơ bản và năm học nếu có.</p>
             <label className="mt-6 block text-sm font-semibold" htmlFor="class-name">
               Tên lớp
             </label>
@@ -156,6 +198,12 @@ function WorkspaceClassrooms({
               placeholder="Lớp 12"
               maxLength={80}
             />
+            <AcademicYearField id="create-year" />
+            {yearError && (
+              <p role="alert" className="text-danger mt-2">
+                {yearError}
+              </p>
+            )}
             <button
               className="bg-brand mt-7 w-full cursor-pointer rounded-md px-5 py-3 font-semibold text-white shadow-sm enabled:hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
               disabled={creating}
@@ -186,7 +234,10 @@ function WorkspaceClassrooms({
             busy={Boolean(busyClassroomId)}
             error={error}
             onClose={() => setSelectedId("")}
-            onEdit={() => setEditing(selected)}
+            onEdit={() => {
+              setYearError("");
+              setEditing(selected);
+            }}
             onClone={() => clone(selected)}
             onArchive={() => setArchiving(selected)}
             onChanged={() => void refreshOne(selected.id)}
@@ -197,7 +248,7 @@ function WorkspaceClassrooms({
         {editing && (
           <EditClassroomForm
             classroom={editing}
-            error={error}
+            error={yearError || error}
             saving={busyClassroomId === editing.id}
             onCancel={() => setEditing(null)}
             onSubmit={saveEdit}
@@ -229,6 +280,7 @@ function input(form: FormData) {
     name: String(form.get("name") ?? ""),
     subject: String(form.get("subject") ?? ""),
     gradeLevel: String(form.get("gradeLevel") ?? ""),
+    academicYear: String(form.get("academicYear") ?? "").trim() || null,
   };
 }
 function EditClassroomForm({
@@ -246,7 +298,7 @@ function EditClassroomForm({
 }) {
   return (
     <Dialog title="Chỉnh sửa lớp" onClose={onCancel} busy={saving}>
-      <form onSubmit={(event) => void onSubmit(event)}>
+      <form noValidate onSubmit={(event) => void onSubmit(event)}>
         {error && (
           <p role="alert" className="bg-danger-soft text-danger rounded-md p-3">
             {error}
@@ -274,6 +326,7 @@ function EditClassroomForm({
           maxLength={80}
           required={false}
         />
+        <AcademicYearField id="edit-year" value={classroom.academicYear ?? ""} />
         <div className="mt-7 flex justify-end gap-3">
           <button
             className="border-line hover:bg-app cursor-pointer rounded-md border bg-transparent px-4 py-2.5 font-semibold"
@@ -339,6 +392,29 @@ function EmptyState() {
       <a className="action-link text-brand mt-5 self-start" href="#create-classroom">
         Điền thông tin lớp học →
       </a>
+    </div>
+  );
+}
+
+function AcademicYearField({ id, value = "" }: { id: string; value?: string }) {
+  return (
+    <div className="mt-5">
+      <label htmlFor={id} className="block text-sm font-semibold">
+        Năm học (không bắt buộc)
+      </label>
+      <input
+        id={id}
+        name="academicYear"
+        defaultValue={value}
+        placeholder="2026-2027"
+        inputMode="numeric"
+        pattern="[0-9]{4}-[0-9]{4}"
+        aria-describedby={`${id}-hint`}
+        className="border-line bg-paper mt-2 w-full rounded-md border px-4 py-3"
+      />
+      <p id={`${id}-hint`} className="text-muted mt-1 text-sm">
+        Hai năm liên tiếp, ví dụ 2026-2027. Để trống nếu chưa gán.
+      </p>
     </div>
   );
 }

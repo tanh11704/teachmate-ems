@@ -7,6 +7,7 @@ export type Classroom = {
   name: string;
   subject: string;
   gradeLevel: string | null;
+  academicYear?: string | null;
   joinCode: string;
   status: "ACTIVE" | "ARCHIVED";
   createdAt: string;
@@ -20,6 +21,7 @@ export type CreateClassroomInput = {
   name: string;
   subject: string;
   gradeLevel?: string;
+  academicYear?: string | null;
 };
 
 export async function listClassrooms(
@@ -108,7 +110,13 @@ function mutateClassroom(
   });
 }
 
+export type EnrollmentPeriod = {
+  startedAt: string;
+  endedAt: string | null;
+  endStatus: "REMOVED" | "WITHDRAWN" | null;
+};
 export type ClassroomStudent = {
+  periods?: EnrollmentPeriod[];
   id: string;
   studentDisplayName?: string | null;
   studentMaskedEmail?: string | null;

@@ -51,6 +51,31 @@ class ClassroomRosterServiceTests {
   }
 
   @Test
+  void batchesPeriodsOnceAndMapsThemToTheMatchingEnrollment() {
+    List<Enrollment> items = List.of(enrollment(), enrollment());
+    List<UUID> ids = items.stream().map(Enrollment::id).toList();
+    Instant start = Instant.parse("2026-10-18T00:00:00Z");
+    when(enrollments.roster(tenant.tenantId(), classroomId, 0, 2))
+        .thenReturn(new EnrollmentPage(items, 0, 2, 2, 1, false));
+    when(enrollments.periods(tenant.tenantId(), ids))
+        .thenReturn(
+            Map.of(
+                ids.get(1),
+                List.of(
+                    new com.ems.teachmate.classroom.domain.model.EnrollmentPeriod(
+                        start, null, null))));
+    when(directory.studentsByIds(eq(tenant), anyList())).thenReturn(Map.of());
+    com.ems.teachmate.classroom.application.query.EnrollmentPageView result =
+        service.roster(tenant, classroomId, 0, 2);
+    assertThat(result.items().get(0).periods()).isEmpty();
+    assertThat(result.items().get(1).periods())
+        .containsExactly(
+            new com.ems.teachmate.classroom.application.query.EnrollmentPeriodView(
+                start, null, null));
+    verify(enrollments, times(1)).periods(tenant.tenantId(), ids);
+  }
+
+  @Test
   void rejectsUnauthorizedReadBeforeLoadingEnrollmentsOrIdentities() {
     doThrow(new ClassroomAccessDeniedException())
         .when(classrooms)

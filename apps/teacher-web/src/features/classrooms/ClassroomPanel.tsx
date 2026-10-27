@@ -45,6 +45,9 @@ export function ClassroomPanel({
       <p className="text-muted">
         {classroom.subject} {classroom.gradeLevel}
       </p>
+      <p className="text-muted mt-2">
+        {classroom.academicYear ? `Năm học ${classroom.academicYear}` : "Chưa gán năm học"}
+      </p>
       <EnrollmentCount classroom={classroom} />
       {error && (
         <p role="alert" className="bg-danger-soft text-danger mt-3 rounded-md p-3">

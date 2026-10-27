@@ -1,6 +1,7 @@
 package com.ems.teachmate.classroom.application.query;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record EnrollmentView(
@@ -12,4 +13,5 @@ public record EnrollmentView(
     String studentEmail,
     String status,
     Instant joinedAt,
-    Instant statusChangedAt) {}
+    Instant statusChangedAt,
+    List<EnrollmentPeriodView> periods) {}

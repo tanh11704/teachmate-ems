@@ -83,6 +83,17 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
                 </td>
                 <td data-label="Thời điểm" className={`${cell} sm:min-w-44`}>
                   <p>Tham gia lần đầu lúc {date(student.joinedAt)}</p>
+                  {!!student.periods?.length && (
+                    <ol aria-label="Lịch sử tham gia" className="text-muted mt-2 space-y-1">
+                      {student.periods.map((period, index) => (
+                        <li key={`${period.startedAt}-${index}`}>
+                          {period.endedAt
+                            ? `Từ ${date(period.startedAt)} đến ${date(period.endedAt)} · ${period.endStatus === "REMOVED" ? "Đã gỡ" : "Đã rời"}`
+                            : `Từ ${date(period.startedAt)} đến nay`}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                   {student.status === "ACTIVE" && student.statusChangedAt && (
                     <p className="text-muted mt-1">Quay lại lúc {date(student.statusChangedAt)}</p>
                   )}
@@ -118,6 +129,11 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
   }
   return (
     <>
+      {summary?.status === "ARCHIVED" && (
+        <p className="text-muted mb-3 text-sm">
+          Lớp đã lưu trữ — danh sách giữ nguyên lịch sử, không cấp quyền truy cập.
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="font-semibold">
           {summary

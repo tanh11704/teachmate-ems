@@ -82,6 +82,7 @@ cases:
         name: Toán 12A1
         subject: Toán học
         gradeLevel: Lớp 12
+        academicYear: "2026-2027"
     response:
       status: 201
       mediaType: application/json
@@ -98,6 +99,7 @@ cases:
           name: Toán 12A1
           subject: Toán học
           gradeLevel: Lớp 12
+          academicYear: "2026-2027"
           joinCode: ABCD2345
           status: ACTIVE
           createdAt: "2026-09-25T01:45:00Z"
@@ -598,6 +600,13 @@ cases:
               status: ACTIVE
               joinedAt: 2026-10-17T08:00:00Z
               statusChangedAt: 2026-12-01T00:00:00Z
+              periods:
+                - startedAt: 2026-10-17T08:00:00Z
+                  endedAt: 2026-11-01T00:00:00Z
+                  endStatus: WITHDRAWN
+                - startedAt: 2026-12-01T00:00:00Z
+                  endedAt: null
+                  endStatus: null
           page: 0
           size: 20
           totalItems: 1

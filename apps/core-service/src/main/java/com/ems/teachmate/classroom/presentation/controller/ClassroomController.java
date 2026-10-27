@@ -7,6 +7,7 @@ import com.ems.teachmate.classroom.application.query.ClassroomView;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
@@ -50,7 +51,11 @@ public class ClassroomController {
       @Valid @RequestBody CreateRequest request) {
     return classrooms.create(
         new CreateClassroomCommand(
-            tenant, request.name(), request.subject(), request.gradeLevel()));
+            tenant,
+            request.name(),
+            request.subject(),
+            request.gradeLevel(),
+            request.academicYear()));
   }
 
   @Deprecated(forRemoval = true)
@@ -72,7 +77,12 @@ public class ClassroomController {
       @Valid @RequestBody UpdateRequest request) {
     return classrooms.update(
         new UpdateClassroomCommand(
-            tenant, classroomId, request.name(), request.subject(), request.gradeLevel()));
+            tenant,
+            classroomId,
+            request.name(),
+            request.subject(),
+            request.gradeLevel(),
+            request.academicYear()));
   }
 
   @PostMapping("/{classroomId}/archive")
@@ -95,12 +105,14 @@ public class ClassroomController {
   record CreateRequest(
       @NotBlank @Size(max = 160) String name,
       @NotBlank @Size(max = 120) String subject,
-      @Size(max = 80) String gradeLevel) {}
+      @Size(max = 80) String gradeLevel,
+      @Size(max = 9) @Pattern(regexp = "[0-9]{4}-[0-9]{4}") String academicYear) {}
 
   record UpdateRequest(
       @NotBlank @Size(max = 160) String name,
       @NotBlank @Size(max = 120) String subject,
-      @Size(max = 80) String gradeLevel) {}
+      @Size(max = 80) String gradeLevel,
+      @Size(max = 9) @Pattern(regexp = "[0-9]{4}-[0-9]{4}") String academicYear) {}
 
   record CloneRequest(@Size(max = 160) String name) {}
 }

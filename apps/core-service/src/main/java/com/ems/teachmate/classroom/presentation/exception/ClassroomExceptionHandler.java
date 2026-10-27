@@ -4,6 +4,7 @@ import com.ems.teachmate.classroom.domain.exception.ArchivedClassroomModificatio
 import com.ems.teachmate.classroom.domain.exception.ClassroomAccessDeniedException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
 import com.ems.teachmate.classroom.domain.exception.EnrollmentRejectedException;
+import com.ems.teachmate.classroom.domain.exception.InvalidAcademicYearException;
 import com.ems.teachmate.classroom.domain.exception.JoinCodeGenerationException;
 import com.ems.teachmate.classroom.domain.exception.TeacherWorkspaceAccessDeniedException;
 import com.ems.teachmate.classroom.presentation.controller.ClassroomController;
@@ -11,6 +12,7 @@ import com.ems.teachmate.classroom.presentation.controller.EnrollmentController;
 import com.ems.teachmate.classroom.presentation.controller.EnrollmentControlsController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import java.util.List;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
@@ -50,6 +52,26 @@ class ClassroomExceptionHandler {
         };
     return problem(
         status, exception.code(), "Không thể tham gia lớp", exception.getMessage(), response);
+  }
+
+  @ExceptionHandler(InvalidAcademicYearException.class)
+  ResponseEntity<ProblemDetail> invalidAcademicYear(
+      InvalidAcademicYearException exception, HttpServletResponse response) {
+    ResponseEntity<ProblemDetail> result =
+        problem(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "CLASSROOM_ACADEMIC_YEAR_INVALID",
+            "Năm học không hợp lệ",
+            exception.getMessage(),
+            response);
+    result
+        .getBody()
+        .setProperty(
+            "errors",
+            List.of(
+                new FieldViolation(
+                    "/academicYear", "CLASSROOM_ACADEMIC_YEAR_INVALID", exception.getMessage())));
+    return result;
   }
 
   @ExceptionHandler(ArchivedClassroomModificationException.class)

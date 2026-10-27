@@ -3,10 +3,16 @@ package com.ems.teachmate.classroom.infrastructure.persistence.jpa.adapter;
 import com.ems.teachmate.classroom.application.port.out.EnrollmentStore;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
 import com.ems.teachmate.classroom.domain.model.EnrollmentPage;
+import com.ems.teachmate.classroom.domain.model.EnrollmentPeriod;
 import com.ems.teachmate.classroom.domain.model.EnrollmentStatus;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.entity.EnrollmentEntity;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.mapper.EnrollmentMapper;
+import com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository.JpaEnrollmentPeriodRepository;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository.JpaEnrollmentRepository;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +25,22 @@ import org.springframework.stereotype.Repository;
 class JpaEnrollmentStore implements EnrollmentStore {
   private final JpaEnrollmentRepository enrollments;
   private final EnrollmentMapper mapper;
+  private final JpaEnrollmentPeriods periods;
+  private final JpaEnrollmentPeriodRepository periodRepository;
+
+  @Override
+  public Map<UUID, List<EnrollmentPeriod>> periods(UUID workspaceId, List<UUID> enrollmentIds) {
+    if (enrollmentIds.isEmpty()) return Map.of();
+    Map<UUID, List<EnrollmentPeriod>> result = new HashMap<>();
+    periodRepository
+        .findByWorkspaceIdAndEnrollmentIdInOrderByStartedAtAscIdAsc(workspaceId, enrollmentIds)
+        .forEach(
+            period ->
+                result
+                    .computeIfAbsent(period.getEnrollmentId(), ignored -> new ArrayList<>())
+                    .add(mapper.toDomain(period)));
+    return result;
+  }
 
   @Override
   public Optional<Enrollment> find(UUID workspaceId, UUID classroomId, UUID studentId) {
@@ -41,7 +63,9 @@ class JpaEnrollmentStore implements EnrollmentStore {
     entity.setClassroomId(classroomId);
     entity.setStudentId(studentId);
     entity.setStatus(EnrollmentStatus.ACTIVE);
-    return mapper.toDomain(enrollments.saveAndFlush(entity));
+    EnrollmentEntity saved = enrollments.saveAndFlush(entity);
+    periods.open(workspaceId, saved.getId(), saved.getJoinedAt(), studentId);
+    return mapper.toDomain(saved);
   }
 
   @Override
