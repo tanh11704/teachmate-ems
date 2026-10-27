@@ -12,7 +12,9 @@ import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.out.*;
 import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
+import com.ems.teachmate.questionbank.application.service.QuestionHistoryRecorder;
 import com.ems.teachmate.questionbank.application.service.QuestionMetadataService;
+import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
@@ -33,7 +35,9 @@ import org.mockito.ArgumentCaptor;
 
 class QuestionOwnershipTests {
   private final QuestionStore questions = mock(QuestionStore.class);
+  private final QuestionRevisionStore revisions = mock(QuestionRevisionStore.class);
   private final QuestionAuditStore audit = mock(QuestionAuditStore.class);
+  private final QuestionDeletionStore deletions = mock(QuestionDeletionStore.class);
   private final RbacStore rbac = mock(RbacStore.class);
   private final TenantContext owner =
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test");
@@ -45,7 +49,9 @@ class QuestionOwnershipTests {
           rbac,
           mock(QuestionStatisticsStore.class),
           new QuestionDifficultyPolicyV1(30, 0.4, 0.7),
-          audit);
+          audit,
+          revisions,
+          new QuestionHistoryRecorder(revisions, audit, deletions));
 
   @BeforeEach
   void permissions() {
@@ -61,7 +67,7 @@ class QuestionOwnershipTests {
         .isInstanceOf(QuestionNotFoundException.class);
     assertThatThrownBy(() -> service.audit(peer, question.id()))
         .isInstanceOf(QuestionNotFoundException.class);
-    verifyNoInteractions(audit);
+    verifyNoInteractions(audit, revisions);
     assertThat(service.get(owner, question.id()).id()).isEqualTo(question.id());
   }
 
@@ -78,7 +84,7 @@ class QuestionOwnershipTests {
     assertThatThrownBy(() -> service.update(command(peer, question.id(), visibility)))
         .isInstanceOf(QuestionAccessDeniedException.class);
     verify(questions, never()).save(any());
-    verifyNoInteractions(audit);
+    verifyNoInteractions(audit, revisions);
   }
 
   @Test
@@ -102,7 +108,7 @@ class QuestionOwnershipTests {
     assertThatThrownBy(() -> service.update(stale))
         .isInstanceOf(QuestionVersionConflictException.class);
     verify(questions, never()).save(any());
-    verifyNoInteractions(audit);
+    verifyNoInteractions(audit, revisions);
   }
 
   @Test
@@ -127,6 +133,7 @@ class QuestionOwnershipTests {
     ArgumentCaptor<Question> snapshot = ArgumentCaptor.forClass(Question.class);
     verify(audit).append(snapshot.capture(), eq(owner.accountId()), eq("CREATED"));
     Question existing = snapshot.getValue();
+    verify(revisions).append(existing);
     when(questions.findForUpdate(owner.tenantId(), existing.id()))
         .thenReturn(Optional.of(existing));
     QuestionView updated =
@@ -140,6 +147,7 @@ class QuestionOwnershipTests {
     verify(audit).append(snapshot.capture(), eq(owner.accountId()), eq("UPDATED"));
     assertThat(snapshot.getValue().version()).isEqualTo(2);
     assertThat(existing.version()).isEqualTo(1);
+    verify(revisions).append(snapshot.getValue());
   }
 
   @Test
@@ -149,7 +157,36 @@ class QuestionOwnershipTests {
         .isInstanceOf(QuestionAccessDeniedException.class);
     assertThatThrownBy(() -> service.audit(owner, UUID.randomUUID()))
         .isInstanceOf(QuestionAccessDeniedException.class);
-    verifyNoInteractions(questions, audit);
+    verifyNoInteractions(questions, audit, revisions);
+  }
+
+  @ParameterizedTest
+  @EnumSource(QuestionVisibility.class)
+  void visibilityPolicyDistinguishesAuthorAndWorkspacePeer(QuestionVisibility visibility) {
+    Question question = question(visibility);
+    assertThat(question.isReadableBy(owner.accountId()))
+        .isEqualTo(visibility != QuestionVisibility.LICENSED);
+    assertThat(question.isReadableBy(peer.accountId()))
+        .isEqualTo(
+            visibility == QuestionVisibility.ORGANIZATION
+                || visibility == QuestionVisibility.PLATFORM);
+  }
+
+  @Test
+  void deletionRequiresOriginalAuthorMatchingVersionAndNoPublication() {
+    Question shared = question(QuestionVisibility.ORGANIZATION);
+    when(questions.findForUpdate(owner.tenantId(), shared.id())).thenReturn(Optional.of(shared));
+    assertThatThrownBy(() -> service.delete(peer, shared.id(), shared.version()))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    assertThatThrownBy(() -> service.delete(owner, shared.id(), shared.version() - 1))
+        .isInstanceOf(QuestionVersionConflictException.class);
+    when(revisions.hasPublications(owner.tenantId(), shared.id())).thenReturn(true);
+    assertThatThrownBy(() -> service.delete(owner, shared.id(), shared.version()))
+        .isInstanceOf(PublishedQuestionDeletionException.class);
+    verify(questions, never()).delete(any());
+    when(revisions.hasPublications(owner.tenantId(), shared.id())).thenReturn(false);
+    service.delete(owner, shared.id(), shared.version());
+    verify(questions).delete(shared);
   }
 
   private Question question(QuestionVisibility visibility) {

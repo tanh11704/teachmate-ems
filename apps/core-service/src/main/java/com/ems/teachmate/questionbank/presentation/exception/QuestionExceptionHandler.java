@@ -1,8 +1,11 @@
 package com.ems.teachmate.questionbank.presentation.exception;
 
 import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionAnswerException;
+import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionHasAttemptHistoryException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionNotReadyException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibilityException;
 import com.ems.teachmate.questionbank.presentation.controller.QuestionMetadataController;
@@ -14,8 +17,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 @RestControllerAdvice(assignableTypes = QuestionMetadataController.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -49,6 +54,39 @@ class QuestionExceptionHandler {
         HttpStatus.FORBIDDEN,
         "QUESTION_ACCESS_DENIED",
         "Không có quyền với ngân hàng câu hỏi",
+        exception.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(QuestionHasAttemptHistoryException.class)
+  ResponseEntity<ProblemDetail> attemptHistoryDeletion(
+      QuestionHasAttemptHistoryException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "QUESTION_HAS_ATTEMPT_HISTORY",
+        "Không thể xoá lịch sử bài làm",
+        exception.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(PublishedQuestionDeletionException.class)
+  ResponseEntity<ProblemDetail> publishedDeletion(
+      PublishedQuestionDeletionException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "QUESTION_ALREADY_PUBLISHED",
+        "Không thể xoá câu hỏi đã phát hành",
+        exception.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(QuestionNotReadyException.class)
+  ResponseEntity<ProblemDetail> notReady(
+      QuestionNotReadyException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "QUESTION_NOT_READY",
+        "Câu hỏi chưa sẵn sàng",
         exception.getMessage(),
         response);
   }
@@ -98,6 +136,42 @@ class QuestionExceptionHandler {
                             "Giá trị không hợp lệ."))
                 .toList());
     return result;
+  }
+
+  @ExceptionHandler(HandlerMethodValidationException.class)
+  ResponseEntity<ProblemDetail> parameterValidation(
+      HandlerMethodValidationException exception, HttpServletResponse response) {
+    ResponseEntity<ProblemDetail> result =
+        problem(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "VALIDATION_ERROR",
+            "Tham số không hợp lệ",
+            "Vui lòng kiểm tra lại tham số đã gửi.",
+            response);
+    result
+        .getBody()
+        .setProperty(
+            "errors",
+            exception.getParameterValidationResults().stream()
+                .map(
+                    error ->
+                        new FieldViolation(
+                            "/" + error.getMethodParameter().getParameterName(),
+                            "INVALID_VALUE",
+                            "Giá trị không hợp lệ."))
+                .toList());
+    return result;
+  }
+
+  @ExceptionHandler(MissingServletRequestParameterException.class)
+  ResponseEntity<ProblemDetail> missingParameter(
+      MissingServletRequestParameterException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.BAD_REQUEST,
+        "INVALID_REQUEST",
+        "Thiếu tham số bắt buộc",
+        "Vui lòng gửi đầy đủ tham số bắt buộc.",
+        response);
   }
 
   private ResponseEntity<ProblemDetail> problem(

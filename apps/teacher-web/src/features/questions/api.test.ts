@@ -2,7 +2,10 @@ import type { LoginSession } from "@teachmate/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createQuestion,
+  deleteQuestion,
   getQuestionAudit,
+  getQuestion,
+  getQuestionRevision,
   loadQuestionImage,
   searchQuestions,
   updateQuestion,
@@ -76,6 +79,15 @@ describe("question metadata API", () => {
       "http://localhost:8080/api/v1/questions/question-1/audit",
       { headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" } },
     );
+  });
+  it("reloads the authoritative question with authentication and tenant context", async () => {
+    const fetchMock = successfulFetch(question);
+    await expect(
+      getQuestion("http://localhost:8080", session, "workspace-1", question.id),
+    ).resolves.toEqual(question);
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/questions/question-1", {
+      headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" },
+    });
   });
   it("searches with metadata filters in the active tenant", async () => {
     const page = {
@@ -212,3 +224,69 @@ function successfulFetch(data: unknown) {
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
+
+it("loads an immutable revision with authenticated tenant context", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        success: true,
+        data: { id: "question-1", version: 1, content: "Nội dung cũ" },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const revision = await getQuestionRevision(
+    "http://localhost:8080",
+    session,
+    "workspace-1",
+    "question-1",
+    1,
+  );
+  expect(revision.version).toBe(1);
+  expect(fetchMock).toHaveBeenCalledWith(
+    "http://localhost:8080/api/v1/questions/question-1/versions/1",
+    expect.objectContaining({
+      headers: expect.objectContaining({
+        Authorization: "Bearer test-access-token",
+        "X-Tenant-Id": "workspace-1",
+      }),
+    }),
+  );
+});
+
+it("deletes with expected version and current tenant authorization", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(
+    deleteQuestion("http://localhost:8080", session, "workspace-1", "question-1", 3),
+  ).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledWith(
+    "http://localhost:8080/api/v1/questions/question-1?expectedVersion=3",
+    {
+      method: "DELETE",
+      headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" },
+    },
+  );
+});
+it("preserves published-question conflict details for the archive guidance", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          code: "QUESTION_ALREADY_PUBLISHED",
+          detail: "Vui lòng chuyển sang Lưu trữ.",
+        }),
+        { status: 409, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    ),
+  );
+  await expect(
+    deleteQuestion("http://localhost:8080", session, "workspace-1", "question-1", 3),
+  ).rejects.toMatchObject({
+    code: "QUESTION_ALREADY_PUBLISHED",
+    status: 409,
+    message: "Vui lòng chuyển sang Lưu trữ.",
+  });
+});

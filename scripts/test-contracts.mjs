@@ -99,7 +99,15 @@ for (const contractCase of restCases.cases ?? []) {
   const response = found.operation.responses?.[String(contractCase.response.status)];
   const resolvedResponse = response?.$ref ? pointer(api, response.$ref) : response;
   const responseSchema = resolvedResponse?.content?.[contractCase.response.mediaType]?.schema;
-  if (!responseSchema) fail(`${label}: response status/media type is not declared`);
+  if (contractCase.response.status === 204) {
+    if (
+      !resolvedResponse ||
+      resolvedResponse.content ||
+      contractCase.response.mediaType ||
+      "body" in contractCase.response
+    )
+      fail(`${label}: 204 must be declared without a response body or media type`);
+  } else if (!responseSchema) fail(`${label}: response status/media type is not declared`);
   else validate(responseSchema, substitute(contractCase.response.body), `${label} response`);
 }
 

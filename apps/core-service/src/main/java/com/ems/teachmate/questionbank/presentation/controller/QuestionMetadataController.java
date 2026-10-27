@@ -2,8 +2,10 @@ package com.ems.teachmate.questionbank.presentation.controller;
 
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
+import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCase;
 import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
+import com.ems.teachmate.questionbank.application.query.QuestionRevisionView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.domain.model.AnswerItem;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
@@ -13,6 +15,7 @@ import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
 import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
+import com.ems.teachmate.questionbank.presentation.mapper.QuestionRevisionViewMapper;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -26,6 +29,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,6 +46,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class QuestionMetadataController {
   private final QuestionMetadataUseCase questions;
+  private final QuestionSnapshotUseCase snapshots;
+  private final QuestionRevisionViewMapper revisionMapper;
 
   @GetMapping
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
@@ -80,11 +86,30 @@ public class QuestionMetadataController {
     return questions.get(tenant, questionId);
   }
 
+  @DeleteMapping("/{questionId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
+  void delete(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID questionId,
+      @RequestParam @Min(1) int expectedVersion) {
+    questions.delete(tenant, questionId, expectedVersion);
+  }
+
   @GetMapping("/{questionId}/audit")
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
   List<QuestionAuditView> audit(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID questionId) {
     return questions.audit(tenant, questionId);
+  }
+
+  @GetMapping("/{questionId}/versions/{version}")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
+  QuestionRevisionView revision(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID questionId,
+      @PathVariable @Min(1) int version) {
+    return revisionMapper.toView(snapshots.revision(tenant, questionId, version));
   }
 
   @PostMapping

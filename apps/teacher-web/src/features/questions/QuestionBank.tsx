@@ -1,9 +1,20 @@
-import { useCallback, useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { ApiError } from "@teachmate/api-client";
 import { motion } from "framer-motion";
 import {
   createQuestion,
+  getQuestion,
   getQuestionAudit,
+  getQuestionRevision,
+  type QuestionRevision,
   searchQuestions,
   updateQuestion,
   type CognitiveLevel,
@@ -21,7 +32,16 @@ import {
   type QuestionType,
 } from "./api";
 import { QuestionContent, QuestionContentEditor } from "./QuestionContent";
+import {
+  questionInput,
+  sameQuestionInput,
+  mergeQuestionInput,
+  questionEditKeys,
+  questionFieldChanged,
+  type QuestionEditKey,
+} from "./questionForm";
 import { QuestionTypePreview } from "./QuestionTypePreview";
+import { QuestionDeleteAction } from "./QuestionDeleteAction";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 const difficultyNames: Record<EmpiricalDifficulty, string> = {
@@ -129,6 +149,85 @@ export function QuestionBank() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const [editorError, setEditorError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const discardPrompt = useRef<HTMLElement>(null);
+  const continueEditingButton = useRef<HTMLButtonElement>(null);
+  const [editorDraft, setEditorDraft] = useState<SaveQuestionInput | null>(null);
+  const [editorKey, setEditorKey] = useState(0);
+  const [conflict, setConflict] = useState<{
+    latest: Question | null;
+    draft: SaveQuestionInput;
+    base: SaveQuestionInput;
+    unavailable?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!confirmDiscard) return;
+    const previousFocus = document.activeElement;
+    discardPrompt.current?.scrollIntoView({ block: "center" });
+    continueEditingButton.current?.focus();
+    return () => {
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
+  }, [confirmDiscard]);
+
+  function startEditing(question: Question | "new") {
+    setEditorError("");
+    setNotice("");
+    setDirty(false);
+    setConfirmDiscard(false);
+    setEditorDraft(null);
+    setConflict(null);
+    setEditorKey((key) => key + 1);
+    setEditing(question);
+  }
+
+  function replaceQuestion(question: Question) {
+    setSelected(question);
+    setQuestionPage((page) => ({
+      ...page,
+      items: page.items.map((item) => (item.id === question.id ? question : item)),
+    }));
+  }
+
+  function closeEditor() {
+    if (saving) return;
+    if (dirty) setConfirmDiscard(true);
+    else setEditing(null);
+  }
+
+  function preserveUnavailableDraft(draft: SaveQuestionInput, base: SaveQuestionInput) {
+    setConflict({ latest: null, draft, base, unavailable: true });
+    setEditorError(
+      "Câu hỏi đã bị xoá hoặc bạn không còn quyền. Hãy sao chép bản nháp trước khi đóng editor.",
+    );
+  }
+
+  async function refreshConflict(draft: SaveQuestionInput, base: SaveQuestionInput) {
+    if (!editing || editing === "new" || !session || !workspace) return;
+    setSaving(true);
+    try {
+      const latest = await getQuestion(apiBaseUrl, session, workspace.workspaceId, editing.id);
+      replaceQuestion(latest);
+      setConflict({ latest, draft, base });
+      setEditorError("");
+    } catch (reason) {
+      const unavailable =
+        reason instanceof ApiError && (reason.status === 403 || reason.status === 404);
+      if (unavailable) {
+        preserveUnavailableDraft(draft, base);
+      } else {
+        setConflict({ latest: null, draft, base });
+        setEditorError(`Không thể tải bản mới nhất. ${messageOf(reason)}`);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const load = useCallback(
     async (nextFilters: QuestionFilters) => {
       if (!session || !workspace) return;
@@ -157,16 +256,30 @@ export function QuestionBank() {
     setQuestionPage((current) => ({ ...current, items: [], totalItems: 0, totalPages: 0 }));
     setSelected(null);
     setEditing(null);
+    setConflict(null);
+    setEditorError("");
+    setNotice("");
     const initialFilters = filtersFromUrl();
     setFilters(initialFilters);
     void load(initialFilters);
   }, [load]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(""), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+
   if (!session || !workspace) return null;
 
   async function save(input: SaveQuestionInput) {
+    if (editing && editing !== "new" && sameQuestionInput(input, questionInput(editing))) {
+      setEditing(null);
+      setNotice("Không có thay đổi. Phiên bản câu hỏi được giữ nguyên.");
+      return;
+    }
     setSaving(true);
-    setError("");
+    setEditorError("");
     try {
       const saved =
         editing === "new"
@@ -175,8 +288,22 @@ export function QuestionBank() {
       await load({ ...filters, page: 0 });
       setSelected(saved);
       setEditing(null);
+      setNotice(`Đã lưu câu hỏi v${saved.version}.`);
     } catch (reason) {
-      setError(messageOf(reason));
+      if (
+        editing &&
+        editing !== "new" &&
+        reason instanceof ApiError &&
+        (reason.status === 403 || reason.status === 404)
+      ) {
+        preserveUnavailableDraft(input, questionInput(editing));
+      } else if (reason instanceof ApiError && reason.code === "QUESTION_VERSION_CONFLICT") {
+        const base = questionInput(editing as Question);
+        setConflict({ latest: null, draft: input, base });
+        await refreshConflict(input, base);
+      } else {
+        setEditorError(messageOf(reason));
+      }
     } finally {
       setSaving(false);
     }
@@ -199,7 +326,7 @@ export function QuestionBank() {
         {canAuthor && (
           <button
             className="bg-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white shadow-sm transition hover:opacity-90"
-            onClick={() => setEditing("new")}
+            onClick={() => startEditing("new")}
             type="button"
           >
             Tạo câu hỏi
@@ -207,6 +334,11 @@ export function QuestionBank() {
         )}
       </div>
 
+      {notice && !selected && !editing && (
+        <p role="status" className="mt-4 text-emerald-700">
+          {notice}
+        </p>
+      )}
       {error && (
         <p className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
@@ -216,6 +348,7 @@ export function QuestionBank() {
       <QuestionFiltersForm
         filters={filters}
         onApply={(next) => {
+          setNotice("");
           const applied = { ...next, page: 0, size: filters.size ?? defaultPageSize };
           setFilters(applied);
           void load(applied);
@@ -228,6 +361,7 @@ export function QuestionBank() {
           questionPage={questionPage}
           selectedId={selected?.id}
           onSelect={(question) => {
+            setNotice("");
             setSelected((current) => (current?.id === question.id ? null : question));
             setEditing(null);
           }}
@@ -248,21 +382,183 @@ export function QuestionBank() {
       {editing ? (
         <QuestionModal
           label={editing === "new" ? "Tạo câu hỏi" : "Chỉnh sửa câu hỏi"}
-          onClose={() => setEditing(null)}
+          onClose={closeEditor}
         >
+          {confirmDiscard && (
+            <section
+              ref={discardPrompt}
+              role="alertdialog"
+              aria-label="Bỏ thay đổi chưa lưu?"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setConfirmDiscard(false);
+                }
+              }}
+              className="m-5 rounded-xl border p-4"
+            >
+              <p>Bỏ thay đổi chưa lưu?</p>
+              <button
+                type="button"
+                className="m-2 rounded-lg border px-3 py-2"
+                onClick={() => {
+                  setEditing(null);
+                  setConfirmDiscard(false);
+                  setDirty(false);
+                }}
+              >
+                Bỏ thay đổi
+              </button>
+              <button
+                type="button"
+                className="m-2 rounded-lg border px-3 py-2"
+                ref={continueEditingButton}
+                onClick={() => setConfirmDiscard(false)}
+              >
+                Tiếp tục sửa
+              </button>
+            </section>
+          )}
           <QuestionEditor
+            key={editorKey}
+            draft={editorDraft}
+            onDirtyChange={setDirty}
+            error={editorError}
+            blocked={Boolean(conflict)}
+            locked={confirmDiscard}
+            conflict={
+              conflict && (
+                <div role="alert" className="mt-4 space-y-3 rounded-xl border p-4">
+                  <p>
+                    {conflict.latest
+                      ? `Câu hỏi đã được cập nhật ở nơi khác (v${conflict.latest.version}). Bản đang sửa được giữ nguyên.`
+                      : conflict.unavailable
+                        ? "Bản nháp vẫn được giữ ở đây để bạn sao chép."
+                        : "Câu hỏi đã được cập nhật ở nơi khác. Hãy tải bản mới nhất trước khi lưu tiếp."}
+                  </p>
+                  {conflict.latest ? (
+                    <>
+                      <button
+                        type="button"
+                        className="text-brand underline"
+                        onClick={() => {
+                          setEditing(conflict.latest);
+                          setEditorDraft(null);
+                          setConflict(null);
+                          setEditorKey((key) => key + 1);
+                        }}
+                      >
+                        Tải bản mới nhất (bỏ phần đang sửa)
+                      </button>
+                      <details>
+                        <summary className="text-brand cursor-pointer">
+                          Xem khác biệt rồi sửa lại
+                        </summary>
+                        <p className="mt-2 text-sm">
+                          Mục bạn chưa sửa sẽ giữ bản mới nhất. Với mục cả hai cùng sửa, áp dụng bản
+                          nháp sẽ giữ phần bạn sửa. Loại câu hỏi và đáp án được xử lý cùng nhau.
+                        </p>
+                        <QuestionChanges
+                          base={conflict.base}
+                          draft={conflict.draft}
+                          latest={conflict.latest}
+                        />
+                        <button
+                          type="button"
+                          className="text-brand underline"
+                          onClick={() => {
+                            setEditorDraft(
+                              mergeQuestionInput(
+                                conflict.base,
+                                conflict.draft,
+                                questionInput(conflict.latest!),
+                              ),
+                            );
+                            setEditing(conflict.latest);
+                            setConflict(null);
+                            setEditorKey((key) => key + 1);
+                          }}
+                        >
+                          Áp dụng bản nháp lên v{conflict.latest.version}
+                        </button>
+                      </details>
+                    </>
+                  ) : conflict.unavailable ? (
+                    <>
+                      <label className="block">
+                        Bản nháp để sao chép
+                        <textarea
+                          aria-label="Bản nháp để sao chép"
+                          className="mt-2 min-h-48 w-full rounded-lg border p-3"
+                          readOnly
+                          value={draftText(conflict.draft)}
+                          onFocus={(event) => event.currentTarget.select()}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="text-brand underline"
+                        onClick={async () => {
+                          setEditing(null);
+                          setSelected(null);
+                          setDirty(false);
+                          setConflict(null);
+                          setConfirmDiscard(false);
+                          await load(filters);
+                        }}
+                      >
+                        Đóng editor và tải lại danh sách (bỏ bản nháp)
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void refreshConflict(conflict.draft, conflict.base)}
+                    >
+                      Thử tải lại bản mới nhất
+                    </button>
+                  )}
+                </div>
+              )
+            }
             initial={editing === "new" ? null : editing}
             saving={saving}
-            onCancel={() => setEditing(null)}
+            onCancel={closeEditor}
             onSave={save}
           />
         </QuestionModal>
       ) : selected ? (
-        <QuestionModal label="Chi tiết câu hỏi" onClose={() => setSelected(null)}>
+        <QuestionModal
+          label="Chi tiết câu hỏi"
+          onClose={() => {
+            setSelected(null);
+            setNotice("");
+          }}
+        >
+          {notice && (
+            <p
+              role="status"
+              className="bg-paper sticky top-16 z-20 m-5 rounded-xl border p-4 text-emerald-700 shadow-sm"
+            >
+              {notice}
+            </p>
+          )}
           <QuestionDetail
             question={selected}
             canAuthor={canAuthor}
-            onEdit={() => setEditing(selected)}
+            onEdit={() => startEditing(selected)}
+            onArchived={async (question) => {
+              replaceQuestion(question);
+              setNotice("Đã lưu trữ câu hỏi.");
+            }}
+            onDeleted={async () => {
+              setSelected(null);
+              setNotice("Đã xoá câu hỏi.");
+              const next = { ...filters, page: 0 };
+              setFilters(next);
+              await load(next);
+            }}
           />
         </QuestionModal>
       ) : null}
@@ -563,18 +859,30 @@ function QuestionDetail({
   question,
   canAuthor,
   onEdit,
+  onDeleted,
+  onArchived,
 }: {
   question: Question;
   canAuthor: boolean;
   onEdit: () => void;
+  onDeleted: () => Promise<void>;
+  onArchived: (question: Question) => Promise<void>;
 }) {
   const session = useAuthSession()!.session!;
   const workspace = useActiveWorkspace()!.activeWorkspace!;
+  const [revision, setRevision] = useState<QuestionRevision | null>(null);
+  const [viewingVersion, setViewingVersion] = useState<number | null>(null);
+  const [revisionStatus, setRevisionStatus] = useState("");
+  const [revisionLoading, setRevisionLoading] = useState(false);
   const [audit, setAudit] = useState<QuestionAuditEntry[]>([]);
   const [auditError, setAuditError] = useState("");
   const [auditLoading, setAuditLoading] = useState(true);
   useEffect(() => {
     let active = true;
+    setRevision(null);
+    setRevisionStatus("");
+    setViewingVersion(null);
+    setAuditLoading(true);
     void getQuestionAudit(apiBaseUrl, session, workspace.workspaceId, question.id)
       .then((items) => {
         if (active) {
@@ -586,14 +894,14 @@ function QuestionDetail({
       .catch(() => {
         if (active) {
           setAudit([]);
-          setAuditError("Không thể tải lịch sử sở hữu và nguồn gốc.");
+          setAuditError("Không thể tải lịch sử phiên bản.");
           setAuditLoading(false);
         }
       });
     return () => {
       active = false;
     };
-  }, [question.id, session, workspace.workspaceId]);
+  }, [question.id, question.version, session, workspace.workspaceId]);
   return (
     <motion.aside
       key={question.id}
@@ -672,12 +980,53 @@ function QuestionDetail({
       </p>
       {audit.length > 0 && (
         <section className="border-line mt-7 border-t pt-5">
-          <h3 className="font-bold">Lịch sử sở hữu và nguồn gốc</h3>
+          <h3 className="font-bold">Lịch sử phiên bản</h3>
           <ol className="mt-3 space-y-2 text-sm">
             {audit.map((entry) => (
               <li className="border-line rounded-lg border p-3" key={entry.version}>
-                <strong>v{entry.version}</strong> ·{" "}
-                {entry.action === "CREATED" ? "Tạo" : "Cập nhật"} ·{" "}
+                <button
+                  type="button"
+                  aria-pressed={viewingVersion === entry.version}
+                  disabled={revisionLoading}
+                  className="text-brand underline"
+                  onClick={async () => {
+                    if (viewingVersion === entry.version && revision) {
+                      setViewingVersion(null);
+                      setRevision(null);
+                      setRevisionStatus("");
+                      return;
+                    }
+                    setViewingVersion(entry.version);
+                    setRevisionLoading(true);
+                    setRevision(null);
+                    setRevisionStatus("Đang tải phiên bản…");
+                    try {
+                      setRevision(
+                        await getQuestionRevision(
+                          apiBaseUrl,
+                          session,
+                          workspace.workspaceId,
+                          question.id,
+                          entry.version,
+                        ),
+                      );
+                      setRevisionStatus("");
+                    } catch (reason) {
+                      setRevisionStatus(
+                        reason instanceof ApiError && reason.status === 404
+                          ? "Phiên bản này không khả dụng với bạn."
+                          : reason instanceof ApiError && reason.status === 0
+                            ? "Không thể kết nối, vui lòng thử lại."
+                            : messageOf(reason),
+                      );
+                    } finally {
+                      setRevisionLoading(false);
+                    }
+                  }}
+                >
+                  Xem v{entry.version}
+                </button>{" "}
+                · {entry.action === "CREATED" ? "Tạo" : "Cập nhật"} ·{" "}
                 {visibilityNames[entry.visibility]}
                 <div className="text-muted mt-1">
                   {new Date(entry.occurredAt).toLocaleString("vi-VN", {
@@ -692,10 +1041,46 @@ function QuestionDetail({
                   {entry.sourcePage ? ` · trang ${entry.sourcePage}` : ""}
                   {entry.importBatch ? ` · lô ${entry.importBatch}` : ""}
                 </div>
+                {viewingVersion === entry.version && (
+                  <div className="mt-4 space-y-2">
+                    <p role="status">{revisionStatus}</p>
+                    {revision && revision.id === question.id && (
+                      <section aria-label={`Nội dung phiên bản v${revision.version}`}>
+                        <h4 className="font-bold">Đang xem v{revision.version}</h4>
+                        <p>
+                          {revision.type ? typeNames[revision.type] : "Chưa phân loại"} ·{" "}
+                          {lifecycleNames[revision.lifecycle]} ·{" "}
+                          {new Date(revision.updatedAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })}
+                        </p>
+                        <QuestionContent
+                          value={revision.content}
+                          session={session}
+                          workspaceId={workspace.workspaceId}
+                        />
+                        <dl>
+                          <AnswerConfiguration question={revision} />
+                        </dl>
+                      </section>
+                    )}
+                  </div>
+                )}
               </li>
             ))}
           </ol>
         </section>
+      )}
+      {canAuthor && question.authorId === session.user.id && (
+        <QuestionDeleteAction
+          key={question.id}
+          baseUrl={apiBaseUrl}
+          session={session}
+          workspaceId={workspace.workspaceId}
+          question={question}
+          onDeleted={onDeleted}
+          onArchived={onArchived}
+        />
       )}
     </motion.aside>
   );
@@ -703,62 +1088,99 @@ function QuestionDetail({
 
 function QuestionEditor({
   initial,
+  draft,
+  onDirtyChange,
   saving,
+  error,
+  blocked,
+  locked,
+  conflict,
   onCancel,
   onSave,
 }: {
   initial: Question | null;
+  draft: SaveQuestionInput | null;
+  onDirtyChange: (dirty: boolean) => void;
   saving: boolean;
+  error: string;
+  blocked: boolean;
+  locked: boolean;
+  conflict: ReactNode;
   onCancel: () => void;
   onSave: (input: SaveQuestionInput) => Promise<void>;
 }) {
   const session = useAuthSession()!.session!;
   const workspace = useActiveWorkspace()!.activeWorkspace!;
-  const [content, setContent] = useState(initial?.content ?? "");
-  const [type, setType] = useState<QuestionType>(initial?.type ?? "MULTIPLE_CHOICE");
+  const [draftInitial] = useState(draft ?? (initial ? questionInput(initial) : null));
+  const [content, setContent] = useState(draftInitial?.content ?? "");
+  const [type, setType] = useState<QuestionType>(draftInitial?.type ?? "MULTIPLE_CHOICE");
   const [answerItems, setAnswerItems] = useState<AnswerItem[]>(
-    initial?.answerItems?.length
-      ? initial.answerItems
+    draftInitial?.answerItems?.length
+      ? draftInitial.answerItems
       : (["A", "B", "C", "D"] as const).map((itemKey, index) => ({
           itemKey,
           content: "",
           correct: index === 0,
         })),
   );
-  const [shortAnswer, setShortAnswer] = useState(initial?.shortAnswer ?? "");
-  const [gradingGuide, setGradingGuide] = useState(initial?.gradingGuide ?? "");
+  const [shortAnswer, setShortAnswer] = useState(draftInitial?.shortAnswer ?? "");
+  const [gradingGuide, setGradingGuide] = useState(draftInitial?.gradingGuide ?? "");
   const [previewing, setPreviewing] = useState(false);
+  const feedback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error || blocked) {
+      feedback.current?.scrollIntoView({ block: "center" });
+      feedback.current?.focus({ preventScroll: true });
+    }
+  }, [error, blocked]);
 
+  const formRef = useRef<HTMLFormElement>(null);
+  const baseline = useRef<SaveQuestionInput | null>(initial ? questionInput(initial) : null);
+  const [formChanges, setFormChanges] = useState(0);
+  const readInput = useCallback(
+    (element: HTMLFormElement): SaveQuestionInput => {
+      const form = new FormData(element);
+      return {
+        content,
+        type,
+        answerItems: type === "MULTIPLE_CHOICE" || type === "TRUE_FALSE" ? answerItems : [],
+        shortAnswer: type === "SHORT_ANSWER" ? shortAnswer : null,
+        shortAnswerMaxLength: type === "SHORT_ANSWER" ? 4 : null,
+        gradingGuide: type === "ESSAY" ? gradingGuide : null,
+        subject: String(form.get("subject") ?? ""),
+        expectedTimeSeconds: Number(form.get("expectedTimeSeconds")),
+        cognitiveLevel: String(form.get("cognitiveLevel")) as CognitiveLevel,
+        lifecycle: String(form.get("lifecycle")) as QuestionLifecycle,
+        visibility: String(form.get("visibility")) as QuestionVisibility,
+        source: String(form.get("source") ?? ""),
+        sourceDocument: String(form.get("sourceDocument") ?? ""),
+        sourceVersion: String(form.get("sourceVersion") ?? ""),
+        sourceExam: String(form.get("sourceExam") ?? ""),
+        importBatch: String(form.get("importBatch") ?? ""),
+        sourcePage: form.get("sourcePage") ? Number(form.get("sourcePage")) : null,
+        expectedVersion: initial?.version,
+        concepts: String(form.get("concepts") ?? "")
+          .split(",")
+          .map((value) => value.trim())
+          .filter(Boolean),
+      };
+    },
+    [content, type, answerItems, shortAnswer, gradingGuide, initial?.version],
+  );
+  useEffect(() => {
+    if (!formRef.current || blocked || saving || locked) return;
+    const input = readInput(formRef.current);
+    baseline.current ??= input;
+    onDirtyChange(!sameQuestionInput(input, baseline.current));
+  }, [readInput, formChanges, onDirtyChange, blocked, saving, locked]);
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void onSave({
-      content,
-      type,
-      answerItems: type === "MULTIPLE_CHOICE" || type === "TRUE_FALSE" ? answerItems : [],
-      shortAnswer: type === "SHORT_ANSWER" ? shortAnswer : null,
-      shortAnswerMaxLength: type === "SHORT_ANSWER" ? 4 : null,
-      gradingGuide: type === "ESSAY" ? gradingGuide : null,
-      subject: String(form.get("subject") ?? ""),
-      expectedTimeSeconds: Number(form.get("expectedTimeSeconds")),
-      cognitiveLevel: String(form.get("cognitiveLevel")) as CognitiveLevel,
-      lifecycle: String(form.get("lifecycle")) as QuestionLifecycle,
-      visibility: String(form.get("visibility")) as QuestionVisibility,
-      source: String(form.get("source") ?? ""),
-      sourceDocument: String(form.get("sourceDocument") ?? ""),
-      sourceVersion: String(form.get("sourceVersion") ?? ""),
-      sourceExam: String(form.get("sourceExam") ?? ""),
-      importBatch: String(form.get("importBatch") ?? ""),
-      sourcePage: form.get("sourcePage") ? Number(form.get("sourcePage")) : null,
-      expectedVersion: initial?.version,
-      concepts: String(form.get("concepts") ?? "")
-        .split(",")
-        .map((value) => value.trim())
-        .filter(Boolean),
-    });
+    void onSave(readInput(event.currentTarget));
   }
   return (
     <motion.form
+      ref={formRef}
+      onChange={() => setFormChanges((count) => count + 1)}
       className="p-5 sm:p-7"
       initial={{ opacity: 0, x: 12 }}
       animate={{ opacity: 1, x: 0 }}
@@ -781,202 +1203,217 @@ function QuestionEditor({
           </button>
         )}
       </div>
-      {previewing && type !== "ESSAY" && (
-        <QuestionTypePreview
-          draft={{
-            content,
-            type,
-            answerItems,
-            shortAnswerMaxLength: type === "SHORT_ANSWER" ? 4 : null,
-          }}
-          session={session}
-          workspaceId={workspace.workspaceId}
-        />
+      {initial && (
+        <p className="text-muted mt-3 text-sm">
+          Lưu sẽ tạo v{initial.version + 1}. Đề đã phát hành vẫn dùng phiên bản cũ.
+        </p>
       )}
-      <Field label="Nội dung câu hỏi" required>
-        <QuestionContentEditor
-          onChange={setContent}
-          session={session}
-          value={content}
-          workspaceId={workspace.workspaceId}
-        />
-      </Field>
-      <Field label="Loại câu hỏi" required>
-        <select
-          className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
-          onChange={(event) => setType(event.target.value as QuestionType)}
-          value={type}
-        >
-          {Object.entries(typeNames).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      {(type === "MULTIPLE_CHOICE" || type === "TRUE_FALSE") && (
-        <AnswerItemsEditor items={answerItems} onChange={setAnswerItems} type={type} />
-      )}
-      {type === "SHORT_ANSWER" && (
-        <Field
-          label="Đáp án ngắn"
-          required
-          hint="Nhập từ 1 đến 4 ký tự, bắt đầu từ ô bên trái; các ô bên phải có thể để trống. Dấu trừ và dấu phẩy cũng chiếm một ô."
-        >
-          <input
-            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-            inputMode="decimal"
-            maxLength={4}
-            onChange={(event) => setShortAnswer(event.target.value)}
-            pattern="-?[0-9]+(,[0-9]+)?"
-            placeholder="1,5"
-            required
-            value={shortAnswer}
-          />
-        </Field>
-      )}
-      {type === "ESSAY" && (
-        <Field label="Hướng dẫn chấm / rubric" required>
-          <textarea
-            className="border-line focus:border-brand mt-2 min-h-36 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-            maxLength={10000}
-            onChange={(event) => setGradingGuide(event.target.value)}
-            placeholder="Nêu các ý bắt buộc, thang điểm và tiêu chí đánh giá"
-            required
-            value={gradingGuide}
-          />
-        </Field>
-      )}
-      <Field label="Môn học" required>
-        <input
-          className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-          defaultValue={initial?.subject ?? ""}
-          maxLength={120}
-          name="subject"
-          placeholder="Toán, Ngữ văn, Vật lý..."
-          required
-        />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Thời gian dự kiến (giây)" required>
-          <input
-            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-            defaultValue={initial?.expectedTimeSeconds ?? 60}
-            max={7200}
-            min={10}
-            name="expectedTimeSeconds"
-            required
-            type="number"
-          />
-        </Field>
+      <div ref={feedback} tabIndex={-1}>
+        {error && (
+          <p role="alert" className="mt-4 text-red-700">
+            {error}
+          </p>
+        )}
+        {conflict}
       </div>
-      <Field label="Mức độ nhận thức" required>
-        <select
-          className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
-          defaultValue={initial?.cognitiveLevel ?? "THONG_HIEU"}
-          name="cognitiveLevel"
-        >
-          {Object.entries(cognitiveNames).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Trạng thái" required>
-        <select
-          className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
-          defaultValue={initial?.lifecycle ?? "DRAFT"}
-          name="lifecycle"
-        >
-          {Object.entries(lifecycleNames).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Nguồn">
-        <input
-          className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-          defaultValue={initial?.source ?? ""}
-          maxLength={500}
-          name="source"
-          placeholder="Tên đề, sách, tài liệu hoặc đường dẫn tham khảo"
-        />
-      </Field>
-      <Field label="Phạm vi sở hữu" required>
-        <select
-          className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
-          defaultValue={initial?.visibility ?? "PRIVATE"}
-          name="visibility"
-        >
-          {userManagedVisibilities.map((value) => (
-            <option key={value} value={value}>
-              {visibilityNames[value]}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Tài liệu gốc">
+      <fieldset disabled={blocked || saving || locked}>
+        {previewing && type !== "ESSAY" && (
+          <QuestionTypePreview
+            draft={{
+              content,
+              type,
+              answerItems,
+              shortAnswerMaxLength: type === "SHORT_ANSWER" ? 4 : null,
+            }}
+            session={session}
+            workspaceId={workspace.workspaceId}
+          />
+        )}
+        <Field label="Nội dung câu hỏi" required>
+          <QuestionContentEditor
+            onChange={setContent}
+            session={session}
+            value={content}
+            workspaceId={workspace.workspaceId}
+          />
+        </Field>
+        <Field label="Loại câu hỏi" required>
+          <select
+            className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
+            onChange={(event) => setType(event.target.value as QuestionType)}
+            value={type}
+          >
+            {Object.entries(typeNames).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {(type === "MULTIPLE_CHOICE" || type === "TRUE_FALSE") && (
+          <AnswerItemsEditor items={answerItems} onChange={setAnswerItems} type={type} />
+        )}
+        {type === "SHORT_ANSWER" && (
+          <Field
+            label="Đáp án ngắn"
+            required
+            hint="Nhập từ 1 đến 4 ký tự, bắt đầu từ ô bên trái; các ô bên phải có thể để trống. Dấu trừ và dấu phẩy cũng chiếm một ô."
+          >
+            <input
+              className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+              inputMode="decimal"
+              maxLength={4}
+              onChange={(event) => setShortAnswer(event.target.value)}
+              pattern="-?[0-9]+(,[0-9]+)?"
+              placeholder="1,5"
+              required
+              value={shortAnswer}
+            />
+          </Field>
+        )}
+        {type === "ESSAY" && (
+          <Field label="Hướng dẫn chấm / rubric" required>
+            <textarea
+              className="border-line focus:border-brand mt-2 min-h-36 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+              maxLength={10000}
+              onChange={(event) => setGradingGuide(event.target.value)}
+              placeholder="Nêu các ý bắt buộc, thang điểm và tiêu chí đánh giá"
+              required
+              value={gradingGuide}
+            />
+          </Field>
+        )}
+        <Field label="Môn học" required>
           <input
             className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-            defaultValue={initial?.sourceDocument ?? ""}
+            defaultValue={draftInitial?.subject ?? ""}
+            maxLength={120}
+            name="subject"
+            placeholder="Toán, Ngữ văn, Vật lý..."
+            required
+          />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Thời gian dự kiến (giây)" required>
+            <input
+              className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+              defaultValue={draftInitial?.expectedTimeSeconds ?? 60}
+              max={7200}
+              min={10}
+              name="expectedTimeSeconds"
+              required
+              type="number"
+            />
+          </Field>
+        </div>
+        <Field label="Mức độ nhận thức" required>
+          <select
+            className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={draftInitial?.cognitiveLevel ?? "THONG_HIEU"}
+            name="cognitiveLevel"
+          >
+            {Object.entries(cognitiveNames).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Trạng thái" required>
+          <select
+            className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={draftInitial?.lifecycle ?? "DRAFT"}
+            name="lifecycle"
+          >
+            {Object.entries(lifecycleNames).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Nguồn">
+          <input
+            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={draftInitial?.source ?? ""}
             maxLength={500}
-            name="sourceDocument"
-            placeholder="Tên hoặc mã tài liệu"
+            name="source"
+            placeholder="Tên đề, sách, tài liệu hoặc đường dẫn tham khảo"
           />
         </Field>
-        <Field label="Phiên bản nguồn">
+        <Field label="Phạm vi sở hữu" required>
+          <select
+            className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
+            defaultValue={draftInitial?.visibility ?? "PRIVATE"}
+            name="visibility"
+          >
+            {userManagedVisibilities.map((value) => (
+              <option key={value} value={value}>
+                {visibilityNames[value]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Tài liệu gốc">
+            <input
+              className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+              defaultValue={draftInitial?.sourceDocument ?? ""}
+              maxLength={500}
+              name="sourceDocument"
+              placeholder="Tên hoặc mã tài liệu"
+            />
+          </Field>
+          <Field label="Phiên bản nguồn">
+            <input
+              className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+              defaultValue={draftInitial?.sourceVersion ?? ""}
+              maxLength={200}
+              name="sourceVersion"
+              placeholder="Ví dụ: 2026.1 hoặc SHA-256"
+            />
+          </Field>
+          <Field label="Đề thi nguồn">
+            <input
+              className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+              defaultValue={draftInitial?.sourceExam ?? ""}
+              maxLength={500}
+              name="sourceExam"
+              placeholder="Tên hoặc mã đề"
+            />
+          </Field>
+          <Field label="Lô nhập">
+            <input
+              className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+              defaultValue={draftInitial?.importBatch ?? ""}
+              maxLength={200}
+              name="importBatch"
+              placeholder="Mã lô nhập"
+            />
+          </Field>
+          <Field label="Trang">
+            <input
+              className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+              defaultValue={draftInitial?.sourcePage ?? ""}
+              min={1}
+              name="sourcePage"
+              type="number"
+            />
+          </Field>
+        </div>
+        <Field label="Khái niệm" hint="Phân tách tối đa 12 khái niệm bằng dấu phẩy.">
           <input
             className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-            defaultValue={initial?.sourceVersion ?? ""}
-            maxLength={200}
-            name="sourceVersion"
-            placeholder="Ví dụ: 2026.1 hoặc SHA-256"
+            defaultValue={draftInitial?.concepts.join(", ") ?? ""}
+            name="concepts"
+            placeholder="Hàm số, đạo hàm, cực trị"
           />
         </Field>
-        <Field label="Đề thi nguồn">
-          <input
-            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-            defaultValue={initial?.sourceExam ?? ""}
-            maxLength={500}
-            name="sourceExam"
-            placeholder="Tên hoặc mã đề"
-          />
-        </Field>
-        <Field label="Lô nhập">
-          <input
-            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-            defaultValue={initial?.importBatch ?? ""}
-            maxLength={200}
-            name="importBatch"
-            placeholder="Mã lô nhập"
-          />
-        </Field>
-        <Field label="Trang">
-          <input
-            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-            defaultValue={initial?.sourcePage ?? ""}
-            min={1}
-            name="sourcePage"
-            type="number"
-          />
-        </Field>
-      </div>
-      <Field label="Khái niệm" hint="Phân tách tối đa 12 khái niệm bằng dấu phẩy.">
-        <input
-          className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-          defaultValue={initial?.concepts.join(", ") ?? ""}
-          name="concepts"
-          placeholder="Hàm số, đạo hàm, cực trị"
-        />
-      </Field>
+      </fieldset>
       <div className="mt-7 flex flex-wrap gap-3">
         <button
           className="bg-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white disabled:cursor-wait disabled:opacity-60"
-          disabled={saving || !content.trim()}
+          disabled={saving || blocked || locked || !content.trim()}
           type="submit"
         >
           {saving ? "Đang lưu…" : "Lưu câu hỏi"}
@@ -1066,7 +1503,16 @@ function AnswerItemsEditor({
   );
 }
 
-function AnswerConfiguration({ question }: { question: Question }) {
+function AnswerConfiguration({
+  question,
+}: {
+  question: Pick<
+    QuestionRevision,
+    "type" | "answerItems" | "shortAnswer" | "shortAnswerMaxLength" | "gradingGuide"
+  >;
+}) {
+  const session = useAuthSession()!.session!;
+  const workspace = useActiveWorkspace()!.activeWorkspace!;
   if (!question.type) {
     return (
       <Metadata
@@ -1086,7 +1532,20 @@ function AnswerConfiguration({ question }: { question: Question }) {
     );
   }
   if (question.type === "ESSAY") {
-    return <Metadata label="Hướng dẫn chấm / rubric" value={question.gradingGuide ?? ""} wide />;
+    return (
+      <div className="sm:col-span-2">
+        <dt className="text-muted text-xs font-bold uppercase tracking-wide">
+          Hướng dẫn chấm / rubric
+        </dt>
+        <dd>
+          <QuestionContent
+            value={question.gradingGuide ?? ""}
+            session={session}
+            workspaceId={workspace.workspaceId}
+          />
+        </dd>
+      </div>
+    );
   }
   return (
     <div className="rounded-xl bg-slate-50 p-4 sm:col-span-2">
@@ -1095,7 +1554,13 @@ function AnswerConfiguration({ question }: { question: Question }) {
         {(question.answerItems ?? []).map((item) => (
           <div className="flex gap-2" key={item.itemKey}>
             <strong>{item.itemKey}.</strong>
-            <span className="flex-1">{item.content}</span>
+            <div className="flex-1">
+              <QuestionContent
+                value={item.content}
+                session={session}
+                workspaceId={workspace.workspaceId}
+              />
+            </div>
             <span className={item.correct ? "text-emerald-700" : "text-muted"}>
               {question.type === "TRUE_FALSE"
                 ? item.correct
@@ -1141,22 +1606,64 @@ function QuestionModal({
   children: ReactNode;
   onClose: () => void;
 }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef(document.activeElement);
+  const close = useRef(onClose);
   useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    dialog.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [label]);
+  useEffect(() => {
+    const previousFocus = returnFocus.current;
+    const activeDialog = () =>
+      dialog.current?.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]') ??
+      dialog.current;
+    const focusable = () =>
+      Array.from(
+        activeDialog()?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, a[href], math-field, [tabindex="0"]',
+        ) ?? [],
+      ).filter(
+        (element) => !element.closest("details:not([open])") || element.tagName === "SUMMARY",
+      );
+    focusable()[0]?.focus();
     function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && activeDialog() === dialog.current) close.current();
+      if (event.key === "Tab") {
+        const elements = focusable();
+        const first = elements[0];
+        const last = elements.at(-1);
+        if (
+          event.shiftKey &&
+          (document.activeElement === first || !activeDialog()?.contains(document.activeElement))
+        ) {
+          event.preventDefault();
+          last?.focus();
+        } else if (
+          !event.shiftKey &&
+          (document.activeElement === last || !activeDialog()?.contains(document.activeElement))
+        ) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
     }
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     document.addEventListener("keydown", closeOnEscape);
     return () => {
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div
+      ref={dialog}
       aria-label={label}
       aria-modal="true"
       className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-3 backdrop-blur-sm sm:p-6"
@@ -1242,5 +1749,126 @@ function formatDuration(seconds: number) {
 }
 
 function messageOf(reason: unknown) {
+  if (reason instanceof ApiError && reason.fieldErrors.length) {
+    return [reason.message, ...reason.fieldErrors.map((error) => error.message)].join(" ");
+  }
   return reason instanceof Error ? reason.message : "Không thể xử lý yêu cầu lúc này.";
+}
+
+function QuestionChanges({
+  base,
+  draft,
+  latest,
+}: {
+  base: SaveQuestionInput;
+  draft: SaveQuestionInput;
+  latest: Question;
+}) {
+  const session = useAuthSession()!.session!;
+  const workspace = useActiveWorkspace()!.activeWorkspace!;
+  const current = questionInput(latest);
+  function display(input: SaveQuestionInput, key: QuestionEditKey): ReactNode {
+    switch (key) {
+      case "answerConfiguration":
+        return (
+          <dl>
+            <dt className="font-bold">{typeNames[input.type]}</dt>
+            <AnswerConfiguration question={input} />
+          </dl>
+        );
+      case "lifecycle":
+        return lifecycleNames[input.lifecycle];
+      case "visibility":
+        return visibilityNames[input.visibility];
+      case "cognitiveLevel":
+        return cognitiveNames[input.cognitiveLevel];
+      case "concepts":
+        return input.concepts.join(", ") || "Không khai báo";
+      case "content":
+        return (
+          <QuestionContent
+            value={input[key] ?? ""}
+            session={session}
+            workspaceId={workspace.workspaceId}
+          />
+        );
+      default:
+        return String(input[key] ?? "Không khai báo") || "Không khai báo";
+    }
+  }
+  return (
+    <dl className="my-3 space-y-3">
+      {questionEditKeys(current)
+        .filter(
+          (key) =>
+            questionFieldChanged(base, draft, key) || questionFieldChanged(base, current, key),
+        )
+        .map((key) => (
+          <div key={key}>
+            <dt className="font-bold">
+              {questionFieldLabels[key]} ·{" "}
+              {questionFieldChanged(base, draft, key)
+                ? questionFieldChanged(base, current, key)
+                  ? "Cả hai sửa"
+                  : "Bạn sửa"
+                : "Người khác sửa"}
+            </dt>
+            <dd className="grid gap-2 break-words sm:grid-cols-3">
+              <div className="rounded-lg border p-3">
+                <p className="text-muted text-xs">Bản gốc</p>
+                {display(base, key)}
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-muted text-xs">Mới nhất</p>
+                {display(current, key)}
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-muted text-xs">Đang sửa</p>
+                {display(draft, key)}
+              </div>
+            </dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+const questionFieldLabels: Record<QuestionEditKey, string> = {
+  content: "Nội dung",
+  answerConfiguration: "Loại câu hỏi và đáp án",
+  subject: "Môn học",
+  expectedTimeSeconds: "Thời gian dự kiến",
+  cognitiveLevel: "Mức độ nhận thức",
+  lifecycle: "Trạng thái",
+  visibility: "Phạm vi sở hữu",
+  concepts: "Khái niệm",
+  source: "Nguồn",
+  sourceDocument: "Tài liệu gốc",
+  sourceVersion: "Phiên bản nguồn",
+  sourceExam: "Đề thi nguồn",
+  importBatch: "Lô nhập",
+  sourcePage: "Trang",
+};
+
+function draftText(input: SaveQuestionInput): string {
+  return questionEditKeys(input)
+    .map((key) => {
+      const value =
+        key === "answerConfiguration"
+          ? [
+              typeNames[input.type],
+              ...input.answerItems.map(
+                (item) => `${item.itemKey}. ${item.content} (${item.correct ? "Đúng" : "Sai"})`,
+              ),
+              input.shortAnswer,
+              input.gradingGuide,
+            ]
+              .filter(Boolean)
+              .join("\n")
+          : Array.isArray(input[key])
+            ? input[key].join(", ")
+            : input[key];
+      return `${questionFieldLabels[key]}: ${value ?? ""}`;
+    })
+    .join("\n\n");
 }

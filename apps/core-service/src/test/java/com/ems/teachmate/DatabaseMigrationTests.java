@@ -18,6 +18,7 @@ class DatabaseMigrationTests {
 
   @Autowired Flyway flyway;
 
+  // Schema/catalog and Flyway metadata have no JPA entity; JDBC is intentional here.
   @Autowired JdbcTemplate jdbcTemplate;
 
   @Test

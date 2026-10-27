@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.14.0
+  version: 0.15.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1287,6 +1287,27 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteQuestion
+      summary: Delete an authored question only if it has never been published
+      description: Requires current CONTENT_AUTHOR, original authorship and expectedVersion. Published questions return QUESTION_ALREADY_PUBLISHED (409) and must be archived. Legacy attempt contributions also block deletion with QUESTION_HAS_ATTEMPT_HISTORY (409). Only unpublished questions without attempt history can be deleted; their revisions are removed atomically.
+      parameters:
+        - name: expectedVersion
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Unpublished question and its revision history deleted.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /questions/{questionId}/audit:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -1297,6 +1318,38 @@ paths:
       summary: Get ownership and provenance history for a question
       responses:
         "200": { $ref: "#/components/responses/QuestionAuditList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /questions/{questionId}/versions/{version}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { $ref: "#/components/parameters/QuestionId" }
+      - name: version
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      operationId: getQuestionRevision
+      summary: Read immutable question content and grading revision
+      description: Requires CONTENT_READ and current and historical visibility access. Pre-migration historical revisions may return 404.
+      responses:
+        "200":
+          description: Immutable question revision
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionRevision" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -2252,6 +2305,44 @@ components:
           maxItems: 12
           uniqueItems: true
           items: { type: string, minLength: 1, maxLength: 120 }
+    QuestionRevision:
+      type: object
+      additionalProperties: false
+      description: Stable immutable question revision API view including answers, grading guide and provenance; separate from domain and versioned storage documents, excludes mutable aggregate statistics.
+      required:
+        [id, workspaceId, authorId, content, type, version, lifecycle, answerItems, concepts]
+      properties:
+        id: { type: string, format: uuid }
+        workspaceId: { type: string, format: uuid }
+        content: { type: string, minLength: 1, maxLength: 10000 }
+        type: { $ref: "#/components/schemas/QuestionType" }
+        answerItems:
+          type: array
+          maxItems: 4
+          items: { $ref: "#/components/schemas/AnswerItem" }
+        shortAnswer: { type: [string, "null"], maxLength: 4, pattern: "^-?[0-9]+(,[0-9]+)?$" }
+        shortAnswerMaxLength: { type: [integer, "null"], minimum: 4, maximum: 4 }
+        gradingGuide: { type: [string, "null"], maxLength: 10000 }
+        subject: { type: string, minLength: 1, maxLength: 120 }
+        expectedTimeSeconds: { type: integer, minimum: 10, maximum: 7200 }
+        cognitiveLevel: { $ref: "#/components/schemas/CognitiveLevel" }
+        lifecycle: { $ref: "#/components/schemas/QuestionLifecycle" }
+        visibility: { $ref: "#/components/schemas/QuestionVisibility" }
+        source: { type: [string, "null"], maxLength: 500 }
+        sourceDocument: { type: [string, "null"], maxLength: 500 }
+        sourceVersion: { type: [string, "null"], maxLength: 200 }
+        sourceExam: { type: [string, "null"], maxLength: 500 }
+        importBatch: { type: [string, "null"], maxLength: 200 }
+        sourcePage: { type: [integer, "null"], minimum: 1 }
+        version: { type: integer, minimum: 1, readOnly: true }
+        authorId: { type: string, format: uuid, readOnly: true }
+        concepts:
+          type: array
+          maxItems: 12
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 120 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     QuestionAuditEntry:
       type: object
       additionalProperties: false
