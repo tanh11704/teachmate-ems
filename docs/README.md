@@ -29,6 +29,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [API protection controls](engineering/api-protection-controls.md)
 - [Organization profile](engineering/organization-profile.md)
 - [Organization member invitations](engineering/organization-member-invitations.md)
+- [Quản lý vai trò và trạng thái thành viên](engineering/organization-membership-management.md).
 - [Shared profile media](engineering/shared-profile-media.md)
 - [Question metadata](engineering/question-metadata.md)
 - [Assessment policies](engineering/assessment-policies.md)

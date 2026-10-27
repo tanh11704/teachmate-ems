@@ -1,3 +1,5 @@
+import { roleNames, formatDate, messageOf } from "./presentation";
+import { MemberDirectory } from "./MemberDirectory";
 import { useEffect, useState, type SyntheticEvent } from "react";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
 import { motion } from "framer-motion";
@@ -11,11 +13,6 @@ import {
 } from "./api";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
-const roleNames: Record<InvitationRole, string> = {
-  ORG_MANAGER: "Quản lý tổ chức",
-  TEACHER: "Giáo viên",
-  REVIEWER: "Người duyệt",
-};
 const statusNames = {
   PENDING: "Đang chờ",
   ACCEPTED: "Đã tham gia",
@@ -115,11 +112,19 @@ export function OrganizationMembers() {
         Thành viên & lời mời
       </h1>
       <p className="text-muted mt-4 max-w-2xl text-base sm:text-lg">
-        Mời đúng người, đúng vai trò. Mỗi lời mời chỉ dùng một lần và tự hết hạn sau 7 ngày.
+        Quản lý vai trò, trạng thái và lịch sử thành viên. Mỗi lời mời chỉ dùng một lần và hết hạn
+        sau 7 ngày.
       </p>
 
       {error && <Notice>{error}</Notice>}
       {issued && <IssuedCard issued={issued} onClose={() => setIssued(null)} />}
+
+      <MemberDirectory
+        key={workspace.workspaceId}
+        session={session}
+        workspace={workspace}
+        canManage={canManage}
+      />
 
       <div className="mt-10 grid items-start gap-6 xl:grid-cols-[.72fr_1.28fr]">
         {canManage ? (
@@ -338,16 +343,4 @@ function Notice({ children }: { children: string }) {
       {children}
     </p>
   );
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("vi-VN", {
-    dateStyle: "short",
-    timeStyle: "short",
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(new Date(value));
-}
-
-function messageOf(reason: unknown) {
-  return reason instanceof Error ? reason.message : "Đã có lỗi xảy ra. Vui lòng thử lại.";
 }

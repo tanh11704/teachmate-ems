@@ -66,3 +66,71 @@ export function revokeInvitation(
     },
   );
 }
+
+export type MembershipStatus = "INVITED" | "ACTIVE" | "SUSPENDED" | "LEFT";
+export type OrganizationMember = {
+  membershipId: string;
+  accountId: string;
+  email: string;
+  displayName: string | null;
+  role: string;
+  status: MembershipStatus;
+  createdAt: string;
+};
+export type MembershipChange = {
+  id: string;
+  membershipId: string;
+  actorAccountId: string;
+  actorEmail: string | null;
+  changeType: "ROLE_CHANGED" | "SUSPENDED" | "REACTIVATED";
+  previousRole: string;
+  newRole: string;
+  previousStatus: MembershipStatus;
+  newStatus: MembershipStatus;
+  reason: string;
+  changedAt: string;
+};
+const memberPath = "/api/v1/organizations/current/members";
+export function listMembers(baseUrl: string, session: LoginSession, workspaceId: string) {
+  return requestApi<OrganizationMember[]>(baseUrl, memberPath, {
+    headers: headers(session, workspaceId),
+  });
+}
+export function changeMemberRole(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  membershipId: string,
+  role: InvitationRole,
+  reason: string,
+) {
+  return requestApi<OrganizationMember>(baseUrl, `${memberPath}/${membershipId}/role`, {
+    method: "PUT",
+    headers: { ...headers(session, workspaceId), "Content-Type": "application/json" },
+    body: JSON.stringify({ role, reason }),
+  });
+}
+export function changeMemberStatus(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  membershipId: string,
+  status: "ACTIVE" | "SUSPENDED",
+  reason: string,
+) {
+  return requestApi<OrganizationMember>(baseUrl, `${memberPath}/${membershipId}/status`, {
+    method: "PUT",
+    headers: { ...headers(session, workspaceId), "Content-Type": "application/json" },
+    body: JSON.stringify({ status, reason }),
+  });
+}
+export function listMemberHistory(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  membershipId: string,
+) {
+  return requestApi<MembershipChange[]>(baseUrl, `${memberPath}/${membershipId}/history`, {
+    headers: headers(session, workspaceId),
+  });
+}

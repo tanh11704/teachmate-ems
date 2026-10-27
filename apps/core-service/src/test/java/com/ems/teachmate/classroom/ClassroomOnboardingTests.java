@@ -336,7 +336,7 @@ class ClassroomOnboardingTests {
     jdbc.update(
         "UPDATE identity.memberships SET status = 'SUSPENDED' WHERE account_id = ?::uuid",
         studentId);
-    assertJoinProblem(student, body, 403, "CLASSROOM_JOIN_FORBIDDEN");
+    assertJoinProblem(student, body, 403, "ACCESS_DENIED");
   }
 
   @Test

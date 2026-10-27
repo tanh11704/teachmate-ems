@@ -40,16 +40,18 @@ role tùy chỉnh, chọn portal và gán permission. Membership và role-permis
 - Khi phát JWT, backend tính permission hiệu lực từ database. Claim `permissionsByWorkspace` giữ
   permission theo từng workspace; danh sách `permissions` phẳng chỉ phục vụ endpoint không có tenant
   và khả năng tương thích. `JwtAuthoritiesConverter` đọc claim đã được backend ký để tạo authority.
-- Tenant-owned controller dùng `TenantAuthorization` để kiểm tra permission đúng workspace trước khi
-  gọi application service. Không dùng authority phẳng làm quyết định cuối cùng cho tenant API.
+- Theo D24, `TenantAuthorization` truy vấn database ở mỗi request để kiểm tra membership ACTIVE
+  và permission hiệu lực đúng workspace, gồm GRANT/DENY override. Đổi role, đình chỉ hoặc kích hoạt
+  lại có hiệu lực ở API kế tiếp với token cũ. Claim membership chỉ dùng để chọn tenant.
 - Backend bật method security và dùng `@PreAuthorize` tại application boundary.
 - Frontend dùng `hasPortalAccess` và `hasPermission`; kiểm tra có thể nhận `workspaceId` để tránh
   dùng quyền của workspace A cho workspace B.
 - Role/permission chỉ là action gate. Mọi API truy cập resource của tổ chức/lớp/học sinh vẫn phải
   kiểm tra resource thuộc đúng workspace và quan hệ parent-student tương ứng.
 - Backend luôn là nguồn quyết định cuối cùng; route guard frontend chỉ phục vụ UX.
-- Access token có TTL 15 phút. Sau khi admin thay đổi quyền, frontend tự dùng refresh token để lấy
-  access token mới; permission mới được áp dụng chậm nhất ở lần refresh kế tiếp.
+- Access token có TTL 15 phút. UI vẫn đọc claim và có thể cần refresh để cập nhật nút/route.
+  Workspace vắng trong claim (mới được cấp, hoặc token được phát khi đang đình chỉ) cần refresh
+  trước khi chọn tenant. Token có workspace từ trước đình chỉ dùng lại được ngay sau kích hoạt.
 
 ## Thêm permission mới
 
