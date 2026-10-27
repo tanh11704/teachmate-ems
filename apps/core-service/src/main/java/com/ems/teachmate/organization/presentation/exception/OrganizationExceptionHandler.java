@@ -5,10 +5,15 @@ import com.ems.teachmate.organization.domain.exception.InvitationExpiredExceptio
 import com.ems.teachmate.organization.domain.exception.InvitationNotFoundException;
 import com.ems.teachmate.organization.domain.exception.InvitationRoleNotAllowedException;
 import com.ems.teachmate.organization.domain.exception.InvitationUnavailableException;
+import com.ems.teachmate.organization.domain.exception.LastOwnerRequiredException;
 import com.ems.teachmate.organization.domain.exception.MemberAlreadyExistsException;
+import com.ems.teachmate.organization.domain.exception.MemberChangeNotAllowedException;
+import com.ems.teachmate.organization.domain.exception.MemberNotFoundException;
+import com.ems.teachmate.organization.domain.exception.MemberStateConflictException;
 import com.ems.teachmate.organization.domain.exception.OrganizationNotFoundException;
 import com.ems.teachmate.organization.domain.exception.OrganizationSlugUnavailableException;
 import com.ems.teachmate.organization.presentation.controller.InvitationController;
+import com.ems.teachmate.organization.presentation.controller.MemberController;
 import com.ems.teachmate.organization.presentation.controller.OrganizationController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
@@ -20,7 +25,12 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = {OrganizationController.class, InvitationController.class})
+@RestControllerAdvice(
+    assignableTypes = {
+      OrganizationController.class,
+      InvitationController.class,
+      MemberController.class
+    })
 class OrganizationExceptionHandler {
   @ExceptionHandler(OrganizationNotFoundException.class)
   ResponseEntity<ProblemDetail> notFound(
@@ -114,6 +124,67 @@ class OrganizationExceptionHandler {
         "MEMBER_ALREADY_EXISTS",
         "Thành viên đã tồn tại",
         exception.getMessage(),
+        response,
+        List.of());
+  }
+
+  @ExceptionHandler(MemberNotFoundException.class)
+  ResponseEntity<ProblemDetail> handleMemberNotFoundException(
+      MemberNotFoundException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.NOT_FOUND,
+        "MEMBER_NOT_FOUND",
+        "Không tìm thấy thành viên",
+        exception.getMessage(),
+        response,
+        List.of());
+  }
+
+  @ExceptionHandler(MemberChangeNotAllowedException.class)
+  ResponseEntity<ProblemDetail> handleMemberChangeNotAllowedException(
+      MemberChangeNotAllowedException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.FORBIDDEN,
+        "MEMBER_CHANGE_NOT_ALLOWED",
+        "Không được phép thay đổi thành viên",
+        exception.getMessage(),
+        response,
+        List.of());
+  }
+
+  @ExceptionHandler(LastOwnerRequiredException.class)
+  ResponseEntity<ProblemDetail> handleLastOwnerRequiredException(
+      LastOwnerRequiredException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "LAST_OWNER_REQUIRED",
+        "Cần chủ sở hữu hoạt động",
+        exception.getMessage(),
+        response,
+        List.of());
+  }
+
+  @ExceptionHandler(MemberStateConflictException.class)
+  ResponseEntity<ProblemDetail> handleMemberStateConflictException(
+      MemberStateConflictException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "MEMBER_STATE_CONFLICT",
+        "Trạng thái thành viên không phù hợp",
+        exception.getMessage(),
+        response,
+        List.of());
+  }
+
+  @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+  ResponseEntity<ProblemDetail> unreadable(
+      org.springframework.http.converter.HttpMessageNotReadableException exception,
+      HttpServletResponse response) {
+    return problem(
+        HttpStatus.BAD_REQUEST,
+        "INVALID_REQUEST",
+        "Yêu cầu không hợp lệ",
+        "Vui lòng kiểm tra định dạng dữ liệu và trạng thái thành viên.",
         response,
         List.of());
   }

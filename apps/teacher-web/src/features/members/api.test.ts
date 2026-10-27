@@ -1,6 +1,13 @@
 import type { LoginSession } from "@teachmate/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createInvitation, revokeInvitation } from "./api";
+import {
+  createInvitation,
+  revokeInvitation,
+  listMembers,
+  listMemberHistory,
+  changeMemberRole,
+  changeMemberStatus,
+} from "./api";
 
 const session: LoginSession = {
   accessToken: "member-test-token",
@@ -73,3 +80,54 @@ function successFetch(data: unknown) {
       }),
   });
 }
+
+describe("organization membership API", () => {
+  it.each([
+    ["role", { role: "REVIEWER", reason: "Phân công mới" }],
+    ["status", { status: "SUSPENDED", reason: "Tạm nghỉ" }],
+  ])("updates %s with a reason and tenant headers", async (kind, body) => {
+    const fetchMock = successFetch({ membershipId: "member-1" });
+    vi.stubGlobal("fetch", fetchMock);
+    if (kind === "role")
+      await changeMemberRole(
+        "http://localhost:8080",
+        session,
+        "workspace-1",
+        "member-1",
+        "REVIEWER",
+        "Phân công mới",
+      );
+    else
+      await changeMemberStatus(
+        "http://localhost:8080",
+        session,
+        "workspace-1",
+        "member-1",
+        "SUSPENDED",
+        "Tạm nghỉ",
+      );
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://localhost:8080/api/v1/organizations/current/members/member-1/${kind}`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: "Bearer member-test-token",
+          "X-Tenant-Id": "workspace-1",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      },
+    );
+  });
+  it.each([false, true])("lists members or history in the selected tenant: %s", async (history) => {
+    const fetchMock = successFetch([]);
+    vi.stubGlobal("fetch", fetchMock);
+    if (history)
+      await listMemberHistory("http://localhost:8080", session, "workspace-1", "member-1");
+    else await listMembers("http://localhost:8080", session, "workspace-1");
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://localhost:8080/api/v1/organizations/current/members${history ? "/member-1/history" : ""}`,
+      { headers: { Authorization: "Bearer member-test-token", "X-Tenant-Id": "workspace-1" } },
+    );
+  });
+});

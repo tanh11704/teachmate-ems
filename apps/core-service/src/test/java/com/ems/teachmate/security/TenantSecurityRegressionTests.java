@@ -115,10 +115,7 @@ class TenantSecurityRegressionTests {
         coTeacher.accountId(),
         owner.workspaceId());
 
-    assertProblem(
-        get("/api/v1/classrooms", coTeacher, owner.workspaceId()),
-        403,
-        "TEACHER_WORKSPACE_ACCESS_DENIED");
+    assertProblem(get("/api/v1/classrooms", coTeacher, owner.workspaceId()), 403, "ACCESS_DENIED");
   }
 
   @Test
@@ -130,6 +127,26 @@ class TenantSecurityRegressionTests {
     assertProblem(get("/api/v1/rbac/permissions", teacher, null), 403, "ACCESS_DENIED");
     assertProblem(get("/api/v1/rbac/permissions", student, null), 403, "ACCESS_DENIED");
     assertProblem(get("/api/v1/rbac/permissions", parent, null), 403, "ACCESS_DENIED");
+  }
+
+  @Test
+  void sqlPromotionTakesEffectWithoutReissuingTheToken() throws Exception {
+    Account owner = register("TEACHING");
+    Account coTeacher = register("TEACHING");
+    addMembership(coTeacher.accountId(), owner.workspaceId(), "TEACHER", "ACTIVE");
+    coTeacher = login(coTeacher);
+    assertProblem(
+        get("/api/v1/organizations/current/invitations", coTeacher, owner.workspaceId()),
+        403,
+        "ACCESS_DENIED");
+    jdbc.update(
+        "UPDATE identity.memberships SET role = 'ORG_MANAGER' WHERE account_id = ? AND workspace_id = ?",
+        coTeacher.accountId(),
+        owner.workspaceId());
+    assertThat(
+            get("/api/v1/organizations/current/invitations", coTeacher, owner.workspaceId())
+                .statusCode())
+        .isEqualTo(200);
   }
 
   private Account register(String intent) throws Exception {

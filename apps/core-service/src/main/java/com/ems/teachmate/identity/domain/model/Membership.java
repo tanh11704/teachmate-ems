@@ -9,4 +9,12 @@ public record Membership(
     UUID workspaceId,
     String role,
     MembershipStatus status,
-    Instant createdAt) {}
+    Instant createdAt) {
+  public Membership withRole(String newRole) {
+    return new Membership(id, accountId, workspaceId, newRole, status, createdAt);
+  }
+
+  public Membership withStatus(MembershipStatus newStatus) {
+    return new Membership(id, accountId, workspaceId, role, newStatus, createdAt);
+  }
+}

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.16.0
+  version: 0.17.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1146,6 +1146,89 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /organizations/current/members:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    get:
+      operationId: listOrganizationMembers
+      summary: List memberships in the current organization
+      responses:
+        "200": { $ref: "#/components/responses/MemberList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /organizations/current/members/{membershipId}/role:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: membershipId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: changeOrganizationMemberRole
+      summary: Change a membership role with a required reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangeMemberRoleRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Member" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /organizations/current/members/{membershipId}/status:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: membershipId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: changeOrganizationMemberStatus
+      summary: Suspend or reactivate a membership with a required reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangeMemberStatusRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Member" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /organizations/current/members/{membershipId}/history:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: membershipId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listOrganizationMemberHistory
+      summary: List append-only membership changes newest first
+      responses:
+        "200": { $ref: "#/components/responses/MemberHistory" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /invitations/accept:
     parameters: *correlationParams
     post:
@@ -1967,6 +2050,61 @@ components:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    ChangeMemberRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role, reason]
+      properties:
+        role: { $ref: "#/components/schemas/InvitationRole" }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    ChangeMemberStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [status, reason]
+      properties:
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    OrganizationMember:
+      type: object
+      additionalProperties: false
+      required: [membershipId, accountId, email, displayName, role, status, createdAt]
+      properties:
+        membershipId: { type: string, format: uuid }
+        accountId: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: [string, "null"] }
+        role: { type: string }
+        status: { type: string, enum: [INVITED, ACTIVE, SUSPENDED, LEFT] }
+        createdAt: { type: string, format: date-time }
+    MembershipChange:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          membershipId,
+          actorAccountId,
+          actorEmail,
+          changeType,
+          previousRole,
+          newRole,
+          previousStatus,
+          newStatus,
+          reason,
+          changedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        membershipId: { type: string, format: uuid }
+        actorAccountId: { type: string, format: uuid }
+        actorEmail: { type: [string, "null"], format: email }
+        changeType: { type: string, enum: [ROLE_CHANGED, SUSPENDED, REACTIVATED] }
+        previousRole: { type: string }
+        newRole: { type: string }
+        previousStatus: { type: string, enum: [INVITED, ACTIVE, SUSPENDED, LEFT] }
+        newStatus: { type: string, enum: [INVITED, ACTIVE, SUSPENDED, LEFT] }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        changedAt: { type: string, format: date-time }
     AssessmentPolicy:
       type: object
       required:
@@ -3110,6 +3248,46 @@ components:
           pattern: \S
           description: Nonblank self-declared name; surrounding whitespace is trimmed.
   responses:
+    Member:
+      description: Organization membership management result.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/OrganizationMember" }
+    MemberList:
+      description: Organization membership management result.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/OrganizationMember" }
+    MemberHistory:
+      description: Organization membership management result.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/MembershipChange" }
     AuthSession:
       description: New authenticated session.
       headers:

@@ -1,6 +1,7 @@
 package com.ems.teachmate.identity.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
+import com.ems.teachmate.identity.domain.exception.MembershipRoleConflictException;
 import com.ems.teachmate.identity.domain.model.Membership;
 import com.ems.teachmate.identity.domain.model.MembershipStatus;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.MembershipEntity;
@@ -10,6 +11,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -17,6 +20,48 @@ import org.springframework.stereotype.Repository;
 class JpaMembershipStore implements MembershipStore {
   private final JpaMembershipRepository repository;
   private final MembershipMapper mapper;
+
+  @Override
+  public List<Membership> findAllByWorkspaceId(UUID workspaceId) {
+    return repository.findByWorkspaceIdOrderByCreatedAt(workspaceId).stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
+
+  @Override
+  public Optional<Membership> findByIdAndWorkspaceIdForUpdate(UUID id, UUID workspaceId) {
+    return repository.findWithLockByIdAndWorkspaceId(id, workspaceId).map(mapper::toDomain);
+  }
+
+  @Override
+  public List<Membership> lockActiveByWorkspaceIdAndRole(UUID workspaceId, String role) {
+    return repository
+        .findWithLockByWorkspaceIdAndRoleAndStatusOrderById(
+            workspaceId, role, MembershipStatus.ACTIVE)
+        .stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
+
+  @Override
+  public boolean existsByAccountIdAndWorkspaceIdAndRole(
+      UUID accountId, UUID workspaceId, String role) {
+    return repository.existsByAccountIdAndWorkspaceIdAndRole(accountId, workspaceId, role);
+  }
+
+  @Override
+  public Membership save(Membership membership) {
+    try {
+      return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(membership)));
+    } catch (DataIntegrityViolationException exception) {
+      Throwable cause = exception.getCause();
+      if (cause instanceof ConstraintViolationException violation
+          && "uk_membership_account_workspace_role".equals(violation.getConstraintName())) {
+        throw new MembershipRoleConflictException();
+      }
+      throw exception;
+    }
+  }
 
   @Override
   public Membership create(Membership membership) {
