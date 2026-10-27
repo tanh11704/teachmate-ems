@@ -119,7 +119,7 @@ try {
 start(
   "core-service",
   isWindows ? "mvnw.cmd" : "./mvnw",
-  ["spring-boot:run", "-Dspring-boot.run.profiles=local"],
+  ["clean", "spring-boot:run", "-Dspring-boot.run.profiles=local"],
   resolve(root, "apps/core-service"),
 );
 if (mode === "all") {
