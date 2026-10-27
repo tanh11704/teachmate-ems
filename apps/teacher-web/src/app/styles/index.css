@@ -59,3 +59,170 @@
   max-height: 3.5rem;
   margin: 0.35rem 0;
 }
+
+/* Keep native controls legible across teacher forms; utility styles can override this baseline. */
+@layer base {
+  :where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+    select,
+    textarea
+  ) {
+    border-color: #a8b2c2;
+    background-color: white;
+    transition:
+      border-color 140ms,
+      box-shadow 140ms;
+  }
+  :where(input, select, textarea):focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
+  input:is([type="checkbox"], [type="radio"]) {
+    width: 1.125rem;
+    height: 1.125rem;
+    flex-shrink: 0;
+    accent-color: var(--brand-primary);
+    cursor: pointer;
+  }
+  :where(button):enabled:hover {
+    filter: brightness(0.92);
+  }
+  :where(input, select, textarea):disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+  }
+}
+
+.help-indicator {
+  transition:
+    color 140ms,
+    border-color 140ms,
+    background-color 140ms;
+}
+.help-indicator:is(:hover, :focus-visible) {
+  color: var(--brand-primary);
+  border-color: var(--brand-primary);
+  background: var(--brand-soft);
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.assessment-page {
+  max-width: 72rem;
+  margin-inline: auto;
+}
+.assessment-picker,
+.assessment-grid > label:not(.assessment-check) {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.assessment-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.875rem;
+  border: 1px solid #a8b2c2;
+  border-radius: 0.625rem;
+  background: white;
+  padding: 0.625rem 0.875rem;
+  color: var(--ink-900);
+  font-size: 1rem;
+  font-weight: 400;
+  color-scheme: light;
+}
+.assessment-input:enabled:hover {
+  border-color: var(--brand-primary);
+}
+.assessment-form {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+.assessment-fields {
+  min-width: 0;
+  border: 1px solid #d0d5dd;
+  border-radius: 1rem;
+  padding: 1.25rem;
+  background: white;
+  box-shadow: 0 1px 3px rgb(16 24 40 / 4%);
+}
+.assessment-fields legend {
+  padding-inline: 0.5rem;
+  font-weight: 700;
+  font-size: 1rem;
+}
+.assessment-grid {
+  display: grid;
+  gap: 1.25rem 1.5rem;
+  min-width: 0;
+}
+.assessment-check {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.75rem;
+  border: 1px solid #d0d5dd;
+  border-radius: 0.625rem;
+  cursor: pointer;
+}
+.assessment-check:has(input:checked),
+.assessment-check:has(input:enabled):hover {
+  background: var(--brand-soft);
+  border-color: var(--brand-primary);
+}
+.assessment-check:has(input:disabled) {
+  cursor: not-allowed;
+}
+.assessment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  border-top: 1px solid #d0d5dd;
+  padding-top: 1.25rem;
+}
+.assessment-button {
+  min-height: 2.875rem;
+  border: 1px solid #a8b2c2;
+  border-radius: 0.625rem;
+  background: white;
+  padding: 0.625rem 1.25rem;
+  font-weight: 600;
+}
+.assessment-button:enabled:hover {
+  background: var(--brand-soft);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+.assessment-button-primary {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: white;
+}
+.assessment-button-primary:enabled:hover {
+  background: #424cc5;
+  color: white;
+}
+.assessment-button:disabled {
+  opacity: 0.5;
+}
+.assessment-page [role="alert"] {
+  color: #b42318;
+}
+@media (min-width: 768px) {
+  .assessment-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 479px) {
+  .assessment-fields {
+    padding: 1rem;
+  }
+  .assessment-actions > button {
+    flex: 1 1 100%;
+  }
+}

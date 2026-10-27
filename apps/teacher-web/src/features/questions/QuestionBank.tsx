@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useId,
   useEffect,
   useRef,
   useState,
@@ -1691,15 +1692,22 @@ function QuestionModal({
 }
 
 function InfoTooltip({ text }: { text: string }) {
+  const tooltipId = useId();
   return (
     <span className="group relative inline-flex">
       <span
-        aria-label={text}
-        className="border-line text-muted grid size-6 cursor-help place-items-center rounded-full border text-xs font-bold"
+        aria-label="Thông tin trợ giúp"
+        aria-describedby={tooltipId}
+        tabIndex={0}
+        className="help-indicator border-line text-muted grid size-6 cursor-help place-items-center rounded-full border text-xs font-bold"
       >
         ?
       </span>
-      <span className="bg-ink pointer-events-none absolute left-1/2 top-8 z-10 hidden w-64 -translate-x-1/2 rounded-lg px-3 py-2 text-center text-xs font-medium leading-5 text-white shadow-lg group-hover:block">
+      <span
+        id={tooltipId}
+        role="tooltip"
+        className="bg-ink pointer-events-none absolute right-0 top-8 z-30 hidden w-64 max-w-[calc(100vw-3rem)] rounded-lg px-3 py-2 text-center text-xs font-medium leading-5 text-white shadow-lg group-focus-within:block group-hover:block"
+      >
         {text}
       </span>
     </span>
