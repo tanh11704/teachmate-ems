@@ -45,6 +45,7 @@ function WorkspaceClassrooms({
     refreshOne,
   } = useTeacherClassrooms(session, workspace.workspaceId);
   const canManage = hasPermission(session, "CLASSROOM_MANAGE", workspace.workspaceId);
+  const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Classroom | null>(null);
   const [selectedId, setSelectedId] = useState("");
   const [archiving, setArchiving] = useState<Classroom | null>(null);
@@ -84,12 +85,15 @@ function WorkspaceClassrooms({
           <p className="text-muted mt-3">Mở một lớp để quản lý học sinh và điều kiện tham gia.</p>
         </div>
         {canManage && (
-          <a
-            href="#create-classroom"
+          <button
+            type="button"
+            aria-expanded={createOpen}
+            aria-controls="create-classroom-panel"
+            onClick={() => setCreateOpen((open) => !open)}
             className="bg-brand rounded-md px-4 py-3 font-semibold text-white no-underline shadow-sm hover:shadow-md hover:brightness-95 active:scale-[0.98]"
           >
-            Tạo lớp mới
-          </a>
+            {createOpen ? "Đóng form tạo" : "Tạo lớp mới"}
+          </button>
         )}
       </div>
       {error && (
@@ -97,7 +101,9 @@ function WorkspaceClassrooms({
           {error}
         </p>
       )}
-      <div className="mt-8 grid items-start gap-6 xl:grid-cols-[1.3fr_.7fr]">
+      <div
+        className={`mt-8 grid items-start gap-6 ${canManage && createOpen ? "xl:grid-cols-[1.3fr_.7fr]" : ""}`}
+      >
         <div>
           <label className="mb-4 block" htmlFor="year-filter">
             Lọc theo năm học
@@ -155,63 +161,69 @@ function WorkspaceClassrooms({
           )}
         </div>
         {canManage ? (
-          <form
-            className="border-line bg-paper rounded-xl border p-6 shadow-sm"
-            id="create-classroom"
-            onSubmit={submit}
-            noValidate
+          <div
+            id="create-classroom-panel"
+            hidden={!createOpen}
+            className="order-first min-w-0 xl:order-last"
           >
-            <p className="text-brand text-xs font-bold uppercase tracking-[.12em]">
-              Khởi tạo nhanh
-            </p>
-            <h2 className="mt-2 text-2xl font-bold">Tạo lớp học</h2>
-            <p className="text-muted mt-2 text-sm">Điền thông tin cơ bản và năm học nếu có.</p>
-            <label className="mt-6 block text-sm font-semibold" htmlFor="class-name">
-              Tên lớp
-            </label>
-            <input
-              className="border-line bg-paper focus:border-brand mt-2 w-full rounded-md border px-4 py-3 outline-none transition"
-              id="class-name"
-              name="name"
-              placeholder="Ví dụ: Toán 12A1"
-              maxLength={160}
-              required
-            />
-            <label className="mt-5 block text-sm font-semibold" htmlFor="class-subject">
-              Môn học
-            </label>
-            <input
-              className="border-line bg-paper focus:border-brand mt-2 w-full rounded-md border px-4 py-3 outline-none transition"
-              id="class-subject"
-              name="subject"
-              placeholder="Toán học"
-              maxLength={120}
-              required
-            />
-            <label className="mt-5 block text-sm font-semibold" htmlFor="class-grade">
-              Khối / trình độ <span className="text-muted font-normal">(không bắt buộc)</span>
-            </label>
-            <input
-              className="border-line bg-paper focus:border-brand mt-2 w-full rounded-md border px-4 py-3 outline-none transition"
-              id="class-grade"
-              name="gradeLevel"
-              placeholder="Lớp 12"
-              maxLength={80}
-            />
-            <AcademicYearField id="create-year" />
-            {yearError && (
-              <p role="alert" className="text-danger mt-2">
-                {yearError}
-              </p>
-            )}
-            <button
-              className="bg-brand mt-7 w-full cursor-pointer rounded-md px-5 py-3 font-semibold text-white shadow-sm enabled:hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
-              disabled={creating}
-              type="submit"
+            <form
+              className="border-line bg-paper rounded-xl border p-6 shadow-sm"
+              id="create-classroom"
+              onSubmit={submit}
+              noValidate
             >
-              {creating ? "Đang tạo lớp…" : classrooms.length ? "Tạo lớp" : "Tạo lớp đầu tiên"}
-            </button>
-          </form>
+              <p className="text-brand text-xs font-bold uppercase tracking-[.12em]">
+                Khởi tạo nhanh
+              </p>
+              <h2 className="mt-2 text-2xl font-bold">Tạo lớp học</h2>
+              <p className="text-muted mt-2 text-sm">Điền thông tin cơ bản và năm học nếu có.</p>
+              <label className="mt-6 block text-sm font-semibold" htmlFor="class-name">
+                Tên lớp
+              </label>
+              <input
+                className="border-line bg-paper focus:border-brand mt-2 w-full rounded-md border px-4 py-3 outline-none transition"
+                id="class-name"
+                name="name"
+                placeholder="Ví dụ: Toán 12A1"
+                maxLength={160}
+                required
+              />
+              <label className="mt-5 block text-sm font-semibold" htmlFor="class-subject">
+                Môn học
+              </label>
+              <input
+                className="border-line bg-paper focus:border-brand mt-2 w-full rounded-md border px-4 py-3 outline-none transition"
+                id="class-subject"
+                name="subject"
+                placeholder="Toán học"
+                maxLength={120}
+                required
+              />
+              <label className="mt-5 block text-sm font-semibold" htmlFor="class-grade">
+                Khối / trình độ <span className="text-muted font-normal">(không bắt buộc)</span>
+              </label>
+              <input
+                className="border-line bg-paper focus:border-brand mt-2 w-full rounded-md border px-4 py-3 outline-none transition"
+                id="class-grade"
+                name="gradeLevel"
+                placeholder="Lớp 12"
+                maxLength={80}
+              />
+              <AcademicYearField id="create-year" />
+              {yearError && (
+                <p role="alert" className="text-danger mt-2">
+                  {yearError}
+                </p>
+              )}
+              <button
+                className="bg-brand mt-7 w-full cursor-pointer rounded-md px-5 py-3 font-semibold text-white shadow-sm enabled:hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
+                disabled={creating}
+                type="submit"
+              >
+                {creating ? "Đang tạo lớp…" : classrooms.length ? "Tạo lớp" : "Tạo lớp đầu tiên"}
+              </button>
+            </form>
+          </div>
         ) : (
           <aside className="border-line bg-paper rounded-xl border p-6 shadow-sm">
             <p className="text-brand text-xs font-bold uppercase tracking-[.12em]">Chỉ xem</p>

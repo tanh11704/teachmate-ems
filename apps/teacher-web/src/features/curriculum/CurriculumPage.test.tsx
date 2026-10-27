@@ -131,6 +131,25 @@ it("lists active subjects and searches with the chosen filters", async () => {
   expect(mocks.listSubjects).toHaveBeenLastCalledWith({ status: "ACTIVE" });
 });
 
+it("opens the create form on demand and preserves its draft when collapsed", async () => {
+  signIn(["CONTENT_READ", "CONTENT_AUTHOR"]);
+  await render();
+  const toggle = container.querySelector<HTMLButtonElement>(
+    '[aria-controls="create-subject-panel"]',
+  )!;
+  const panel = container.querySelector<HTMLElement>("#create-subject-panel")!;
+  expect(panel.hidden).toBe(true);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => toggle.click());
+  expect(panel.hidden).toBe(false);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  type(container.querySelector<HTMLInputElement>("#create-subject-name")!, "Vật lý");
+  await act(async () => toggle.click());
+  expect(panel.hidden).toBe(true);
+  await act(async () => toggle.click());
+  expect(container.querySelector<HTMLInputElement>("#create-subject-name")!.value).toBe("Vật lý");
+});
+
 it("shows the server field error under the subject name", async () => {
   signIn(["CONTENT_READ", "CONTENT_AUTHOR"]);
   mocks.createSubject.mockRejectedValue(
@@ -144,6 +163,9 @@ it("shows the server field error under the subject name", async () => {
   );
   await render();
 
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('[aria-controls="create-subject-panel"]')!.click(),
+  );
   const createForm = container.querySelector<HTMLFormElement>('form[aria-label="Tạo môn học"]');
   type(container.querySelector<HTMLInputElement>("#create-subject-name")!, "Toán");
   type(container.querySelector<HTMLInputElement>("#create-subject-gradeLevel")!, "Lớp 10");

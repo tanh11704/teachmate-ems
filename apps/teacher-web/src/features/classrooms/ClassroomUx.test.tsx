@@ -280,11 +280,32 @@ it("filters years including archived and unassigned classes with an empty state"
   expect(container.querySelectorAll("article")).toHaveLength(3);
 });
 
+it("opens the classroom create form on demand and preserves the draft when collapsed", async () => {
+  await render();
+  const toggle = container.querySelector<HTMLButtonElement>(
+    '[aria-controls="create-classroom-panel"]',
+  )!;
+  const panel = container.querySelector<HTMLElement>("#create-classroom-panel")!;
+  expect(panel.hidden).toBe(true);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => toggle.click());
+  expect(panel.hidden).toBe(false);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  container.querySelector<HTMLInputElement>("#class-name")!.value = "Lớp mới";
+  await act(async () => toggle.click());
+  expect(panel.hidden).toBe(true);
+  await act(async () => toggle.click());
+  expect(container.querySelector<HTMLInputElement>("#class-name")!.value).toBe("Lớp mới");
+});
+
 it("validates and submits the optional year in create and edit forms", async () => {
   classroom.academicYear = "2025-2026";
   mocks.create.mockResolvedValue({ ...classroom, id: "created" });
   mocks.update.mockResolvedValue({ ...classroom, id: "created", academicYear: "2026-2027" });
   await render();
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('[aria-controls="create-classroom-panel"]')!.click(),
+  );
   const form = container.querySelector<HTMLFormElement>("#create-classroom")!;
   form.querySelector<HTMLInputElement>('[name="name"]')!.value = "Lớp";
   form.querySelector<HTMLInputElement>('[name="subject"]')!.value = "Toán";
