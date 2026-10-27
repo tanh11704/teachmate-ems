@@ -134,8 +134,11 @@
   font-weight: 400;
   color-scheme: light;
 }
-.assessment-input:enabled:hover {
-  border-color: var(--brand-primary);
+.assessment-input {
+  cursor: text;
+}
+select.assessment-input {
+  cursor: pointer;
 }
 .assessment-form {
   display: grid;

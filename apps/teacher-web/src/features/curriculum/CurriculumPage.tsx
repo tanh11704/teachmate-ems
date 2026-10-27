@@ -28,6 +28,7 @@ function WorkspaceCurriculum({
   session: LoginSession;
   workspace: { workspaceId: string; workspaceName: string };
 }) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [filter, setFilter] = useState<SubjectFilter>({ status: "ACTIVE" });
   const { subjects, loading, busy, error, fieldErrors, create, update, archive, clearErrors } =
     useSubjects(session, workspace.workspaceId, filter);
@@ -93,36 +94,63 @@ function WorkspaceCurriculum({
       )}
       <div className="mt-8 grid items-start gap-6 xl:grid-cols-[1.3fr_.7fr]">
         <div className="curriculum-results min-w-0">
-          <form
-            aria-label="Tìm môn học"
-            className="curriculum-filters border-line bg-paper items-end gap-4 rounded-xl border p-4"
-            onSubmit={search}
-          >
-            <label className={filterLabel}>
-              Tìm theo tên môn
-              <input className={inputClass} name="q" placeholder="Ví dụ: Toán" />
-            </label>
-            <label className={filterLabel}>
-              Khối
-              <input className={inputClass} name="gradeLevel" placeholder="Ví dụ: Lớp 10" />
-            </label>
-            <label className={filterLabel}>
-              Hiển thị
-              <select
-                className={inputClass}
-                defaultValue="ACTIVE"
-                name="status"
-                onChange={(event) => event.currentTarget.form?.requestSubmit()}
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="font-semibold">Danh sách môn học</h2>
+            <button
+              type="button"
+              aria-label="Bộ lọc môn học"
+              aria-expanded={filtersOpen}
+              aria-controls="curriculum-filter-panel"
+              title="Bộ lọc môn học"
+              onClick={() => setFiltersOpen((open) => !open)}
+              className={`border-line hover:bg-brand-soft hover:text-brand grid size-10 shrink-0 place-items-center rounded-xl border ${filtersOpen ? "bg-brand-soft text-brand" : "bg-paper text-muted"}`}
+            >
+              <svg
+                aria-hidden="true"
+                className="size-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               >
-                <option value="ACTIVE">Môn đang dùng</option>
-                <option value="ARCHIVED">Môn đã lưu trữ</option>
-                <option value="">Tất cả môn</option>
-              </select>
-            </label>
-            <button className={`${secondaryButton} min-h-12`} type="submit">
-              Tìm
+                <path d="M4 5h16l-6 7v6l-4 2v-8L4 5Z" />
+              </svg>
             </button>
-          </form>
+          </div>
+          <div id="curriculum-filter-panel" hidden={!filtersOpen}>
+            <form
+              aria-label="Tìm môn học"
+              className="curriculum-filters border-line bg-paper items-end gap-4 rounded-xl border p-4"
+              onSubmit={search}
+            >
+              <label className={filterLabel}>
+                Tìm theo tên môn
+                <input className={inputClass} name="q" placeholder="Ví dụ: Toán" />
+              </label>
+              <label className={filterLabel}>
+                Khối
+                <input className={inputClass} name="gradeLevel" placeholder="Ví dụ: Lớp 10" />
+              </label>
+              <label className={filterLabel}>
+                Hiển thị
+                <select
+                  className={inputClass}
+                  defaultValue="ACTIVE"
+                  name="status"
+                  onChange={(event) => event.currentTarget.form?.requestSubmit()}
+                >
+                  <option value="ACTIVE">Môn đang dùng</option>
+                  <option value="ARCHIVED">Môn đã lưu trữ</option>
+                  <option value="">Tất cả môn</option>
+                </select>
+              </label>
+              <button className={`${secondaryButton} min-h-12`} type="submit">
+                Tìm
+              </button>
+            </form>
+          </div>
           {loading ? (
             <p className="mt-6" role="status">
               Đang tải môn học…
