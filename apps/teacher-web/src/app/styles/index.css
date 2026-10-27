@@ -67,15 +67,16 @@
     select,
     textarea
   ) {
-    border-color: #a8b2c2;
+    border-color: var(--border);
     background-color: white;
     transition:
       border-color 140ms,
       box-shadow 140ms;
   }
   :where(input, select, textarea):focus-visible {
-    outline: 2px solid var(--brand-primary);
-    outline-offset: 2px;
+    outline: none;
+    border-color: var(--brand-primary);
+    box-shadow: 0 0 0 1px var(--brand-primary);
   }
   input:is([type="checkbox"], [type="radio"]) {
     width: 1.125rem;
@@ -103,8 +104,8 @@
   color: var(--brand-primary);
   border-color: var(--brand-primary);
   background: var(--brand-soft);
-  outline: 2px solid var(--brand-primary);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px rgb(91 103 232 / 12%);
 }
 
 .assessment-page {
@@ -124,8 +125,8 @@
   width: 100%;
   min-width: 0;
   min-height: 2.875rem;
-  border: 1px solid #a8b2c2;
-  border-radius: 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
   background: white;
   padding: 0.625rem 0.875rem;
   color: var(--ink-900);
@@ -143,7 +144,7 @@
 }
 .assessment-fields {
   min-width: 0;
-  border: 1px solid #d0d5dd;
+  border: 1px solid var(--border);
   border-radius: 1rem;
   padding: 1.25rem;
   background: white;
@@ -165,7 +166,7 @@
   gap: 0.75rem;
   min-height: 3.25rem;
   padding: 0.75rem;
-  border: 1px solid #d0d5dd;
+  border: 1px solid var(--border);
   border-radius: 0.625rem;
   cursor: pointer;
 }
@@ -182,12 +183,12 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.75rem;
-  border-top: 1px solid #d0d5dd;
+  border-top: 1px solid var(--border);
   padding-top: 1.25rem;
 }
 .assessment-button {
   min-height: 2.875rem;
-  border: 1px solid #a8b2c2;
+  border: 1px solid var(--border);
   border-radius: 0.625rem;
   background: white;
   padding: 0.625rem 1.25rem;
@@ -224,5 +225,41 @@
   }
   .assessment-actions > button {
     flex: 1 1 100%;
+  }
+}
+
+/* A single soft focus edge, without the detached outer outline. */
+:where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  select,
+  textarea
+):focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 1px var(--brand-primary);
+}
+.curriculum-results {
+  container-type: inline-size;
+}
+.curriculum-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.curriculum-filters > label {
+  min-width: 0;
+}
+.curriculum-filters :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+@container (min-width: 30rem) {
+  .curriculum-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 54rem) {
+  .curriculum-filters {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
   }
 }

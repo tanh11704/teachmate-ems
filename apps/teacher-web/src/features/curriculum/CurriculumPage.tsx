@@ -92,10 +92,10 @@ function WorkspaceCurriculum({
         </p>
       )}
       <div className="mt-8 grid items-start gap-6 xl:grid-cols-[1.3fr_.7fr]">
-        <div className="min-w-0">
+        <div className="curriculum-results min-w-0">
           <form
             aria-label="Tìm môn học"
-            className="border-line bg-paper grid items-end gap-3 rounded-xl border p-4 sm:grid-cols-[1fr_10rem_10rem_auto]"
+            className="curriculum-filters border-line bg-paper items-end gap-4 rounded-xl border p-4"
             onSubmit={search}
           >
             <label className={filterLabel}>
