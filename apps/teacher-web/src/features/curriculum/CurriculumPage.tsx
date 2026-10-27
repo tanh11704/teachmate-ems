@@ -148,11 +148,11 @@ function WorkspaceCurriculum({
                 </select>
               </label>
               <div className="flex flex-wrap gap-2">
-                <button className={`${secondaryButton} min-h-12 flex-1`} type="submit">
+                <button className={`${primaryButton} min-h-12 flex-1`} type="submit">
                   Tìm
                 </button>
                 <button
-                  className={`${secondaryButton} min-h-12 flex-1 whitespace-nowrap`}
+                  className="text-muted hover:bg-app hover:text-ink min-h-12 flex-1 whitespace-nowrap rounded-md px-4 py-2 font-medium"
                   type="reset"
                 >
                   Xóa bộ lọc
