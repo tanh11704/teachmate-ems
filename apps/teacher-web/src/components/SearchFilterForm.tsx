@@ -11,6 +11,7 @@ export function SearchFilterForm({
   onClear,
   resetValues = {},
   className = "",
+  filtersClassName = "sm:grid-cols-2 xl:grid-cols-4",
   children,
 }: {
   label: string;
@@ -23,6 +24,7 @@ export function SearchFilterForm({
   onClear: () => void;
   resetValues?: Record<string, string>;
   className?: string;
+  filtersClassName?: string;
   children: ReactNode;
 }) {
   const queryId = useId();
@@ -63,9 +65,7 @@ export function SearchFilterForm({
         <summary className="text-brand cursor-pointer py-2 text-sm font-bold">
           Bộ lọc nâng cao
         </summary>
-        <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
-          {children}
-        </div>
+        <div className={`mt-2 grid gap-3 ${filtersClassName}`}>{children}</div>
         <div className="mt-4 flex flex-wrap gap-3">
           <button
             className="bg-brand cursor-pointer rounded-xl px-5 py-3 text-sm font-semibold text-white"
@@ -74,7 +74,7 @@ export function SearchFilterForm({
             Áp dụng bộ lọc
           </button>
           <button
-            className="text-muted hover:bg-app hover:text-ink cursor-pointer rounded-xl px-5 py-3 text-sm font-medium"
+            className="border-line cursor-pointer rounded-xl border px-5 py-3 text-sm font-semibold"
             type="reset"
           >
             Xóa bộ lọc

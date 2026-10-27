@@ -97,6 +97,7 @@ function WorkspaceCurriculum({
           <h2 className="mb-3 font-semibold">Danh sách môn học</h2>
           <SearchFilterForm
             label="Tìm môn học"
+            filtersClassName="sm:grid-cols-2"
             queryName="q"
             queryLabel="Tìm theo tên môn"
             queryPlaceholder="Tìm theo tên môn, ví dụ: Toán"
