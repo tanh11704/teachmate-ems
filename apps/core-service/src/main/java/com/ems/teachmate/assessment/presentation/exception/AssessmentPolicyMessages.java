@@ -6,9 +6,12 @@ import java.util.Map;
 final class AssessmentPolicyMessages {
   private static final Map<String, String> INVALID_FIELDS =
       Map.ofEntries(
+          Map.entry("type", "Vui lòng chọn loại đề."),
           Map.entry("title", "Tên đề phải có từ 1 đến 160 ký tự."),
           Map.entry("expectedVersion", "Phiên bản cấu hình không hợp lệ."),
-          Map.entry("durationSeconds", "Thời gian làm bài phải từ 1 đến 604800 giây."),
+          Map.entry(
+              "durationSeconds",
+              "Thời gian làm bài phải từ 0 đến 604800 giây; 0 là không giới hạn."),
           Map.entry("maxAttempts", "Số lần làm phải từ 1 đến 100."),
           Map.entry("feedbackReleaseMode", "Vui lòng chọn thời điểm công bố phản hồi."),
           Map.entry("feedbackDetailLevel", "Vui lòng chọn mức phản hồi."),
@@ -28,6 +31,7 @@ final class AssessmentPolicyMessages {
               : INVALID_FIELDS.getOrDefault(exception.field(), "Giá trị không hợp lệ.");
       case ASSESSMENT_ACCESS_DENIED -> "Không có quyền truy cập bài đánh giá.";
       case ASSESSMENT_NOT_FOUND -> "Không tìm thấy đề hoặc phiên bản cấu hình.";
+      case ASSESSMENT_NOT_EDITABLE -> "Đề đã phát hành, không thể sửa trực tiếp.";
       case POLICY_VERSION_CONFLICT -> "Cấu hình đã thay đổi. Vui lòng tải lại đề.";
       case ASSESSMENT_WINDOW_CLOSED -> "Đề chưa mở hoặc đã đóng.";
       case ATTEMPT_LIMIT_EXCEEDED -> "Đã hết số lần làm bài.";

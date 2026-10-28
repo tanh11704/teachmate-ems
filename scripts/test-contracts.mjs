@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import YAML from "yaml";
+import { checkOpenApiCompatibility } from "./openapi-compatibility.mjs";
 
 const openapiPath = "contracts/openapi/openapi-skeleton.yaml";
 const restCasesPath = "contracts/examples/openapi-contract-cases.yaml";
@@ -162,42 +163,15 @@ if (baselineRef) {
     const oldApi = YAML.parse(
       execFileSync("git", ["show", `${baselineRef}:${openapiPath}`], { encoding: "utf8" }),
     );
-    let changed = false;
-    for (const [path, oldPathItem] of Object.entries(oldApi.paths ?? {})) {
-      for (const [method, oldOperation] of Object.entries(oldPathItem)) {
-        if (!methods.has(method)) continue;
-        const nextOperation = api.paths?.[path]?.[method];
-        if (!nextOperation) {
-          fail(`Breaking OpenAPI change removed ${method.toUpperCase()} ${path}`);
-          continue;
-        }
-        for (const status of Object.keys(oldOperation.responses ?? {})) {
-          if (!nextOperation.responses?.[status])
-            fail(
-              `Breaking OpenAPI change removed ${method.toUpperCase()} ${path} response ${status}`,
-            );
-        }
-      }
-    }
-    for (const [name, oldSchema] of Object.entries(oldApi.components?.schemas ?? {})) {
-      const nextSchema = api.components?.schemas?.[name];
-      if (!nextSchema) {
-        fail(`Breaking OpenAPI change removed schema ${name}`);
-        continue;
-      }
-      for (const field of Object.keys(oldSchema.properties ?? {})) {
-        if (!Object.hasOwn(nextSchema.properties ?? {}, field))
-          fail(`Breaking OpenAPI change removed ${name}.${field}`);
-      }
-      for (const field of nextSchema.required ?? []) {
-        if (!(oldSchema.required ?? []).includes(field))
-          fail(`Breaking OpenAPI change added required field ${name}.${field}`);
-      }
-      changed ||= JSON.stringify(oldSchema) !== JSON.stringify(nextSchema);
-    }
-    changed ||= JSON.stringify(oldApi.paths) !== JSON.stringify(api.paths);
-    if (changed && oldApi.info?.version === api.info?.version)
-      fail(`OpenAPI changed without increasing info.version above ${oldApi.info?.version}`);
+    const migrationPolicy = readYaml("contracts/openapi/migrations/approved.yaml");
+    if (migrationPolicy.version !== 1 || !Array.isArray(migrationPolicy.migrations))
+      throw new Error("Invalid approved OpenAPI migration policy");
+    const compatibility = checkOpenApiCompatibility(oldApi, api, migrationPolicy.migrations);
+    compatibility.failures.forEach(fail);
+    for (const migration of compatibility.appliedMigrations)
+      console.log(
+        `Accepted approved OpenAPI migration ${migration.id}: ${migration.changes} changes (${oldApi.info.version} -> ${api.info.version}).`,
+      );
   } catch (error) {
     fail(`Cannot compare OpenAPI with ${baselineRef}: ${error.message}`);
   }

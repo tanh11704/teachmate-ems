@@ -36,8 +36,8 @@ describe("assessment policy API", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     const api = assessmentApi("https://api.example.test", session, "test-workspace");
-    await api.configure("test-assessment", "Đề Toán", 1, policy);
-    await api.configure("test-assessment", "Đề Toán", 1, policy);
+    await api.configure("test-assessment", "Đề Toán", "QUIZ", 1, policy);
+    await api.configure("test-assessment", "Đề Toán", "QUIZ", 1, policy);
     expect(fetchMock.mock.calls[0]).toEqual(fetchMock.mock.calls[1]);
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api.example.test/api/v1/assessments/test-assessment",
@@ -47,7 +47,7 @@ describe("assessment policy API", () => {
           Authorization: "Bearer test-access-token",
           "X-Tenant-Id": "test-workspace",
         }),
-        body: JSON.stringify({ title: "Đề Toán", expectedVersion: 1, policy }),
+        body: JSON.stringify({ title: "Đề Toán", type: "QUIZ", expectedVersion: 1, policy }),
       }),
     );
   });
@@ -72,7 +72,7 @@ describe("assessment policy API", () => {
       ),
     );
     const failure = await assessmentApi("https://api.example.test", session, "test-workspace")
-      .configure("test-assessment", "Đề", 0, policy)
+      .configure("test-assessment", "Đề", "QUIZ", 0, policy)
       .catch((reason: unknown) => reason);
     expect(failure).toBeInstanceOf(ApiError);
     expect((failure as ApiError).fieldErrors[0].field).toBe("/closesAt");

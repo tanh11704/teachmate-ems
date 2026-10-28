@@ -7,6 +7,7 @@ import com.ems.teachmate.assessment.application.port.in.ConfigureAssessmentPolic
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackDetailLevel;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackReleaseMode;
+import com.ems.teachmate.assessment.domain.model.AssessmentType;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.net.URI;
 import java.net.http.*;
@@ -115,6 +116,82 @@ class AssessmentPolicyApiTests {
   }
 
   @Test
+  void typesOwnerAndDraftStatusPersistAndTypeChangesKeepPolicy() throws Exception {
+    Session teacher = register("TEACHING");
+    for (AssessmentType type : AssessmentType.values()) {
+      String id = UUID.randomUUID().toString();
+      String path = "/api/v1/assessments/" + id;
+      String payload = body(0, POLICY).replace("QUIZ", type.name());
+      HttpResponse<String> created = request("PUT", path, payload, teacher);
+      assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+      JsonNode stored = data(request("GET", path, null, teacher));
+      assertThat(stored.path("type").asString()).isEqualTo(type.name());
+      assertThat(stored.path("status").asString()).isEqualTo("DRAFT");
+      assertThat(stored.path("ownerId").asString()).isEqualTo(accountOf(teacher).toString());
+      assertThat(stored.path("workspaceId").asString()).isEqualTo(teacher.tenant());
+      assertThat(stored.path("policySnapshot").path("version").asInt()).isEqualTo(1);
+      assertThat(request("PUT", path, payload, teacher).statusCode()).isEqualTo(200);
+      String changed = body(1, POLICY).replace("QUIZ", "DRILL");
+      assertThat(request("PUT", path, changed, teacher).statusCode()).isEqualTo(200);
+      JsonNode revised = data(request("GET", path, null, teacher));
+      assertThat(revised.path("type").asString()).isEqualTo("DRILL");
+      assertThat(revised.path("ownerId")).isEqualTo(stored.path("ownerId"));
+      assertThat(revised.path("policySnapshot").path("policy"))
+          .isEqualTo(stored.path("policySnapshot").path("policy"));
+      assertThat(revised.path("policySnapshot").path("version").asInt()).isEqualTo(2);
+      assertThat(count(id)).isEqualTo(2);
+    }
+  }
+
+  @Test
+  void publishedAssessmentRejectsEvenAnIdenticalRetry() throws Exception {
+    Session teacher = register("TEACHING");
+    String id = UUID.randomUUID().toString();
+    String path = "/api/v1/assessments/" + id;
+    assertThat(request("PUT", path, body(0, POLICY), teacher).statusCode()).isEqualTo(201);
+    jdbc.update(
+        "UPDATE assessment.assessments SET status='PUBLISHED' WHERE workspace_id=?::uuid AND id=?::uuid",
+        teacher.tenant(),
+        id);
+    assertThat(data(request("GET", path, null, teacher)).path("status").asString())
+        .isEqualTo("PUBLISHED");
+    for (int version : new int[] {0, 1}) {
+      HttpResponse<String> rejected = request("PUT", path, body(version, POLICY), teacher);
+      assertThat(rejected.statusCode()).as(rejected.body()).isEqualTo(409);
+      assertThat(json.readTree(rejected.body()).path("code").asString())
+          .isEqualTo("ASSESSMENT_NOT_EDITABLE");
+    }
+    assertThat(count(id)).isEqualTo(1);
+  }
+
+  @Test
+  void requiresKnownTypeAndPersistsUnlimitedHomeworkWithoutChangingHistory() throws Exception {
+    Session teacher = register("TEACHING");
+    String id = UUID.randomUUID().toString();
+    String path = "/api/v1/assessments/" + id;
+    HttpResponse<String> missing =
+        request("PUT", path, body(0, POLICY).replace("\"type\":\"QUIZ\",", ""), teacher);
+    assertThat(missing.statusCode()).isEqualTo(422);
+    assertThat(json.readTree(missing.body()).path("errors").get(0).path("field").asString())
+        .isEqualTo("/type");
+    assertThat(
+            request("PUT", path, body(0, POLICY).replace("QUIZ", "UNKNOWN"), teacher).statusCode())
+        .isEqualTo(400);
+    String homework = body(0, POLICY.replace("3600", "0")).replace("QUIZ", "HOMEWORK");
+    assertThat(request("PUT", path, homework, teacher).statusCode()).isEqualTo(201);
+    JsonNode stored = data(request("GET", path, null, teacher));
+    assertThat(stored.path("policySnapshot").path("policy").path("durationSeconds").asInt())
+        .isZero();
+    assertThat(
+            request("PUT", path, body(1, POLICY).replace("QUIZ", "HOMEWORK"), teacher).statusCode())
+        .isEqualTo(200);
+    JsonNode history = data(request("GET", path + "/policy-versions/1", null, teacher));
+    assertThat(history.path("policy").path("durationSeconds").asInt()).isZero();
+    assertThat(request("PUT", path, body(2, POLICY.replace("3600", "-1")), teacher).statusCode())
+        .isEqualTo(422);
+  }
+
+  @Test
   void tenantRoleAndRevocationBoundaries() throws Exception {
     Session a = register("TEACHING");
     Session b = register("TEACHING");
@@ -174,6 +251,11 @@ class AssessmentPolicyApiTests {
     List<Integer> conflict =
         sendTogether(different, body(0, POLICY), body(0, POLICY.replace("3600", "900")), teacher);
     assertThat(conflict).containsExactlyInAnyOrder(201, 409);
+    String differentType = "/api/v1/assessments/" + UUID.randomUUID();
+    assertThat(
+            sendTogether(
+                differentType, body(0, POLICY), body(0, POLICY).replace("QUIZ", "MOCK"), teacher))
+        .containsExactlyInAnyOrder(201, 409);
     assertThat(count(same.substring(same.lastIndexOf('/') + 1))).isEqualTo(1);
   }
 
@@ -199,7 +281,8 @@ class AssessmentPolicyApiTests {
               () ->
                   transactions.executeWithoutResult(
                       status -> {
-                        configuration.configure(tenant, id, "Đề Toán", 0, domainPolicy());
+                        configuration.configure(
+                            tenant, id, "Đề Toán", AssessmentType.QUIZ, 0, domainPolicy());
                         inserted.countDown();
                         await(release);
                       }));
@@ -324,7 +407,11 @@ class AssessmentPolicyApiTests {
   }
 
   private String body(int version, String policy) {
-    return "{\"title\":\"Đề Toán\",\"expectedVersion\":" + version + ",\"policy\":" + policy + "}";
+    return "{\"title\":\"Đề Toán\",\"type\":\"QUIZ\",\"expectedVersion\":"
+        + version
+        + ",\"policy\":"
+        + policy
+        + "}";
   }
 
   private JsonNode data(HttpResponse<String> response) {

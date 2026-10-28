@@ -1,4 +1,4 @@
-import type { AssessmentPolicy, PolicyPreview, PolicyWarning } from "./api";
+import type { AssessmentPolicy, AssessmentType, PolicyPreview, PolicyWarning } from "./api";
 
 export const releaseModeLabels: Record<AssessmentPolicy["feedbackReleaseMode"], string> = {
   AFTER_WINDOW_CLOSE: "Sau khi đóng đề và chấm xong",
@@ -24,4 +24,12 @@ export const warningLabels: Record<PolicyWarning, string> = {
     "Thời gian làm bài dài hơn khung giờ mở đề; mọi bài làm sẽ bị cắt tại giờ đóng đề.",
   EARLY_FEEDBACK_WITH_RETAKES:
     "Đề còn nhiều lượt làm: phản hồi sớm có thể giúp học sinh ở lượt sau.",
+};
+
+export const typeLabels: Record<AssessmentType, string> = {
+  QUIZ: "Quiz",
+  HOMEWORK: "Bài tập",
+  DIAGNOSTIC: "Khảo sát đầu vào",
+  MOCK: "Thi thử",
+  DRILL: "Luyện tập theo giờ",
 };

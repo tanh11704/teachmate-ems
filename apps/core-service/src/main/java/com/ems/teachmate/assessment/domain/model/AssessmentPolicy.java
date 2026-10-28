@@ -29,7 +29,7 @@ public record AssessmentPolicy(
   }
 
   public AssessmentPolicy {
-    if (durationSeconds < 1 || durationSeconds > 604800) invalid("durationSeconds");
+    if (durationSeconds < 0 || durationSeconds > 604800) invalid("durationSeconds");
     if (maxAttempts < 1 || maxAttempts > 100) invalid("maxAttempts");
     if (feedbackReleaseMode == null) invalid("feedbackReleaseMode");
     if (feedbackDetailLevel == null) invalid("feedbackDetailLevel");
@@ -50,6 +50,7 @@ public record AssessmentPolicy(
 
   /** Non-blocking findings for a draft; publishing decides which of them become blocking. */
   public Optional<Instant> latestFullDurationStart() {
+    if (durationSeconds == 0) return Optional.empty();
     Instant latest = closesAt.minus(Duration.ofSeconds(durationSeconds));
     return latest.isBefore(opensAt) ? Optional.empty() : Optional.of(latest);
   }
@@ -64,6 +65,7 @@ public record AssessmentPolicy(
   public Instant deadline(Instant startedAt) {
     if (availability(startedAt) != PolicyAvailability.OPEN)
       blocked(AssessmentPolicyError.ASSESSMENT_WINDOW_CLOSED);
+    if (durationSeconds == 0) return closesAt;
     Instant durationDeadline = startedAt.plusSeconds(durationSeconds);
     return durationDeadline.isBefore(closesAt) ? durationDeadline : closesAt;
   }

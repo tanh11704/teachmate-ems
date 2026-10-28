@@ -1,5 +1,6 @@
 package com.ems.teachmate.assessment.infrastructure.persistence.jpa.repository;
 
+import com.ems.teachmate.assessment.domain.model.AssessmentType;
 import com.ems.teachmate.assessment.infrastructure.persistence.jpa.entity.AssessmentEntity;
 import jakarta.persistence.LockModeType;
 import java.util.*;
@@ -37,18 +38,31 @@ public interface AssessmentRepository extends JpaRepository<AssessmentEntity, UU
   @Query(
       value =
           """
-          INSERT INTO assessment.assessments (id, workspace_id, title, current_version)
-          VALUES (:id, :workspaceId, :title, :version)
+          INSERT INTO assessment.assessments (id, workspace_id, title, type, status, owner_id, current_version)
+          VALUES (:id, :workspaceId, :title, :type, :status, :ownerId, :version)
           ON CONFLICT (id) DO NOTHING
           """,
       nativeQuery = true)
-  int insertIfAbsent(UUID id, UUID workspaceId, String title, int version);
+  int insertIfAbsent(
+      UUID id,
+      UUID workspaceId,
+      String title,
+      String type,
+      String status,
+      UUID ownerId,
+      int version);
 
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(
       """
-      update AssessmentEntity a set a.title = :title, a.currentVersion = :version
+      update AssessmentEntity a set a.title = :title, a.type = :type, a.currentVersion = :version
       where a.id = :id and a.workspaceId = :workspaceId and a.currentVersion = :previousVersion
       """)
-  int advance(UUID id, UUID workspaceId, String title, int version, int previousVersion);
+  int advance(
+      UUID id,
+      UUID workspaceId,
+      String title,
+      AssessmentType type,
+      int version,
+      int previousVersion);
 }

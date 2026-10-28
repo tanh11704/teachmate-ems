@@ -6,6 +6,7 @@ import com.ems.teachmate.assessment.application.port.in.ConfigureAssessmentPolic
 import com.ems.teachmate.assessment.application.port.in.PreviewAssessmentPolicy;
 import com.ems.teachmate.assessment.application.query.AssessmentPage;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy;
+import com.ems.teachmate.assessment.domain.model.AssessmentType;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyResponses.*;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
@@ -64,6 +65,7 @@ public class AssessmentPolicyController {
             tenant,
             assessmentId,
             request.title(),
+            request.type(),
             request.expectedVersion(),
             mapper.toConfigurationPolicy(request.policy()));
     HttpStatus status = result.outcome() == Outcome.CREATED ? HttpStatus.CREATED : HttpStatus.OK;
@@ -89,11 +91,12 @@ public class AssessmentPolicyController {
 
   record ConfigureRequest(
       @NotBlank @Size(max = 160) String title,
+      @NotNull AssessmentType type,
       @NotNull @Min(0) Integer expectedVersion,
       @NotNull @Valid PolicyRequest policy) {}
 
   public record PolicyRequest(
-      @NotNull @Min(1) @Max(604800) Integer durationSeconds,
+      @NotNull @Min(0) @Max(604800) Integer durationSeconds,
       @NotNull @Min(1) @Max(100) Integer maxAttempts,
       @NotNull AssessmentPolicy.FeedbackReleaseMode feedbackReleaseMode,
       @NotNull AssessmentPolicy.FeedbackDetailLevel feedbackDetailLevel,

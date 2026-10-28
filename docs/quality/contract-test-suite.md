@@ -47,6 +47,18 @@ OpenAPI compatibility check sẽ thất bại khi phát hiện:
 - biến property đang optional thành required;
 - thay đổi contract nhưng không tăng `info.version`.
 
+Ngoại lệ migration có chủ đích phải được người phụ trách duyệt và ghi rõ trong `contracts/openapi/migrations/approved.yaml`: issue, quyết định, kế hoạch chuyển đổi, fromVersion/toVersion, danh sách lỗi chính xác và dấu vân tay các cấu trúc trước/sau. Gate chỉ chấp nhận đúng tập thay đổi được duyệt khi toàn bộ điều kiện khớp; các lỗi còn lại vẫn chặn CI. Không dùng wildcard hoặc chỉ tăng version để miễn lỗi.
+
+TM-54 được duyệt cho đúng 5 thay đổi từ 0.17.0 sang 0.18.0; kế hoạch chi tiết tại [assessment-policies.md](../engineering/assessment-policies.md). Dấu vân tay tính trên dữ liệu đã parse, sắp xếp object key đệ quy. Thay đổi schema được tham chiếu cũng phải có guard; không tự cập nhật hash nếu contract thay đổi ngoài quyết định đã duyệt.
+
+Regression tests chạy cùng `pnpm test:web` trong CI, hoặc riêng bằng:
+
+```bash
+pnpm exec vitest run scripts/openapi-compatibility.test.mjs
+```
+
+Các fixture là phần contract lịch sử cố định, độc lập với Git HEAD và thay đổi contract tương lai. Test giữ nguyên kiểm tra cho operation/response/schema/property bị xóa và field bắt buộc ngoài phạm vi, đồng thời từ chối dùng lại migration ở phiên bản khác.
+
 Event compatibility tiếp tục được kiểm soát bởi `scripts/validate-event-schemas.mjs` và baseline trong `contracts/schemas/events/baseline/`.
 
 ## Thêm contract case
