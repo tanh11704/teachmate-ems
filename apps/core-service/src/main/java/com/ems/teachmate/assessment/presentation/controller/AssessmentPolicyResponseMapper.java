@@ -20,6 +20,9 @@ public interface AssessmentPolicyResponseMapper {
   @Mapping(target = "id", source = "assessment.id")
   @Mapping(target = "workspaceId", source = "assessment.workspaceId")
   @Mapping(target = "title", source = "assessment.title")
+  @Mapping(target = "type", source = "assessment.type")
+  @Mapping(target = "status", source = "assessment.status")
+  @Mapping(target = "ownerId", source = "assessment.ownerId")
   @Mapping(target = "policySnapshot", source = "assessment.policySnapshot")
   ConfiguredAssessmentResponse toResponse(ConfigureAssessmentPolicy.Result result);
 

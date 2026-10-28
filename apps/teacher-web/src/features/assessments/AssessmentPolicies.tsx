@@ -1,10 +1,12 @@
-import { toVietnamTime, type PolicyWarning } from "./api";
+import { toVietnamTime, type AssessmentType, type PolicyWarning } from "./api";
 import {
   availabilityLabels,
   detailLevelLabels,
   releaseModeLabels,
   warningLabels,
+  typeLabels,
 } from "./policyLabels";
+import { typeDefaults } from "./policyPresets";
 import { useAssessmentPolicies } from "./useAssessmentPolicies";
 
 const inputClass = "assessment-input";
@@ -16,6 +18,10 @@ export function AssessmentPolicies() {
     canManage,
     items,
     selected,
+    selectedType,
+    changeType,
+    unlimitedDuration,
+    setUnlimitedDuration,
     loading,
     busy,
     error,
@@ -33,7 +39,9 @@ export function AssessmentPolicies() {
     return <p role="alert">Bạn không có quyền xem cấu hình bài đánh giá trong không gian này.</p>;
   if (loading) return <p role="status">Đang tải bài đánh giá…</p>;
 
-  const policy = selected?.policySnapshot.policy;
+  const policy = selected?.policySnapshot.policy ?? typeDefaults[selectedType];
+  const presetKey = selected ? "saved" : selectedType;
+  const published = selected?.status === "PUBLISHED";
   return (
     <section className="assessment-page grid min-w-0 gap-6">
       <h1 className="font-display text-2xl font-semibold">Cấu hình bài đánh giá</h1>
@@ -81,6 +89,17 @@ export function AssessmentPolicies() {
         </p>
       )}
       {selected && <p>Phiên bản cấu hình: {selected.policySnapshot.version}</p>}
+      {published && (
+        <div
+          role="status"
+          className="border-brand/30 bg-brand-soft flex items-start gap-3 rounded-lg border p-4"
+        >
+          <span className="bg-paper text-brand shrink-0 rounded-md px-2 py-1 text-sm font-semibold">
+            Chỉ đọc
+          </span>
+          <p className="text-ink font-medium">Đề đã phát hành, không thể sửa trực tiếp.</p>
+        </div>
+      )}
       {(canManage || selected) && (
         <form
           key={`${selected?.id ?? "new"}-${selected?.policySnapshot.version ?? 0}`}
@@ -88,7 +107,7 @@ export function AssessmentPolicies() {
           onChange={clearMessages}
           className="assessment-form"
         >
-          <fieldset disabled={busy || !canManage} className="assessment-fields">
+          <fieldset disabled={busy || !canManage || published} className="assessment-fields">
             <legend>Thông tin và giới hạn làm bài</legend>
             <div className="assessment-grid">
               <label className="sm:col-span-2">
@@ -102,26 +121,76 @@ export function AssessmentPolicies() {
                 />
                 {fieldErrors.title && <span role="alert">{fieldErrors.title}</span>}
               </label>
+              <label>
+                Loại đề
+                <select
+                  className={inputClass}
+                  name="type"
+                  value={selectedType}
+                  onChange={(event) => changeType(event.target.value as AssessmentType)}
+                >
+                  {Object.entries(typeLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.type && <span role="alert">{fieldErrors.type}</span>}
+              </label>
+              <div
+                key={`duration-${presetKey}`}
+                role="group"
+                aria-labelledby="assessment-duration-label"
+                className="grid content-start gap-2"
+              >
+                <label id="assessment-duration-label" htmlFor="assessment-duration">
+                  Thời gian làm bài (giây)
+                </label>
+                {unlimitedDuration && (
+                  <p className="border-line bg-line/70 text-muted rounded-lg border border-dashed p-3">
+                    Không giới hạn
+                  </p>
+                )}
+                <input
+                  id="assessment-duration"
+                  className={inputClass}
+                  type="number"
+                  name="durationSeconds"
+                  hidden={unlimitedDuration}
+                  required={!unlimitedDuration}
+                  disabled={unlimitedDuration}
+                  min={1}
+                  max={604800}
+                  step={1}
+                  defaultValue={policy.durationSeconds || ""}
+                />
+                <label className="text-muted flex items-start gap-2 text-sm">
+                  <input
+                    className="accent-brand mt-1 disabled:cursor-not-allowed"
+                    type="checkbox"
+                    name="unlimitedDuration"
+                    checked={unlimitedDuration}
+                    onChange={(event) => setUnlimitedDuration(event.target.checked)}
+                  />
+                  Không giới hạn thời lượng (vẫn theo giờ đóng đề)
+                </label>
+                {fieldErrors.durationSeconds && (
+                  <span role="alert">{fieldErrors.durationSeconds}</span>
+                )}
+              </div>
               {(
                 [
-                  [
-                    "durationSeconds",
-                    "Thời gian làm bài (giây)",
-                    policy?.durationSeconds ?? 3600,
-                    1,
-                    604800,
-                  ],
-                  ["maxAttempts", "Số lần làm tối đa", policy?.maxAttempts ?? 1, 1, 100],
+                  ["maxAttempts", "Số lần làm tối đa", policy.maxAttempts, 1, 100],
                   [
                     "reconnectGraceSeconds",
                     "Thời gian kết nối lại (giây; 0 = tắt)",
-                    policy?.reconnectGraceSeconds ?? 0,
+                    policy.reconnectGraceSeconds,
                     0,
                     604800,
                   ],
                 ] as const
               ).map(([name, label, value, min, max]) => (
-                <label key={name}>
+                <label key={`${name}-${presetKey}`}>
                   {label}
                   <input
                     className={inputClass}
@@ -138,15 +207,15 @@ export function AssessmentPolicies() {
               ))}
             </div>
           </fieldset>
-          <fieldset disabled={busy || !canManage} className="assessment-fields">
+          <fieldset disabled={busy || !canManage || published} className="assessment-fields">
             <legend>Phản hồi sau bài làm</legend>
             <div className="assessment-grid">
-              <label>
+              <label key={`release-${presetKey}`}>
                 Thời điểm công bố phản hồi
                 <select
                   className={inputClass}
                   name="feedbackReleaseMode"
-                  defaultValue={policy?.feedbackReleaseMode ?? "AFTER_WINDOW_CLOSE"}
+                  defaultValue={policy.feedbackReleaseMode}
                 >
                   {Object.entries(releaseModeLabels).map(([value, label]) => (
                     <option key={value} value={value}>
@@ -155,12 +224,12 @@ export function AssessmentPolicies() {
                   ))}
                 </select>
               </label>
-              <label>
+              <label key={`detail-${presetKey}`}>
                 Mức phản hồi
                 <select
                   className={inputClass}
                   name="feedbackDetailLevel"
-                  defaultValue={policy?.feedbackDetailLevel ?? "SCORE_AND_CORRECTNESS"}
+                  defaultValue={policy.feedbackDetailLevel}
                 >
                   {Object.entries(detailLevelLabels).map(([value, label]) => (
                     <option key={value} value={value}>
@@ -171,7 +240,7 @@ export function AssessmentPolicies() {
               </label>
             </div>
           </fieldset>
-          <fieldset disabled={busy || !canManage} className="assessment-fields">
+          <fieldset disabled={busy || !canManage || published} className="assessment-fields">
             <legend>Lịch mở và đóng đề</legend>
             <p className="text-muted mb-4 text-sm">Theo giờ Việt Nam (UTC+7).</p>
             <div className="assessment-grid">
@@ -196,28 +265,28 @@ export function AssessmentPolicies() {
               ))}
             </div>
           </fieldset>
-          <fieldset disabled={busy || !canManage} className="assessment-fields">
+          <fieldset disabled={busy || !canManage || published} className="assessment-fields">
             <legend>Xáo trộn nội dung</legend>
             <div className="assessment-grid">
-              <label className="assessment-check">
+              <label key={`questions-${presetKey}`} className="assessment-check">
                 <input
                   type="checkbox"
                   name="shuffleQuestions"
-                  defaultChecked={policy?.shuffleQuestions ?? false}
+                  defaultChecked={policy.shuffleQuestions}
                 />{" "}
                 Xáo trộn câu hỏi
               </label>
-              <label className="assessment-check">
+              <label key={`answers-${presetKey}`} className="assessment-check">
                 <input
                   type="checkbox"
                   name="shuffleAnswers"
-                  defaultChecked={policy?.shuffleAnswers ?? false}
+                  defaultChecked={policy.shuffleAnswers}
                 />{" "}
                 Xáo trộn lựa chọn đáp án
               </label>
             </div>
           </fieldset>
-          {canManage && (
+          {canManage && !published && (
             <div className="assessment-actions">
               <button className={buttonClass} disabled={busy} type="submit" value="preview">
                 Xem trước
@@ -253,9 +322,13 @@ export function AssessmentPolicies() {
             </p>
           )}
           <p>
-            Tối đa {preview.policy.maxAttempts} lần · {preview.policy.durationSeconds} giây/lần ·
-            Kết nối lại: {preview.policy.reconnectGraceSeconds} giây.
+            Tối đa {preview.policy.maxAttempts} lần ·{" "}
+            {preview.policy.durationSeconds === 0
+              ? "Không giới hạn thời lượng"
+              : `${preview.policy.durationSeconds} giây/lần`}{" "}
+            · Kết nối lại: {preview.policy.reconnectGraceSeconds} giây.
           </p>
+          <p className="text-muted">Mất kết nối không dừng đồng hồ hoặc tự gia hạn hạn nộp bài.</p>
           <p>
             Phản hồi: {releaseModeLabels[preview.policy.feedbackReleaseMode]} ·{" "}
             {detailLevelLabels[preview.policy.feedbackDetailLevel]}.

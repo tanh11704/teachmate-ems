@@ -16,7 +16,7 @@ public enum PolicyWarning {
   DURATION_EXCEEDS_WINDOW {
     @Override
     boolean appliesTo(AssessmentPolicy policy, Instant now) {
-      return policy.latestFullDurationStart().isEmpty();
+      return policy.durationSeconds() > 0 && policy.latestFullDurationStart().isEmpty();
     }
   },
   EARLY_FEEDBACK_WITH_RETAKES {

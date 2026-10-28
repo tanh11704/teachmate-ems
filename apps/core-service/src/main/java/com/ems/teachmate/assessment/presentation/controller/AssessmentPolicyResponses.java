@@ -2,6 +2,8 @@ package com.ems.teachmate.assessment.presentation.controller;
 
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackDetailLevel;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackReleaseMode;
+import com.ems.teachmate.assessment.domain.model.AssessmentStatus;
+import com.ems.teachmate.assessment.domain.model.AssessmentType;
 import com.ems.teachmate.assessment.domain.model.PolicyAvailability;
 import com.ems.teachmate.assessment.domain.model.PolicyWarning;
 import java.time.Instant;
@@ -31,7 +33,13 @@ public final class AssessmentPolicyResponses {
       Instant createdAt) {}
 
   public record AssessmentResponse(
-      UUID id, UUID workspaceId, String title, PolicySnapshotResponse policySnapshot) {}
+      UUID id,
+      UUID workspaceId,
+      String title,
+      AssessmentType type,
+      AssessmentStatus status,
+      UUID ownerId,
+      PolicySnapshotResponse policySnapshot) {}
 
   public record AssessmentPageResponse(
       List<AssessmentResponse> items, String nextCursor, boolean hasMore) {}
@@ -40,6 +48,9 @@ public final class AssessmentPolicyResponses {
       UUID id,
       UUID workspaceId,
       String title,
+      AssessmentType type,
+      AssessmentStatus status,
+      UUID ownerId,
       PolicySnapshotResponse policySnapshot,
       List<PolicyWarning> warnings) {}
 

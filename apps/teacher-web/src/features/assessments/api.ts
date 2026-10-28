@@ -1,6 +1,9 @@
 import { requestApi } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
 
+export type AssessmentType = "QUIZ" | "HOMEWORK" | "DIAGNOSTIC" | "MOCK" | "DRILL";
+export type AssessmentStatus = "DRAFT" | "PUBLISHED";
+
 export type AssessmentPolicy = {
   durationSeconds: number;
   maxAttempts: number;
@@ -16,6 +19,9 @@ export type Assessment = {
   id: string;
   workspaceId: string;
   title: string;
+  type: AssessmentType;
+  status: AssessmentStatus;
+  ownerId: string;
   policySnapshot: {
     assessmentId: string;
     workspaceId: string;
@@ -52,11 +58,17 @@ export function assessmentApi(baseUrl: string, session: LoginSession, workspaceI
         `/api/v1/assessments${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
         { headers },
       ),
-    configure: (id: string, title: string, expectedVersion: number, policy: AssessmentPolicy) =>
+    configure: (
+      id: string,
+      title: string,
+      type: AssessmentType,
+      expectedVersion: number,
+      policy: AssessmentPolicy,
+    ) =>
       requestApi<ConfiguredAssessment>(baseUrl, `/api/v1/assessments/${id}`, {
         method: "PUT",
         headers,
-        body: JSON.stringify({ title, expectedVersion, policy }),
+        body: JSON.stringify({ title, type, expectedVersion, policy }),
       }),
     preview: (policy: AssessmentPolicy) =>
       requestApi<PolicyPreview>(baseUrl, "/api/v1/assessments/policy-previews", {

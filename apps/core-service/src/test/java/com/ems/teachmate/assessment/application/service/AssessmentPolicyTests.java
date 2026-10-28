@@ -78,7 +78,7 @@ class AssessmentPolicyTests {
                     FeedbackReleaseMode.AFTER_WINDOW_CLOSE,
                     FeedbackDetailLevel.SCORE_ONLY,
                     1,
-                    0,
+                    -1,
                     OPEN,
                     CLOSE))
         .isInstanceOfSatisfying(
@@ -239,23 +239,81 @@ class AssessmentPolicyTests {
     AssessmentPolicy policy = policy(FeedbackReleaseMode.AFTER_WINDOW_CLOSE);
     when(store.findForUpdate(tenant, id)).thenReturn(Optional.empty());
     when(store.createIfAbsent(eq(tenant), any())).thenReturn(true);
-    Result created = service().configure(tenant, id, "Đề Toán", 0, policy);
+    Result created = service().configure(tenant, id, "Đề Toán", AssessmentType.QUIZ, 0, policy);
     assertThat(created.outcome()).isEqualTo(Outcome.CREATED);
     assertThat(created.assessment().policySnapshot().version()).isEqualTo(1);
 
     Assessment original = created.assessment();
     when(store.findForUpdate(tenant, id)).thenReturn(Optional.of(original));
-    Result replay = service().configure(tenant, id, "Đề Toán", 0, policy);
+    Result replay = service().configure(tenant, id, "Đề Toán", AssessmentType.QUIZ, 0, policy);
     assertThat(replay.outcome()).isEqualTo(Outcome.UNCHANGED);
     assertThat(replay.assessment()).isEqualTo(original);
     verify(store, never()).update(any(), anyInt(), any());
 
     Result revised =
-        service().configure(tenant, id, "Đề mới", 1, policy(FeedbackReleaseMode.MANUAL_RELEASE));
+        service()
+            .configure(
+                tenant,
+                id,
+                "Đề mới",
+                AssessmentType.QUIZ,
+                1,
+                policy(FeedbackReleaseMode.MANUAL_RELEASE));
     assertThat(revised.outcome()).isEqualTo(Outcome.REVISED);
     assertThat(revised.assessment().policySnapshot().version()).isEqualTo(2);
     verify(store).update(tenant, 1, revised.assessment());
-    rejects("POLICY_VERSION_CONFLICT", () -> service().configure(tenant, id, "Đề khác", 0, policy));
+    rejects(
+        "POLICY_VERSION_CONFLICT",
+        () -> service().configure(tenant, id, "Đề khác", AssessmentType.QUIZ, 0, policy));
+  }
+
+  @Test
+  void changingDraftTypeKeepsPolicyAndOwner() {
+    allow();
+    AssessmentPolicy policy = policy(FeedbackReleaseMode.MANUAL_RELEASE);
+    Assessment original =
+        Assessment.draft(
+            id, tenant.tenantId(), "Đề", AssessmentType.QUIZ, policy, tenant.accountId(), OPEN);
+    when(store.findForUpdate(tenant, id)).thenReturn(Optional.of(original));
+    Result result = service().configure(tenant, id, "Đề", AssessmentType.MOCK, 1, policy);
+    assertThat(result.outcome()).isEqualTo(Outcome.REVISED);
+    assertThat(result.assessment().type()).isEqualTo(AssessmentType.MOCK);
+    assertThat(result.assessment().ownerId()).isEqualTo(original.ownerId());
+    assertThat(result.assessment().policySnapshot().policy()).isEqualTo(policy);
+    verify(store).update(tenant, 1, result.assessment());
+    rejects(
+        "POLICY_VERSION_CONFLICT",
+        () -> service().configure(tenant, id, "Đề", AssessmentType.MOCK, 0, policy));
+  }
+
+  @Test
+  void unlimitedDurationIsBoundedByWindowAndReconnectDoesNotPauseClock() {
+    allow();
+    AssessmentPolicy policy =
+        new AssessmentPolicy(
+            0,
+            3,
+            FeedbackReleaseMode.AFTER_FINAL_SUBMISSION,
+            FeedbackDetailLevel.FULL_EXPLANATION,
+            false,
+            false,
+            OPEN,
+            CLOSE,
+            300);
+    PolicySnapshot snapshot = snapshot(policy, 1);
+    assertThat(runtime(OPEN).start(snapshot, 0).deadline()).isEqualTo(CLOSE);
+    assertThat(runtime(OPEN.plusSeconds(600)).start(snapshot, 1).deadline()).isEqualTo(CLOSE);
+    runtime(CLOSE).submit(snapshot, OPEN, CLOSE);
+    rejects(
+        "ATTEMPT_DEADLINE_PASSED", () -> runtime(CLOSE).submit(snapshot, OPEN, CLOSE.plusNanos(1)));
+    runtime(CLOSE).reconnect(snapshot, OPEN, CLOSE.minusSeconds(1));
+    rejects(
+        "ATTEMPT_DEADLINE_PASSED",
+        () -> runtime(CLOSE.plusSeconds(1)).reconnect(snapshot, OPEN, CLOSE));
+    PolicyPreview preview = previews(OPEN).preview(tenant, policy);
+    assertThat(preview.hypotheticalDeadlineAt()).isEqualTo(CLOSE);
+    assertThat(preview.latestFullDurationStartAt()).isNull();
+    assertThat(preview.warnings()).doesNotContain(PolicyWarning.DURATION_EXCEEDS_WINDOW);
   }
 
   @Test
@@ -263,16 +321,27 @@ class AssessmentPolicyTests {
     allow();
     AssessmentPolicy policy = policy(FeedbackReleaseMode.AFTER_WINDOW_CLOSE);
     Assessment winner =
-        Assessment.draft(id, tenant.tenantId(), "Đề Toán", policy, tenant.accountId(), OPEN);
+        Assessment.draft(
+            id,
+            tenant.tenantId(),
+            "Đề Toán",
+            AssessmentType.QUIZ,
+            policy,
+            tenant.accountId(),
+            OPEN);
     when(store.createIfAbsent(eq(tenant), any())).thenReturn(false);
     when(store.findForUpdate(tenant, id))
         .thenReturn(Optional.empty(), Optional.of(winner), Optional.empty(), Optional.of(winner));
-    assertThat(service().configure(tenant, id, "Đề Toán", 0, policy).outcome())
+    assertThat(service().configure(tenant, id, "Đề Toán", AssessmentType.QUIZ, 0, policy).outcome())
         .isEqualTo(Outcome.UNCHANGED);
-    rejects("POLICY_VERSION_CONFLICT", () -> service().configure(tenant, id, "Khác", 0, policy));
+    rejects(
+        "POLICY_VERSION_CONFLICT",
+        () -> service().configure(tenant, id, "Khác", AssessmentType.QUIZ, 0, policy));
 
     when(store.findForUpdate(tenant, id)).thenReturn(Optional.empty());
-    rejects("ASSESSMENT_NOT_FOUND", () -> service().configure(tenant, id, "Đề Toán", 0, policy));
+    rejects(
+        "ASSESSMENT_NOT_FOUND",
+        () -> service().configure(tenant, id, "Đề Toán", AssessmentType.QUIZ, 0, policy));
   }
 
   @Test
@@ -319,7 +388,9 @@ class AssessmentPolicyTests {
     rejects("ASSESSMENT_ACCESS_DENIED", () -> queries().get(tenant, id));
     when(permissions.has(tenant, "ASSESSMENT_READ")).thenReturn(true);
     AssessmentPolicy policy = policy(FeedbackReleaseMode.AFTER_WINDOW_CLOSE);
-    rejects("ASSESSMENT_ACCESS_DENIED", () -> service().configure(tenant, id, "Đề", 0, policy));
+    rejects(
+        "ASSESSMENT_ACCESS_DENIED",
+        () -> service().configure(tenant, id, "Đề", AssessmentType.QUIZ, 0, policy));
     rejects("ASSESSMENT_ACCESS_DENIED", () -> previews(OPEN).preview(tenant, policy));
     verifyNoInteractions(store, reader);
   }

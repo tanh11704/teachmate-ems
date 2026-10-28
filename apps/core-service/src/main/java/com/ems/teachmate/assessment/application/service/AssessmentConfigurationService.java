@@ -6,6 +6,7 @@ import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyError;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.domain.model.Assessment;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy;
+import com.ems.teachmate.assessment.domain.model.AssessmentType;
 import com.ems.teachmate.assessment.domain.model.PolicyWarning;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
@@ -31,7 +32,12 @@ public class AssessmentConfigurationService implements ConfigureAssessmentPolicy
   @Override
   @Transactional
   public Result configure(
-      TenantContext tenant, UUID id, String title, int expectedVersion, AssessmentPolicy policy) {
+      TenantContext tenant,
+      UUID id,
+      String title,
+      AssessmentType type,
+      int expectedVersion,
+      AssessmentPolicy policy) {
     authorization.requireManage(tenant);
     if (expectedVersion < 0)
       throw new AssessmentPolicyException(
@@ -41,7 +47,7 @@ public class AssessmentConfigurationService implements ConfigureAssessmentPolicy
     if (existing.isEmpty()) {
       if (expectedVersion != 0) throw notFound();
       Assessment draft =
-          Assessment.draft(id, tenant.tenantId(), title, policy, tenant.accountId(), now);
+          Assessment.draft(id, tenant.tenantId(), title, type, policy, tenant.accountId(), now);
       if (store.createIfAbsent(tenant, draft)) return result(draft, Outcome.CREATED, now);
       // Another request created this ID first (compare with it) or it belongs to another tenant.
       existing = store.findForUpdate(tenant, id);
@@ -49,7 +55,7 @@ public class AssessmentConfigurationService implements ConfigureAssessmentPolicy
     }
     Assessment current = existing.get();
     Assessment.Revision revision =
-        current.revise(title, expectedVersion, policy, tenant.accountId(), now);
+        current.revise(title, type, expectedVersion, policy, tenant.accountId(), now);
     if (!revision.changed()) return result(current, Outcome.UNCHANGED, now);
     store.update(tenant, current.policySnapshot().version(), revision.assessment());
     return result(revision.assessment(), Outcome.REVISED, now);

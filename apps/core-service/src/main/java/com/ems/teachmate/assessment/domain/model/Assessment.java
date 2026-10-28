@@ -5,10 +5,21 @@ import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import java.time.Instant;
 import java.util.UUID;
 
-public record Assessment(UUID id, UUID workspaceId, String title, PolicySnapshot policySnapshot) {
+public record Assessment(
+    UUID id,
+    UUID workspaceId,
+    String title,
+    AssessmentType type,
+    AssessmentStatus status,
+    UUID ownerId,
+    PolicySnapshot policySnapshot) {
   public Assessment {
     title = normalizeTitle(title);
+    if (type == null)
+      throw new AssessmentPolicyException(AssessmentPolicyError.INVALID_ASSESSMENT_POLICY, "type");
     if (id == null
+        || status == null
+        || ownerId == null
         || workspaceId == null
         || policySnapshot == null
         || !id.equals(policySnapshot.assessmentId())
@@ -17,18 +28,40 @@ public record Assessment(UUID id, UUID workspaceId, String title, PolicySnapshot
   }
 
   public static Assessment draft(
-      UUID id, UUID workspaceId, String title, AssessmentPolicy policy, UUID actor, Instant now) {
+      UUID id,
+      UUID workspaceId,
+      String title,
+      AssessmentType type,
+      AssessmentPolicy policy,
+      UUID actor,
+      Instant now) {
     return new Assessment(
-        id, workspaceId, title, new PolicySnapshot(id, workspaceId, 1, policy, actor, now));
+        id,
+        workspaceId,
+        title,
+        type,
+        AssessmentStatus.DRAFT,
+        actor,
+        new PolicySnapshot(id, workspaceId, 1, policy, actor, now));
   }
 
   public record Revision(Assessment assessment, boolean changed) {}
 
   public Revision revise(
-      String title, int expectedVersion, AssessmentPolicy policy, UUID actor, Instant now) {
+      String title,
+      AssessmentType type,
+      int expectedVersion,
+      AssessmentPolicy policy,
+      UUID actor,
+      Instant now) {
+    if (status != AssessmentStatus.DRAFT)
+      throw new AssessmentPolicyException(AssessmentPolicyError.ASSESSMENT_NOT_EDITABLE, null);
+    if (type == null)
+      throw new AssessmentPolicyException(AssessmentPolicyError.INVALID_ASSESSMENT_POLICY, "type");
     String normalizedTitle = normalizeTitle(title);
     // An immediate identical retry retains the existing version and audit metadata.
     if (policySnapshot.version() == (long) expectedVersion + 1
+        && this.type == type
         && this.title.equals(normalizedTitle)
         && policySnapshot.policy().equals(policy)) return new Revision(this, false);
     if (policySnapshot.version() != expectedVersion || expectedVersion == Integer.MAX_VALUE)
@@ -38,6 +71,9 @@ public record Assessment(UUID id, UUID workspaceId, String title, PolicySnapshot
             id,
             workspaceId,
             normalizedTitle,
+            type,
+            status,
+            ownerId,
             new PolicySnapshot(id, workspaceId, expectedVersion + 1, policy, actor, now));
     return new Revision(revised, true);
   }

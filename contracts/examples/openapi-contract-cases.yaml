@@ -929,6 +929,9 @@ cases:
               id: 11111111-1111-4111-8111-111111111111
               workspaceId: 22222222-2222-4222-8222-222222222222
               title: Đề Toán
+              type: QUIZ
+              status: DRAFT
+              ownerId: 33333333-3333-4333-8333-333333333333
               policySnapshot: &assessmentExample3
                 assessmentId: 11111111-1111-4111-8111-111111111111
                 workspaceId: 22222222-2222-4222-8222-222222222222
@@ -975,6 +978,7 @@ cases:
       mediaType: application/json
       body:
         title: Đề Toán
+        type: QUIZ
         expectedVersion: 0
         policy: *assessmentExample2
     response:
@@ -988,6 +992,9 @@ cases:
           id: 11111111-1111-4111-8111-111111111111
           workspaceId: 22222222-2222-4222-8222-222222222222
           title: Đề Toán
+          type: QUIZ
+          status: DRAFT
+          ownerId: 33333333-3333-4333-8333-333333333333
           policySnapshot: *assessmentExample3
           warnings:
             - WINDOW_ALREADY_CLOSED

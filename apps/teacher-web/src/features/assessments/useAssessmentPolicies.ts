@@ -6,10 +6,13 @@ import {
   assessmentApi,
   fromVietnamTime,
   type Assessment,
+  type AssessmentType,
   type AssessmentPolicy,
   type PolicyPreview,
   type PolicyWarning,
 } from "./api";
+
+import { typeDefaults } from "./policyPresets";
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
@@ -23,6 +26,8 @@ export function useAssessmentPolicies() {
   const { canRead, canManage } = assessmentAccess(session, workspaceId);
   const [items, setItems] = useState<Assessment[]>([]);
   const [selected, setSelected] = useState<Assessment | null>(null);
+  const [selectedType, setSelectedType] = useState<AssessmentType>("QUIZ");
+  const [unlimitedDuration, setUnlimitedDuration] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -56,10 +61,10 @@ export function useAssessmentPolicies() {
 
   async function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
-    if (!api || !canManage) return;
+    if (!api || !canManage || selected?.status === "PUBLISHED") return;
     const form = new FormData(event.currentTarget);
     const policy: AssessmentPolicy = {
-      durationSeconds: Number(form.get("durationSeconds")),
+      durationSeconds: unlimitedDuration ? 0 : Number(form.get("durationSeconds")),
       maxAttempts: Number(form.get("maxAttempts")),
       feedbackReleaseMode: String(
         form.get("feedbackReleaseMode"),
@@ -90,6 +95,7 @@ export function useAssessmentPolicies() {
         const { warnings: savedWarnings, ...saved } = await api.configure(
           selected?.id ?? draftId,
           String(form.get("title")),
+          String(form.get("type")) as AssessmentType,
           selected?.policySnapshot.version ?? 0,
           policy,
         );
@@ -128,10 +134,23 @@ export function useAssessmentPolicies() {
   }
 
   function selectAssessment(id: string) {
-    setSelected(items.find((item) => item.id === id) ?? null);
+    const assessment = items.find((item) => item.id === id) ?? null;
+    setSelected(assessment);
+    setSelectedType(assessment?.type ?? "QUIZ");
+    setUnlimitedDuration(
+      (assessment?.policySnapshot.policy.durationSeconds ?? typeDefaults.QUIZ.durationSeconds) ===
+        0,
+    );
     clearMessages();
     setFieldErrors({});
     setDraftId(crypto.randomUUID());
+  }
+
+  function changeType(type: AssessmentType) {
+    setSelectedType(type);
+    if (!selected) setUnlimitedDuration(typeDefaults[type].durationSeconds === 0);
+    clearMessages();
+    setFieldErrors({});
   }
 
   function clearMessages() {
@@ -145,6 +164,10 @@ export function useAssessmentPolicies() {
     canManage,
     items,
     selected,
+    selectedType,
+    changeType,
+    unlimitedDuration,
+    setUnlimitedDuration,
     loading,
     busy,
     error,

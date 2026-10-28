@@ -36,6 +36,7 @@ class AssessmentPolicyExceptionHandler {
           case ASSESSMENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
           case INVALID_ASSESSMENT_POLICY -> HttpStatus.UNPROCESSABLE_CONTENT;
           case POLICY_VERSION_CONFLICT,
+              ASSESSMENT_NOT_EDITABLE,
               ASSESSMENT_WINDOW_CLOSED,
               ATTEMPT_LIMIT_EXCEEDED,
               ATTEMPT_DEADLINE_PASSED,

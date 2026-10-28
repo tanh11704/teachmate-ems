@@ -74,6 +74,9 @@ class JpaAssessmentStore implements AssessmentReader, AssessmentWriter {
             assessment.id(),
             tenant.tenantId(),
             assessment.title(),
+            assessment.type().name(),
+            assessment.status().name(),
+            assessment.ownerId(),
             assessment.policySnapshot().version());
     if (inserted == 0) return false;
     appendSnapshot(assessment.policySnapshot());
@@ -88,6 +91,7 @@ class JpaAssessmentStore implements AssessmentReader, AssessmentWriter {
             assessment.id(),
             tenant.tenantId(),
             assessment.title(),
+            assessment.type(),
             assessment.policySnapshot().version(),
             previousVersion);
     if (updated == 0)

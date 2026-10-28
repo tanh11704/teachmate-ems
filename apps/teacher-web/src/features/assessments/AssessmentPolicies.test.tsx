@@ -27,6 +27,9 @@ const assessment: Assessment = {
   id: "assessment-a",
   workspaceId: "workspace-a",
   title: "Đề Toán",
+  type: "QUIZ",
+  status: "DRAFT",
+  ownerId: "teacher-a",
   policySnapshot: {
     assessmentId: "assessment-a",
     workspaceId: "workspace-a",
@@ -170,5 +173,177 @@ describe("assessment policy permissions", () => {
     expect(container.querySelector("fieldset")!.disabled).toBe(false);
     expect(container.querySelector('button[value="save"]')).not.toBeNull();
     expect(container.querySelector('button[value="preview"]')).not.toBeNull();
+  });
+});
+
+async function changeType(type: string) {
+  await act(async () => {
+    const select = container.querySelector<HTMLSelectElement>('[name="type"]')!;
+    select.value = type;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+function input(name: string) {
+  return container.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+}
+async function submitForm() {
+  await act(async () => {
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+}
+
+describe("assessment types and draft lifecycle", () => {
+  beforeEach(() => {
+    mocks.session = sessionWith(["ASSESSMENT_MANAGE"]);
+  });
+
+  it.each([
+    ["QUIZ", "900", "1", "120", "AFTER_FINAL_SUBMISSION", "SCORE_AND_CORRECTNESS", true],
+    ["HOMEWORK", "", "3", "300", "AFTER_FINAL_SUBMISSION", "FULL_EXPLANATION", false],
+    ["DIAGNOSTIC", "1800", "1", "120", "AFTER_FINAL_SUBMISSION", "SCORE_ONLY", true],
+    ["MOCK", "3600", "1", "120", "AFTER_WINDOW_CLOSE", "SCORE_AND_CORRECTNESS", true],
+    ["DRILL", "600", "3", "120", "AFTER_FINAL_SUBMISSION", "FULL_EXPLANATION", true],
+  ])(
+    "prefills the approved v1 preset for %s without inventing a schedule",
+    async (type, duration, attempts, grace, release, detail, shuffle) => {
+      await render();
+      input("title").value = "Đề đang soạn";
+      await changeType(String(type));
+      expect(input("title").value).toBe("Đề đang soạn");
+      expect(input("durationSeconds").value).toBe(duration);
+      expect(input("unlimitedDuration").checked).toBe(type === "HOMEWORK");
+      expect(input("durationSeconds").hidden).toBe(type === "HOMEWORK");
+      if (type === "HOMEWORK") {
+        expect(input("durationSeconds").disabled).toBe(true);
+        expect(
+          container.querySelector('[aria-labelledby="assessment-duration-label"]')!.textContent,
+        ).toContain("Không giới hạn");
+      }
+      expect(input("maxAttempts").value).toBe(attempts);
+      expect(input("reconnectGraceSeconds").value).toBe(grace);
+      expect(
+        container.querySelector<HTMLSelectElement>('[name="feedbackReleaseMode"]')!.value,
+      ).toBe(release);
+      expect(
+        container.querySelector<HTMLSelectElement>('[name="feedbackDetailLevel"]')!.value,
+      ).toBe(detail);
+      expect(input("shuffleQuestions").checked).toBe(shuffle);
+      expect(input("shuffleAnswers").checked).toBe(shuffle);
+      expect(input("opensAt").value).toBe("");
+      expect(input("closesAt").value).toBe("");
+    },
+  );
+
+  it("groups the unlimited checkbox with duration and restores the teacher's value when toggled off", async () => {
+    await render();
+    input("durationSeconds").value = "1200";
+    const group = container.querySelector('[aria-labelledby="assessment-duration-label"]')!;
+    expect(group.contains(input("durationSeconds"))).toBe(true);
+    expect(group.contains(input("unlimitedDuration"))).toBe(true);
+    await act(async () => input("unlimitedDuration").click());
+    expect(input("durationSeconds").hidden).toBe(true);
+    expect(input("durationSeconds").required).toBe(false);
+    await act(async () => input("unlimitedDuration").click());
+    expect(input("durationSeconds").hidden).toBe(false);
+    expect(input("durationSeconds").disabled).toBe(false);
+    expect(input("durationSeconds").required).toBe(true);
+    expect(input("durationSeconds").value).toBe("1200");
+  });
+
+  it("saves an unlimited homework draft, reopens it and keeps teacher overrides", async () => {
+    await render();
+    await changeType("HOMEWORK");
+    input("title").value = "Bài tập tuần";
+    input("opensAt").value = "2026-10-18T08:00";
+    input("closesAt").value = "2026-10-19T08:00";
+    input("maxAttempts").value = "5";
+    const saved: Assessment = {
+      ...assessment,
+      title: "Bài tập tuần",
+      type: "HOMEWORK",
+      policySnapshot: {
+        ...assessment.policySnapshot,
+        version: 1,
+        policy: { ...assessment.policySnapshot.policy, durationSeconds: 0, maxAttempts: 5 },
+      },
+    };
+    mocks.configure.mockResolvedValueOnce({ ...saved, warnings: [] });
+    await submitForm();
+    expect(mocks.configure).toHaveBeenCalledWith(
+      expect.any(String),
+      "Bài tập tuần",
+      "HOMEWORK",
+      0,
+      expect.objectContaining({
+        durationSeconds: 0,
+        maxAttempts: 5,
+        reconnectGraceSeconds: 300,
+        opensAt: "2026-10-18T01:00:00.000Z",
+        closesAt: "2026-10-19T01:00:00.000Z",
+      }),
+    );
+    expect(container.textContent).toContain("Đã lưu phiên bản cấu hình 1");
+    expect(input("maxAttempts").value).toBe("5");
+    expect(input("unlimitedDuration").checked).toBe(true);
+    expect(container.querySelector("fieldset")!.disabled).toBe(false);
+  });
+
+  it("changing a saved draft type preserves all current fields and uses its version", async () => {
+    await render();
+    await selectSavedPolicy();
+    input("maxAttempts").value = "4";
+    await changeType("HOMEWORK");
+    expect(container.querySelector<HTMLSelectElement>('[name="type"]')!.disabled).toBe(false);
+    expect(input("durationSeconds").value).toBe("1800");
+    expect(input("maxAttempts").value).toBe("4");
+    expect(input("unlimitedDuration").checked).toBe(false);
+    expect(container.querySelector<HTMLSelectElement>('[name="feedbackReleaseMode"]')!.value).toBe(
+      "MANUAL_RELEASE",
+    );
+    mocks.configure.mockResolvedValueOnce({
+      ...assessment,
+      type: "HOMEWORK",
+      warnings: [],
+      policySnapshot: { ...assessment.policySnapshot, version: 4 },
+    });
+    await submitForm();
+    expect(mocks.configure).toHaveBeenCalledWith(
+      assessment.id,
+      assessment.title,
+      "HOMEWORK",
+      3,
+      expect.objectContaining({
+        durationSeconds: 1800,
+        maxAttempts: 4,
+        feedbackReleaseMode: "MANUAL_RELEASE",
+      }),
+    );
+  });
+
+  it("disables a published assessment and blocks even a programmatic submit", async () => {
+    mocks.list.mockResolvedValueOnce({
+      items: [{ ...assessment, status: "PUBLISHED" }],
+      hasMore: false,
+      nextCursor: null,
+    });
+    await render();
+    await selectSavedPolicy();
+    expect(container.querySelector("fieldset")!.disabled).toBe(true);
+    expect(container.querySelector('button[value="save"]')).toBeNull();
+    expect(container.querySelector('[role="status"]')!.textContent).toContain("Chỉ đọc");
+    expect(container.textContent).toContain("Đề đã phát hành, không thể sửa trực tiếp.");
+    await submitForm();
+    expect(mocks.configure).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid availability window before sending a draft", async () => {
+    await render();
+    input("opensAt").value = "2026-10-18T10:00";
+    input("closesAt").value = "2026-10-18T08:00";
+    await submitForm();
+    expect(container.textContent).toContain("Giờ kết thúc phải sau giờ bắt đầu.");
+    expect(mocks.configure).not.toHaveBeenCalled();
   });
 });
