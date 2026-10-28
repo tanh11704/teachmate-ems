@@ -1,5 +1,6 @@
 package com.ems.teachmate.questionbank.application.query;
 
+import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
 import java.time.Instant;
 import java.util.UUID;
@@ -15,4 +16,7 @@ public record QuestionAuditView(
     String sourceExam,
     String importBatch,
     Integer sourcePage,
-    Instant occurredAt) {}
+    Instant occurredAt,
+    QuestionLifecycle lifecycle,
+    QuestionLifecycle fromLifecycle,
+    QuestionLifecycle toLifecycle) {}

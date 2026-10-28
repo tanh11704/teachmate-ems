@@ -3,6 +3,7 @@ package com.ems.teachmate.questionbank.domain.model;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotReadyException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.service.QuestionAnswerPolicy;
+import com.ems.teachmate.questionbank.domain.service.QuestionLifecyclePolicy;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -44,9 +45,41 @@ public record Question(
 
   public void requirePublishableVersion(int expectedVersion) {
     if (version != expectedVersion) throw new QuestionVersionConflictException();
-    if (lifecycle != QuestionLifecycle.READY) throw new QuestionNotReadyException();
+    if (!distributable()) throw new QuestionNotReadyException();
     QuestionAnswerPolicy.validate(
         type, answerItems, shortAnswer, shortAnswerMaxLength, gradingGuide);
+  }
+
+  public boolean distributable() {
+    return QuestionLifecyclePolicy.isDistributable(this);
+  }
+
+  public Question transitionTo(QuestionLifecycle target, Instant updatedAt) {
+    return new Question(
+        id,
+        workspaceId,
+        authorId,
+        content,
+        type,
+        answerItems,
+        shortAnswer,
+        shortAnswerMaxLength,
+        gradingGuide,
+        subject,
+        expectedTimeSeconds,
+        cognitiveLevel,
+        target,
+        visibility,
+        source,
+        sourceDocument,
+        sourceVersion,
+        sourceExam,
+        importBatch,
+        sourcePage,
+        version + 1,
+        concepts,
+        createdAt,
+        updatedAt);
   }
 
   public Question updateMetadata(
@@ -59,7 +92,6 @@ public record Question(
       String subject,
       int expectedTimeSeconds,
       CognitiveLevel cognitiveLevel,
-      QuestionLifecycle lifecycle,
       QuestionVisibility visibility,
       String source,
       String sourceDocument,

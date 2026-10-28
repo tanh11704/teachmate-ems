@@ -16,11 +16,20 @@ const context = vi.hoisted(() => ({
   } satisfies LoginSession,
   workspace: { workspaceId: "workspace-1", workspaceName: "Lớp thử nghiệm" },
   canAuthor: true,
+  canReview: false,
+  canPublish: false,
 }));
 vi.mock("@teachmate/auth/react", () => ({
   useAuthSession: () => ({ session: context.session }),
   useActiveWorkspace: () => ({ activeWorkspace: context.workspace }),
-  hasPermission: () => context.canAuthor,
+  hasPermission: (_session: LoginSession, permission: string) =>
+    permission === "CONTENT_AUTHOR"
+      ? context.canAuthor
+      : permission === "CONTENT_REVIEW"
+        ? context.canReview
+        : permission === "CONTENT_PUBLISH"
+          ? context.canPublish
+          : true,
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
@@ -28,6 +37,7 @@ vi.mock("./api", async (importOriginal) => ({
   getQuestion: vi.fn(),
   createQuestion: vi.fn(),
   updateQuestion: vi.fn(),
+  transitionQuestionLifecycle: vi.fn(),
   getQuestionAudit: vi.fn(),
   getQuestionRevision: vi.fn(),
   deleteQuestion: vi.fn(),
@@ -81,6 +91,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   HTMLElement.prototype.scrollIntoView = vi.fn();
   context.canAuthor = true;
+  context.canReview = false;
+  context.canPublish = false;
   window.history.replaceState(null, "", "/questions");
   vi.mocked(api.searchQuestions).mockResolvedValue({
     items: [question],
@@ -93,6 +105,11 @@ beforeEach(() => {
   vi.mocked(api.getQuestionAudit).mockResolvedValue([]);
   vi.mocked(api.getQuestion).mockResolvedValue(latest);
   vi.mocked(api.updateQuestion).mockResolvedValue({ ...latest, version: 3 });
+  vi.mocked(api.transitionQuestionLifecycle).mockResolvedValue({
+    ...latest,
+    lifecycle: "ARCHIVED",
+    version: 3,
+  });
 });
 afterEach(() => {
   cleanup();
@@ -278,6 +295,211 @@ describe("teacher question version flows", () => {
     expect(screen.queryByRole("region", { name: "Nội dung phiên bản v1" })).toBeNull();
     expect(api.getQuestionRevision).toHaveBeenCalledTimes(1);
   });
+  it("changes lifecycle separately, disables actions while submitting and refreshes detail", async () => {
+    let finish!: (question: api.Question) => void;
+    vi.mocked(api.transitionQuestionLifecycle).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { user } = await detail();
+    const archive = screen.getByRole("button", { name: "Lưu trữ" });
+    await user.click(archive);
+    expect((archive as HTMLButtonElement).disabled).toBe(true);
+    expect(archive.textContent).toBe("Đang chuyển…");
+    expect(archive.parentElement?.getAttribute("aria-busy")).toBe("true");
+    expect(api.transitionQuestionLifecycle).toHaveBeenCalledWith(
+      expect.any(String),
+      context.session,
+      "workspace-1",
+      question.id,
+      { targetLifecycle: "ARCHIVED", expectedVersion: 1 },
+    );
+    await act(async () => finish({ ...question, lifecycle: "ARCHIVED", version: 2 }));
+    expect(await within(screen.getByRole("dialog")).findByText("Đã lưu trữ")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Chỉnh sửa" })).toBeNull();
+    expect(
+      within(screen.getByRole("dialog"))
+        .getByText("Đã chuyển sang Đã lưu trữ.")
+        .getAttribute("role"),
+    ).toBe("status");
+    expect(api.updateQuestion).not.toHaveBeenCalled();
+  });
+  it("lists metadata failures from a lifecycle transition and allows retry", async () => {
+    vi.mocked(api.searchQuestions).mockResolvedValue({
+      items: [{ ...question, lifecycle: "DRAFT" }],
+      page: 0,
+      size: 20,
+      totalItems: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+    vi.mocked(api.transitionQuestionLifecycle).mockRejectedValue(
+      new ApiError(422, {
+        code: "QUESTION_METADATA_INCOMPLETE",
+        detail: "Câu hỏi chưa đủ metadata tối thiểu.",
+        errors: [
+          {
+            field: "/subject",
+            code: "REQUIRED",
+            message: "Chọn môn học trước khi chuyển trạng thái.",
+          },
+          {
+            field: "/concepts",
+            code: "REQUIRED",
+            message: "Gắn ít nhất một khái niệm trước khi chuyển trạng thái.",
+          },
+        ],
+      }),
+    );
+    const { user } = await detail();
+    await user.click(screen.getByRole("button", { name: "Đánh dấu sẵn sàng" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getAllByRole("listitem")).toHaveLength(2);
+    expect(alert.textContent).toContain("Gắn ít nhất một khái niệm");
+    expect(
+      (screen.getByRole("button", { name: "Đánh dấu sẵn sàng" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+  it("offers approval to a separate reviewer without publish and displays transition history", async () => {
+    context.canAuthor = false;
+    context.canReview = true;
+    vi.mocked(api.searchQuestions).mockResolvedValue({
+      items: [
+        { ...question, authorId: "another-author", visibility: "PLATFORM", lifecycle: "REVIEW" },
+      ],
+      page: 0,
+      size: 20,
+      totalItems: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+    vi.mocked(api.getQuestionAudit).mockResolvedValue([
+      {
+        actorId: "another-author",
+        action: "TRANSITIONED",
+        version: 1,
+        visibility: "PLATFORM",
+        occurredAt: question.updatedAt,
+        fromLifecycle: "DRAFT",
+        toLifecycle: "REVIEW",
+      } as api.QuestionAuditEntry,
+    ]);
+    const { user } = await detail();
+    expect(screen.queryByRole("button", { name: "Chỉnh sửa" })).toBeNull();
+    expect(await screen.findByText(/Chuyển trạng thái: Nháp → Chờ duyệt/)).toBeTruthy();
+    vi.mocked(api.transitionQuestionLifecycle).mockResolvedValue({
+      ...question,
+      authorId: "another-author",
+      visibility: "PLATFORM",
+      lifecycle: "APPROVED",
+      version: 2,
+    });
+    const approve = screen.getByRole("button", { name: "Duyệt" });
+    expect(approve.className).toContain("bg-brand");
+    await user.click(approve);
+    expect(await within(screen.getByRole("dialog")).findByText("Đã duyệt")).toBeTruthy();
+    expect(
+      within(screen.getByRole("dialog")).getByText("Đã chuyển sang Đã duyệt.").getAttribute("role"),
+    ).toBe("status");
+    expect(api.transitionQuestionLifecycle).toHaveBeenCalledWith(
+      expect.any(String),
+      context.session,
+      "workspace-1",
+      question.id,
+      { targetLifecycle: "APPROVED", expectedVersion: 1 },
+    );
+  });
+  it("lets an organization reviewer archive without author or publish permissions", async () => {
+    context.canAuthor = false;
+    context.canReview = true;
+    context.canPublish = false;
+    const approved: api.Question = {
+      ...question,
+      authorId: "another-author",
+      visibility: "ORGANIZATION",
+      lifecycle: "APPROVED",
+    };
+    vi.mocked(api.searchQuestions).mockResolvedValue({
+      items: [approved],
+      page: 0,
+      size: 20,
+      totalItems: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+    vi.mocked(api.transitionQuestionLifecycle).mockResolvedValue({
+      ...approved,
+      lifecycle: "ARCHIVED",
+      version: 2,
+    });
+    const { user } = await detail();
+    expect(screen.queryByRole("button", { name: "Chỉnh sửa" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Lưu trữ" }));
+    expect(
+      await within(screen.getByRole("dialog")).findByText("Đã chuyển sang Đã lưu trữ."),
+    ).toBeTruthy();
+    expect(api.transitionQuestionLifecycle).toHaveBeenCalledWith(
+      expect.any(String),
+      context.session,
+      "workspace-1",
+      question.id,
+      { targetLifecycle: "ARCHIVED", expectedVersion: 1 },
+    );
+    expect(screen.queryByRole("button", { name: "Lưu trữ" })).toBeNull();
+  });
+  it("removes lifecycle from content editing and hides PLATFORM without publish", async () => {
+    await editor();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByRole("combobox", { name: "Trạng thái" })).toBeNull();
+    const visibility = within(dialog).getByRole("combobox", { name: /Phạm vi sở hữu/ });
+    expect(within(visibility).queryByRole("option", { name: "Nền tảng" })).toBeNull();
+  });
+  it("keeps the current PLATFORM value visible when an author's publish permission was revoked", async () => {
+    vi.mocked(api.searchQuestions).mockResolvedValue({
+      items: [{ ...question, lifecycle: "DRAFT", visibility: "PLATFORM" }],
+      page: 0,
+      size: 20,
+      totalItems: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+    await editor();
+    const visibility = within(screen.getByRole("dialog")).getByRole("combobox", {
+      name: /Phạm vi sở hữu/,
+    });
+    expect((visibility as HTMLSelectElement).value).toBe("PLATFORM");
+    expect(within(visibility).getByRole("option", { name: "Nền tảng" })).toBeTruthy();
+  });
+  it("does not keep transition errors when opening a different question", async () => {
+    vi.mocked(api.searchQuestions).mockResolvedValue({
+      items: [
+        { ...question, lifecycle: "DRAFT" },
+        { ...question, id: "question-2", lifecycle: "DRAFT", content: "Câu hỏi thứ hai" },
+      ],
+      page: 0,
+      size: 20,
+      totalItems: 2,
+      totalPages: 1,
+      hasNext: false,
+    });
+    vi.mocked(api.transitionQuestionLifecycle).mockRejectedValue(
+      new ApiError(422, {
+        code: "QUESTION_METADATA_INCOMPLETE",
+        detail: "Thiếu concept.",
+        errors: [
+          { field: "/concepts", code: "REQUIRED", message: "Gắn concept trước khi chuyển." },
+        ],
+      }),
+    );
+    const { user } = await detail();
+    await user.click(screen.getByRole("button", { name: "Đánh dấu sẵn sàng" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Đóng chi tiết câu hỏi" }));
+    await user.click(screen.getByRole("button", { name: /Câu hỏi thứ hai/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Gắn concept trước khi chuyển.")).toBeNull();
+  });
   it("offers archive after blocked deletion and archives fresh content with its version", async () => {
     vi.mocked(api.deleteQuestion).mockRejectedValue(
       new ApiError(409, { code: "QUESTION_ALREADY_PUBLISHED", detail: "Hãy lưu trữ câu hỏi." }),
@@ -286,12 +508,10 @@ describe("teacher question version flows", () => {
     await user.click(screen.getByRole("button", { name: "Xoá câu hỏi" }));
     await user.click(screen.getByRole("button", { name: "Xác nhận xoá" }));
     await user.click(await screen.findByRole("button", { name: "Lưu trữ câu hỏi" }));
-    await waitFor(() => expect(api.updateQuestion).toHaveBeenCalled());
-    expect(vi.mocked(api.updateQuestion).mock.calls[0][4]).toMatchObject({
-      content: latest.content,
-      subject: latest.subject,
+    await waitFor(() => expect(api.transitionQuestionLifecycle).toHaveBeenCalled());
+    expect(vi.mocked(api.transitionQuestionLifecycle).mock.calls[0][4]).toMatchObject({
       expectedVersion: 2,
-      lifecycle: "ARCHIVED",
+      targetLifecycle: "ARCHIVED",
     });
     expect(await within(screen.getByRole("dialog")).findByText("Đã lưu trữ câu hỏi.")).toBeTruthy();
   });
@@ -299,7 +519,7 @@ describe("teacher question version flows", () => {
     vi.mocked(api.deleteQuestion).mockRejectedValue(
       new ApiError(409, { code: "QUESTION_ALREADY_PUBLISHED", detail: "Hãy lưu trữ câu hỏi." }),
     );
-    vi.mocked(api.updateQuestion).mockRejectedValueOnce(conflict());
+    vi.mocked(api.transitionQuestionLifecycle).mockRejectedValueOnce(conflict());
     const { user } = await detail();
     await user.click(screen.getByRole("button", { name: "Xoá câu hỏi" }));
     await user.click(screen.getByRole("button", { name: "Xác nhận xoá" }));
@@ -308,8 +528,8 @@ describe("teacher question version flows", () => {
     expect(screen.queryByText("Đã lưu trữ câu hỏi.")).toBeNull();
     vi.mocked(api.getQuestion).mockResolvedValue({ ...latest, version: 3 });
     await user.click(screen.getByRole("button", { name: "Lưu trữ câu hỏi" }));
-    await waitFor(() => expect(api.updateQuestion).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(api.updateQuestion).mock.calls[1][4].expectedVersion).toBe(3);
+    await waitFor(() => expect(api.transitionQuestionLifecycle).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.transitionQuestionLifecycle).mock.calls[1][4].expectedVersion).toBe(3);
   });
   it("shows a revoked permission error within the editor", async () => {
     vi.mocked(api.updateQuestion).mockRejectedValue(

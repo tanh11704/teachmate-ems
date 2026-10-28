@@ -1,6 +1,7 @@
 package com.ems.teachmate.questionbank.presentation.controller;
 
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
+import com.ems.teachmate.questionbank.application.command.TransitionQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
 import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCase;
 import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
@@ -17,6 +18,8 @@ import com.ems.teachmate.questionbank.domain.model.QuestionType;
 import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
 import com.ems.teachmate.questionbank.presentation.mapper.QuestionRevisionViewMapper;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -130,6 +133,21 @@ public class QuestionMetadataController {
     return questions.update(request.command(tenant, questionId));
   }
 
+  @PostMapping("/{questionId}/lifecycle-transitions")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
+  QuestionView transition(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID questionId,
+      @Valid @RequestBody TransitionQuestionRequest request) {
+    return questions.transition(
+        new TransitionQuestionCommand(
+            tenant, questionId, request.targetLifecycle(), request.expectedVersion()));
+  }
+
+  record TransitionQuestionRequest(
+      @NotNull QuestionLifecycle targetLifecycle, @NotNull @Min(1) Integer expectedVersion) {}
+
+  @JsonIgnoreProperties("lifecycle")
   record SaveQuestionRequest(
       @NotBlank @Size(max = 10000) String content,
       @NotNull QuestionType type,
@@ -140,7 +158,6 @@ public class QuestionMetadataController {
       @Pattern(regexp = ".*\\S.*") @Size(max = 120) String subject,
       @Min(10) @Max(7200) int expectedTimeSeconds,
       @NotNull CognitiveLevel cognitiveLevel,
-      QuestionLifecycle lifecycle,
       QuestionVisibility visibility,
       @Size(max = 500) String source,
       @Size(max = 500) String sourceDocument,
@@ -150,6 +167,11 @@ public class QuestionMetadataController {
       @Min(1) Integer sourcePage,
       @Min(1) Integer expectedVersion,
       @Size(max = 12) List<@NotBlank @Size(max = 120) String> concepts) {
+    @JsonAnySetter
+    public void rejectUnknownField(String name, Object value) {
+      throw new IllegalArgumentException("Trường dữ liệu không được hỗ trợ.");
+    }
+
     SaveQuestionCommand command(TenantContext tenant, UUID questionId) {
       return new SaveQuestionCommand(
           tenant,
@@ -165,7 +187,6 @@ public class QuestionMetadataController {
           subject,
           expectedTimeSeconds,
           cognitiveLevel,
-          lifecycle,
           visibility,
           source,
           sourceDocument,

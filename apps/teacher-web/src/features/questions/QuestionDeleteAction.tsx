@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { ApiError } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
-import { deleteQuestion, getQuestion, updateQuestion, type Question } from "./api";
-
-import { questionInput } from "./questionForm";
+import { deleteQuestion, getQuestion, transitionQuestionLifecycle, type Question } from "./api";
 
 export function QuestionDeleteAction({
   baseUrl,
@@ -50,9 +48,9 @@ export function QuestionDeleteAction({
       const archived =
         latest.lifecycle === "ARCHIVED"
           ? latest
-          : await updateQuestion(baseUrl, session, workspaceId, question.id, {
-              ...questionInput(latest),
-              lifecycle: "ARCHIVED",
+          : await transitionQuestionLifecycle(baseUrl, session, workspaceId, question.id, {
+              expectedVersion: latest.version,
+              targetLifecycle: "ARCHIVED",
             });
       await onArchived(archived);
       setConfirming(false);
@@ -76,7 +74,7 @@ export function QuestionDeleteAction({
           {error}
         </p>
       )}
-      {canArchive && question.lifecycle !== "ARCHIVED" && (
+      {canArchive && question.visibility === "PRIVATE" && question.lifecycle === "READY" && (
         <button
           type="button"
           className="mt-3 rounded-lg border px-3 py-2 text-sm"

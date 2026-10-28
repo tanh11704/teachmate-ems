@@ -2,6 +2,7 @@ import type { LoginSession } from "@teachmate/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createQuestion,
+  transitionQuestionLifecycle,
   deleteQuestion,
   getQuestionAudit,
   getQuestion,
@@ -34,7 +35,6 @@ const input = {
   subject: "Toán",
   expectedTimeSeconds: 45,
   cognitiveLevel: "VAN_DUNG" as const,
-  lifecycle: "READY" as const,
   visibility: "PRIVATE" as const,
   source: "Đề minh họa",
   sourceDocument: "Tài liệu minh họa",
@@ -46,6 +46,7 @@ const input = {
 };
 
 const question: Question = {
+  lifecycle: "READY",
   id: "question-1",
   workspaceId: "workspace-1",
   authorId: "author-1",
@@ -69,6 +70,30 @@ const question: Question = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("question metadata API", () => {
+  it("transitions separately with expected version and an idempotency key", async () => {
+    const fetchMock = successfulFetch(question);
+    const input = { targetLifecycle: "READY" as const, expectedVersion: 1 };
+    await transitionQuestionLifecycle(
+      "http://localhost:8080",
+      session,
+      "workspace-1",
+      "question-1",
+      input,
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/v1/questions/question-1/lifecycle-transitions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer test-access-token",
+          "X-Tenant-Id": "workspace-1",
+          "Content-Type": "application/json",
+          "Idempotency-Key": expect.any(String),
+        },
+        body: JSON.stringify(input),
+      },
+    );
+  });
   it("loads audit history with the current tenant and bearer token", async () => {
     const entries = [{ version: 1, visibility: "PRIVATE", sourceDocument: "Document" }];
     const fetchMock = successfulFetch(entries);

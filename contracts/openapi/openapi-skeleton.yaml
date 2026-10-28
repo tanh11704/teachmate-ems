@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.18.0
+  version: 0.19.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1375,7 +1375,7 @@ paths:
     delete:
       operationId: deleteQuestion
       summary: Delete an authored question only if it has never been published
-      description: Requires current CONTENT_AUTHOR, original authorship and expectedVersion. Published questions return QUESTION_ALREADY_PUBLISHED (409) and must be archived. Legacy attempt contributions also block deletion with QUESTION_HAS_ATTEMPT_HISTORY (409). Only unpublished questions without attempt history can be deleted; their revisions are removed atomically.
+      description: Requires current CONTENT_AUTHOR, original authorship and expectedVersion. Published questions return QUESTION_ALREADY_PUBLISHED (409) and must be archived. Legacy attempt contributions also block deletion with QUESTION_HAS_ATTEMPT_HISTORY (409). ARCHIVED questions and shared questions in REVIEW/APPROVED return QUESTION_LIFECYCLE_CONFLICT (409). Only unpublished, editable questions without attempt history can be deleted; their revisions are removed atomically.
       parameters:
         - name: expectedVersion
           in: query
@@ -1386,6 +1386,31 @@ paths:
           description: Unpublished question and its revision history deleted.
           headers:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /questions/{questionId}/lifecycle-transitions:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { $ref: "#/components/parameters/QuestionId" }
+    post:
+      operationId: transitionQuestionLifecycle
+      summary: Transition question lifecycle with ownership checks and audit
+      description: Requires active membership and CONTENT_READ. PRIVATE transitions and review submission require the author with CONTENT_AUTHOR; PLATFORM submission additionally requires CONTENT_PUBLISH. Review approval/return requires CONTENT_REVIEW; PLATFORM approval requires a different reviewer from the author. Archiving approved ORGANIZATION content requires CONTENT_REVIEW; archiving approved PLATFORM content requires CONTENT_PUBLISH. ORGANIZATION authors may approve their own content with CONTENT_REVIEW. READY/REVIEW requires a classified subject and at least one concept. Every transition increments version and retains an immutable revision.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransitionQuestionLifecycleRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Question" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -2325,8 +2350,8 @@ components:
       enum: [MULTIPLE_CHOICE, TRUE_FALSE, SHORT_ANSWER, ESSAY]
     QuestionLifecycle:
       type: string
-      description: Lifecycle đơn giản cho ngân hàng câu hỏi riêng của giáo viên.
-      enum: [DRAFT, READY, ARCHIVED]
+      description: "PRIVATE: DRAFT → READY → ARCHIVED. ORGANIZATION/PLATFORM: DRAFT → REVIEW → APPROVED → ARCHIVED; REVIEW có thể trả về DRAFT. Chỉ PRIVATE READY và ORGANIZATION/PLATFORM APPROVED được phân phối."
+      enum: [DRAFT, READY, REVIEW, APPROVED, ARCHIVED]
     QuestionQuality:
       type: string
       description: Quality gate thực nghiệm dựa trên cỡ mẫu tối thiểu của policy hiện hành.
@@ -2337,7 +2362,7 @@ components:
       enum: [UNUSED, USED]
     QuestionVisibility:
       type: string
-      description: Ownership and reuse boundary. LICENSED is reserved for marketplace-managed content and cannot be self-assigned; access requires a server-side entitlement check.
+      description: PLATFORM requires CONTENT_PUBLISH. Ownership and reuse boundary. LICENSED is reserved for marketplace-managed content and cannot be self-assigned; access requires a server-side entitlement check.
       enum: [PRIVATE, ORGANIZATION, PLATFORM, LICENSED]
     AnswerItem:
       type: object
@@ -2395,7 +2420,7 @@ components:
         subject: { type: string, minLength: 1, maxLength: 120 }
         expectedTimeSeconds: { type: integer, minimum: 10, maximum: 7200 }
         cognitiveLevel: { $ref: "#/components/schemas/CognitiveLevel" }
-        lifecycle: { $ref: "#/components/schemas/QuestionLifecycle" }
+        lifecycle: { $ref: "#/components/schemas/QuestionLifecycle", readOnly: true }
         quality: { $ref: "#/components/schemas/QuestionQuality", readOnly: true }
         exposure: { $ref: "#/components/schemas/QuestionExposure", readOnly: true }
         visibility: { $ref: "#/components/schemas/QuestionVisibility" }
@@ -2416,7 +2441,15 @@ components:
         statistics: { $ref: "#/components/schemas/QuestionStatistics" }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    TransitionQuestionLifecycleRequest:
+      type: object
+      additionalProperties: false
+      required: [targetLifecycle, expectedVersion]
+      properties:
+        targetLifecycle: { $ref: "#/components/schemas/QuestionLifecycle" }
+        expectedVersion: { type: integer, minimum: 1 }
     SaveQuestionRequest:
+      description: Content saves preserve lifecycle; create always starts DRAFT. Use the lifecycle-transitions endpoint to change state. The deprecated lifecycle field is accepted but ignored; other unknown fields are rejected.
       type: object
       additionalProperties: false
       required:
@@ -2444,7 +2477,10 @@ components:
         subject: { type: string, minLength: 1, maxLength: 120 }
         expectedTimeSeconds: { type: integer, minimum: 10, maximum: 7200 }
         cognitiveLevel: { $ref: "#/components/schemas/CognitiveLevel" }
-        lifecycle: { $ref: "#/components/schemas/QuestionLifecycle" }
+        lifecycle:
+          $ref: "#/components/schemas/QuestionLifecycle"
+          deprecated: true
+          description: Accepted only for compatibility with older clients; ignored on create and update. Use lifecycle-transitions to change state.
         visibility: { $ref: "#/components/schemas/QuestionVisibility" }
         source: { type: [string, "null"], maxLength: 500 }
         sourceDocument: { type: [string, "null"], maxLength: 500 }
@@ -2506,7 +2542,7 @@ components:
       required: [actorId, action, version, visibility, occurredAt]
       properties:
         actorId: { type: string, format: uuid }
-        action: { type: string, enum: [CREATED, UPDATED] }
+        action: { type: string, enum: [CREATED, UPDATED, TRANSITIONED] }
         version: { type: integer, minimum: 1 }
         visibility: { $ref: "#/components/schemas/QuestionVisibility" }
         source: { type: [string, "null"], maxLength: 500 }
@@ -2515,6 +2551,12 @@ components:
         sourceExam: { type: [string, "null"], maxLength: 500 }
         importBatch: { type: [string, "null"], maxLength: 200 }
         sourcePage: { type: [integer, "null"], minimum: 1 }
+        lifecycle:
+          anyOf: [{ $ref: "#/components/schemas/QuestionLifecycle" }, { type: "null" }]
+        fromLifecycle:
+          anyOf: [{ $ref: "#/components/schemas/QuestionLifecycle" }, { type: "null" }]
+        toLifecycle:
+          anyOf: [{ $ref: "#/components/schemas/QuestionLifecycle" }, { type: "null" }]
         occurredAt: { type: string, format: date-time }
     Classroom:
       type: object
