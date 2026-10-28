@@ -13,6 +13,7 @@ import { ApiError } from "@teachmate/api-client";
 import { motion } from "framer-motion";
 import {
   createQuestion,
+  transitionQuestionLifecycle,
   getQuestion,
   getQuestionAudit,
   getQuestionRevision,
@@ -43,6 +44,7 @@ import {
   type QuestionEditKey,
 } from "./questionForm";
 import { QuestionTypePreview } from "./QuestionTypePreview";
+import { availableTransitions, canEditQuestion } from "./lifecycle";
 import { QuestionDeleteAction } from "./QuestionDeleteAction";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
@@ -73,6 +75,8 @@ const typeNames: Record<QuestionType, string> = {
 const lifecycleNames: Record<QuestionLifecycle, string> = {
   DRAFT: "Nháp",
   READY: "Sẵn sàng",
+  REVIEW: "Chờ duyệt",
+  APPROVED: "Đã duyệt",
   ARCHIVED: "Đã lưu trữ",
 };
 const qualityNames: Record<QuestionQuality, string> = {
@@ -135,6 +139,12 @@ export function QuestionBank() {
   const workspace = useActiveWorkspace()?.activeWorkspace;
   const canAuthor = Boolean(
     session && workspace && hasPermission(session, "CONTENT_AUTHOR", workspace.workspaceId),
+  );
+  const canReview = Boolean(
+    session && workspace && hasPermission(session, "CONTENT_REVIEW", workspace.workspaceId),
+  );
+  const canPublish = Boolean(
+    session && workspace && hasPermission(session, "CONTENT_PUBLISH", workspace.workspaceId),
   );
   const [questionPage, setQuestionPage] = useState<QuestionPage>({
     items: [],
@@ -547,8 +557,16 @@ export function QuestionBank() {
             </p>
           )}
           <QuestionDetail
+            key={selected.id}
             question={selected}
             canAuthor={canAuthor}
+            canReview={canReview}
+            canPublish={canPublish}
+            onChanged={async (question) => {
+              await load(filters);
+              setSelected(question);
+              setNotice(`Đã chuyển sang ${lifecycleNames[question.lifecycle]}.`);
+            }}
             onEdit={() => startEditing(selected)}
             onArchived={async (question) => {
               replaceQuestion(question);
@@ -827,18 +845,55 @@ function QuestionList({
 function QuestionDetail({
   question,
   canAuthor,
+  canReview,
+  canPublish,
+  onChanged,
   onEdit,
   onDeleted,
   onArchived,
 }: {
   question: Question;
   canAuthor: boolean;
+  canReview: boolean;
+  canPublish: boolean;
+  onChanged: (question: Question) => Promise<void>;
   onEdit: () => void;
   onDeleted: () => Promise<void>;
   onArchived: (question: Question) => Promise<void>;
 }) {
   const session = useAuthSession()!.session!;
   const workspace = useActiveWorkspace()!.activeWorkspace!;
+  const [pendingTarget, setPendingTarget] = useState<QuestionLifecycle | null>(null);
+  const transitionPending = pendingTarget !== null;
+  const [transitionError, setTransitionError] = useState("");
+  const [transitionFields, setTransitionFields] = useState<string[]>([]);
+  const transitions = availableTransitions(question, {
+    userId: session.user.id,
+    canAuthor,
+    canReview,
+    canPublish,
+  });
+  async function transition(targetLifecycle: QuestionLifecycle) {
+    setPendingTarget(targetLifecycle);
+    setTransitionError("");
+    setTransitionFields([]);
+    try {
+      const saved = await transitionQuestionLifecycle(
+        apiBaseUrl,
+        session,
+        workspace.workspaceId,
+        question.id,
+        { targetLifecycle, expectedVersion: question.version },
+      );
+      await onChanged(saved);
+    } catch (reason) {
+      setTransitionError(reason instanceof ApiError ? reason.message : messageOf(reason));
+      if (reason instanceof ApiError && reason.code === "QUESTION_METADATA_INCOMPLETE")
+        setTransitionFields(reason.fieldErrors.map((field) => field.message));
+    } finally {
+      setPendingTarget(null);
+    }
+  }
   const [revision, setRevision] = useState<QuestionRevision | null>(null);
   const [viewingVersion, setViewingVersion] = useState<number | null>(null);
   const [revisionStatus, setRevisionStatus] = useState("");
@@ -883,7 +938,7 @@ function QuestionDetail({
           <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">Chi tiết</p>
           <h2 className="mt-2 text-2xl font-bold">Metadata câu hỏi</h2>
         </div>
-        {canAuthor && question.authorId === session.user.id && (
+        {canAuthor && question.authorId === session.user.id && canEditQuestion(question) && (
           <button
             className="border-line hover:border-brand hover:text-brand cursor-pointer rounded-xl border px-4 py-2 text-sm font-semibold transition"
             onClick={onEdit}
@@ -893,6 +948,36 @@ function QuestionDetail({
           </button>
         )}
       </div>
+      {transitions.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-2" aria-busy={transitionPending}>
+          {transitions.map(({ target, label }) => {
+            const primary = target === "READY" || target === "APPROVED";
+            return (
+              <button
+                key={target}
+                type="button"
+                disabled={transitionPending}
+                className={`focus-visible:ring-brand cursor-pointer rounded-xl border px-4 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 enabled:active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 ${primary ? "bg-brand border-brand text-white enabled:hover:brightness-110" : "border-line enabled:hover:border-brand enabled:hover:text-brand"}`}
+                onClick={() => void transition(target)}
+              >
+                {pendingTarget === target ? "Đang chuyển…" : label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {transitionError && (
+        <div role="alert" className="mt-3 text-sm text-red-700">
+          <p>{transitionError}</p>
+          {transitionFields.length > 0 && (
+            <ul>
+              {transitionFields.map((message) => (
+                <li key={message}>{message}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <div className="question-content mt-7 text-lg leading-8">
         <QuestionContent
           session={session}
@@ -995,13 +1080,18 @@ function QuestionDetail({
                 >
                   Xem v{entry.version}
                 </button>{" "}
-                · {entry.action === "CREATED" ? "Tạo" : "Cập nhật"} ·{" "}
-                {visibilityNames[entry.visibility]}
+                ·{" "}
+                {entry.action === "TRANSITIONED"
+                  ? `Chuyển trạng thái: ${entry.fromLifecycle ? lifecycleNames[entry.fromLifecycle] : ""} → ${entry.toLifecycle ? lifecycleNames[entry.toLifecycle] : ""}`
+                  : entry.action === "CREATED"
+                    ? "Tạo"
+                    : "Cập nhật"}{" "}
+                · {visibilityNames[entry.visibility]}
                 <div className="text-muted mt-1">
                   {new Date(entry.occurredAt).toLocaleString("vi-VN", {
                     timeZone: "Asia/Ho_Chi_Minh",
                   })}
-                  {` · ${question.authorEmail}`}
+                  {` · ${entry.actorId === question.authorId ? question.authorEmail : "Thành viên khác"}`}
                 </div>
                 <div className="text-muted mt-1">
                   {entry.sourceDocument || "Không có tài liệu"}
@@ -1040,7 +1130,7 @@ function QuestionDetail({
           </ol>
         </section>
       )}
-      {canAuthor && question.authorId === session.user.id && (
+      {canAuthor && question.authorId === session.user.id && canEditQuestion(question) && (
         <QuestionDeleteAction
           key={question.id}
           baseUrl={apiBaseUrl}
@@ -1119,7 +1209,6 @@ function QuestionEditor({
         subject: String(form.get("subject") ?? ""),
         expectedTimeSeconds: Number(form.get("expectedTimeSeconds")),
         cognitiveLevel: String(form.get("cognitiveLevel")) as CognitiveLevel,
-        lifecycle: String(form.get("lifecycle")) as QuestionLifecycle,
         visibility: String(form.get("visibility")) as QuestionVisibility,
         source: String(form.get("source") ?? ""),
         sourceDocument: String(form.get("sourceDocument") ?? ""),
@@ -1288,19 +1377,6 @@ function QuestionEditor({
             ))}
           </select>
         </Field>
-        <Field label="Trạng thái" required>
-          <select
-            className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
-            defaultValue={draftInitial?.lifecycle ?? "DRAFT"}
-            name="lifecycle"
-          >
-            {Object.entries(lifecycleNames).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </Field>
         <Field label="Nguồn">
           <input
             className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
@@ -1316,11 +1392,18 @@ function QuestionEditor({
             defaultValue={draftInitial?.visibility ?? "PRIVATE"}
             name="visibility"
           >
-            {userManagedVisibilities.map((value) => (
-              <option key={value} value={value}>
-                {visibilityNames[value]}
-              </option>
-            ))}
+            {userManagedVisibilities
+              .filter(
+                (value) =>
+                  value !== "PLATFORM" ||
+                  draftInitial?.visibility === "PLATFORM" ||
+                  hasPermission(session, "CONTENT_PUBLISH", workspace.workspaceId),
+              )
+              .map((value) => (
+                <option key={value} value={value}>
+                  {visibilityNames[value]}
+                </option>
+              ))}
           </select>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1752,8 +1835,6 @@ function QuestionChanges({
             <AnswerConfiguration question={input} />
           </dl>
         );
-      case "lifecycle":
-        return lifecycleNames[input.lifecycle];
       case "visibility":
         return visibilityNames[input.visibility];
       case "cognitiveLevel":
@@ -1815,7 +1896,6 @@ const questionFieldLabels: Record<QuestionEditKey, string> = {
   subject: "Môn học",
   expectedTimeSeconds: "Thời gian dự kiến",
   cognitiveLevel: "Mức độ nhận thức",
-  lifecycle: "Trạng thái",
   visibility: "Phạm vi sở hữu",
   concepts: "Khái niệm",
   source: "Nguồn",

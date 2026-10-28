@@ -5,6 +5,7 @@ import com.ems.teachmate.questionbank.application.port.out.QuestionDeletionStore
 import com.ems.teachmate.questionbank.application.port.out.QuestionRevisionStore;
 import com.ems.teachmate.questionbank.application.query.QuestionDeletionRecord;
 import com.ems.teachmate.questionbank.domain.model.Question;
+import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,11 @@ public class QuestionHistoryRecorder {
 
   public void updated(Question question, TenantContext tenant) {
     saved(question, tenant, "UPDATED");
+  }
+
+  public void transitioned(Question question, TenantContext tenant, QuestionLifecycle from) {
+    revisions.append(question);
+    audit.appendTransition(question, tenant.accountId(), from);
   }
 
   private void saved(Question question, TenantContext tenant, String action) {

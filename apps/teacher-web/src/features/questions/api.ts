@@ -4,7 +4,7 @@ import { requestApi } from "@teachmate/api-client";
 export type CognitiveLevel = "NHAN_BIET" | "THONG_HIEU" | "VAN_DUNG" | "VAN_DUNG_CAO";
 export type EmpiricalDifficulty = "INSUFFICIENT_DATA" | "HARD" | "MEDIUM" | "EASY";
 export type QuestionType = "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "ESSAY";
-export type QuestionLifecycle = "DRAFT" | "READY" | "ARCHIVED";
+export type QuestionLifecycle = "DRAFT" | "READY" | "REVIEW" | "APPROVED" | "ARCHIVED";
 export type QuestionQuality = "INSUFFICIENT_DATA" | "SUFFICIENT_SAMPLE";
 export type QuestionExposure = "UNUSED" | "USED";
 export type QuestionVisibility = "PRIVATE" | "ORGANIZATION" | "PLATFORM" | "LICENSED";
@@ -61,7 +61,6 @@ export type SaveQuestionInput = Pick<
   | "subject"
   | "expectedTimeSeconds"
   | "cognitiveLevel"
-  | "lifecycle"
   | "visibility"
   | "concepts"
 > & {
@@ -105,7 +104,10 @@ export type QuestionImage = {
 
 export type QuestionAuditEntry = {
   actorId: string;
-  action: "CREATED" | "UPDATED";
+  action: "CREATED" | "UPDATED" | "TRANSITIONED";
+  lifecycle?: QuestionLifecycle | null;
+  fromLifecycle?: QuestionLifecycle | null;
+  toLifecycle?: QuestionLifecycle | null;
   version: number;
   visibility: QuestionVisibility;
   source: string | null;
@@ -270,5 +272,23 @@ export function getQuestion(
 ): Promise<Question> {
   return requestApi<Question>(baseUrl, `/api/v1/questions/${questionId}`, {
     headers: headers(session, workspaceId),
+  });
+}
+
+export function transitionQuestionLifecycle(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+  input: { targetLifecycle: QuestionLifecycle; expectedVersion: number },
+): Promise<Question> {
+  return requestApi<Question>(baseUrl, `/api/v1/questions/${questionId}/lifecycle-transitions`, {
+    method: "POST",
+    headers: {
+      ...headers(session, workspaceId),
+      "Content-Type": "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+    body: JSON.stringify(input),
   });
 }

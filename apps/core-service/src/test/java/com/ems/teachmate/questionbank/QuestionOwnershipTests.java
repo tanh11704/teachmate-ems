@@ -9,11 +9,13 @@ import static org.mockito.Mockito.*;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
+import com.ems.teachmate.questionbank.application.command.TransitionQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.out.*;
 import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.application.service.QuestionHistoryRecorder;
 import com.ems.teachmate.questionbank.application.service.QuestionMetadataService;
+import com.ems.teachmate.questionbank.domain.exception.*;
 import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
@@ -189,6 +191,255 @@ class QuestionOwnershipTests {
     verify(questions).delete(shared);
   }
 
+  @Test
+  void createsDraftAndCannotSetPlatformWithoutPublishPermission() {
+    assertThat(service.create(command(owner, null, QuestionVisibility.PRIVATE)).lifecycle())
+        .isEqualTo(QuestionLifecycle.DRAFT);
+    clearInvocations(questions, audit, revisions);
+    when(rbac.hasEffectivePermission(any(), any(), eq("CONTENT_PUBLISH"))).thenReturn(false);
+    assertThatThrownBy(() -> service.create(command(owner, null, QuestionVisibility.PLATFORM)))
+        .isInstanceOf(PlatformVisibilityForbiddenException.class);
+    assertThatThrownBy(
+            () -> service.update(command(owner, UUID.randomUUID(), QuestionVisibility.PLATFORM)))
+        .isInstanceOf(PlatformVisibilityForbiddenException.class);
+    verifyNoInteractions(questions, audit, revisions);
+  }
+
+  @Test
+  void transitionRejectsMissingMetadataStaleVersionAndNonAuthor() {
+    Question draft = question(QuestionVisibility.PRIVATE);
+    when(questions.findForUpdate(owner.tenantId(), draft.id())).thenReturn(Optional.of(draft));
+    assertThatThrownBy(
+            () ->
+                service.transition(
+                    new TransitionQuestionCommand(owner, draft.id(), QuestionLifecycle.READY, 1)))
+        .isInstanceOf(QuestionMetadataIncompleteException.class);
+    assertThatThrownBy(
+            () ->
+                service.transition(
+                    new TransitionQuestionCommand(owner, draft.id(), QuestionLifecycle.READY, 2)))
+        .isInstanceOf(QuestionVersionConflictException.class);
+    Question shared = question(QuestionVisibility.ORGANIZATION);
+    when(questions.findForUpdate(owner.tenantId(), shared.id())).thenReturn(Optional.of(shared));
+    assertThatThrownBy(
+            () ->
+                service.transition(
+                    new TransitionQuestionCommand(peer, shared.id(), QuestionLifecycle.REVIEW, 1)))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    assertThatThrownBy(
+            () ->
+                service.transition(
+                    new TransitionQuestionCommand(peer, draft.id(), QuestionLifecycle.READY, 1)))
+        .isInstanceOf(QuestionNotFoundException.class);
+    verify(questions, never()).save(any());
+    verifyNoInteractions(audit, revisions);
+  }
+
+  @Test
+  void successfulTransitionBumpsVersionAndRecordsAuditAndImmutableRevision() {
+    Question draft = completeQuestion(QuestionVisibility.PRIVATE);
+    when(questions.findForUpdate(owner.tenantId(), draft.id())).thenReturn(Optional.of(draft));
+    QuestionView result =
+        service.transition(
+            new TransitionQuestionCommand(owner, draft.id(), QuestionLifecycle.READY, 1));
+    assertThat(result.version()).isEqualTo(2);
+    assertThat(result.lifecycle()).isEqualTo(QuestionLifecycle.READY);
+    ArgumentCaptor<Question> saved = ArgumentCaptor.forClass(Question.class);
+    verify(audit)
+        .appendTransition(saved.capture(), eq(owner.accountId()), eq(QuestionLifecycle.DRAFT));
+    verify(revisions).append(saved.getValue());
+    assertThat(draft.lifecycle()).isEqualTo(QuestionLifecycle.DRAFT);
+    assertThat(draft.version()).isEqualTo(1);
+  }
+
+  @Test
+  void readySavePreservesStateAndCannotLoseMetadataOrChangeOwnershipFamily() {
+    Question ready =
+        completeQuestion(QuestionVisibility.PRIVATE)
+            .transitionTo(QuestionLifecycle.READY, Instant.now());
+    when(questions.findForUpdate(owner.tenantId(), ready.id())).thenReturn(Optional.of(ready));
+    assertThatThrownBy(
+            () -> service.update(command(owner, ready.id(), QuestionVisibility.PRIVATE, 2)))
+        .isInstanceOf(QuestionMetadataIncompleteException.class);
+    assertThatThrownBy(
+            () -> service.update(command(owner, ready.id(), QuestionVisibility.ORGANIZATION, 2)))
+        .isInstanceOf(QuestionLifecycleConflictException.class);
+    SaveQuestionCommand valid = completeCommand(ready.id(), 2);
+    QuestionView saved = service.update(valid);
+    assertThat(saved.lifecycle()).isEqualTo(QuestionLifecycle.READY);
+    assertThat(saved.version()).isEqualTo(3);
+    verify(audit).append(any(), eq(owner.accountId()), eq("UPDATED"));
+  }
+
+  @Test
+  void archivedAndReviewedSharedContentIsReadOnly() {
+    for (QuestionVisibility visibility :
+        List.of(
+            QuestionVisibility.PRIVATE,
+            QuestionVisibility.ORGANIZATION,
+            QuestionVisibility.PLATFORM)) {
+      Question archived =
+          question(visibility).transitionTo(QuestionLifecycle.ARCHIVED, Instant.now());
+      when(questions.findForUpdate(owner.tenantId(), archived.id()))
+          .thenReturn(Optional.of(archived));
+      assertThatThrownBy(() -> service.update(command(owner, archived.id(), visibility, 2)))
+          .isInstanceOf(QuestionLifecycleConflictException.class);
+      assertThatThrownBy(() -> service.delete(owner, archived.id(), 2))
+          .isInstanceOf(QuestionLifecycleConflictException.class);
+    }
+    for (QuestionVisibility visibility :
+        List.of(QuestionVisibility.ORGANIZATION, QuestionVisibility.PLATFORM)) {
+      for (QuestionLifecycle state :
+          List.of(QuestionLifecycle.REVIEW, QuestionLifecycle.APPROVED)) {
+        Question reviewed = question(visibility).transitionTo(state, Instant.now());
+        when(questions.findForUpdate(owner.tenantId(), reviewed.id()))
+            .thenReturn(Optional.of(reviewed));
+        assertThatThrownBy(() -> service.update(command(owner, reviewed.id(), visibility, 2)))
+            .isInstanceOf(QuestionLifecycleConflictException.class);
+        assertThatThrownBy(() -> service.delete(owner, reviewed.id(), 2))
+            .isInstanceOf(QuestionLifecycleConflictException.class);
+      }
+    }
+    verify(questions, never()).save(any());
+    verify(questions, never()).delete(any());
+    verifyNoInteractions(audit, deletions);
+  }
+
+  @Test
+  void platformApprovalRequiresReviewPermissionAndDifferentReviewerButNotPublish() {
+    Question review =
+        completeQuestion(QuestionVisibility.PLATFORM)
+            .transitionTo(QuestionLifecycle.REVIEW, Instant.now());
+    when(questions.findForUpdate(owner.tenantId(), review.id())).thenReturn(Optional.of(review));
+    assertThatThrownBy(
+            () ->
+                service.transition(
+                    new TransitionQuestionCommand(
+                        owner, review.id(), QuestionLifecycle.APPROVED, 2)))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    when(rbac.hasEffectivePermission(any(), any(), eq("CONTENT_REVIEW"))).thenReturn(false);
+    assertThatThrownBy(
+            () ->
+                service.transition(
+                    new TransitionQuestionCommand(
+                        peer, review.id(), QuestionLifecycle.APPROVED, 2)))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    verify(questions, never()).save(any());
+    when(rbac.hasEffectivePermission(any(), any(), eq("CONTENT_REVIEW"))).thenReturn(true);
+    when(rbac.hasEffectivePermission(any(), any(), eq("CONTENT_PUBLISH"))).thenReturn(false);
+    assertThat(
+            service
+                .transition(
+                    new TransitionQuestionCommand(peer, review.id(), QuestionLifecycle.APPROVED, 2))
+                .lifecycle())
+        .isEqualTo(QuestionLifecycle.APPROVED);
+  }
+
+  @Test
+  void legacyPlatformCannotBeSavedByUnprivilegedAuthorWhenVisibilityOmitted() {
+    Question existing = question(QuestionVisibility.PLATFORM);
+    when(questions.findForUpdate(owner.tenantId(), existing.id()))
+        .thenReturn(Optional.of(existing));
+    when(rbac.hasEffectivePermission(any(), any(), eq("CONTENT_PUBLISH"))).thenReturn(false);
+    assertThatThrownBy(() -> service.update(command(owner, existing.id(), null)))
+        .isInstanceOf(PlatformVisibilityForbiddenException.class);
+    assertThatThrownBy(
+            () ->
+                service.transition(
+                    new TransitionQuestionCommand(
+                        owner, existing.id(), QuestionLifecycle.REVIEW, 1)))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    verify(questions, never()).save(any());
+    verifyNoInteractions(audit, revisions);
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = QuestionVisibility.class,
+      names = {"ORGANIZATION", "PLATFORM"})
+  void sharedArchivePermissionDependsOnOwnershipNotAuthorship(QuestionVisibility visibility) {
+    Question approved =
+        question(visibility).transitionTo(QuestionLifecycle.APPROVED, Instant.now());
+    when(questions.findForUpdate(owner.tenantId(), approved.id()))
+        .thenReturn(Optional.of(approved));
+    String required =
+        visibility == QuestionVisibility.ORGANIZATION ? "CONTENT_REVIEW" : "CONTENT_PUBLISH";
+    when(rbac.hasEffectivePermission(any(), any(), eq(required))).thenReturn(false);
+    assertThatThrownBy(
+            () ->
+                service.transition(
+                    new TransitionQuestionCommand(
+                        owner, approved.id(), QuestionLifecycle.ARCHIVED, 2)))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    verify(questions, never()).save(any());
+    verifyNoInteractions(audit, revisions);
+    when(rbac.hasEffectivePermission(any(), any(), eq("CONTENT_AUTHOR"))).thenReturn(false);
+    when(rbac.hasEffectivePermission(any(), any(), eq("CONTENT_REVIEW")))
+        .thenReturn(visibility == QuestionVisibility.ORGANIZATION);
+    when(rbac.hasEffectivePermission(any(), any(), eq("CONTENT_PUBLISH")))
+        .thenReturn(visibility == QuestionVisibility.PLATFORM);
+    QuestionView archived =
+        service.transition(
+            new TransitionQuestionCommand(peer, approved.id(), QuestionLifecycle.ARCHIVED, 2));
+    assertThat(archived.lifecycle()).isEqualTo(QuestionLifecycle.ARCHIVED);
+    assertThat(archived.version()).isEqualTo(3);
+    verify(audit).appendTransition(any(), eq(peer.accountId()), eq(QuestionLifecycle.APPROVED));
+  }
+
+  private SaveQuestionCommand completeCommand(UUID id, int version) {
+    SaveQuestionCommand c = command(owner, id, QuestionVisibility.PRIVATE, version);
+    return new SaveQuestionCommand(
+        c.tenant(),
+        c.questionId(),
+        c.content(),
+        c.type(),
+        c.answerItems(),
+        c.shortAnswer(),
+        c.shortAnswerMaxLength(),
+        c.gradingGuide(),
+        c.subject(),
+        c.expectedTimeSeconds(),
+        c.cognitiveLevel(),
+        c.visibility(),
+        c.source(),
+        c.sourceDocument(),
+        c.sourceVersion(),
+        c.sourceExam(),
+        c.importBatch(),
+        c.sourcePage(),
+        c.expectedVersion(),
+        List.of("Concept"));
+  }
+
+  private Question completeQuestion(QuestionVisibility visibility) {
+    Question q = question(visibility);
+    return new Question(
+        q.id(),
+        q.workspaceId(),
+        q.authorId(),
+        q.content(),
+        q.type(),
+        q.answerItems(),
+        q.shortAnswer(),
+        q.shortAnswerMaxLength(),
+        q.gradingGuide(),
+        q.subject(),
+        q.expectedTimeSeconds(),
+        q.cognitiveLevel(),
+        q.lifecycle(),
+        q.visibility(),
+        q.source(),
+        q.sourceDocument(),
+        q.sourceVersion(),
+        q.sourceExam(),
+        q.importBatch(),
+        q.sourcePage(),
+        q.version(),
+        List.of("Concept"),
+        q.createdAt(),
+        q.updatedAt());
+  }
+
   private Question question(QuestionVisibility visibility) {
     Instant now = Instant.now();
     return new Question(
@@ -237,7 +488,6 @@ class QuestionOwnershipTests {
         "Subject",
         60,
         CognitiveLevel.NHAN_BIET,
-        QuestionLifecycle.DRAFT,
         visibility,
         " Source ",
         " Document ",

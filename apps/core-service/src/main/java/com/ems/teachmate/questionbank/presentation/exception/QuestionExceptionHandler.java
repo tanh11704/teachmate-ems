@@ -1,9 +1,13 @@
 package com.ems.teachmate.questionbank.presentation.exception;
 
 import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionAnswerException;
+import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionTransitionException;
+import com.ems.teachmate.questionbank.domain.exception.PlatformVisibilityForbiddenException;
 import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionHasAttemptHistoryException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionLifecycleConflictException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionMetadataIncompleteException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotReadyException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
@@ -16,6 +20,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -25,6 +30,77 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 @RestControllerAdvice(assignableTypes = QuestionMetadataController.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class QuestionExceptionHandler {
+  @ExceptionHandler(InvalidQuestionTransitionException.class)
+  ResponseEntity<ProblemDetail> invalidTransition(
+      InvalidQuestionTransitionException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "QUESTION_LIFECYCLE_TRANSITION_INVALID",
+        "Không thể chuyển trạng thái câu hỏi",
+        exception.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(QuestionLifecycleConflictException.class)
+  ResponseEntity<ProblemDetail> lifecycleConflict(
+      QuestionLifecycleConflictException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "QUESTION_LIFECYCLE_CONFLICT",
+        "Trạng thái hiện tại không cho phép thao tác này",
+        exception.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(PlatformVisibilityForbiddenException.class)
+  ResponseEntity<ProblemDetail> platformForbidden(
+      PlatformVisibilityForbiddenException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.FORBIDDEN,
+        "PLATFORM_VISIBILITY_FORBIDDEN",
+        "Chỉ quản trị nội dung nền tảng mới được đặt phạm vi Nền tảng",
+        exception.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(QuestionMetadataIncompleteException.class)
+  ResponseEntity<ProblemDetail> incomplete(
+      QuestionMetadataIncompleteException exception, HttpServletResponse response) {
+    ResponseEntity<ProblemDetail> result =
+        problem(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "QUESTION_METADATA_INCOMPLETE",
+            "Câu hỏi chưa đủ metadata tối thiểu",
+            exception.getMessage(),
+            response);
+    result
+        .getBody()
+        .setProperty(
+            "errors",
+            exception.missingFields().stream()
+                .map(
+                    field ->
+                        new FieldViolation(
+                            field,
+                            "REQUIRED",
+                            field.equals("/subject")
+                                ? "Chọn môn học trước khi chuyển trạng thái."
+                                : "Gắn ít nhất một khái niệm trước khi chuyển trạng thái."))
+                .toList());
+    return result;
+  }
+
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  ResponseEntity<ProblemDetail> unreadable(
+      HttpMessageNotReadableException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.BAD_REQUEST,
+        "INVALID_REQUEST",
+        "Dữ liệu không hợp lệ",
+        "Vui lòng kiểm tra dữ liệu đã gửi.",
+        response);
+  }
+
   @ExceptionHandler(InvalidQuestionAnswerException.class)
   ResponseEntity<ProblemDetail> invalidAnswer(
       InvalidQuestionAnswerException exception, HttpServletResponse response) {

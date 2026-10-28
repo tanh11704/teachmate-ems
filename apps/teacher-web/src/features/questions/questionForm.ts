@@ -11,7 +11,6 @@ export function questionInput(question: Question): SaveQuestionInput {
     subject: question.subject,
     expectedTimeSeconds: question.expectedTimeSeconds,
     cognitiveLevel: question.cognitiveLevel,
-    lifecycle: question.lifecycle,
     visibility: question.visibility,
     concepts: question.concepts,
     source: question.source ?? "",

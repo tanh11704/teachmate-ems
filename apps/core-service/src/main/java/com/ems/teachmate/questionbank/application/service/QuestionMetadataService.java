@@ -3,6 +3,7 @@ package com.ems.teachmate.questionbank.application.service;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
+import com.ems.teachmate.questionbank.application.command.TransitionQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
 import com.ems.teachmate.questionbank.application.port.out.QuestionAuditStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionPage;
@@ -13,9 +14,13 @@ import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
 import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
+import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionTransitionException;
+import com.ems.teachmate.questionbank.domain.exception.PlatformVisibilityForbiddenException;
 import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionHasAttemptHistoryException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionLifecycleConflictException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionMetadataIncompleteException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibilityException;
@@ -28,6 +33,8 @@ import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
 import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
 import com.ems.teachmate.questionbank.domain.service.QuestionAnswerPolicy;
 import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
+import com.ems.teachmate.questionbank.domain.service.QuestionLifecyclePolicy;
+import com.ems.teachmate.questionbank.domain.service.QuestionReadinessPolicy;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.time.Instant;
@@ -83,6 +90,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
       throw new PublishedQuestionDeletionException();
     if (revisions.hasAttemptHistory(tenant.tenantId(), questionId))
       throw new QuestionHasAttemptHistoryException();
+    if (isReadOnly(question)) throw new QuestionLifecycleConflictException();
     history.deleted(question, tenant);
     questions.delete(question);
   }
@@ -92,7 +100,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   public QuestionView create(SaveQuestionCommand command) {
     requirePermission(command.tenant(), "CONTENT_AUTHOR");
     validateAnswer(command);
-    rejectUserManagedLicensedVisibility(command.visibility());
+    rejectUnauthorizedVisibility(command.tenant(), command.visibility());
     Instant now = Clock.systemUTC().instant();
     Question question =
         new Question(
@@ -108,7 +116,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
             normalizeSubject(command.subject()),
             command.expectedTimeSeconds(),
             command.cognitiveLevel(),
-            lifecycleOrDraft(command.lifecycle()),
+            QuestionLifecycle.DRAFT,
             command.visibility() == null ? QuestionVisibility.PRIVATE : command.visibility(),
             normalizeOptional(command.source()),
             normalizeOptional(command.sourceDocument()),
@@ -130,7 +138,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   public QuestionView update(SaveQuestionCommand command) {
     requirePermission(command.tenant(), "CONTENT_AUTHOR");
     validateAnswer(command);
-    rejectUserManagedLicensedVisibility(command.visibility());
+    rejectUnauthorizedVisibility(command.tenant(), command.visibility());
     Question existing =
         questions
             .findForUpdate(command.tenant().tenantId(), command.questionId())
@@ -142,28 +150,36 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     if (command.expectedVersion() == null || command.expectedVersion() != existing.version()) {
       throw new QuestionVersionConflictException();
     }
-    Question saved =
-        questions.save(
-            existing.updateMetadata(
-                command.content().trim(),
-                command.type(),
-                command.answerItems(),
-                normalizeOptional(command.shortAnswer()),
-                command.shortAnswerMaxLength(),
-                normalizeOptional(command.gradingGuide()),
-                normalizeSubject(command.subject()),
-                command.expectedTimeSeconds(),
-                command.cognitiveLevel(),
-                lifecycleOrDraft(command.lifecycle()),
-                command.visibility() == null ? existing.visibility() : command.visibility(),
-                normalizeOptional(command.source()),
-                normalizeOptional(command.sourceDocument()),
-                normalizeOptional(command.sourceVersion()),
-                normalizeOptional(command.sourceExam()),
-                normalizeOptional(command.importBatch()),
-                command.sourcePage(),
-                normalizeConcepts(command.concepts()),
-                Clock.systemUTC().instant()));
+    QuestionVisibility visibility =
+        command.visibility() == null ? existing.visibility() : command.visibility();
+    rejectUnauthorizedVisibility(command.tenant(), visibility);
+    if (isReadOnly(existing)
+        || (existing.lifecycle() != QuestionLifecycle.DRAFT
+            && existing.visibility() != visibility)) {
+      throw new QuestionLifecycleConflictException();
+    }
+    Question updated =
+        existing.updateMetadata(
+            command.content().trim(),
+            command.type(),
+            command.answerItems(),
+            normalizeOptional(command.shortAnswer()),
+            command.shortAnswerMaxLength(),
+            normalizeOptional(command.gradingGuide()),
+            normalizeSubject(command.subject()),
+            command.expectedTimeSeconds(),
+            command.cognitiveLevel(),
+            command.visibility() == null ? existing.visibility() : command.visibility(),
+            normalizeOptional(command.source()),
+            normalizeOptional(command.sourceDocument()),
+            normalizeOptional(command.sourceVersion()),
+            normalizeOptional(command.sourceExam()),
+            normalizeOptional(command.importBatch()),
+            command.sourcePage(),
+            normalizeConcepts(command.concepts()),
+            Clock.systemUTC().instant());
+    if (existing.lifecycle() == QuestionLifecycle.READY) requireMetadata(updated);
+    Question saved = questions.save(updated);
     history.updated(saved, command.tenant());
     return view(saved);
   }
@@ -258,7 +274,11 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
         command.gradingGuide());
   }
 
-  private static void rejectUserManagedLicensedVisibility(QuestionVisibility visibility) {
+  private void rejectUnauthorizedVisibility(TenantContext tenant, QuestionVisibility visibility) {
+    if (visibility == QuestionVisibility.PLATFORM
+        && !rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), "CONTENT_PUBLISH")) {
+      throw new PlatformVisibilityForbiddenException();
+    }
     if (visibility == QuestionVisibility.LICENSED) {
       throw new UnsupportedQuestionVisibilityException();
     }
@@ -269,11 +289,67 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   }
 
   private static String normalizeSubject(String subject) {
-    return subject == null || subject.isBlank() ? "Chưa phân loại" : subject.trim();
+    return subject == null || subject.isBlank()
+        ? QuestionReadinessPolicy.UNCLASSIFIED_SUBJECT
+        : subject.trim();
   }
 
-  private static QuestionLifecycle lifecycleOrDraft(QuestionLifecycle lifecycle) {
-    return lifecycle == null ? QuestionLifecycle.DRAFT : lifecycle;
+  @Override
+  @Transactional
+  public QuestionView transition(TransitionQuestionCommand command) {
+    TenantContext tenant = command.tenant();
+    requirePermission(tenant, "CONTENT_READ");
+    Question existing =
+        questions
+            .findForUpdate(tenant.tenantId(), command.questionId())
+            .filter(question -> question.isReadableBy(tenant.accountId()))
+            .orElseThrow(QuestionNotFoundException::new);
+    if (command.expectedVersion() == null || command.expectedVersion() != existing.version())
+      throw new QuestionVersionConflictException();
+    QuestionLifecycle target = command.targetLifecycle();
+    if (!QuestionLifecyclePolicy.allows(existing.visibility(), existing.lifecycle(), target))
+      throw new InvalidQuestionTransitionException(existing.lifecycle(), target);
+    if (existing.visibility() == QuestionVisibility.PRIVATE) {
+      requireAuthor(tenant, existing);
+    } else if (existing.lifecycle() == QuestionLifecycle.DRAFT) {
+      requireAuthor(tenant, existing);
+      if (existing.visibility() == QuestionVisibility.PLATFORM)
+        requirePermission(tenant, "CONTENT_PUBLISH");
+    } else if (existing.lifecycle() == QuestionLifecycle.REVIEW) {
+      requirePermission(tenant, "CONTENT_REVIEW");
+      if (target == QuestionLifecycle.APPROVED
+          && existing.visibility() == QuestionVisibility.PLATFORM
+          && existing.authorId().equals(tenant.accountId()))
+        throw new QuestionAccessDeniedException();
+    } else {
+      requirePermission(
+          tenant,
+          existing.visibility() == QuestionVisibility.ORGANIZATION
+              ? "CONTENT_REVIEW"
+              : "CONTENT_PUBLISH");
+    }
+    if (target == QuestionLifecycle.READY || target == QuestionLifecycle.REVIEW)
+      requireMetadata(existing);
+    Question saved = questions.save(existing.transitionTo(target, Clock.systemUTC().instant()));
+    history.transitioned(saved, tenant, existing.lifecycle());
+    return view(saved);
+  }
+
+  private static boolean isReadOnly(Question question) {
+    return question.lifecycle() == QuestionLifecycle.ARCHIVED
+        || (question.visibility() != QuestionVisibility.PRIVATE
+            && (question.lifecycle() == QuestionLifecycle.REVIEW
+                || question.lifecycle() == QuestionLifecycle.APPROVED));
+  }
+
+  private void requireAuthor(TenantContext tenant, Question question) {
+    requirePermission(tenant, "CONTENT_AUTHOR");
+    if (!question.authorId().equals(tenant.accountId())) throw new QuestionAccessDeniedException();
+  }
+
+  private static void requireMetadata(Question question) {
+    List<String> missing = QuestionReadinessPolicy.missingFields(question);
+    if (!missing.isEmpty()) throw new QuestionMetadataIncompleteException(missing);
   }
 
   private static List<String> normalizeConcepts(List<String> concepts) {

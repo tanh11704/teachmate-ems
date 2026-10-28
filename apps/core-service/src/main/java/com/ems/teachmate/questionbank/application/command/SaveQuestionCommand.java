@@ -2,7 +2,6 @@ package com.ems.teachmate.questionbank.application.command;
 
 import com.ems.teachmate.questionbank.domain.model.AnswerItem;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
-import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
 import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
 import com.ems.teachmate.tenancy.domain.TenantContext;
@@ -21,7 +20,6 @@ public record SaveQuestionCommand(
     String subject,
     int expectedTimeSeconds,
     CognitiveLevel cognitiveLevel,
-    QuestionLifecycle lifecycle,
     QuestionVisibility visibility,
     String source,
     String sourceDocument,
