@@ -48,6 +48,18 @@ class RateLimitFilterTests {
     assertThat(request("/api/v1/auth/register", "203.0.113.9", "x")).isEqualTo(429);
   }
 
+  @Test
+  void verificationEndpointsShareTheCredentialBucket() throws Exception {
+    assertThat(request("/api/v1/auth/email-verifications/resend", "203.0.113.20", "x"))
+        .isEqualTo(200);
+    assertThat(request("/api/v1/auth/email-verifications/confirm", "203.0.113.20", "x"))
+        .isEqualTo(429);
+    assertThat(request("/api/v1/auth/login", "203.0.113.20", "x")).isEqualTo(429);
+    assertThat(request("/api/v1/auth/email-verifications/confirm", "203.0.113.21", "x"))
+        .isEqualTo(200);
+    assertThat(request("/api/v1/auth/register", "203.0.113.21", "x")).isEqualTo(429);
+  }
+
   private void authenticate(String subject) {
     Jwt token = Jwt.withTokenValue("test-token").header("alg", "HS256").subject(subject).build();
     SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token));

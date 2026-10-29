@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.19.0
+  version: 0.20.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -34,7 +34,12 @@ paths:
     post:
       operationId: register
       summary: Register a teacher, student or parent account
-      description: ADMIN cannot self-register. Email uniqueness makes duplicate requests conflict; no Idempotency-Key is required.
+      description: >-
+        ADMIN cannot self-register. Since TM-170, registration always returns 202 with
+        VERIFY_EMAIL and no session or Set-Cookie for any valid request, including an
+        existing email. Password confirmation plus an emailed single-use link is required.
+        Legacy 201/409 responses are retained only for contract compatibility and are no
+        longer returned by registration. No Idempotency-Key is required.
       security: []
       requestBody:
         required: true
@@ -42,16 +47,58 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/RegisterRequest" }
       responses:
+        "202": { $ref: "#/components/responses/RegistrationAccepted" }
         "201": { $ref: "#/components/responses/AuthSession" }
         "400": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/email-verifications/confirm:
+    parameters: *correlationParams
+    post:
+      operationId: confirmEmailVerification
+      summary: Confirm email using a single-use link and the registration password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfirmEmailRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/AuthSession" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        default: { $ref: "#/components/responses/Problem" }
+  /auth/email-verifications/resend:
+    parameters: *correlationParams
+    post:
+      operationId: resendEmailVerification
+      summary: Request another verification email without disclosing account state
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResendEmailVerificationRequest" }
+      responses:
+        "202": { $ref: "#/components/responses/RegistrationAccepted" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         default: { $ref: "#/components/responses/Problem" }
   /auth/google:
     parameters: *correlationParams
     post:
       operationId: loginWithGoogle
       summary: Sign in or register with a verified Google identity
+      description: >-
+        Google takes over a pending password account, clearing its old password and revoking
+        sessions and verification attempts. Legacy ACTIVE password accounts without verified
+        email must verify first (422 EMAIL_VERIFICATION_REQUIRED); request a verification
+        email via resend and confirm with the existing password. Verified accounts retain
+        their password when linking Google.
       security: []
       requestBody:
         required: true
@@ -3076,6 +3123,25 @@ components:
           allOf: [{ $ref: "#/components/schemas/OnboardingIntent" }]
           description: Onboarding intent used to create the initial membership; not a
             global account role.
+    ConfirmEmailRequest:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+        password: { type: string, minLength: 1, writeOnly: true }
+    ResendEmailVerificationRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    RegistrationAccepted:
+      type: object
+      additionalProperties: false
+      required: [nextStep]
+      properties:
+        nextStep: { type: string, enum: [VERIFY_EMAIL] }
     LoginRequest:
       type: object
       additionalProperties: false
@@ -3347,6 +3413,18 @@ components:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/MembershipChange" }
+    RegistrationAccepted:
+      description: Uniform acceptance; no session or refresh cookie is issued.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/RegistrationAccepted" }
     AuthSession:
       description: New authenticated session.
       headers:

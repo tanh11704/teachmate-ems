@@ -30,6 +30,8 @@ import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionRepository;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionRevisionRepository;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionStatisticsRepository;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.persistence.EntityManager;
 import java.net.URI;
@@ -68,6 +70,8 @@ import tools.jackson.databind.ObjectMapper;
 class QuestionMetadataTests {
   @Value("${local.server.port}")
   int port;
+
+  @Autowired RecordingAccountMailer accountMail;
 
   @Autowired ObjectMapper json;
   @Autowired JpaQuestionStatisticsRepository statistics;
@@ -874,17 +878,10 @@ class QuestionMetadataTests {
   }
 
   private Session registerTeacher(String email) throws Exception {
-    HttpRequest request =
-        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/register"))
-            .header("Content-Type", "application/json")
-            .POST(
-                HttpRequest.BodyPublishers.ofString(
-                    "{\"email\":\""
-                        + email
-                        + "\",\"password\":\"long-test-password-123\",\"intent\":\"TEACHING\"}"))
-            .build();
-    HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-    assertThat(response.statusCode()).isEqualTo(201);
+    HttpResponse<String> response =
+        TestAccounts.registerVerified(
+            client, port, accountMail, email, "long-test-password-123", "TEACHING");
+    assertThat(response.statusCode()).isEqualTo(200);
     JsonNode data = json.readTree(response.body()).path("data");
     return new Session(
         data.path("accessToken").asString(),

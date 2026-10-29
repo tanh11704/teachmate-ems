@@ -12,6 +12,8 @@ public interface RefreshTokenStore {
 
   void markRotated(UUID tokenId, Instant usedAt, UUID replacementId);
 
+  void revokeAllForAccount(UUID accountId, Instant revokedAt);
+
   void revokeFamily(UUID familyId, Instant revokedAt);
 
   boolean isSessionActive(UUID familyId, UUID accountId);

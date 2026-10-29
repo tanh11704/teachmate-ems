@@ -75,6 +75,7 @@ class MemberManagementServiceTests {
                     null,
                     AccountStatus.ACTIVE,
                     now,
+                    now,
                     now)));
     target("TEACHER", MembershipStatus.ACTIVE);
   }

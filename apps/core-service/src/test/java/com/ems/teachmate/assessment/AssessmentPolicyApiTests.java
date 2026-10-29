@@ -8,12 +8,15 @@ import com.ems.teachmate.assessment.domain.model.AssessmentPolicy;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackDetailLevel;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackReleaseMode;
 import com.ems.teachmate.assessment.domain.model.AssessmentType;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.net.URI;
 import java.net.http.*;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,6 +32,8 @@ import tools.jackson.databind.*;
 class AssessmentPolicyApiTests {
   @Value("${local.server.port}")
   int port;
+
+  @Autowired RecordingAccountMailer accountMail;
 
   @Autowired ObjectMapper json;
   @Autowired JdbcTemplate jdbc;
@@ -241,7 +246,8 @@ class AssessmentPolicyApiTests {
         .isEqualTo(403);
   }
 
-  @Test
+  // Exercise different speculative-insert interleavings across both unique indexes.
+  @RepeatedTest(10)
   void concurrentCreatesOfOneIdReplayOrConflictWithoutAborting() throws Exception {
     Session teacher = register("TEACHING");
     String same = "/api/v1/assessments/" + UUID.randomUUID();
@@ -256,7 +262,8 @@ class AssessmentPolicyApiTests {
             sendTogether(
                 differentType, body(0, POLICY), body(0, POLICY).replace("QUIZ", "MOCK"), teacher))
         .containsExactlyInAnyOrder(201, 409);
-    assertThat(count(same.substring(same.lastIndexOf('/') + 1))).isEqualTo(1);
+    for (String path : List.of(same, different, differentType))
+      assertThat(count(path.substring(path.lastIndexOf('/') + 1))).isEqualTo(1);
   }
 
   @Test
@@ -420,19 +427,14 @@ class AssessmentPolicyApiTests {
 
   private Session register(String intent) throws Exception {
     HttpResponse<String> response =
-        request(
-            "POST",
-            "/api/v1/auth/register",
-            json.writeValueAsString(
-                Map.of(
-                    "email",
-                    "policy-" + UUID.randomUUID() + "@example.test",
-                    "password",
-                    "long-test-password-123",
-                    "intent",
-                    intent)),
-            null);
-    assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        TestAccounts.registerVerified(
+            client,
+            port,
+            accountMail,
+            "policy-" + UUID.randomUUID() + "@example.test",
+            "long-test-password-123",
+            intent);
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
     JsonNode session = data(response);
     return new Session(
         session.path("accessToken").asString(),

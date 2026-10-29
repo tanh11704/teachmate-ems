@@ -3,6 +3,8 @@ package com.ems.teachmate.curriculum;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -28,6 +30,8 @@ abstract class CurriculumApiTestSupport {
   @Value("${local.server.port}")
   int port;
 
+  @Autowired RecordingAccountMailer accountMail;
+
   @Autowired ObjectMapper json;
 
   @Autowired JdbcTemplate jdbc;
@@ -49,19 +53,8 @@ abstract class CurriculumApiTestSupport {
     String email = "curriculum-" + UUID.randomUUID() + "@example.test";
     String password = UUID.randomUUID().toString();
     HttpResponse<String> response =
-        send(
-            "POST",
-            "/api/v1/auth/register",
-            "{\"email\":\""
-                + email
-                + "\",\"password\":\""
-                + password
-                + "\",\"intent\":\""
-                + intent
-                + "\"}",
-            null,
-            null);
-    assertThat(response.statusCode()).isEqualTo(201);
+        TestAccounts.registerVerified(client, port, accountMail, email, password, intent);
+    assertThat(response.statusCode()).isEqualTo(200);
     JsonNode session = data(response);
     return new Account(
         UUID.fromString(session.path("user").path("id").asString()),

@@ -11,6 +11,7 @@ public record Account(
     String googleSubject,
     UUID avatarMediaId,
     AccountStatus status,
+    Instant emailVerifiedAt,
     Instant createdAt,
     Instant updatedAt) {
   @Override

@@ -5,6 +5,7 @@ import com.ems.teachmate.identity.domain.exception.DuplicateAccountException;
 import com.ems.teachmate.identity.domain.model.Account;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.mapper.AccountMapper;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaAccountRepository;
+import jakarta.persistence.EntityManager;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +19,18 @@ import org.springframework.stereotype.Repository;
 class JpaAccountStore implements AccountStore {
   private final JpaAccountRepository repository;
   private final AccountMapper mapper;
+  private final EntityManager entityManager;
+
+  @Override
+  public void lockEmail(String email) {
+    entityManager
+        .createNativeQuery("SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(:email, 170))")
+        .setParameter("email", email)
+        .getSingleResult();
+    // A token lookup may have loaded stale entities before this email lock was acquired.
+    entityManager.flush();
+    entityManager.clear();
+  }
 
   @Override
   public Optional<Account> findByEmail(String email) {

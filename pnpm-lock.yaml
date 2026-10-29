@@ -99,6 +99,9 @@ importers:
 
   apps/auth-web:
     dependencies:
+      '@teachmate/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@teachmate/auth':
         specifier: workspace:*
         version: link:../../packages/auth

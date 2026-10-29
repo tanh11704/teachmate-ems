@@ -1,3 +1,4 @@
+import { EmailVerificationPage } from "../features/email-verification/EmailVerificationPage";
 import { AuthForm } from "@teachmate/auth/form";
 import {
   acceptWorkspaceInvitation,
@@ -57,6 +58,7 @@ export function AuthApp() {
             path="/register"
             element={<IdentityPage mode="register" intent={intent} setIntent={setIntent} />}
           />
+          <Route path="/verify-email" element={<EmailVerificationPage />} />
           <Route path="/choose-portal" element={<PortalChooser />} />
           <Route path="/invitations/accept" element={<InvitationAcceptPage />} />
           <Route path="/logout" element={<LogoutPage />} />
@@ -77,6 +79,7 @@ function IdentityPage({
   setIntent: (value: Workspace) => void;
 }) {
   const navigate = useNavigate();
+  const [registered, setRegistered] = useState(false);
   const session = useAuthSession()?.session;
   if (session) return <Navigate to="/choose-portal" replace />;
   return (
@@ -95,16 +98,20 @@ function IdentityPage({
       </motion.section>
       <section className="border-line bg-paper rounded-lg border p-7 shadow-[var(--surface-shadow)]">
         <h2 className="mb-5 text-3xl font-bold">
-          {mode === "login" ? "Đăng nhập ExamTwin" : "Tạo tài khoản ExamTwin"}
+          {mode === "login"
+            ? "Đăng nhập ExamTwin"
+            : registered
+              ? "Kiểm tra email"
+              : "Tạo tài khoản ExamTwin"}
         </h2>
-        {mode === "register" && (
+        {mode === "register" && !registered && (
           <div className="mb-6 grid gap-2" aria-label="Mục đích sử dụng">
             {(["TEACHER", "STUDENT", "PARENT"] as const).map((value) => (
               <button
                 key={value}
                 type="button"
                 onClick={() => setIntent(value)}
-                className={`border-line rounded-md border p-3 text-left transition ${intent === value ? "bg-brand-soft text-brand border-brand" : "bg-paper"}`}
+                className={`border-line hover:bg-brand-soft active:bg-brand/10 focus-visible:ring-brand-soft cursor-pointer rounded-md border p-3 text-left transition focus-visible:outline-none focus-visible:ring-4 ${intent === value ? "bg-brand-soft text-brand border-brand" : "bg-paper"}`}
               >
                 {value === "TEACHER"
                   ? "Dạy học và đánh giá"
@@ -117,6 +124,7 @@ function IdentityPage({
         )}
         <AuthForm
           mode={mode}
+          onRegistered={() => setRegistered(true)}
           onSuccess={() => {
             const pending = window.sessionStorage.getItem(pendingInvitationKey);
             navigate(
@@ -125,7 +133,10 @@ function IdentityPage({
                 : "/choose-portal",
             );
           }}
-          onSwitch={() => navigate(mode === "login" ? "/register" : "/login")}
+          onSwitch={() => {
+            setRegistered(false);
+            navigate(mode === "login" ? "/register" : "/login");
+          }}
         />
       </section>
     </main>

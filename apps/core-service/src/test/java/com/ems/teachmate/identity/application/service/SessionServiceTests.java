@@ -108,6 +108,7 @@ class SessionServiceTests {
   }
 
   private Account account(AccountStatus status) {
-    return new Account(accountId, "session@example.test", null, null, null, null, status, NOW, NOW);
+    return new Account(
+        accountId, "session@example.test", null, null, null, null, status, null, NOW, NOW);
   }
 }

@@ -1,8 +1,10 @@
 package com.ems.teachmate.identity.presentation.exception;
 
 import com.ems.teachmate.identity.domain.exception.DuplicateAccountException;
+import com.ems.teachmate.identity.domain.exception.EmailVerificationRequiredException;
 import com.ems.teachmate.identity.domain.exception.InvalidAuthorizationCodeException;
 import com.ems.teachmate.identity.domain.exception.InvalidCredentialsException;
+import com.ems.teachmate.identity.domain.exception.InvalidEmailVerificationException;
 import com.ems.teachmate.identity.domain.exception.InvalidExternalIdentityException;
 import com.ems.teachmate.identity.domain.exception.InvalidPasswordException;
 import com.ems.teachmate.identity.domain.exception.InvalidPermissionAssignmentException;
@@ -110,6 +112,26 @@ class AuthExceptionHandler {
         "ACCOUNT_UNAVAILABLE",
         "Không thể tạo tài khoản",
         "Email này không thể dùng để tạo tài khoản mới.",
+        response);
+  }
+
+  @ExceptionHandler(InvalidEmailVerificationException.class)
+  ResponseEntity<ProblemDetail> invalidEmailVerification(HttpServletResponse response) {
+    return problem(
+        HttpStatus.UNPROCESSABLE_CONTENT,
+        "INVALID_EMAIL_VERIFICATION",
+        "Liên kết xác minh không hợp lệ",
+        "Liên kết đã hết hạn, đã được sử dụng hoặc mật khẩu không khớp với lần đăng ký này. Hãy yêu cầu gửi lại email xác minh.",
+        response);
+  }
+
+  @ExceptionHandler(EmailVerificationRequiredException.class)
+  ResponseEntity<ProblemDetail> emailVerificationRequired(HttpServletResponse response) {
+    return problem(
+        HttpStatus.UNPROCESSABLE_CONTENT,
+        "EMAIL_VERIFICATION_REQUIRED",
+        "Cần xác minh email",
+        "Vui lòng xác minh email bằng mật khẩu hiện có trước khi liên kết Google. Hãy yêu cầu gửi lại email xác minh.",
         response);
   }
 

@@ -34,7 +34,7 @@ Tài liệu này tổng hợp phạm vi từ Project Charter, SRS, Architecture,
 ### IAM, tenant và organization
 
 - Đăng ký, đăng nhập, logout, access token và refresh token.
-- Tự tạo Personal Workspace khi giáo viên cá nhân đăng ký; organization/tenant được ẩn khỏi onboarding cơ bản.
+- Tự tạo Personal Workspace sau khi giáo viên cá nhân xác minh email hoặc đăng nhập Google hợp lệ; organization/tenant được ẩn khỏi onboarding cơ bản.
 - RBAC: System Admin, Org Owner/Manager, Teacher, Reviewer, Student và Parent.
 - Tenant context và tenant isolation cho mọi dữ liệu nghiệp vụ.
 - Tạo/cập nhật tenant và organization profile.

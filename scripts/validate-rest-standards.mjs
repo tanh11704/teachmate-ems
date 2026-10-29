@@ -16,6 +16,8 @@ const responseRef = (response) => refName(response);
 const publicPaths = new Set([
   "POST /auth/login",
   "POST /auth/register",
+  "POST /auth/email-verifications/confirm",
+  "POST /auth/email-verifications/resend",
   "POST /auth/google",
   "POST /auth/token",
   "POST /auth/refresh",
@@ -35,6 +37,8 @@ const idempotencyExceptions = new Set([
   "POST /classrooms/my-enrollments/{enrollmentId}/withdraw",
   "POST /auth/login",
   "POST /auth/register",
+  "POST /auth/email-verifications/confirm",
+  "POST /auth/email-verifications/resend",
   "POST /auth/google",
   "POST /auth/authorization-codes",
   "POST /auth/token",

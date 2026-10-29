@@ -1,5 +1,6 @@
 package com.ems.teachmate.identity.application.port.in;
 
+import com.ems.teachmate.identity.application.command.ConfirmEmailCommand;
 import com.ems.teachmate.identity.application.command.CreateAuthorizationCodeCommand;
 import com.ems.teachmate.identity.application.command.ExchangeAuthorizationCodeCommand;
 import com.ems.teachmate.identity.application.command.GoogleLoginCommand;
@@ -11,7 +12,11 @@ import com.ems.teachmate.identity.application.query.IssuedAuthSession;
 import java.util.UUID;
 
 public interface AuthUseCase {
-  IssuedAuthSession register(RegisterAccountCommand command);
+  void register(RegisterAccountCommand command);
+
+  IssuedAuthSession confirmEmail(ConfirmEmailCommand command);
+
+  void resendVerification(String email);
 
   IssuedAuthSession login(LoginCommand command);
 

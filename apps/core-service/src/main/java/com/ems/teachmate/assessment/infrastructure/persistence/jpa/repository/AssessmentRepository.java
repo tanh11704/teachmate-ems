@@ -34,13 +34,15 @@ public interface AssessmentRepository extends JpaRepository<AssessmentEntity, UU
 
   // A concurrent insert of the same ID waits for the other transaction, so a lost race is
   // reported as 0 rows instead of aborting this transaction with a unique violation.
+  // Cover both the primary key and UNIQUE (workspace_id, id): targeting only the primary
+  // key can still raise a violation of the composite unique index during a concurrent insert.
   @Modifying
   @Query(
       value =
           """
           INSERT INTO assessment.assessments (id, workspace_id, title, type, status, owner_id, current_version)
           VALUES (:id, :workspaceId, :title, :type, :status, :ownerId, :version)
-          ON CONFLICT (id) DO NOTHING
+          ON CONFLICT DO NOTHING
           """,
       nativeQuery = true)
   int insertIfAbsent(

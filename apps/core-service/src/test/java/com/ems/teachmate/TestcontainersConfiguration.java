@@ -1,5 +1,6 @@
 package com.ems.teachmate;
 
+import com.ems.teachmate.support.RecordingAccountMailer;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
@@ -8,6 +9,12 @@ import org.testcontainers.utility.DockerImageName;
 
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
+
+  @Bean
+  @org.springframework.context.annotation.Primary
+  RecordingAccountMailer recordingAccountMailer() {
+    return new RecordingAccountMailer();
+  }
 
   @Bean
   @ServiceConnection

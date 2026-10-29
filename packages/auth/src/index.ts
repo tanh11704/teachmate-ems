@@ -42,22 +42,52 @@ export async function requestSession(
   mode: AuthMode,
   credentials: { email: string; password: string; workspace: Workspace },
 ): Promise<LoginSession> {
-  if (mode === "register" && credentials.workspace === "ADMIN") {
-    throw new Error("Không thể tự đăng ký tài khoản quản trị hệ thống.");
-  }
-  return requestApi<LoginSession>(baseUrl, `/api/v1/auth/${mode}`, {
+  if (mode !== "login") throw new Error("Đăng ký cần xác minh email trước khi đăng nhập.");
+  return requestApi<LoginSession>(baseUrl, "/api/v1/auth/login", {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(
-      mode === "login"
-        ? { email: credentials.email, password: credentials.password }
-        : {
-            email: credentials.email,
-            password: credentials.password,
-            intent: onboardingIntent[credentials.workspace as Exclude<Workspace, "ADMIN">],
-          },
-    ),
+    body: JSON.stringify({ email: credentials.email, password: credentials.password }),
+  });
+}
+
+export async function requestRegistration(
+  baseUrl: string,
+  credentials: { email: string; password: string; workspace: Workspace },
+): Promise<void> {
+  if (credentials.workspace === "ADMIN")
+    throw new Error("Không thể tự đăng ký tài khoản quản trị hệ thống.");
+  await requestApi(baseUrl, "/api/v1/auth/register", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: credentials.email,
+      password: credentials.password,
+      intent: onboardingIntent[credentials.workspace],
+    }),
+  });
+}
+
+export function confirmEmailVerification(
+  baseUrl: string,
+  token: string,
+  password: string,
+): Promise<LoginSession> {
+  return requestApi<LoginSession>(baseUrl, "/api/v1/auth/email-verifications/confirm", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, password }),
+  });
+}
+
+export async function resendEmailVerification(baseUrl: string, email: string): Promise<void> {
+  await requestApi(baseUrl, "/api/v1/auth/email-verifications/resend", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
   });
 }
 

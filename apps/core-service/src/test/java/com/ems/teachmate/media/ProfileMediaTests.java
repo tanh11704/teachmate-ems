@@ -3,6 +3,8 @@ package com.ems.teachmate.media;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -28,6 +30,8 @@ class ProfileMediaTests {
 
   @Value("${local.server.port}")
   int port;
+
+  @Autowired RecordingAccountMailer accountMail;
 
   @Autowired ObjectMapper json;
 
@@ -127,14 +131,8 @@ class ProfileMediaTests {
   }
 
   private HttpResponse<String> register(String email) throws Exception {
-    return request(
-        "POST",
-        "/api/v1/auth/register",
-        "{\"email\":\""
-            + email
-            + "\",\"password\":\"long-test-password-123\",\"intent\":\"TEACHING\"}",
-        null,
-        null);
+    return TestAccounts.registerVerified(
+        client, port, accountMail, email, "long-test-password-123", "TEACHING");
   }
 
   private Session session(HttpResponse<String> response) throws Exception {

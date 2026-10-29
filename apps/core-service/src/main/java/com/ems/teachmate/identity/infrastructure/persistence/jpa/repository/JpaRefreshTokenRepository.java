@@ -31,6 +31,11 @@ public interface JpaRefreshTokenRepository extends JpaRepository<RefreshTokenEnt
       """)
   void revokeFamily(UUID familyId, Instant revokedAt);
 
+  @Modifying
+  @Query(
+      "UPDATE RefreshTokenEntity token SET token.revokedAt = :revokedAt WHERE token.accountId = :accountId AND token.revokedAt IS NULL")
+  void revokeAllForAccount(UUID accountId, Instant revokedAt);
+
   @Query(
       """
       SELECT CASE WHEN COUNT(token) > 0 THEN true ELSE false END

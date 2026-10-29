@@ -244,3 +244,94 @@ describe("RBAC helpers", () => {
     expect(hasPermission(session, "ASSESSMENT_TAKE")).toBe(false);
   });
 });
+
+describe("email verification client", () => {
+  it("registers an intent without accepting a session and rejects ADMIN", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 202,
+      headers: new Headers({ "content-type": "application/json" }),
+      json: async () => ({ success: true, data: { nextStep: "VERIFY_EMAIL" } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { requestRegistration } = await import("./index");
+    await expect(
+      requestRegistration("https://api.example.test", {
+        email: "teacher@example.test",
+        password: "test-password-value",
+        workspace: "TEACHER",
+      }),
+    ).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.example.test/api/v1/auth/register",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+        body: JSON.stringify({
+          email: "teacher@example.test",
+          password: "test-password-value",
+          intent: "TEACHING",
+        }),
+      }),
+    );
+    await expect(
+      requestRegistration("https://api.example.test", {
+        email: "admin@example.test",
+        password: "test-password-value",
+        workspace: "ADMIN",
+      }),
+    ).rejects.toThrow("Không thể tự đăng ký");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it("confirms using a link plus password and returns the session", async () => {
+    const session = {
+      accessToken: "test-access",
+      expiresAt: "2099-01-01T00:00:00Z",
+      user: { id: "test-user", email: "teacher@example.test", memberships: [] },
+    };
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ "content-type": "application/json" }),
+      json: async () => ({ success: true, data: session }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { confirmEmailVerification } = await import("./index");
+    await expect(
+      confirmEmailVerification(
+        "https://api.example.test",
+        "test-verification",
+        "test-password-value",
+      ),
+    ).resolves.toEqual(session);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.example.test/api/v1/auth/email-verifications/confirm",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+        body: JSON.stringify({ token: "test-verification", password: "test-password-value" }),
+      }),
+    );
+  });
+  it("resends without accepting a session", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 202,
+      headers: new Headers({ "content-type": "application/json" }),
+      json: async () => ({ success: true, data: { nextStep: "VERIFY_EMAIL" } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { resendEmailVerification } = await import("./index");
+    await expect(
+      resendEmailVerification("https://api.example.test", "teacher@example.test"),
+    ).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.example.test/api/v1/auth/email-verifications/resend",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+        body: JSON.stringify({ email: "teacher@example.test" }),
+      }),
+    );
+  });
+});

@@ -3,6 +3,8 @@ package com.ems.teachmate.organization;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -25,6 +27,8 @@ import tools.jackson.databind.ObjectMapper;
 class OrganizationProfileTests {
   @Value("${local.server.port}")
   int port;
+
+  @Autowired RecordingAccountMailer accountMail;
 
   @Autowired ObjectMapper json;
   @Autowired JdbcTemplate jdbc;
@@ -192,17 +196,8 @@ class OrganizationProfileTests {
 
   private Session registerTeacher(String email, String credential) throws Exception {
     HttpResponse<String> response =
-        request(
-            "POST",
-            "/api/v1/auth/register",
-            "{\"email\":\""
-                + email
-                + "\",\"password\":\""
-                + credential
-                + "\",\"intent\":\"TEACHING\"}",
-            null,
-            null);
-    assertThat(response.statusCode()).isEqualTo(201);
+        TestAccounts.registerVerified(client, port, accountMail, email, credential, "TEACHING");
+    assertThat(response.statusCode()).isEqualTo(200);
     return session(response);
   }
 

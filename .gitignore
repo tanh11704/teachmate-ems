@@ -13,5 +13,5 @@ coverage/
 
 /AGENTS.md
 /CLAUDE.md
-# Local screenshots for review; keep binary evidence out of commits.
+# Local UI review evidence; keep screenshots out of implementation commits.
 .ui-evidence/

@@ -6,11 +6,18 @@ import { ApiError } from "@teachmate/api-client";
 import type { LoginSession } from "./index";
 import { useAuthSessionController, type AuthSessionOptions } from "./useAuthSessionController";
 
-const mocks = vi.hoisted(() => ({ refresh: vi.fn(), logout: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  refresh: vi.fn(),
+  logout: vi.fn(),
+  registration: vi.fn(),
+  confirmation: vi.fn(),
+}));
 vi.mock("./index", async (original) => ({
   ...(await original<typeof import("./index")>()),
   refreshSession: mocks.refresh,
   requestLogout: mocks.logout,
+  requestRegistration: mocks.registration,
+  confirmEmailVerification: mocks.confirmation,
 }));
 
 const hint = "teachmate.session-hint";
@@ -127,4 +134,27 @@ it("clears the hint on a successful logout", async () => {
   await render();
   await act(async () => state.auth.logout());
   expect(window.localStorage.getItem(hint)).toBeNull();
+});
+
+it("registers without accepting a session or setting the session hint", async () => {
+  mocks.registration.mockResolvedValue(undefined);
+  await render();
+  await act(async () =>
+    state.auth.authenticate("register", "student@example.test", "long-test-password-123"),
+  );
+  expect(mocks.registration).toHaveBeenCalledWith("https://api.example.test", {
+    email: "student@example.test",
+    password: "long-test-password-123",
+    workspace: "STUDENT",
+  });
+  expect(state.auth.session).toBeNull();
+  expect(window.localStorage.getItem(hint)).toBeNull();
+});
+
+it("accepts a session only after email confirmation", async () => {
+  mocks.confirmation.mockResolvedValue(session);
+  await render();
+  await act(async () => state.auth.confirmEmail("test-only-token", "long-test-password-123"));
+  expect(state.auth.session).toEqual(session);
+  expect(window.localStorage.getItem(hint)).toBe("1");
 });

@@ -23,6 +23,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 
 - [Role-based access control](engineering/role-based-access-control.md)
 - [Refresh token rotation](engineering/refresh-token-rotation.md)
+- [Email verification and safe Google linking](engineering/email-verification.md)
 - [Teacher personal workspace](engineering/teacher-personal-workspace.md)
 - [Classroom enrollment](engineering/classroom-enrollment.md)
 - [Tenant context and isolation](engineering/tenant-context-and-isolation.md)

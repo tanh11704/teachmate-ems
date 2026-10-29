@@ -5,6 +5,9 @@ import {
   exchangeAuthorizationCode,
   requestGoogleSession,
   requestSession,
+  requestRegistration,
+  confirmEmailVerification,
+  resendEmailVerification,
   hasPortalAccess,
   availablePortals,
   portalName,
@@ -101,10 +104,26 @@ export function useAuthSessionController({
     };
   }, [acceptSession, baseUrl, session]);
 
+  const register = useCallback(
+    (email: string, password: string) =>
+      requestRegistration(baseUrl, { email, password, workspace }),
+    [baseUrl, workspace],
+  );
+  const confirmEmail = useCallback(
+    async (token: string, password: string) =>
+      acceptSession(await confirmEmailVerification(baseUrl, token, password)),
+    [acceptSession, baseUrl],
+  );
+  const resendVerification = useCallback(
+    (email: string) => resendEmailVerification(baseUrl, email),
+    [baseUrl],
+  );
   const authenticate = useCallback(
-    async (mode: AuthMode, email: string, password: string) =>
-      acceptSession(await requestSession(baseUrl, mode, { email, password, workspace })),
-    [acceptSession, baseUrl, workspace],
+    async (mode: AuthMode, email: string, password: string) => {
+      if (mode === "register") await register(email, password);
+      else acceptSession(await requestSession(baseUrl, "login", { email, password, workspace }));
+    },
+    [acceptSession, baseUrl, workspace, register],
   );
 
   const authenticateWithGoogle = useCallback(
@@ -143,6 +162,9 @@ export function useAuthSessionController({
   const auth = useMemo<AuthContextValue>(
     () => ({
       session,
+      register,
+      confirmEmail,
+      resendVerification,
       authenticate,
       authenticateWithGoogle,
       completeAuthorization,
@@ -152,6 +174,9 @@ export function useAuthSessionController({
     }),
     [
       session,
+      register,
+      confirmEmail,
+      resendVerification,
       authenticate,
       authenticateWithGoogle,
       completeAuthorization,
