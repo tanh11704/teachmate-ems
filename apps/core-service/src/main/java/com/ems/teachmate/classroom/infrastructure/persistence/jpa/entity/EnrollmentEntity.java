@@ -12,8 +12,6 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.Generated;
-import org.hibernate.generator.EventType;
 
 @Entity
 @Table(name = "enrollments", schema = "classroom")
@@ -42,7 +40,6 @@ public class EnrollmentEntity {
   @Column(name = "status_changed_by")
   private UUID statusChangedBy;
 
-  @Generated(event = EventType.INSERT)
-  @Column(name = "joined_at", nullable = false, insertable = false, updatable = false)
+  @Column(name = "joined_at", nullable = false, updatable = false)
   private Instant joinedAt;
 }
