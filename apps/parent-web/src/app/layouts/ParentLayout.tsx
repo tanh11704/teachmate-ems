@@ -7,7 +7,7 @@ const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 export function ParentLayout() {
   return (
     <div className="bg-app text-ink min-h-screen">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-7">
+      <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-7">
         <a
           className="font-display text-ink flex items-center gap-3 rounded-lg text-xl font-semibold no-underline hover:opacity-80"
           href="/"
@@ -15,7 +15,7 @@ export function ParentLayout() {
           <span className="twin-signal" aria-hidden="true" /> ExamTwin{" "}
           <small className="text-muted font-medium">Family</small>
         </a>
-        <nav className="hidden items-center gap-2 sm:flex">
+        <nav className="flex flex-wrap items-center gap-2">
           <AccountAvatarButton baseUrl={apiBaseUrl} />
           <NavLink
             className={({ isActive }) =>
@@ -35,6 +35,12 @@ export function ParentLayout() {
                 )}
               </>
             )}
+          </NavLink>
+          <NavLink
+            className="action-link text-brand rounded-md px-3 py-2"
+            to="/guardian-links/accept"
+          >
+            Liên kết con
           </NavLink>
           {["Kết quả", "Lịch học", "Thông báo"].map((item) => (
             <span

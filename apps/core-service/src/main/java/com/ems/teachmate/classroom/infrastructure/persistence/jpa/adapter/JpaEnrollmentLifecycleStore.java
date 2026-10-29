@@ -35,6 +35,11 @@ class JpaEnrollmentLifecycleStore implements EnrollmentLifecycleStore {
   private final EnrollmentMapper mapper;
   private final JpaEnrollmentPeriods periods;
 
+  public Optional<UUID> currentStudentOfEnrollment(
+      TenantContext tenant, UUID classroomId, UUID enrollmentId) {
+    return enrollments.currentStudentOfEnrollment(tenant.tenantId(), classroomId, enrollmentId);
+  }
+
   public boolean hasCurrentEnrollment(UUID studentId, UUID classroomId) {
     return enrollments.hasCurrentEnrollment(studentId, classroomId);
   }

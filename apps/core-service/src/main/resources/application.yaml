@@ -93,6 +93,9 @@ teachmate:
       name: ${AUTH_REFRESH_COOKIE_NAME:teachmate_refresh}
       secure: ${AUTH_REFRESH_COOKIE_SECURE:true}
       same-site: ${AUTH_REFRESH_COOKIE_SAME_SITE:Strict}
+  guardian-links:
+    ttl: ${GUARDIAN_LINK_TTL:P7D}
+    accept-base-url: ${GUARDIAN_LINK_ACCEPT_BASE_URL:http://localhost:5175/guardian-links/accept}
   invitations:
     ttl: ${INVITATION_TTL:P7D}
     accept-base-url: ${INVITATION_ACCEPT_BASE_URL:http://localhost:5176/invitations/accept}

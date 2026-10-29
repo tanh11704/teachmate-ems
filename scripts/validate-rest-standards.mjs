@@ -27,6 +27,8 @@ const publicPaths = new Set([
   "GET /media/{mediaId}/content",
 ]);
 const idempotencyExceptions = new Set([
+  // Guardian revocation retains history; a repeated transition returns 409.
+  "POST /guardian-links/{linkId}/revoke",
   // Preview is read-only; join uses a unique student/class enrollment, without header-keyed replay.
   "POST /classrooms/join-preview",
   "POST /classrooms/join",

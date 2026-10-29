@@ -16,6 +16,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [System architecture](architecture/system-architecture.md)
 - [Data, event and API design](architecture/data-event-api.md)
 - [Architecture decision records](adr/)
+- [Guardian link access across workspaces](adr/0009-guardian-link-access.md)
 - [Enrollment access across workspaces](adr/0007-classroom-enrollment-access.md)
 - [Account anonymization strategy (proposed)](adr/0008-account-anonymization-strategy.md)
 
@@ -29,6 +30,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Tenant context and isolation](engineering/tenant-context-and-isolation.md)
 - [API protection controls](engineering/api-protection-controls.md)
 - [Organization profile](engineering/organization-profile.md)
+- [Guardian links](engineering/guardian-links.md)
 - [Organization member invitations](engineering/organization-member-invitations.md)
 - [Quản lý vai trò và trạng thái thành viên](engineering/organization-membership-management.md).
 - [Shared profile media](engineering/shared-profile-media.md)

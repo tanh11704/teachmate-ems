@@ -87,3 +87,65 @@ it("renders open and closed periods in Vietnam time and explains archived histor
     "Lớp đã lưu trữ — danh sách giữ nguyên lịch sử, không cấp quyền truy cập.",
   );
 });
+
+it.each([false, true])(
+  "shows school invite only with the effective workspace permission (%s)",
+  (allowed) => {
+    vi.mocked(useClassroomRoster).mockReturnValueOnce({
+      data: {
+        items: [
+          {
+            id: "active",
+            studentDisplayName: "Đang học",
+            studentEmail: null,
+            status: "ACTIVE",
+            joinedAt: "2026-10-28T00:00:00Z",
+          },
+          {
+            id: "removed",
+            studentDisplayName: "Đã gỡ",
+            studentEmail: null,
+            status: "REMOVED",
+            joinedAt: "2026-10-28T00:00:00Z",
+          },
+        ],
+        page: 0,
+        size: 20,
+        totalItems: 2,
+        totalPages: 1,
+        hasNext: false,
+      },
+      page: 0,
+      error: "",
+      loading: false,
+      refresh: vi.fn(),
+      nextPage: vi.fn(),
+      previousPage: vi.fn(),
+      remove: vi.fn(),
+      restore: vi.fn(),
+      removing: "",
+    });
+    const session: LoginSession = {
+      accessToken: "test",
+      expiresAt: "2099-01-01T00:00:00Z",
+      user: {
+        id: "owner",
+        email: "owner@example.test",
+        avatarUrl: "",
+        memberships: [
+          {
+            workspaceId: "school",
+            workspaceName: "School",
+            workspaceType: "ORGANIZATION",
+            roles: ["ORG_OWNER"],
+            permissions: allowed ? ["GUARDIAN_LINK_SCHOOL_INVITE"] : [],
+          },
+        ],
+      },
+    };
+    const html = renderToStaticMarkup(
+      <RosterContent session={session} tenantId="school" classroomId="class" />,
+    );
+    expect((html.match(/Mời phụ huynh/g) || []).length).toBe(allowed ? 1 : 0);
+  },
+);

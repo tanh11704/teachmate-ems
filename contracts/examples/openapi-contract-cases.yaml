@@ -1725,3 +1725,259 @@ cases:
         detail: Câu hỏi đã được phát hành. Vui lòng chuyển sang Lưu trữ thay vì xoá.
         code: QUESTION_ALREADY_PUBLISHED
         correlationId: contract-delete-published-question
+
+  - name: createStudentGuardianInvitation succeeds
+    operationId: createStudentGuardianInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/guardian/presentation/controller/GuardianLinkController.java
+      symbol: createStudentGuardianInvitation(
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          invitation:
+            id: 55555555-5555-4555-8555-555555555555
+            initiatorType: STUDENT
+            parentEmail: guardian@example.test
+            status: PENDING
+            expiresAt: 2026-11-05T01:00:00Z
+            createdAt: 2026-10-29T01:00:00Z
+            acceptedAt: null
+            revokedAt: null
+          emailDelivered: true
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-guardian
+    request:
+      mediaType: application/json
+      body:
+        parentEmail: guardian@example.test
+  - name: listStudentGuardianLinks succeeds
+    operationId: listStudentGuardianLinks
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/guardian/presentation/controller/GuardianLinkController.java
+      symbol: listStudentGuardianLinks(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          invitations:
+            - &a1
+              id: 55555555-5555-4555-8555-555555555555
+              initiatorType: STUDENT
+              parentEmail: guardian@example.test
+              status: PENDING
+              expiresAt: 2026-11-05T01:00:00Z
+              createdAt: 2026-10-29T01:00:00Z
+              acceptedAt: null
+              revokedAt: null
+          links: []
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-guardian
+  - name: revokeStudentGuardianInvitation succeeds
+    operationId: revokeStudentGuardianInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/guardian/presentation/controller/GuardianLinkController.java
+      symbol: revokeStudentGuardianInvitation(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 55555555-5555-4555-8555-555555555555
+          initiatorType: STUDENT
+          parentEmail: guardian@example.test
+          status: REVOKED
+          expiresAt: 2026-11-05T01:00:00Z
+          createdAt: 2026-10-29T01:00:00Z
+          acceptedAt: null
+          revokedAt: 2026-10-29T01:00:00Z
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-guardian
+  - name: createSchoolGuardianInvitation succeeds
+    operationId: createSchoolGuardianInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/guardian/presentation/controller/GuardianLinkController.java
+      symbol: createSchoolGuardianInvitation(
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          invitation:
+            id: 55555555-5555-4555-8555-555555555555
+            initiatorType: SCHOOL
+            parentEmail: guardian@example.test
+            status: PENDING
+            expiresAt: 2026-11-05T01:00:00Z
+            createdAt: 2026-10-29T01:00:00Z
+            acceptedAt: null
+            revokedAt: null
+          emailDelivered: true
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-guardian
+    request:
+      mediaType: application/json
+      body:
+        classroomId: 55555555-5555-4555-8555-555555555555
+        enrollmentId: 66666666-6666-4666-8666-666666666666
+        parentEmail: guardian@example.test
+  - name: listSchoolGuardianInvitations succeeds
+    operationId: listSchoolGuardianInvitations
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/guardian/presentation/controller/GuardianLinkController.java
+      symbol: listSchoolGuardianInvitations(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - *a1
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-guardian
+  - name: revokeSchoolGuardianInvitation succeeds
+    operationId: revokeSchoolGuardianInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/guardian/presentation/controller/GuardianLinkController.java
+      symbol: revokeSchoolGuardianInvitation(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 55555555-5555-4555-8555-555555555555
+          initiatorType: STUDENT
+          parentEmail: guardian@example.test
+          status: REVOKED
+          expiresAt: 2026-11-05T01:00:00Z
+          createdAt: 2026-10-29T01:00:00Z
+          acceptedAt: null
+          revokedAt: 2026-10-29T01:00:00Z
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-guardian
+  - name: acceptGuardianInvitation succeeds
+    operationId: acceptGuardianInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/guardian/presentation/controller/GuardianLinkController.java
+      symbol: acceptGuardianInvitation(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: &a2
+          linkId: 55555555-5555-4555-8555-555555555555
+          studentId: 66666666-6666-4666-8666-666666666666
+          studentDisplayName: Tên học sinh mẫu
+          linkedAt: 2026-10-29T01:00:00Z
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-guardian
+    request:
+      mediaType: application/json
+      body:
+        secret: "{{GUARDIAN_EMAIL_SECRET}}"
+  - name: listLinkedChildren succeeds
+    operationId: listLinkedChildren
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/guardian/presentation/controller/GuardianLinkController.java
+      symbol: listLinkedChildren(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - *a2
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-guardian
+  - name: getLinkedChild succeeds
+    operationId: getLinkedChild
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/guardian/presentation/controller/GuardianLinkController.java
+      symbol: getLinkedChild(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *a2
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-guardian
+  - name: listGuardianLinkHistory succeeds
+    operationId: listGuardianLinkHistory
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/guardian/presentation/controller/GuardianLinkController.java
+      symbol: listGuardianLinkHistory(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - &a3
+            linkId: 55555555-5555-4555-8555-555555555555
+            counterpartDisplayName: Tên học sinh mẫu
+            status: REVOKED
+            linkedAt: 2026-10-29T01:00:00Z
+            revokedAt: 2026-10-29T01:00:00Z
+            revokedByRole: PARENT
+            reason: Lý do mẫu
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-guardian
+  - name: revokeGuardianLink succeeds
+    operationId: revokeGuardianLink
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/guardian/presentation/controller/GuardianLinkController.java
+      symbol: revokeGuardianLink(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *a3
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-guardian
+    request:
+      mediaType: application/json
+      body:
+        reason: Lý do mẫu

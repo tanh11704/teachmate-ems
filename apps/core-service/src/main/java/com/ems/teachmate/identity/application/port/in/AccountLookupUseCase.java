@@ -1,0 +1,16 @@
+package com.ems.teachmate.identity.application.port.in;
+
+import java.util.*;
+
+public interface AccountLookupUseCase {
+  record AccountSummary(UUID id, String email, String displayName) {}
+
+  Optional<AccountSummary> activeAccount(UUID accountId);
+
+  Map<UUID, AccountSummary> activeAccounts(Collection<UUID> accountIds);
+
+  boolean hasActiveRoleAndPermission(
+      UUID accountId, UUID workspaceId, String role, String permission);
+
+  boolean isOrganizationWorkspace(UUID workspaceId);
+}

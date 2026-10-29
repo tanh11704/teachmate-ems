@@ -24,6 +24,18 @@ public interface JpaEnrollmentRepository extends JpaRepository<EnrollmentEntity,
       """)
   boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
 
+  @Query(
+      """
+      select e.studentId from EnrollmentEntity e
+      join ClassroomEntity c on c.workspaceId = e.workspaceId and c.id = e.classroomId
+      join EnrollmentPeriodEntity p on p.workspaceId = e.workspaceId and p.enrollmentId = e.id
+      where e.workspaceId = :workspaceId and c.id = :classroomId and e.id = :enrollmentId
+        and e.status = com.ems.teachmate.classroom.domain.model.EnrollmentStatus.ACTIVE
+        and c.status = com.ems.teachmate.classroom.domain.model.ClassroomStatus.ACTIVE
+        and p.endedAt is null
+      """)
+  Optional<UUID> currentStudentOfEnrollment(UUID workspaceId, UUID classroomId, UUID enrollmentId);
+
   Optional<EnrollmentEntity> findByWorkspaceIdAndClassroomIdAndStudentId(
       UUID workspaceId, UUID classroomId, UUID studentId);
 

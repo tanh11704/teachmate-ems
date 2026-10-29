@@ -90,6 +90,7 @@ export function Dialog({
   );
 }
 export function ConfirmDialog({
+  children,
   title,
   description,
   confirmLabel = "Xác nhận",
@@ -100,6 +101,7 @@ export function ConfirmDialog({
 }: {
   title: string;
   description: string;
+  children?: ReactNode;
   confirmLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -108,6 +110,7 @@ export function ConfirmDialog({
 }) {
   return (
     <Dialog title={title} description={description} onClose={onCancel} busy={busy}>
+      {children}
       <div className="mt-6 flex flex-wrap justify-end gap-3">
         <button
           type="button"

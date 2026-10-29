@@ -9,6 +9,8 @@ import com.ems.teachmate.classroom.infrastructure.persistence.jpa.entity.Enrollm
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.mapper.EnrollmentMapper;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository.JpaEnrollmentPeriodRepository;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository.JpaEnrollmentRepository;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 class JpaEnrollmentStore implements EnrollmentStore {
   private final JpaEnrollmentRepository enrollments;
+  private final Clock clock;
   private final EnrollmentMapper mapper;
   private final JpaEnrollmentPeriods periods;
   private final JpaEnrollmentPeriodRepository periodRepository;
@@ -63,6 +66,8 @@ class JpaEnrollmentStore implements EnrollmentStore {
     entity.setClassroomId(classroomId);
     entity.setStudentId(studentId);
     entity.setStatus(EnrollmentStatus.ACTIVE);
+    // Use the lifecycle clock for both endpoints of a period; database/VM clocks may differ.
+    entity.setJoinedAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
     EnrollmentEntity saved = enrollments.saveAndFlush(entity);
     periods.open(workspaceId, saved.getId(), saved.getJoinedAt(), studentId);
     return mapper.toDomain(saved);

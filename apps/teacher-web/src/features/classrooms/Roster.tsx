@@ -4,6 +4,7 @@ import { hasPermission } from "@teachmate/auth/react";
 import type { LoginSession } from "@teachmate/auth";
 import { ConfirmDialog } from "@teachmate/ui";
 import type { Classroom, ClassroomStudent } from "./api";
+import { SchoolGuardianInviteDialog } from "../guardian-links/SchoolGuardianInviteDialog";
 import { useClassroomRoster } from "./useClassroomRoster";
 type RosterProps = {
   session: LoginSession;
@@ -37,6 +38,8 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
   const [action, setAction] = useState<{ student: ClassroomStudent; restore: boolean } | null>(
     null,
   );
+  const [inviteStudent, setInviteStudent] = useState<ClassroomStudent | null>(null);
+  const canInvite = hasPermission(session, "GUARDIAN_LINK_SCHOOL_INVITE", tenantId);
   const canManage = hasPermission(session, "CLASSROOM_MANAGE", tenantId);
   const active = data?.items.filter((item) => item.status === "ACTIVE") ?? [];
   const inactive = data?.items.filter((item) => item.status !== "ACTIVE") ?? [];
@@ -99,6 +102,15 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
                   )}
                 </td>
                 <td className="block pt-3 empty:hidden sm:table-cell sm:px-3 sm:py-4">
+                  {canInvite && student.status === "ACTIVE" && (
+                    <button
+                      className="action-link text-brand mb-3 block"
+                      type="button"
+                      onClick={() => setInviteStudent(student)}
+                    >
+                      Mời phụ huynh
+                    </button>
+                  )}
                   {canManage &&
                     (student.status === "ACTIVE" ? (
                       <button
@@ -208,6 +220,17 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
         </nav>
       )}
       <AnimatePresence>
+        {inviteStudent && (
+          <SchoolGuardianInviteDialog
+            key={inviteStudent.id}
+            session={session}
+            tenantId={tenantId}
+            classroomId={classroomId}
+            enrollmentId={inviteStudent.id}
+            studentName={inviteStudent.studentDisplayName ?? null}
+            onClose={() => setInviteStudent(null)}
+          />
+        )}
         {action && (
           <ConfirmDialog
             title={action.restore ? "Khôi phục học sinh?" : "Gỡ học sinh khỏi lớp?"}

@@ -52,3 +52,13 @@ Chi tiết contract, migration, demo và nội dung cần ghi Jira: [Question me
 
 
 Bổ sung sau review TM-48 ngày 2026-10-19: bỏ AuthorizedAssessmentContext public; dùng out-port verifier với mặc định từ chối. Snapshot lưu qua document schemaVersion V1, hỗ trợ legacy backfill V0; API trả DTO riêng. Bảng question_deletions giữ actor/time/version/correlation và không cascade theo nội dung bị xoá. Đây là phần sửa triển khai theo review, không phải PO sign-off.
+
+
+## TM-35 — liên kết phụ huynh (29/10/2026)
+
+| Mã | Quyết định / đề xuất | Người quyết định | Trạng thái |
+| --- | --- | --- | --- |
+| TM35-EMAIL | Mã/link xác nhận chỉ gửi tới email phụ huynh, không trả cho người mời; SMTP bắt buộc để hoàn tất liên kết. Không coi email tài khoản tự khai là đã xác minh hộp thư. | Người yêu cầu, HUMAN DECISIONS 29/10/2026 | Đã chốt trong phạm vi TM-35 |
+| TM35-DEFAULTS | Học sinh hoặc ORG_OWNER/ORG_MANAGER ở ORGANIZATION khởi tạo; một trong hai bên parent/student được hủy; lý do tùy chọn ≤500 ký tự; TTL 7 ngày; chỉ tên học sinh/ngày liên kết; không thêm event. | Theo kế hoạch triển khai; PO + Legal xem xét | Đề xuất |
+
+D21 giữ nguyên **Đề xuất**. Cơ chế SMTP xác minh sở hữu hộp thư, chưa phải phê duyệt pháp lý về quan hệ người giám hộ. Phối hợp onboarding với TM-171; TM-102/TM-168 phải dùng gate theo request. Xem [guardian links](../engineering/guardian-links.md).

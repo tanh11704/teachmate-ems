@@ -11,6 +11,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface EnrollmentLifecycleStore {
+  java.util.Optional<UUID> currentStudentOfEnrollment(
+      TenantContext tenant, UUID classroomId, UUID enrollmentId);
+
   boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
 
   String currentCode(TenantContext tenant, UUID classroomId);

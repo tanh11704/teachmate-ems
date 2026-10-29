@@ -6,6 +6,9 @@ import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.UUID;
 
 public interface StudentEnrollmentUseCase {
+  java.util.Optional<UUID> currentStudentOfEnrollment(
+      TenantContext tenant, UUID classroomId, UUID enrollmentId);
+
   boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
 
   StudentEnrollmentPage mine(TenantContext tenant, int page, int size);

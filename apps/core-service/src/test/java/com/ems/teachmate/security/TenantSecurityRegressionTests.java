@@ -33,6 +33,44 @@ class TenantSecurityRegressionTests {
   @Autowired ObjectMapper json;
 
   @Autowired JdbcTemplate jdbc;
+  @Autowired com.ems.teachmate.guardian.application.port.in.GuardianAccessUseCase guardianAccess;
+
+  @Test
+  void linkedParentAccessIsRevokedImmediately() throws Exception {
+    Account student = register("LEARNING");
+    Account parent = register("PARENTING");
+    UUID invitation = UUID.randomUUID();
+    UUID link = UUID.randomUUID();
+    jdbc.update(
+        "insert into guardian.link_invitations(id,student_account_id,parent_email,initiator_type,initiated_by,source_workspace_id,token_hash,code_hash,status,expires_at,created_at,accepted_at,accepted_by) values (?,?,?,'STUDENT',?,?,?,?,'ACCEPTED',now()+interval '7 days',now(),now(),?)",
+        invitation,
+        student.accountId(),
+        parent.email(),
+        student.accountId(),
+        student.workspaceId(),
+        UUID.randomUUID().toString().replace("-", "").repeat(2),
+        UUID.randomUUID().toString().replace("-", "").repeat(2),
+        parent.accountId());
+    jdbc.update(
+        "insert into guardian.links(id,parent_account_id,student_account_id,invitation_id,status,linked_at) values (?,?,?,?,'ACTIVE',now())",
+        link,
+        parent.accountId(),
+        student.accountId(),
+        invitation);
+    com.ems.teachmate.tenancy.domain.TenantContext context =
+        new com.ems.teachmate.tenancy.domain.TenantContext(
+            parent.workspaceId(), parent.accountId(), "guardian-revocation-test");
+    assertThat(guardianAccess.canReadStudent(context, student.accountId())).isTrue();
+    assertThat(
+            post("/api/v1/guardian-links/" + link + "/revoke", "{}", parent, parent.workspaceId())
+                .statusCode())
+        .isEqualTo(200);
+    assertThat(guardianAccess.canReadStudent(context, student.accountId())).isFalse();
+    assertProblem(
+        get("/api/v1/guardian-links/children/" + student.accountId(), parent, parent.workspaceId()),
+        404,
+        "GUARDIAN_LINK_NOT_FOUND");
+  }
 
   private final HttpClient client = HttpClient.newHttpClient();
 
