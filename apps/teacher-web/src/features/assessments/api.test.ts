@@ -106,3 +106,37 @@ describe("assessment policy API", () => {
     );
   });
 });
+
+describe("assessment items API", () => {
+  it("loads and replaces an ordered list with tenant and version", async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ success: true, data: { items: [] } }), {
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const api = assessmentApi("https://api.example.test", session, "test-workspace");
+    await api.items("assessment-a");
+    const items = [
+      { questionId: "b", questionVersion: 2, points: 1.25 },
+      { questionId: "a", questionVersion: 1, points: 2 },
+    ];
+    await api.saveItems("assessment-a", 3, items);
+    expect(fetchMock.mock.calls[0]).toEqual([
+      "https://api.example.test/api/v1/assessments/assessment-a/items",
+      expect.objectContaining({
+        headers: expect.objectContaining({ "X-Tenant-Id": "test-workspace" }),
+      }),
+    ]);
+    expect(fetchMock.mock.calls[1]).toEqual([
+      "https://api.example.test/api/v1/assessments/assessment-a/items",
+      expect.objectContaining({
+        method: "PUT",
+        headers: expect.objectContaining({ "X-Tenant-Id": "test-workspace" }),
+        body: JSON.stringify({ expectedItemsVersion: 3, items }),
+      }),
+    ]);
+  });
+});

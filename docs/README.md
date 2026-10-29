@@ -36,6 +36,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Shared profile media](engineering/shared-profile-media.md)
 - [Question metadata](engineering/question-metadata.md)
 - [Assessment policies](engineering/assessment-policies.md)
+- [Soạn đề bằng chọn câu thủ công](engineering/assessment-composition.md)
 - [Curriculum knowledge graph](engineering/curriculum-knowledge-graph.md)
 
 ## Process

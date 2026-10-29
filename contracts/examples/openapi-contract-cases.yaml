@@ -1264,6 +1264,89 @@ cases:
           timestamp: 2026-10-17T01:00:00Z
           correlationId: contract-policy
 
+  - name: getAssessmentItems successful example
+    operationId: getAssessmentItems
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentItemsController.java
+      symbol: "@GetMapping"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data:
+          assessmentId: 11111111-1111-4111-8111-111111111111
+          itemsVersion: 1
+          itemCount: 1
+          totalPoints: 1.25
+          totalExpectedTimeSeconds: 60
+          items:
+            - position: 1
+              questionId: 33333333-3333-4333-8333-333333333333
+              questionVersion: 1
+              latestQuestionVersion: 1
+              points: 1.25
+              eligibility: ELIGIBLE
+              question:
+                content: Tính 1 + 1
+                type: SHORT_ANSWER
+                options: []
+                shortAnswerMaxLength: 4
+                subject: Toán
+                cognitiveLevel: NHAN_BIET
+                expectedTimeSeconds: 60
+                concepts: []
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-composition
+  - name: replaceAssessmentItems successful example
+    operationId: replaceAssessmentItems
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentItemsController.java
+      symbol: "@PutMapping"
+    request:
+      mediaType: application/json
+      body:
+        expectedItemsVersion: 0
+        items:
+          - questionId: 33333333-3333-4333-8333-333333333333
+            questionVersion: 1
+            points: 1.25
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data:
+          assessmentId: 11111111-1111-4111-8111-111111111111
+          itemsVersion: 1
+          itemCount: 1
+          totalPoints: 1.25
+          totalExpectedTimeSeconds: 60
+          items:
+            - position: 1
+              questionId: 33333333-3333-4333-8333-333333333333
+              questionVersion: 1
+              latestQuestionVersion: 1
+              points: 1.25
+              eligibility: ELIGIBLE
+              question:
+                content: Tính 1 + 1
+                type: SHORT_ANSWER
+                options: []
+                shortAnswerMaxLength: 4
+                subject: Toán
+                cognitiveLevel: NHAN_BIET
+                expectedTimeSeconds: 60
+                concepts: []
+        meta:
+          timestamp: 2026-10-29T01:00:00Z
+          correlationId: contract-composition
+
   - name: create curriculum subject successfully
     operationId: createCurriculumSubject
     implementation:

@@ -1,3 +1,4 @@
+import type { CognitiveLevel, QuestionType } from "../questions/api";
 import { requestApi } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
 
@@ -52,6 +53,14 @@ export function assessmentApi(baseUrl: string, session: LoginSession, workspaceI
     "Content-Type": "application/json",
   };
   return {
+    items: (id: string) =>
+      requestApi<AssessmentItems>(baseUrl, `/api/v1/assessments/${id}/items`, { headers }),
+    saveItems: (id: string, expectedItemsVersion: number, items: AssessmentItemInput[]) =>
+      requestApi<AssessmentItems>(baseUrl, `/api/v1/assessments/${id}/items`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ expectedItemsVersion, items }),
+      }),
     list: (cursor?: string) =>
       requestApi<AssessmentPage>(
         baseUrl,
@@ -86,3 +95,31 @@ export function fromVietnamTime(value: string): string {
 export function toVietnamTime(value: string): string {
   return new Date(new Date(value).getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 19);
 }
+
+export type AssessmentItemEligibility =
+  "ELIGIBLE" | "NOT_FOUND" | "NOT_READY" | "LICENSE_REQUIRED" | "VERSION_OUTDATED";
+export type AssessmentItemQuestion = {
+  content: string;
+  type: QuestionType;
+  options: { itemKey: "A" | "B" | "C" | "D"; content: string }[];
+  shortAnswerMaxLength: number | null;
+  subject: string;
+  cognitiveLevel: CognitiveLevel;
+  expectedTimeSeconds: number;
+  concepts: string[];
+};
+export type AssessmentItemInput = { questionId: string; questionVersion: number; points: number };
+export type AssessmentItem = AssessmentItemInput & {
+  position: number;
+  latestQuestionVersion: number;
+  eligibility: AssessmentItemEligibility;
+  question: AssessmentItemQuestion | null;
+};
+export type AssessmentItems = {
+  assessmentId: string;
+  itemsVersion: number;
+  itemCount: number;
+  totalPoints: number;
+  totalExpectedTimeSeconds: number;
+  items: AssessmentItem[];
+};

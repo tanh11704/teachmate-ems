@@ -16,6 +16,9 @@ import lombok.Setter;
 public class AssessmentEntity {
   @Id private UUID id;
 
+  @Column(name = "items_version", nullable = false)
+  private int itemsVersion;
+
   @Column(name = "workspace_id", nullable = false)
   private UUID workspaceId;
 

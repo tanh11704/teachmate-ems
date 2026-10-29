@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.23.0
+  version: 0.24.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -2591,6 +2591,67 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/items:
+    parameters:
+      - *assessmentCorrelation
+      - *assessmentTenant
+      - *assessmentIdParam
+    get:
+      operationId: getAssessmentItems
+      summary: Read the ordered draft items without answer keys
+      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW. Unreadable questions have null preview; item counts and points remain visible.
+      responses:
+        "200":
+          description: Danh sách câu hỏi hiện tại
+          headers: *assessmentHeaders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentItems"
+        "400": *assessmentProblem
+        "401": *assessmentProblem
+        "403": *assessmentProblem
+        "404": *assessmentProblem
+        "409": *assessmentProblem
+        "422": *assessmentProblem
+        default: *assessmentProblem
+    put:
+      operationId: replaceAssessmentItems
+      summary: Atomically replace the ordered draft items
+      description: Requires ASSESSMENT_MANAGE and CONTENT_READ. Maximum 200 items, one questionId per draft, exact READY revisions. Newly added references must be current. LICENSED and unreadable questions are rejected. Identical immediate replay returns 200 without incrementing itemsVersion; stale writes return 409. Eligibility and duplicate errors return 422 with indexed JSON Pointer fields.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceAssessmentItemsRequest"
+      responses:
+        "200":
+          description: Danh sách câu hỏi hiện tại
+          headers: *assessmentHeaders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentItems"
+        "400": *assessmentProblem
+        "401": *assessmentProblem
+        "403": *assessmentProblem
+        "404": *assessmentProblem
+        "409": *assessmentProblem
+        "422": *assessmentProblem
+        default: *assessmentProblem
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -2997,6 +3058,107 @@ components:
     AssessmentStatus:
       type: string
       enum: [DRAFT, PUBLISHED]
+    AssessmentItemRequest:
+      type: object
+      additionalProperties: false
+      required: [questionId, questionVersion, points]
+      properties:
+        questionId: { type: string, format: uuid }
+        questionVersion: { type: integer, minimum: 1 }
+        points: { type: number, exclusiveMinimum: 0, maximum: 100, multipleOf: 0.01 }
+    ReplaceAssessmentItemsRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedItemsVersion, items]
+      properties:
+        expectedItemsVersion: { type: integer, minimum: 0, maximum: 2147483647 }
+        items:
+          type: array
+          maxItems: 200
+          description: Array order is the saved position. Each questionId may occur at most once, across all versions.
+          items:
+            $ref: "#/components/schemas/AssessmentItemRequest"
+    AssessmentItems:
+      type: object
+      required:
+        [assessmentId, itemsVersion, itemCount, totalPoints, totalExpectedTimeSeconds, items]
+      properties:
+        assessmentId: { type: string, format: uuid }
+        itemsVersion: { type: integer, minimum: 0 }
+        itemCount: { type: integer, minimum: 0, maximum: 200 }
+        totalPoints: { type: number, minimum: 0, maximum: 20000 }
+        totalExpectedTimeSeconds: { type: integer, minimum: 0 }
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/AssessmentItem"
+    AssessmentItem:
+      type: object
+      required:
+        [
+          position,
+          questionId,
+          questionVersion,
+          latestQuestionVersion,
+          points,
+          eligibility,
+          question,
+        ]
+      properties:
+        position: { type: integer, minimum: 1, maximum: 200 }
+        questionId: { type: string, format: uuid }
+        questionVersion: { type: integer, minimum: 1 }
+        latestQuestionVersion:
+          type: integer
+          minimum: 0
+          description: Zero when the question is unavailable to this reader.
+        points: { type: number, exclusiveMinimum: 0, maximum: 100, multipleOf: 0.01 }
+        eligibility:
+          type: string
+          enum: [ELIGIBLE, NOT_FOUND, NOT_READY, LICENSE_REQUIRED, VERSION_OUTDATED]
+        question:
+          oneOf:
+            - $ref: "#/components/schemas/AssessmentItemQuestion"
+            - type: "null"
+    AssessmentItemQuestion:
+      type: object
+      additionalProperties: false
+      description: Student preview of an eligible revision. Never contains correct flags, shortAnswer or gradingGuide.
+      required:
+        [
+          content,
+          type,
+          options,
+          shortAnswerMaxLength,
+          subject,
+          cognitiveLevel,
+          expectedTimeSeconds,
+          concepts,
+        ]
+      properties:
+        content: { type: string }
+        type:
+          type: string
+          enum: [MULTIPLE_CHOICE, TRUE_FALSE, SHORT_ANSWER, ESSAY]
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [itemKey, content]
+            properties:
+              itemKey: { type: string, enum: [A, B, C, D] }
+              content: { type: string }
+        shortAnswerMaxLength: { type: [integer, "null"] }
+        subject: { type: string }
+        cognitiveLevel:
+          type: string
+          enum: [NHAN_BIET, THONG_HIEU, VAN_DUNG, VAN_DUNG_CAO]
+        expectedTimeSeconds: { type: integer, minimum: 0 }
+        concepts:
+          type: array
+          items: { type: string }
     AssessmentPolicy:
       type: object
       required:

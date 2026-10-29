@@ -1,6 +1,7 @@
 package com.ems.teachmate.assessment.presentation.exception;
 
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
+import com.ems.teachmate.assessment.presentation.controller.AssessmentItemsController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
@@ -14,7 +15,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
-@RestControllerAdvice(assignableTypes = AssessmentPolicyController.class)
+@RestControllerAdvice(
+    assignableTypes = {AssessmentPolicyController.class, AssessmentItemsController.class})
 class AssessmentPolicyExceptionHandler {
   @ExceptionHandler(AssessmentPolicyException.class)
   ResponseEntity<ProblemDetail> policy(
@@ -34,8 +36,16 @@ class AssessmentPolicyExceptionHandler {
         switch (exception.error()) {
           case ASSESSMENT_ACCESS_DENIED -> HttpStatus.FORBIDDEN;
           case ASSESSMENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
-          case INVALID_ASSESSMENT_POLICY -> HttpStatus.UNPROCESSABLE_CONTENT;
-          case POLICY_VERSION_CONFLICT,
+          case INVALID_ASSESSMENT_ITEMS,
+              ASSESSMENT_ITEM_DUPLICATE,
+              ASSESSMENT_ITEM_NOT_FOUND,
+              ASSESSMENT_ITEM_NOT_READY,
+              ASSESSMENT_ITEM_LICENSE_REQUIRED,
+              ASSESSMENT_ITEM_VERSION_OUTDATED,
+              INVALID_ASSESSMENT_POLICY ->
+              HttpStatus.UNPROCESSABLE_CONTENT;
+          case ASSESSMENT_ITEMS_VERSION_CONFLICT,
+              POLICY_VERSION_CONFLICT,
               ASSESSMENT_NOT_EDITABLE,
               ASSESSMENT_WINDOW_CLOSED,
               ATTEMPT_LIMIT_EXCEEDED,
@@ -46,7 +56,14 @@ class AssessmentPolicyExceptionHandler {
         };
     String message = AssessmentPolicyMessages.of(exception);
     ProblemDetail detail = problem(status, exception.code(), message, response);
-    if (field != null) detail.setProperty("errors", List.of(violation(field, message)));
+    if (field != null)
+      detail.setProperty(
+          "errors",
+          List.of(
+              violation(
+                  field,
+                  message,
+                  exception.code().contains("ITEM") ? exception.code() : "INVALID_VALUE")));
     return ResponseEntity.status(status).body(detail);
   }
 
@@ -101,8 +118,17 @@ class AssessmentPolicyExceptionHandler {
   }
 
   private Map<String, String> violation(String field, String message) {
+    return violation(field, message, "INVALID_VALUE");
+  }
+
+  private Map<String, String> violation(String field, String message, String code) {
     return Map.of(
-        "field", "/" + field.replace('.', '/'), "code", "INVALID_VALUE", "message", message);
+        "field",
+        "/" + field.replace("[", "/").replace("]", "").replace('.', '/'),
+        "code",
+        code,
+        "message",
+        message);
   }
 
   private ProblemDetail problem(
