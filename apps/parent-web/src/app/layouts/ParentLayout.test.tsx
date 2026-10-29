@@ -12,4 +12,7 @@ it("renders parent navigation", () => {
 
   expect(html).toContain("Family");
   expect(html).toContain("Lịch học");
+  expect(html).toContain("Liên kết con");
+  expect(html).toContain("Đăng xuất");
+  expect(html).not.toContain("hidden items-center");
 });

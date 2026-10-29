@@ -10,6 +10,7 @@ import { useEffect } from "react";
 import { pendingJoinCodeKey } from "../../features/classrooms/invitation";
 import { motion } from "framer-motion";
 import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
+import { GuardianLinks } from "../../features/guardian-links/GuardianLinks";
 import { StudentClassrooms } from "../../features/classrooms/StudentClassrooms";
 import { StudentLayout } from "../layouts/StudentLayout";
 
@@ -22,6 +23,9 @@ function Dashboard() {
     >
       <Link className="text-brand mb-5 block font-semibold" to="/classrooms">
         Tham gia lớp học →
+      </Link>
+      <Link className="action-link text-brand mb-5 block" to="/guardians">
+        Liên kết phụ huynh →
       </Link>
       <span className="text-growth font-semibold">Chào buổi sáng</span>
       <h1 className="my-4 text-4xl font-black leading-none md:text-7xl">
@@ -59,6 +63,7 @@ export function AppRouter() {
           <Route path="/auth/callback" element={<StudentAuthorizationCallback />} />
           <Route element={<ProtectedLayout />}>
             <Route index element={<Dashboard />} />
+            <Route path="guardians" element={<GuardianLinks />} />
             <Route path="classrooms" element={<StudentClassrooms />} />
           </Route>
         </Routes>

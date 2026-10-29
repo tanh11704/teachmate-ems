@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.20.1
+  version: 0.21.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -2063,6 +2063,391 @@ paths:
         "409": *assessmentProblem
         "422": *assessmentProblem
         default: *assessmentProblem
+  /guardian-links/student/invitations:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    post:
+      operationId: createStudentGuardianInvitation
+      summary: create Student Guardian Invitation
+      description: Account-scoped guardian access. Current role, permission and active accounts are
+        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
+        rolls back creation.
+      responses:
+        "201":
+          $ref: "#/components/responses/IssuedGuardianInvitation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStudentGuardianInvitationRequest"
+  /guardian-links/student:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listStudentGuardianLinks
+      summary: list Student Guardian Links
+      description: Account-scoped guardian access. Current role, permission and active accounts are
+        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
+        rolls back creation.
+      responses:
+        "200":
+          $ref: "#/components/responses/StudentGuardianLinks"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /guardian-links/student/invitations/{invitationId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: invitationId
+        in: path
+        required: true
+        schema: &a1
+          type: string
+          format: uuid
+    delete:
+      operationId: revokeStudentGuardianInvitation
+      summary: revoke Student Guardian Invitation
+      description: Account-scoped guardian access. Current role, permission and active accounts are
+        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
+        rolls back creation.
+      responses:
+        "200":
+          $ref: "#/components/responses/GuardianInvitation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /guardian-links/school/invitations:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    post:
+      operationId: createSchoolGuardianInvitation
+      summary: create School Guardian Invitation
+      description: Account-scoped guardian access. Current role, permission and active accounts are
+        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
+        rolls back creation.
+      responses:
+        "201":
+          $ref: "#/components/responses/IssuedGuardianInvitation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSchoolGuardianInvitationRequest"
+    get:
+      operationId: listSchoolGuardianInvitations
+      summary: list School Guardian Invitations
+      description: Account-scoped guardian access. Current role, permission and active accounts are
+        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
+        rolls back creation.
+      responses:
+        "200":
+          $ref: "#/components/responses/GuardianInvitationList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /guardian-links/school/invitations/{invitationId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: invitationId
+        in: path
+        required: true
+        schema: *a1
+    delete:
+      operationId: revokeSchoolGuardianInvitation
+      summary: revoke School Guardian Invitation
+      description: Account-scoped guardian access. Current role, permission and active accounts are
+        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
+        rolls back creation.
+      responses:
+        "200":
+          $ref: "#/components/responses/GuardianInvitation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /guardian-links/accept:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    post:
+      operationId: acceptGuardianInvitation
+      summary: accept Guardian Invitation
+      description: Account-scoped guardian access. Current role, permission and active accounts are
+        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
+        rolls back creation.
+      responses:
+        "200":
+          $ref: "#/components/responses/LinkedChild"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptGuardianInvitationRequest"
+  /guardian-links/children:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listLinkedChildren
+      summary: list Linked Children
+      description: Account-scoped guardian access. Current role, permission and active accounts are
+        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
+        rolls back creation.
+      responses:
+        "200":
+          $ref: "#/components/responses/LinkedChildList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /guardian-links/children/{studentId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: studentId
+        in: path
+        required: true
+        schema: *a1
+    get:
+      operationId: getLinkedChild
+      summary: get Linked Child
+      description: Account-scoped guardian access. Current role, permission and active accounts are
+        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
+        rolls back creation.
+      responses:
+        "200":
+          $ref: "#/components/responses/LinkedChild"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /guardian-links/parent/history:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listGuardianLinkHistory
+      summary: list Guardian Link History
+      description: Account-scoped guardian access. Current role, permission and active accounts are
+        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
+        rolls back creation.
+      responses:
+        "200":
+          $ref: "#/components/responses/GuardianLinkHistoryList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /guardian-links/{linkId}/revoke:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: linkId
+        in: path
+        required: true
+        schema: *a1
+    post:
+      operationId: revokeGuardianLink
+      summary: revoke Guardian Link
+      description: Account-scoped guardian access. Current role, permission and active accounts are
+        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
+        rolls back creation.
+      responses:
+        "200":
+          $ref: "#/components/responses/GuardianLinkHistoryItem"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevokeGuardianLinkRequest"
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -2117,6 +2502,177 @@ components:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    GuardianInvitation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - initiatorType
+        - parentEmail
+        - status
+        - expiresAt
+        - createdAt
+      properties:
+        id: &a2
+          type: string
+          format: uuid
+        initiatorType:
+          type: string
+          enum:
+            - STUDENT
+            - SCHOOL
+        parentEmail:
+          type: string
+          format: email
+          maxLength: 254
+        status:
+          type: string
+          enum:
+            - PENDING
+            - ACCEPTED
+            - REVOKED
+            - EXPIRED
+        expiresAt: &a1
+          type: string
+          format: date-time
+        createdAt: *a1
+        acceptedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        revokedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+    IssuedGuardianInvitation:
+      type: object
+      additionalProperties: false
+      required:
+        - invitation
+        - emailDelivered
+      properties:
+        invitation:
+          $ref: "#/components/schemas/GuardianInvitation"
+        emailDelivered:
+          type: boolean
+          const: true
+    LinkedChild:
+      type: object
+      additionalProperties: false
+      required:
+        - linkId
+        - studentId
+        - studentDisplayName
+        - linkedAt
+      properties:
+        linkId: *a2
+        studentId: *a2
+        studentDisplayName: &a3
+          type: &a4
+            - string
+            - "null"
+        linkedAt: *a1
+    GuardianLinkHistoryItem:
+      type: object
+      additionalProperties: false
+      required:
+        - linkId
+        - counterpartDisplayName
+        - status
+        - linkedAt
+        - revokedAt
+        - revokedByRole
+        - reason
+      properties:
+        linkId: *a2
+        counterpartDisplayName: *a3
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - REVOKED
+        linkedAt: *a1
+        revokedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        revokedByRole:
+          type:
+            - string
+            - "null"
+          enum:
+            - PARENT
+            - STUDENT
+            - null
+        reason:
+          type: *a4
+          maxLength: 500
+    StudentGuardianLinks:
+      type: object
+      additionalProperties: false
+      required:
+        - invitations
+        - links
+      properties:
+        invitations:
+          type: array
+          items:
+            $ref: "#/components/schemas/GuardianInvitation"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/GuardianLinkHistoryItem"
+    CreateStudentGuardianInvitationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - parentEmail
+      properties:
+        parentEmail:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+    CreateSchoolGuardianInvitationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - classroomId
+        - enrollmentId
+        - parentEmail
+      properties:
+        classroomId: *a2
+        enrollmentId: *a2
+        parentEmail:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+    AcceptGuardianInvitationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - secret
+      properties:
+        secret:
+          type: string
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+          description: Single-use secret delivered only to the invited parent mailbox.
+    RevokeGuardianLinkRequest:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        reason:
+          type:
+            - string
+            - "null"
+          maxLength: 500
     ChangeMemberRoleRequest:
       type: object
       additionalProperties: false
@@ -3375,6 +3931,124 @@ components:
           pattern: \S
           description: Nonblank self-declared name; surrounding whitespace is trimmed.
   responses:
+    IssuedGuardianInvitation:
+      description: Guardian response. Invitation secrets are never returned to the inviter.
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/IssuedGuardianInvitation"
+    StudentGuardianLinks:
+      description: Guardian response. Invitation secrets are never returned to the inviter.
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/StudentGuardianLinks"
+    GuardianInvitation:
+      description: Guardian response. Invitation secrets are never returned to the inviter.
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/GuardianInvitation"
+    GuardianInvitationList:
+      description: Guardian response. Invitation secrets are never returned to the inviter.
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GuardianInvitation"
+    LinkedChild:
+      description: Guardian response. Invitation secrets are never returned to the inviter.
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/LinkedChild"
+    LinkedChildList:
+      description: Guardian response. Invitation secrets are never returned to the inviter.
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LinkedChild"
+    GuardianLinkHistoryList:
+      description: Guardian response. Invitation secrets are never returned to the inviter.
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GuardianLinkHistoryItem"
+    GuardianLinkHistoryItem:
+      description: Guardian response. Invitation secrets are never returned to the inviter.
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/GuardianLinkHistoryItem"
     Member:
       description: Organization membership management result.
       headers:
