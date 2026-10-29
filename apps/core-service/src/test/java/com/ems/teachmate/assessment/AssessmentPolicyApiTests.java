@@ -16,6 +16,7 @@ import java.net.http.*;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -245,7 +246,8 @@ class AssessmentPolicyApiTests {
         .isEqualTo(403);
   }
 
-  @Test
+  // Exercise different speculative-insert interleavings across both unique indexes.
+  @RepeatedTest(10)
   void concurrentCreatesOfOneIdReplayOrConflictWithoutAborting() throws Exception {
     Session teacher = register("TEACHING");
     String same = "/api/v1/assessments/" + UUID.randomUUID();
@@ -260,7 +262,8 @@ class AssessmentPolicyApiTests {
             sendTogether(
                 differentType, body(0, POLICY), body(0, POLICY).replace("QUIZ", "MOCK"), teacher))
         .containsExactlyInAnyOrder(201, 409);
-    assertThat(count(same.substring(same.lastIndexOf('/') + 1))).isEqualTo(1);
+    for (String path : List.of(same, different, differentType))
+      assertThat(count(path.substring(path.lastIndexOf('/') + 1))).isEqualTo(1);
   }
 
   @Test
