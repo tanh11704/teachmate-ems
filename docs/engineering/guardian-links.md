@@ -4,7 +4,7 @@ Học sinh mời trong `/guardians`; ORG_OWNER/ORG_MANAGER mời học sinh đan
 
 ## Xác thực qua hộp thư
 
-Theo quyết định của người yêu cầu ngày 29/10/2026, **mã và link chỉ gửi tới email phụ huynh qua SMTP**, không trả cho học sinh/nhà trường, không ghi log hoặc event. Việc so khớp email tự khai trong identity chưa đủ để xác minh sở hữu hộp thư. `IssuedGuardianInvitation` chỉ chứa `invitation` và `emailDelivered: true`; không có `code` hoặc `acceptUrl`. SMTP tắt hoặc gửi lỗi trả `503 GUARDIAN_MAIL_UNAVAILABLE` và rollback lời mời cùng việc thu hồi pending cũ. Không có đường bỏ qua SMTP trong production. Email không được tự coi là bằng chứng pháp lý về quan hệ người giám hộ.
+Theo quyết định của người yêu cầu ngày 29/10/2026, **mã và link chỉ gửi tới email phụ huynh qua SMTP**, không trả cho học sinh/nhà trường, không ghi log hoặc event. Luồng đăng ký mới đã xác minh email theo TM-170; một số tài khoản legacy vẫn chưa xác minh. TM-35 tiếp tục yêu cầu mã riêng gửi tới hộp thư cho từng liên kết theo quyết định đã chốt. `IssuedGuardianInvitation` chỉ chứa `invitation` và `emailDelivered: true`; không có `code` hoặc `acceptUrl`. SMTP tắt hoặc gửi lỗi trả `503 GUARDIAN_MAIL_UNAVAILABLE` và rollback lời mời cùng việc thu hồi pending cũ. Không có đường bỏ qua SMTP trong production. Email không được tự coi là bằng chứng pháp lý về quan hệ người giám hộ.
 
 Phụ huynh phải giữ bí mật email/mã, chỉ xác nhận nếu là con mình. Token trong URL được đọc vào memory rồi xóa khỏi thanh địa chỉ bằng `history.replaceState`; không tự gọi URL do người dùng dán. Không lưu token/mã trong localStorage hoặc sessionStorage. Nếu chưa đăng nhập, đăng nhập rồi mở lại email hoặc nhập mã. Đây là điều chỉnh có chủ đích so với kế hoạch giữ token qua callback để tuân thủ quy tắc không lưu bí mật trong browser storage.
 
@@ -44,13 +44,17 @@ SMTP là external side effect trong transaction: mail có thể được phát n
 - `GUARDIAN_LINK_ACCEPT_BASE_URL=http://localhost:5175/guardian-links/accept` (production dùng HTTPS)
 - `INVITATION_MAIL_ENABLED=true`, `INVITATION_MAIL_FROM` và `SMTP_*` dùng chung cấu hình mail hiện có.
 
-Migration mới `V202610280001__create_guardian_links.sql` tạo schema guardian, link_invitations, links, request_receipts và hai permission. STUDENT được mời, ORG_OWNER/ORG_MANAGER được school invite; SYSTEM_ADMIN được cấp hai permission tường minh nhưng service vẫn yêu cầu role nghiệp vụ phù hợp. PARENT dùng CHILD_PROGRESS_READ hiện có. Không đổi migration đã áp dụng.
+Migration mới `V202610290002__create_guardian_links.sql` tạo schema guardian, link_invitations, links, request_receipts và hai permission. STUDENT được mời, ORG_OWNER/ORG_MANAGER được school invite; SYSTEM_ADMIN được cấp hai permission tường minh nhưng service vẫn yêu cầu role nghiệp vụ phù hợp. PARENT dùng CHILD_PROGRESS_READ hiện có. Không đổi migration đã áp dụng.
 
 ## Hợp đồng cho TM-102 / TM-168
 
 `GuardianAccessUseCase.canReadStudent(TenantContext parentTenant, UUID studentId)` là public application port. Mỗi request đọc dữ liệu con, kể cả điểm, phải gọi gate này: tài khoản parent ACTIVE, PARENT membership active, CHILD_PROGRESS_READ hiện hành, link ACTIVE, tài khoản student ACTIVE. Không cache quyền trong JWT hoặc lấy workspace lớp làm quyền đại diện phụ huynh. Gate trả false khi thiếu bất kỳ điều kiện nào; API dữ liệu con phải che resource bằng 404. Backend hiện chưa có API điểm; test chứng minh gate và child lookup, không tuyên bố đã tích hợp module điểm.
 
 Không gọi identity/classroom out-port nội bộ: guardian dùng AccountLookupUseCase và StudentEnrollmentUseCase.currentStudentOfEnrollment (query có workspace predicate, lớp/enrollment ACTIVE và open period).
+
+## Tích hợp develop và API version
+
+API version là `0.21.0`, kế tiếp `0.20.1` trên develop. Migration guardian dùng version `202610290002`, sau migration email verification `202610290001` và tránh trùng `202610280001` đã được assessment dùng. Test fixture đăng ký qua `TestAccounts.registerVerified`, hoàn tất cả bước xác minh email mới; không bỏ qua xác minh hay lấy session trực tiếp từ register.
 
 ## Đồng bộ clock cho ghi danh
 

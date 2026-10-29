@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.*;
 import com.ems.teachmate.TestcontainersConfiguration;
 import com.ems.teachmate.guardian.application.port.in.GuardianAccessUseCase;
 import com.ems.teachmate.guardian.application.port.out.GuardianInvitationMailer;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.net.URI;
 import java.net.http.*;
@@ -30,6 +32,7 @@ class GuardianLinkIntegrationTests {
   @Autowired JdbcTemplate jdbc;
   @Autowired GuardianAccessUseCase access;
   @Autowired TestMailbox mailbox;
+  @Autowired RecordingAccountMailer accountMail;
   private final HttpClient client = HttpClient.newHttpClient();
   private static final String BASE = "/api/v1/guardian-links";
 
@@ -486,13 +489,8 @@ class GuardianLinkIntegrationTests {
     String email = "guardian-" + UUID.randomUUID() + "@example.test";
     return account(
         data(
-            request(
-                "POST",
-                "/api/v1/auth/register",
-                Map.of("email", email, "password", password(email), "intent", intent),
-                null,
-                null,
-                UUID.randomUUID().toString())),
+            TestAccounts.registerVerified(
+                client, port, accountMail, email, password(email), intent)),
         null);
   }
 
