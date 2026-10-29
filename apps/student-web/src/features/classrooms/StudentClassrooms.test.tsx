@@ -12,7 +12,18 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
   session: null as LoginSession | null,
 }));
-vi.mock("./api", () => ({ previewClassroom: mocks.preview, joinClassroom: mocks.join }));
+vi.mock("./api", () => ({
+  previewClassroom: mocks.preview,
+  joinClassroom: mocks.join,
+  myInvitations: vi.fn().mockResolvedValue({
+    items: [],
+    page: 0,
+    size: 20,
+    totalItems: 0,
+    totalPages: 0,
+    hasNext: false,
+  }),
+}));
 vi.mock("@teachmate/auth", async (original) => ({
   ...(await original<typeof import("@teachmate/auth")>()),
   updateAccountDisplayName: mocks.name,

@@ -50,7 +50,7 @@ events:
         role: TEACHER
   classroom.enrollment.created:
     producer:
-      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/application/service/EnrollmentService.java
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/application/service/EnrollmentCreatedEvents.java
       symbol: '"classroom.enrollment.created"'
     consumers:
       - path: apps/core-service/src/main/java/com/ems/teachmate/events/infrastructure/outbox/OutboxDomainEventPublisher.java

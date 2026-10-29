@@ -30,6 +30,11 @@ const idempotencyExceptions = new Set([
   // Guardian revocation retains history; a repeated transition returns 409.
   "POST /guardian-links/{linkId}/revoke",
   // Preview is read-only; join uses a unique student/class enrollment, without header-keyed replay.
+  // CSV preview is read-only; import and acceptance deduplicate under the class lock.
+  // Reissuing an expired invitation intentionally creates a new validity period.
+  "POST /classrooms/{classroomId}/roster-imports/preview",
+  "POST /classrooms/{classroomId}/roster-imports",
+  "POST /classrooms/my-invitations/{invitationId}/accept",
   "POST /classrooms/join-preview",
   "POST /classrooms/join",
   // Controls are state-idempotent. Rotation intentionally issues a new code on every call.

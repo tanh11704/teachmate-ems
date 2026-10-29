@@ -13,6 +13,9 @@ public interface EnrollmentStore {
 
   Map<UUID, List<EnrollmentPeriod>> periods(UUID workspaceId, List<UUID> enrollmentIds);
 
+  Map<UUID, Enrollment> findByStudents(
+      UUID workspaceId, UUID classroomId, java.util.Collection<UUID> studentIds);
+
   long count(UUID workspaceId, UUID classroomId);
 
   Enrollment create(UUID workspaceId, UUID classroomId, UUID studentId);

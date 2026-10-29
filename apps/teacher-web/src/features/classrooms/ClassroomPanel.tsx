@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import type { LoginSession } from "@teachmate/auth";
 import { ActiveIndicator, Dialog, panelTransition } from "@teachmate/ui";
 import type { Classroom } from "./api";
+import { RosterImport } from "./RosterImport";
 import { ControlsForm } from "./JoinControls";
 import { RosterContent } from "./Roster";
 import { ClassroomShare, EnrollmentCount } from "./ClassroomShare";
@@ -31,13 +32,24 @@ export function ClassroomPanel({
   onArchive: () => void;
   onChanged: () => void;
 }) {
-  const [tab, setTab] = useState<"students" | "join">("students");
+  const [tab, setTab] = useState<"students" | "join" | "import">("students");
+  const tabs: Array<["students" | "join" | "import", string]> = [
+    ["students", "Học sinh"],
+    ["join", "Tham gia lớp"],
+  ];
+  if (canManage && classroom.status === "ACTIVE") tabs.push(["import", "Nhập danh sách"]);
+  const selected = tabs.some(([value]) => value === tab) ? tab : "students";
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
-    setTab(next === 0 ? "students" : "join");
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? tabs.length - 1
+          : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    setTab(tabs[next][0]);
     buttons.current[next]?.focus();
   }
   return (
@@ -82,14 +94,9 @@ export function ClassroomPanel({
       <div
         role="tablist"
         aria-label="Chi tiết lớp"
-        className="border-line mt-5 flex gap-2 border-b pb-3"
+        className="border-line mt-5 flex flex-wrap gap-2 border-b pb-3"
       >
-        {(
-          [
-            ["students", "Học sinh"],
-            ["join", "Tham gia lớp"],
-          ] as const
-        ).map(([value, label], index) => (
+        {tabs.map(([value, label], index) => (
           <button
             key={value}
             ref={(node) => {
@@ -98,14 +105,14 @@ export function ClassroomPanel({
             role="tab"
             id={`classroom-tab-${value}`}
             aria-controls={`classroom-panel-${value}`}
-            aria-selected={tab === value}
-            tabIndex={tab === value ? 0 : -1}
+            aria-selected={selected === value}
+            tabIndex={selected === value ? 0 : -1}
             onKeyDown={(event) => navigate(event, index)}
             type="button"
             onClick={() => setTab(value)}
-            className={`relative isolate rounded-md px-4 py-2 font-semibold ${tab === value ? "text-brand" : "text-muted hover:bg-app hover:text-ink"}`}
+            className={`relative isolate rounded-md px-4 py-2 font-semibold ${selected === value ? "text-brand" : "text-muted hover:bg-app hover:text-ink"}`}
           >
-            {tab === value && <ActiveIndicator layoutId={`classroom-${classroom.id}-tab`} />}
+            {selected === value && <ActiveIndicator layoutId={`classroom-${classroom.id}-tab`} />}
             {label}
           </button>
         ))}
@@ -114,10 +121,10 @@ export function ClassroomPanel({
         role="tabpanel"
         id="classroom-panel-students"
         aria-labelledby="classroom-tab-students"
-        hidden={tab !== "students"}
+        hidden={selected !== "students"}
         className="pt-4"
       >
-        {tab === "students" && (
+        {selected === "students" && (
           <TabContent>
             <RosterContent
               session={session}
@@ -133,10 +140,10 @@ export function ClassroomPanel({
         role="tabpanel"
         id="classroom-panel-join"
         aria-labelledby="classroom-tab-join"
-        hidden={tab !== "join"}
+        hidden={selected !== "join"}
         className="pt-4"
       >
-        {tab === "join" && (
+        {selected === "join" && (
           <TabContent>
             <ClassroomShare classroom={classroom} />
             {canManage && classroom.status === "ACTIVE" ? (
@@ -157,6 +164,24 @@ export function ClassroomPanel({
           </TabContent>
         )}
       </div>
+      {canManage && classroom.status === "ACTIVE" && (
+        <div
+          role="tabpanel"
+          id="classroom-panel-import"
+          aria-labelledby="classroom-tab-import"
+          hidden={selected !== "import"}
+          className="pt-4"
+        >
+          {selected === "import" && (
+            <RosterImport
+              session={session}
+              tenantId={tenantId}
+              classroomId={classroom.id}
+              onChanged={onChanged}
+            />
+          )}
+        </div>
+      )}
     </Dialog>
   );
 }

@@ -239,3 +239,82 @@ export function getClassroom(
     headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
   });
 }
+
+export type RosterImportPreviewRow = {
+  rowNumber: number;
+  email: string | null;
+  maskedEmail: string | null;
+  studentDisplayName: string | null;
+  outcome: "INVITE" | "SKIP" | "FAIL";
+  reasonCode: string;
+  reason: string;
+};
+export type RosterImportPreview = {
+  fileName: string;
+  headers: string[];
+  emailColumn: string;
+  totalRows: number;
+  rows: RosterImportPreviewRow[];
+  summary: { create: number; skip: number; fail: number };
+};
+export type RosterImportReportRow = {
+  rowNumber: number;
+  maskedEmail: string | null;
+  outcome: "INVITED" | "SKIPPED" | "FAILED";
+  reasonCode: string;
+  reason: string;
+  invitationId?: string | null;
+  expiresAt?: string | null;
+};
+export type RosterImportReport = {
+  created: number;
+  skipped: number;
+  failed: number;
+  rows: RosterImportReportRow[];
+};
+export function previewRosterImport(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  file: File,
+  emailColumn?: string,
+  signal?: AbortSignal,
+) {
+  const body = new FormData();
+  body.append("file", file);
+  if (emailColumn !== undefined) body.append("emailColumn", emailColumn);
+  return requestApi<RosterImportPreview>(
+    baseUrl,
+    `/api/v1/classrooms/${classroomId}/roster-imports/preview`,
+    {
+      method: "POST",
+      body,
+      signal,
+      headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+    },
+  );
+}
+export function importRoster(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  rows: Array<{ rowNumber: number; email: string }>,
+  signal?: AbortSignal,
+) {
+  return requestApi<RosterImportReport>(
+    baseUrl,
+    `/api/v1/classrooms/${classroomId}/roster-imports`,
+    {
+      method: "POST",
+      body: JSON.stringify({ rows }),
+      signal,
+      headers: {
+        Authorization: `Bearer ${session.accessToken}`,
+        "X-Tenant-Id": tenantId,
+        "Content-Type": "application/json",
+      },
+    },
+  );
+}

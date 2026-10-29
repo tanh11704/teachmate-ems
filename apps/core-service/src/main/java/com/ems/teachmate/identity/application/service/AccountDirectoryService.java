@@ -45,6 +45,38 @@ public class AccountDirectoryService implements AccountDirectoryUseCase {
                         includeEmail ? account.email() : null)));
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public Map<String, StudentCandidate> studentsByEmails(
+      TenantContext tenant, Collection<String> normalizedEmails) {
+    if (normalizedEmails.isEmpty()
+        || !permissions.hasEffectivePermission(
+            tenant.accountId(), tenant.tenantId(), "CLASSROOM_READ")
+        || memberships.findActiveByAccountId(tenant.accountId()).stream()
+            .noneMatch(m -> m.workspaceId().equals(tenant.tenantId()))) return Map.of();
+    boolean includeEmail =
+        permissions.hasEffectivePermission(
+            tenant.accountId(), tenant.tenantId(), "CLASSROOM_ROSTER_EMAIL_READ");
+    java.util.List<Account> matched = accounts.findAllByEmailIn(normalizedEmails);
+    java.util.List<UUID> ids = matched.stream().map(Account::id).toList();
+    java.util.Set<UUID> eligible = memberships.eligibleClassroomStudents(ids);
+    java.util.Set<UUID> suspended = memberships.suspendedAccounts(tenant.tenantId(), ids);
+    return matched.stream()
+        .collect(
+            Collectors.toMap(
+                Account::email,
+                account ->
+                    new StudentCandidate(
+                        account.id(),
+                        account.displayName(),
+                        maskEmail(account.email()),
+                        includeEmail ? account.email() : null,
+                        account.status()
+                                == com.ems.teachmate.identity.domain.model.AccountStatus.ACTIVE
+                            && eligible.contains(account.id()),
+                        suspended.contains(account.id()))));
+  }
+
   private static String maskEmail(String email) {
     if (email == null) return null;
     int separator = email.lastIndexOf('@');

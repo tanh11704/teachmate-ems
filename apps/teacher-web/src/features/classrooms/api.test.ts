@@ -215,3 +215,48 @@ it("sends academicYear on create and metadata replacement", async () => {
   expect(JSON.parse(fetchMock.mock.calls[0][1].body).academicYear).toBe("2026-2027");
   expect(JSON.parse(fetchMock.mock.calls[1][1].body).academicYear).toBeNull();
 });
+
+it("uploads a CSV as FormData without Content-Type and commits only JSON row inputs", async () => {
+  const api = await import("./api");
+  const fetchMock = vi.fn().mockImplementation(() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ success: true, data: {} }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const file = new File(["email\nstudent@example.test"], "roster.csv", { type: "text/csv" });
+  await api.previewRosterImport(
+    "http://localhost:8080",
+    session,
+    "workspace-1",
+    "classroom-1",
+    file,
+    "contact",
+  );
+  expect(fetchMock.mock.calls[0][0]).toBe(
+    "http://localhost:8080/api/v1/classrooms/classroom-1/roster-imports/preview",
+  );
+  const request = fetchMock.mock.calls[0][1] as RequestInit;
+  expect(request.method).toBe("POST");
+  expect(request.body).toBeInstanceOf(FormData);
+  const form = request.body as FormData;
+  expect((form.get("file") as File).name).toBe("roster.csv");
+  expect(form.get("emailColumn")).toBe("contact");
+  expect(request.headers).toEqual({
+    Authorization: "Bearer test-access-token",
+    "X-Tenant-Id": "workspace-1",
+  });
+  const rows = [{ rowNumber: 1, email: "student@example.test" }];
+  await api.importRoster("http://localhost:8080", session, "workspace-1", "classroom-1", rows);
+  expect(fetchMock.mock.calls[1][0]).toBe(
+    "http://localhost:8080/api/v1/classrooms/classroom-1/roster-imports",
+  );
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ rows });
+  expect(fetchMock.mock.calls[1][1].headers).toEqual({
+    Authorization: "Bearer test-access-token",
+    "X-Tenant-Id": "workspace-1",
+    "Content-Type": "application/json",
+  });
+});

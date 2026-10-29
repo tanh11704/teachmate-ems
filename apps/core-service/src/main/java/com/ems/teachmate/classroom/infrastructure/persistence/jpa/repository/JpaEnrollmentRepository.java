@@ -39,6 +39,9 @@ public interface JpaEnrollmentRepository extends JpaRepository<EnrollmentEntity,
   Optional<EnrollmentEntity> findByWorkspaceIdAndClassroomIdAndStudentId(
       UUID workspaceId, UUID classroomId, UUID studentId);
 
+  java.util.List<EnrollmentEntity> findByWorkspaceIdAndClassroomIdAndStudentIdIn(
+      UUID workspaceId, UUID classroomId, java.util.Collection<UUID> studentIds);
+
   long countByWorkspaceIdAndClassroomIdAndStatus(
       UUID workspaceId, UUID classroomId, EnrollmentStatus status);
 

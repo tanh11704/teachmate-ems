@@ -1,3 +1,4 @@
+import { ClassroomInvitations } from "./ClassroomInvitations";
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { panelTransition } from "@teachmate/ui";
@@ -34,6 +35,16 @@ export function StudentClassrooms() {
   return (
     <div className="w-full max-w-3xl space-y-6">
       <h1 className="text-2xl font-bold">Lớp học</h1>
+      {session && (
+        <ClassroomInvitations
+          key={`invitations-${session.user.id}`}
+          session={session}
+          onAccepted={(classroomId) => {
+            setHighlight(classroomId);
+            setRevision((value) => value + 1);
+          }}
+        />
+      )}
       {initialCode ? (
         <>
           {join}

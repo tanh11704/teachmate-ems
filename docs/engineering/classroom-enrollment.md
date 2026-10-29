@@ -64,3 +64,57 @@ For promotion, clone the class, then edit the clone's academic year. Cloning pre
 Migration `V202610270001` backfills only known history. TM-37 overwrote earlier transitions: an ACTIVE row with a latest status change starts its backfilled open stint at that change; an inactive row uses first join to latest known end. Earlier stints cannot be reconstructed and backfilled history is approximate.
 
 `StudentEnrollmentUseCase.hasCurrentEnrollment(studentId, classroomId)` is the server-side eligibility gate for future TM-59/TM-60 consumers. It resolves the workspace through the classroom row and requires ACTIVE enrollment, ACTIVE class, and an open period. Previous-year membership in another class and archived classes never grant current access. Periods and timestamps are audit/display data only; assignment publication/recipient rules and identity eligibility remain separate required checks. No content-access endpoint exists yet and this story does not invent one. Student-web and event schemas remain unchanged.
+
+## TM-38 — CSV roster import and student invitations
+
+API 0.23.0 adds CSV roster import. Human decisions made during implementation supersede the original direct-enrollment plan: teacher confirmation creates **pending classroom invitations**, and ACTIVE enrollment is created only when the intended student explicitly accepts. Eligible students may be invited across workspaces; their PERSONAL workspace is not a rejection condition. Import never creates teacher-workspace membership. Parent portals and external LMS synchronization (TM-135) are outside this slice.
+
+### Teacher upload, preview and confirmation
+
+The active classroom panel has a third tab, **Nhập danh sách**, visible only with `CLASSROOM_MANAGE`. Upload a CSV, review the selected email column and each row, then confirm **Tạo N lời mời vào lớp?**. Only email is imported. Identity display names are self-declared profile data, never copied from CSV cells into enrollments, invitations or events. Report counts label created rows as invitations; `activeEnrollmentCount` does not increase until acceptance.
+
+- `POST /classrooms/{classroomId}/roster-imports/preview`: multipart `file`, optional `emailColumn` matching an exact header. Returns headers, selected email column, data row numbers, `INVITE` / `SKIP` / `FAIL` verdicts with Vietnamese reasons and a summary. Header auto-detection recognizes email, e-mail, mail and địa chỉ email case-insensitively. A custom header name can be supplied before the first preview or selected from an existing preview.
+- `POST /classrooms/{classroomId}/roster-imports`: JSON `{rows:[{rowNumber,email}]}`. Rechecks management access, active class, identity eligibility, suspension, existing enrollment and pending invitations under the shared classroom lock. Returns created/skipped/failed counts and `INVITED` / `SKIPPED` / `FAILED` rows with reason codes and optional invitation ID/expiry. Client-supplied outcomes have no authority. The UI does not submit preview failures and merges them unchanged into its final report; server counts cover the submitted rows.
+
+Both endpoints require current teacher management access and an active membership in the selected teacher workspace, with tenant-scoped classroom queries. Missing tenant / forged tenant / another workspace's classroom retain 400/403/404. Identity resolution uses the public identity directory port with current `CLASSROOM_READ`; full identity email still requires `CLASSROOM_ROSTER_EMAIL_READ`. Account lookup, student eligibility, workspace suspension and existing enrollment/invitation reads are batched. Preview includes the normalized submitted email for resubmission, but the UI displays only server-masked account identity and eligible students' profile names. The generic `STUDENT_NOT_FOUND` reason covers unknown, inactive and non-student accounts to limit enumeration; the existing per-subject API rate limiter remains applicable.
+
+The approved default limits are **1 MiB (1,048,576 bytes)** and **500 data rows**, configurable through `teachmate.classroom.roster-import.max-bytes` / `max-rows` (`CLASSROOM_ROSTER_IMPORT_MAX_BYTES` / `CLASSROOM_ROSTER_IMPORT_MAX_ROWS`). The browser precheck/hint uses these documented defaults; server configuration is authoritative. Spring multipart limits remain the outer bound. Save as **CSV UTF-8**; malformed UTF-8 is rejected rather than silently recoded. CSV accepts an optional BOM, comma/semicolon delimiters, quoted commas/newlines, CRLF/LF and escaped quotes. It rejects unsafe filenames, unsupported MIME/extension, control characters, malformed records, blank/duplicate headers, missing data, missing email column and excess rows. CSV support is separate from media validation and does not enable CSV uploads on media endpoints.
+
+Stable row reasons:
+
+| Code                 | Result                                                                           |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `INVITATION_READY`   | Preview: a new invitation may be created.                                        |
+| `INVITATION_CREATED` | Commit: a pending invitation was created.                                        |
+| `ALREADY_INVITED`    | Skip an unexpired pending invitation; re-import does not extend its TTL.         |
+| `ALREADY_ACTIVE`     | Skip an existing ACTIVE enrollment.                                              |
+| `ALREADY_WITHDRAWN`  | Skip; never undo a student's withdrawal through import.                          |
+| `CSV_UNSAFE_VALUE`   | Fail a row with a cell starting with `=`, `+`, `-`, `@`, tab or carriage return. |
+| `EMAIL_INVALID`      | Fail blank, oversized or malformed email.                                        |
+| `DUPLICATE_IN_FILE`  | Fail second/later occurrences of the same normalized email.                      |
+| `STUDENT_NOT_FOUND`  | Fail unknown, inactive or ineligible student accounts.                           |
+| `STUDENT_SUSPENDED`  | Fail a student suspended in the classroom workspace.                             |
+| `ENROLLMENT_REMOVED` | Fail; teacher must use manual restoration in the roster.                         |
+
+Whole-file validation returns 422 with field errors, including `CLASSROOM_IMPORT_EMPTY`, `CLASSROOM_IMPORT_TOO_MANY_ROWS`, `CLASSROOM_IMPORT_EMAIL_COLUMN_REQUIRED`, `VALIDATION_ERROR` and existing upload codes. Above the Spring multipart outer bound, rejection may be 413. CSV content, filenames, names and email cells are not persisted or logged by the import. No batch-history screen is introduced.
+
+### Student inbox, validity and acceptance
+
+Student-web `/classrooms` lists authenticated account-bound invitations; **no email is sent**. Organization invitations are a separate membership workflow and are not reused.
+
+- `GET /classrooms/my-invitations?page=0&size=20`: current active STUDENT context and `CLASSROOM_JOIN` in the student's own workspace. Lists only that account's unexpired pending invitations to non-archived classes. A temporarily closed class remains listed. Page size is 1–100.
+- `POST /classrooms/my-invitations/{invitationId}/accept`: explicit student confirmation, ownership check (another account's invitation returns 404), teacher workspace resolved on the server. Rechecks current eligibility, classroom-workspace suspension, archive state, admission and capacity under the shared classroom lock. Inactive existing enrollments cannot be restored by invitation.
+
+An invitation is valid for exactly **168 hours**, with UTC `expiresAt = createdAt + PT168H`. At `now >= expiresAt`, acceptance fails with 409 `CLASSROOM_INVITATION_EXPIRED`. Rotating a join code does not invalidate invitations. The latest human decision explicitly makes temporary admission closure block acceptance with 409 `CLASSROOM_ADMISSION_CLOSED`; closing/reopening does not pause or extend the invitation TTL. Archived classes cannot accept invitations. An authorized teacher may re-import an expired invitation: the expired row is retired, and a new invitation ID gets a new 168-hour validity period. No organization TTL is inherited and no arbitrary expiry default was introduced.
+
+Pending invitations reserve no seats and grant no classroom/assignment access. Acceptance enforces capacity at that moment; a full class leaves the invitation pending. On first successful acceptance, enrollment creation, period opening, the unchanged `classroom.enrollment.created` v1 outbox event and accepted invitation state commit atomically. The period actor is the **accepting student**, consistent with TM-39; the invitation separately records the inviting teacher. Join and invitation acceptance share one created-event publisher to preserve payload shape. No event contains email, display name, CSV content or join code. Outbox failure rolls the entire acceptance back.
+
+### Persistence and retry guarantees
+
+New migration `V202610290004__classroom_roster_invitations.sql` adds `classroom.invitations` with class/workspace/student/teacher references, UTC created/expiry/acceptance timestamps and a retired flag. No CSV or imported email/name is stored. A partial unique index allows at most one non-retired pending invitation per workspace/class/student. Expired pending rows are retired under the classroom lock before reissuing. An inbox index supports account-scoped pagination; checks enforce the exact 168-hour validity and acceptance before expiry. Existing migrations and enrollment statuses remain unchanged.
+
+Import and acceptance reuse the five-second application transaction and class-row serialization. The lifecycle adapter refreshes the classroom after acquiring its lock, so a pre-lock authorization lookup cannot hide a concurrent archive/admission/capacity change. The acceptance adapter likewise refreshes invitation state after waiting for the class lock, avoiding an older ownership lookup from the JPA persistence context. Concurrent import/accept retries cannot duplicate invitations, enrollment periods or created events. Neither endpoint promises `Idempotency-Key` response replay: a valid pending invitation or ACTIVE enrollment is skipped, and acceptance retries return the existing ACTIVE enrollment without another event. Teacher import itself does not consume capacity, open periods or publish enrollment-created events.
+
+### Verification scope
+
+Regression tests cover CSV dialects and malformed files, formula cells, invalid/duplicate emails, batched identity privacy/permissions, import preview/confirmation/re-import, concurrent import and acceptance, exact TTL boundary, reissue, closure/reopen/rotation/archive/capacity, inactive enrollments, role/tenant/ownership boundaries, post-token suspension, and rollback on outbox failure. Frontend tests cover FormData headers, mapping, busy guards, failures, merged per-row reports, accessible announcements, permission-hidden tabs, three-tab keyboard navigation, and explicit student confirmation. UI evidence uses synthetic accounts only. Local check results and remaining verification limitations belong in the implementation handoff, not the earlier TM-37 verification counts above.

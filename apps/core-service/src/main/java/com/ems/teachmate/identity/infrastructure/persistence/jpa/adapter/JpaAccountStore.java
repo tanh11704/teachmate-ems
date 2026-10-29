@@ -53,6 +53,11 @@ class JpaAccountStore implements AccountStore {
   }
 
   @Override
+  public List<Account> findAllByEmailIn(Collection<String> emails) {
+    return repository.findAllByEmailIn(emails).stream().map(mapper::toDomain).toList();
+  }
+
+  @Override
   public Account create(Account account) {
     try {
       return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(account)));

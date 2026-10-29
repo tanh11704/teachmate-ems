@@ -10,13 +10,10 @@ import com.ems.teachmate.classroom.domain.exception.EnrollmentRejection;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
 import com.ems.teachmate.classroom.domain.model.EnrollmentStatus;
 import com.ems.teachmate.classroom.domain.model.JoinTarget;
-import com.ems.teachmate.events.DomainEventEnvelope;
-import com.ems.teachmate.events.application.port.out.DomainEventPublisher;
 import com.ems.teachmate.identity.application.port.in.StudentAccessUseCase;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +26,7 @@ public class EnrollmentService implements EnrollmentUseCase {
   private final EnrollmentStore enrollments;
   private final ClassroomJoinStore joinTargets;
   private final StudentAccessUseCase students;
-  private final DomainEventPublisher events;
+  private final EnrollmentCreatedEvents createdEvents;
   private final Clock clock;
   private final EnrollmentLifecycleStore lifecycle;
   private final EnrollmentStatusEvents statusEvents;
@@ -64,30 +61,7 @@ public class EnrollmentService implements EnrollmentUseCase {
     }
     // The classroom row lock serializes capacity checks and duplicate attempts.
     Enrollment created = enrollments.create(target.workspaceId(), target.id(), tenant.accountId());
-    Instant now = clock.instant();
-    events.publish(
-        new DomainEventEnvelope(
-            UUID.randomUUID(),
-            "classroom.enrollment.created",
-            1,
-            target.workspaceId(),
-            created.id(),
-            now,
-            now,
-            tenant.correlationId(),
-            null,
-            "core-service",
-            Map.of(
-                "enrollmentId",
-                created.id().toString(),
-                "classroomId",
-                target.id().toString(),
-                "studentId",
-                tenant.accountId().toString(),
-                "status",
-                created.status().name(),
-                "joinedAt",
-                created.joinedAt().toString())));
+    createdEvents.publish(target.workspaceId(), created, tenant.correlationId());
     return created;
   }
 

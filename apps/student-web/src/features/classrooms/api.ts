@@ -92,3 +92,53 @@ export function withdrawEnrollment(
     headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
   });
 }
+
+export type ClassroomInvitation = {
+  id: string;
+  classroomId: string;
+  classroomName: string;
+  subject: string;
+  createdAt: string;
+  expiresAt: string;
+};
+export type ClassroomInvitationPage = {
+  items: ClassroomInvitation[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+  hasNext: boolean;
+};
+export function myInvitations(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  page = 0,
+  signal?: AbortSignal,
+) {
+  return requestApi<ClassroomInvitationPage>(
+    baseUrl,
+    `/api/v1/classrooms/my-invitations?page=${page}&size=20`,
+    {
+      signal,
+      headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+    },
+  );
+}
+export function acceptClassroomInvitation(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  invitationId: string,
+  signal?: AbortSignal,
+) {
+  return requestApi<Enrollment>(
+    baseUrl,
+    `/api/v1/classrooms/my-invitations/${invitationId}/accept`,
+    {
+      method: "POST",
+      signal,
+      headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+    },
+  );
+}

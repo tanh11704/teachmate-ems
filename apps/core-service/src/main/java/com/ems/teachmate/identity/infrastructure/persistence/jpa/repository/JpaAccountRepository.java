@@ -7,6 +7,8 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface JpaAccountRepository extends JpaRepository<AccountEntity, UUID> {
+  List<AccountEntity> findAllByEmailIn(java.util.Collection<String> emails);
+
   Optional<AccountEntity> findByEmail(String email);
 
   Optional<AccountEntity> findByGoogleSubject(String subject);

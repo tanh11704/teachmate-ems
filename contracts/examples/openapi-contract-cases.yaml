@@ -2012,3 +2012,119 @@ cases:
         meta:
           timestamp: "2026-10-28T01:00:00Z"
           correlationId: contract-rbac-audit-1
+
+  - name: previewClassroomRosterImport succeeds
+    operationId: previewClassroomRosterImport
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/RosterImportController.java
+      symbol: path = "/{classroomId}/roster-imports/preview"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-29T00:00:00Z
+          correlationId: test-roster-import
+        data:
+          fileName: roster.csv
+          headers:
+            - email
+          emailColumn: email
+          totalRows: 1
+          rows:
+            - rowNumber: 1
+              email: student@example.test
+              maskedEmail: st***@example.test
+              studentDisplayName: Học sinh thử nghiệm
+              outcome: INVITE
+              reasonCode: INVITATION_READY
+              reason: Sẽ tạo lời mời chờ học sinh chấp nhận.
+          summary:
+            create: 1
+            skip: 0
+            fail: 0
+  - name: importClassroomRoster succeeds
+    operationId: importClassroomRoster
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/RosterImportController.java
+      symbol: '@PostMapping("/{classroomId}/roster-imports")'
+    request:
+      mediaType: application/json
+      body:
+        rows:
+          - rowNumber: 1
+            email: student@example.test
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-29T00:00:00Z
+          correlationId: test-roster-import
+        data:
+          created: 1
+          skipped: 0
+          failed: 0
+          rows:
+            - rowNumber: 1
+              maskedEmail: st***@example.test
+              outcome: INVITED
+              reasonCode: INVITATION_CREATED
+              reason: Đã tạo lời mời chờ học sinh chấp nhận.
+              invitationId: 66666666-6666-4666-8666-666666666666
+              expiresAt: 2026-11-05T00:00:00Z
+  - name: listMyClassroomInvitations succeeds
+    operationId: listMyClassroomInvitations
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomInvitationController.java
+      symbol: '@GetMapping("/my-invitations")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-29T00:00:00Z
+          correlationId: test-roster-import
+        data:
+          items:
+            - id: 66666666-6666-4666-8666-666666666666
+              classroomId: 33333333-3333-4333-8333-333333333333
+              classroomName: Lớp thử nghiệm
+              subject: Toán
+              createdAt: 2026-10-29T00:00:00Z
+              expiresAt: 2026-11-05T00:00:00Z
+          page: 0
+          size: 20
+          totalItems: 1
+          totalPages: 1
+          hasNext: false
+  - name: acceptClassroomInvitation succeeds
+    operationId: acceptClassroomInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomInvitationController.java
+      symbol: '@PostMapping("/my-invitations/{invitationId}/accept")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-10-29T00:00:00Z
+          correlationId: test-roster-import
+        data:
+          id: 44444444-4444-4444-8444-444444444444
+          classroomId: 33333333-3333-4333-8333-333333333333
+          studentId: 55555555-5555-4555-8555-555555555555
+          status: ACTIVE
+          joinedAt: 2026-10-29T00:00:00Z

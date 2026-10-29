@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.22.0
+  version: 0.23.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -2483,6 +2483,114 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/RevokeGuardianLinkRequest"
+  /classrooms/{classroomId}/roster-imports/preview:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: previewClassroomRosterImport
+      summary: Preview a CSV and map its email column before creating classroom invitations
+      description: Requires current CLASSROOM_MANAGE and management access to this tenant-owned classroom. Stateless UTF-8 CSV preview; default limits 1 MiB and 500 data rows, configurable server-side. Email column only; CSV names are never copied. Unsafe rows fail explicitly. Full identity email requires CLASSROOM_ROSTER_EMAIL_READ. No Idempotency-Key is needed for this read-only preview.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                emailColumn:
+                  { type: string, description: "Exact header name; omitted to auto-detect email." }
+      responses:
+        "200": { $ref: "#/components/responses/RosterImportPreview" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /classrooms/{classroomId}/roster-imports:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: importClassroomRoster
+      summary: Create account-bound pending classroom invitations from confirmed rows
+      description: Requires current CLASSROOM_MANAGE and management access. Revalidates rows under the classroom lock. Creates invitations, never ACTIVE enrollments or membership; pending invitations reserve no seats. created counts invitations, skipped and failed include per-row reasons. Valid pending invitations and existing ACTIVE enrollments are skipped on retry. Expired invitations may be reissued with a new ID and UTC expiresAt equal to createdAt plus PT168H. Admission may be closed during import; students cannot accept until reopened. No Idempotency-Key replay; uniqueness is serialized by the class lock. CSV content is not stored or logged. SMTP delivery is out of scope.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RosterImportRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/RosterImportReport" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /classrooms/my-invitations:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listMyClassroomInvitations
+      summary: List the authenticated student's unexpired pending classroom invitations
+      description: Account-scoped across teacher workspaces. X-Tenant-Id is the student's existing active STUDENT workspace; current CLASSROOM_JOIN is required. Server derives classroom ownership. No teacher-workspace membership or classroom content access is granted. Archived classes and expired invitations are excluded; temporarily closed classes remain listed.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200": { $ref: "#/components/responses/ClassroomInvitationPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /classrooms/my-invitations/{invitationId}/accept:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: invitationId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: acceptClassroomInvitation
+      summary: Explicitly accept a classroom invitation addressed to the authenticated student
+      description: Requires current CLASSROOM_JOIN and active STUDENT membership in the student's existing workspace. Other accounts' invitations return 404. Server derives the teacher workspace. Under the class lock rechecks eligibility, suspension, archive, capacity and expiry. Invalid at now >= expiresAt; temporary admission closure blocks acceptance without extending TTL. Code rotation does not invalidate invitations. First acceptance creates enrollment, opens a period with the student actor, and publishes created v1 through outbox atomically. Retries never duplicate enrollment, periods or events; no Idempotency-Key response replay. Never grants historical assignment access or creates workspace membership.
+      responses:
+        "200": { $ref: "#/components/responses/Enrollment" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -2537,6 +2645,126 @@ components:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    RosterImportRowReason:
+      type: string
+      enum:
+        [
+          INVITATION_READY,
+          CSV_UNSAFE_VALUE,
+          EMAIL_INVALID,
+          DUPLICATE_IN_FILE,
+          STUDENT_NOT_FOUND,
+          STUDENT_SUSPENDED,
+          ENROLLMENT_REMOVED,
+          ALREADY_ACTIVE,
+          ALREADY_WITHDRAWN,
+          ALREADY_INVITED,
+          INVITATION_CREATED,
+        ]
+    RosterImportPreviewRow:
+      type: object
+      required: [rowNumber, outcome, reasonCode, reason]
+      properties:
+        rowNumber:
+          {
+            type: integer,
+            minimum: 1,
+            description: "One-based data record number, excluding header.",
+          }
+        email:
+          {
+            type: [string, "null"],
+            description: "Normalized submitted value for resubmission; never use as identity-directory email disclosure.",
+          }
+        maskedEmail: { type: [string, "null"] }
+        studentDisplayName: { type: [string, "null"] }
+        outcome: { type: string, enum: [INVITE, SKIP, FAIL] }
+        reasonCode: { $ref: "#/components/schemas/RosterImportRowReason" }
+        reason: { type: string }
+    RosterImportPreview:
+      type: object
+      required: [fileName, headers, emailColumn, totalRows, rows, summary]
+      properties:
+        fileName: { type: string }
+        headers: { type: array, items: { type: string } }
+        emailColumn: { type: string }
+        totalRows: { type: integer, minimum: 1 }
+        rows: { type: array, items: { $ref: "#/components/schemas/RosterImportPreviewRow" } }
+        summary:
+          type: object
+          required: [create, skip, fail]
+          properties:
+            create:
+              {
+                type: integer,
+                minimum: 0,
+                description: "Invitations that would be created, not enrollments.",
+              }
+            skip: { type: integer, minimum: 0 }
+            fail: { type: integer, minimum: 0 }
+    RosterImportRequest:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          description: Default limit 500 rows, configurable server-side. Preview failures are not submitted; client merges them into its report. Outcomes supplied by the client have no authority.
+          items:
+            type: object
+            required: [rowNumber, email]
+            properties:
+              rowNumber: { type: integer, minimum: 1 }
+              email: { type: string, maxLength: 254 }
+    RosterImportReportRow:
+      type: object
+      required: [rowNumber, outcome, reasonCode, reason]
+      properties:
+        rowNumber: { type: integer, minimum: 1 }
+        maskedEmail: { type: [string, "null"] }
+        outcome: { type: string, enum: [INVITED, SKIPPED, FAILED] }
+        reasonCode: { $ref: "#/components/schemas/RosterImportRowReason" }
+        reason: { type: string }
+        invitationId: { type: [string, "null"], format: uuid }
+        expiresAt: { type: [string, "null"], format: date-time }
+    RosterImportReport:
+      type: object
+      required: [created, skipped, failed, rows]
+      properties:
+        created:
+          {
+            type: integer,
+            minimum: 0,
+            description: "Pending invitations created, not ACTIVE enrollments or email deliveries.",
+          }
+        skipped: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        rows: { type: array, items: { $ref: "#/components/schemas/RosterImportReportRow" } }
+    ClassroomInvitation:
+      type: object
+      required: [id, classroomId, classroomName, subject, createdAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        classroomId: { type: string, format: uuid }
+        classroomName: { type: string }
+        subject: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt:
+          {
+            type: string,
+            format: date-time,
+            description: "Exactly createdAt plus PT168H. Invalid at the expiry instant.",
+          }
+    ClassroomInvitationPage:
+      type: object
+      required: [items, page, size, totalItems, totalPages, hasNext]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ClassroomInvitation" } }
+        page: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+        totalItems: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        hasNext: { type: boolean }
     GuardianInvitation:
       type: object
       additionalProperties: false
@@ -4020,6 +4248,42 @@ components:
           pattern: \S
           description: Nonblank self-declared name; surrounding whitespace is trimmed.
   responses:
+    RosterImportPreview:
+      description: RosterImportPreview result.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/RosterImportPreview" }
+    RosterImportReport:
+      description: RosterImportReport result.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/RosterImportReport" }
+    ClassroomInvitationPage:
+      description: ClassroomInvitationPage result.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/ClassroomInvitationPage" }
     IssuedGuardianInvitation:
       description: Guardian response. Invitation secrets are never returned to the inviter.
       headers:
