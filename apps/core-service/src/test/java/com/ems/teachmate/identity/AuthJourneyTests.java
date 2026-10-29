@@ -3,6 +3,8 @@ package com.ems.teachmate.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -36,6 +38,8 @@ class AuthJourneyTests {
   @Value("${local.server.port}")
   int port;
 
+  @Autowired RecordingAccountMailer accountMail;
+
   @Autowired JdbcTemplate jdbc;
 
   @Autowired ObjectMapper json;
@@ -49,8 +53,8 @@ class AuthJourneyTests {
     String email = "teacher-" + UUID.randomUUID() + "@example.test";
     String password = "long-test-password-123";
     HttpResponse<String> registration =
-        post("register", body(email.toUpperCase(), password, "TEACHING"));
-    assertThat(registration.statusCode()).isEqualTo(201);
+        registerVerified(body(email.toUpperCase(), password, "TEACHING"));
+    assertThat(registration.statusCode()).isEqualTo(200);
     JsonNode registered = json.readTree(registration.body()).path("data");
     assertThat(registered.path("user").path("email").asString()).isEqualTo(email);
     assertThat(registered.path("user").path("memberships").get(0).path("roles").get(0).asString())
@@ -127,7 +131,7 @@ class AuthJourneyTests {
   void refreshTokenIsHttpOnlyRotatedAndReuseRevokesTheWholeFamily() throws Exception {
     String email = "refresh-" + UUID.randomUUID() + "@example.test";
     HttpResponse<String> login =
-        post("register", body(email, "long-test-password-123", "LEARNING"));
+        registerVerified(body(email, "long-test-password-123", "LEARNING"));
     String firstCookie = cookie(login);
     assertThat(login.headers().firstValue("Set-Cookie").orElseThrow())
         .contains("HttpOnly", "SameSite=Strict", "Path=/api/v1/auth");
@@ -162,8 +166,7 @@ class AuthJourneyTests {
   @Test
   void concurrentRefreshWithinGraceWindowDoesNotRevokeTheSharedSession() throws Exception {
     HttpResponse<String> registration =
-        post(
-            "register",
+        registerVerified(
             body(
                 "concurrent-" + UUID.randomUUID() + "@example.test",
                 "long-test-password-123",
@@ -188,7 +191,7 @@ class AuthJourneyTests {
   void logoutRevokesAccessTokensOfThatSessionOnly() throws Exception {
     String email = "logout-access-" + UUID.randomUUID() + "@example.test";
     HttpResponse<String> first =
-        post("register", body(email, "long-test-password-123", "LEARNING"));
+        registerVerified(body(email, "long-test-password-123", "LEARNING"));
     HttpResponse<String> second = post("login", body(email, "long-test-password-123", "LEARNING"));
     String firstAccessToken =
         json.readTree(first.body()).path("data").path("accessToken").asString();
@@ -208,8 +211,7 @@ class AuthJourneyTests {
   @Test
   void accessTokenWithoutSessionClaimIsRejected() throws Exception {
     HttpResponse<String> registration =
-        post(
-            "register",
+        registerVerified(
             body(
                 "no-sid-" + UUID.randomUUID() + "@example.test",
                 "long-test-password-123",
@@ -232,8 +234,7 @@ class AuthJourneyTests {
   @Test
   void anotherAllowedPortalCanRefreshTheSharedApiCookie() throws Exception {
     HttpResponse<String> registration =
-        post(
-            "register",
+        registerVerified(
             body(
                 "shared-" + UUID.randomUUID() + "@example.test",
                 "long-test-password-123",
@@ -257,8 +258,7 @@ class AuthJourneyTests {
   @Test
   void expiredAccessTokenCanBeReplacedUsingOnlyTheRefreshCookie() throws Exception {
     HttpResponse<String> registration =
-        post(
-            "register",
+        registerVerified(
             body(
                 "expired-access-" + UUID.randomUUID() + "@example.test",
                 "long-test-password-123",
@@ -292,13 +292,12 @@ class AuthJourneyTests {
   void accountLockedAfterSessionIssuanceCannotRefresh() throws Exception {
     for (String status : List.of("SUSPENDED", "DISABLED")) {
       HttpResponse<String> registration =
-          post(
-              "register",
+          registerVerified(
               body(
                   "locked-" + UUID.randomUUID() + "@example.test",
                   "long-test-password-123",
                   "LEARNING"));
-      assertThat(registration.statusCode()).isEqualTo(201);
+      assertThat(registration.statusCode()).isEqualTo(200);
       UUID accountId =
           UUID.fromString(
               json.readTree(registration.body()).path("data").path("user").path("id").asString());
@@ -340,8 +339,7 @@ class AuthJourneyTests {
         .isEqualTo(401);
 
     HttpResponse<String> registration =
-        post(
-            "register",
+        registerVerified(
             body(
                 "expired-" + UUID.randomUUID() + "@example.test",
                 "long-test-password-123",
@@ -365,7 +363,7 @@ class AuthJourneyTests {
   void systemAdministratorCanEditRoleAndAccountPermissionsStoredInDatabase() throws Exception {
     String email = "parent-rbac-" + UUID.randomUUID() + "@example.test";
     String password = "long-test-password-123";
-    HttpResponse<String> registration = post("register", body(email, password, "PARENTING"));
+    HttpResponse<String> registration = registerVerified(body(email, password, "PARENTING"));
     JsonNode registered = json.readTree(registration.body()).path("data");
     UUID accountId = UUID.fromString(registered.path("user").path("id").asString());
     UUID workspaceId =
@@ -451,10 +449,12 @@ class AuthJourneyTests {
         .isEqualTo("INVALID_FORMAT");
     assertThat(post("register", body(email, "long-test-password-123", "ADMIN")).statusCode())
         .isEqualTo(400);
-    assertThat(post("register", body(email, "long-test-password-123", "LEARNING")).statusCode())
-        .isEqualTo(201);
-    assertThat(post("register", body(email, "long-test-password-123", "LEARNING")).statusCode())
-        .isEqualTo(409);
+    assertThat(registerVerified(body(email, "long-test-password-123", "LEARNING")).statusCode())
+        .isEqualTo(200);
+    HttpResponse<String> duplicate =
+        post("register", body(email, "long-test-password-123", "LEARNING"));
+    assertThat(duplicate.statusCode()).isEqualTo(202);
+    assertThat(duplicate.headers().firstValue("Set-Cookie")).isEmpty();
 
     HttpResponse<String> wrongPassword = post("login", body(email, "wrong-password", "LEARNING"));
     HttpResponse<String> unknownUser =
@@ -490,6 +490,17 @@ class AuthJourneyTests {
         + "\",\"intent\":\""
         + workspace
         + "\"}";
+  }
+
+  private HttpResponse<String> registerVerified(String body) throws Exception {
+    JsonNode request = json.readTree(body);
+    return TestAccounts.registerVerified(
+        client,
+        port,
+        accountMail,
+        request.path("email").asString(),
+        request.path("password").asString(),
+        request.path("intent").asString());
   }
 
   private HttpResponse<String> post(String endpoint, String body) throws Exception {
@@ -553,8 +564,7 @@ class AuthJourneyTests {
   /** Ký token với quyền tùy chỉnh nhưng gắn vào một phiên thật để qua được kiểm tra session. */
   private String signedToken(List<String> roles, List<String> permissions) throws Exception {
     HttpResponse<String> registration =
-        post(
-            "register",
+        registerVerified(
             body(
                 "signed-" + UUID.randomUUID() + "@example.test",
                 "long-test-password-123",

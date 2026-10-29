@@ -11,12 +11,12 @@
 ## Functional Requirements
 
 ### IAM & Multi-tenancy
-- **FR-IAM-01** - Hệ thống cho phép đăng ký/đăng nhập và quản lý access/refresh token.
+- **FR-IAM-01** - Hệ thống cho phép đăng ký/đăng nhập và quản lý access/refresh token. Đăng ký bằng mật khẩu cần xác minh email trước khi kích hoạt tài khoản (TM-170).
 - **FR-IAM-02** - Hỗ trợ RBAC với System Admin, Org Owner/Manager, Teacher, Reviewer, Student, Parent.
 - **FR-IAM-03** - Mọi dữ liệu nghiệp vụ phải gắn tenant và được kiểm tra tenant isolation.
 - **FR-IAM-04** - Cho phép mời thành viên bằng link/code và quản lý trạng thái membership.
 - **FR-IAM-05** - Ghi audit log cho hành động nhạy cảm: role, question approval, assessment publish, model deploy.
-- **FR-IAM-06** - Khi giáo viên cá nhân đăng ký, hệ thống tự tạo Personal Workspace mặc định; giáo viên có thể tham gia organization khác sau đó mà không phải hiểu hoặc cấu hình tenant trong onboarding.
+- **FR-IAM-06** - Sau khi giáo viên cá nhân xác minh email hoặc đăng nhập Google hợp lệ, hệ thống tự tạo Personal Workspace mặc định; giáo viên có thể tham gia organization khác sau đó mà không phải hiểu hoặc cấu hình tenant trong onboarding.
 
 ### Classroom
 - **FR-CLS-01** - Giáo viên tạo, cập nhật, lưu trữ và nhân bản lớp.

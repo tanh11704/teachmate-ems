@@ -7,6 +7,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface AccountStore {
+  /**
+   * Serialize identity changes for this normalized email, including an absent account. Call before
+   * writes.
+   */
+  void lockEmail(String email);
+
   Optional<Account> findByEmail(String email);
 
   Optional<Account> findByGoogleSubject(String subject);

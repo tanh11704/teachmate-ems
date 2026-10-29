@@ -3,6 +3,8 @@ package com.ems.teachmate.security;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -25,6 +27,8 @@ import tools.jackson.databind.ObjectMapper;
 class TenantSecurityRegressionTests {
   @Value("${local.server.port}")
   int port;
+
+  @Autowired RecordingAccountMailer accountMail;
 
   @Autowired ObjectMapper json;
 
@@ -154,18 +158,8 @@ class TenantSecurityRegressionTests {
     String email = "security-" + marker + "@example.test";
     String password = marker.toString();
     HttpResponse<String> response =
-        post(
-            "/api/v1/auth/register",
-            "{\"email\":\""
-                + email
-                + "\",\"password\":\""
-                + password
-                + "\",\"intent\":\""
-                + intent
-                + "\"}",
-            null,
-            null);
-    assertThat(response.statusCode()).isEqualTo(201);
+        TestAccounts.registerVerified(client, port, accountMail, email, password, intent);
+    assertThat(response.statusCode()).isEqualTo(200);
     JsonNode data = json.readTree(response.body()).path("data");
     return new Account(
         UUID.fromString(data.path("user").path("id").asString()),

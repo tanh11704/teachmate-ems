@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.ems.teachmate.TestcontainersConfiguration;
 import com.ems.teachmate.classroom.application.port.in.StudentEnrollmentUseCase;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -29,6 +31,8 @@ import tools.jackson.databind.ObjectMapper;
 class EnrollmentHistoryTests {
   @Value("${local.server.port}")
   int port;
+
+  @Autowired RecordingAccountMailer accountMail;
 
   @Autowired ObjectMapper json;
   @Autowired JdbcTemplate jdbc;
@@ -264,23 +268,18 @@ class EnrollmentHistoryTests {
   }
 
   private HttpResponse<String> registerStudent() throws Exception {
-    return post(
-        "/api/v1/auth/register",
-        "{\"email\":\"join-student-"
-            + UUID.randomUUID()
-            + "@example.test\",\"password\":\"long-test-password-123\",\"intent\":\"LEARNING\"}",
-        null,
-        null);
+    return TestAccounts.registerVerified(
+        client,
+        port,
+        accountMail,
+        "join-student-" + UUID.randomUUID() + "@example.test",
+        "long-test-password-123",
+        "LEARNING");
   }
 
   private HttpResponse<String> registerTeacher(String email) throws Exception {
-    return post(
-        "/api/v1/auth/register",
-        "{\"email\":\""
-            + email
-            + "\",\"password\":\"long-test-password-123\",\"intent\":\"TEACHING\"}",
-        null,
-        null);
+    return TestAccounts.registerVerified(
+        client, port, accountMail, email, "long-test-password-123", "TEACHING");
   }
 
   private Session session(HttpResponse<String> response) throws Exception {

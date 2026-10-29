@@ -67,7 +67,16 @@ class AccountDirectoryServiceTests {
         .thenReturn(
             List.of(
                 new Account(
-                    studentId, email, null, null, null, null, AccountStatus.ACTIVE, now, now)));
+                    studentId,
+                    email,
+                    null,
+                    null,
+                    null,
+                    null,
+                    AccountStatus.ACTIVE,
+                    null,
+                    now,
+                    now)));
     AccountDirectoryService directory =
         new AccountDirectoryService(accounts, permissions, memberships);
     StudentIdentity identity = directory.studentsByIds(tenant, List.of(studentId)).get(studentId);

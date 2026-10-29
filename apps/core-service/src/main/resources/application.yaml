@@ -78,6 +78,15 @@ teachmate:
       secret-key: ${MINIO_ROOT_PASSWORD:}
       bucket: ${MINIO_MEDIA_BUCKET:teachmate-profile-media}
   auth:
+    email-verification:
+      ttl: ${AUTH_EMAIL_VERIFICATION_TTL:PT24H}
+      base-url: ${AUTH_EMAIL_VERIFICATION_BASE_URL:http://localhost:5176/verify-email}
+      resend-cooldown: ${AUTH_EMAIL_RESEND_COOLDOWN:PT60S}
+      max-per-day: ${AUTH_EMAIL_MAX_PER_DAY:5}
+    login-url: ${AUTH_LOGIN_URL:http://localhost:5176/login}
+    mail:
+      enabled: ${AUTH_MAIL_ENABLED:${INVITATION_MAIL_ENABLED:false}}
+      from: ${AUTH_MAIL_FROM:${INVITATION_MAIL_FROM:no-reply@examtwin.vn}}
     refresh-token-ttl: ${AUTH_REFRESH_TOKEN_TTL:P30D}
     refresh-reuse-grace: ${AUTH_REFRESH_REUSE_GRACE:PT10S}
     refresh-cookie:
@@ -109,7 +118,7 @@ teachmate:
 management:
   health:
     mail:
-      enabled: ${INVITATION_MAIL_ENABLED:false}
+      enabled: ${MAIL_HEALTH_ENABLED:${AUTH_MAIL_ENABLED:${INVITATION_MAIL_ENABLED:false}}}
   otlp:
     metrics:
       export:

@@ -40,6 +40,9 @@ public class AccountEntity {
   @Column(nullable = false, length = 20)
   AccountStatus status;
 
+  @Column(name = "email_verified_at")
+  Instant emailVerifiedAt;
+
   @Column(name = "created_at", nullable = false)
   Instant createdAt;
 

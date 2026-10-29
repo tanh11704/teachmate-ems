@@ -12,12 +12,34 @@ cases:
         password: "{{VALID_PASSWORD}}"
         intent: TEACHING
     response:
-      status: 201
+      status: 202
+      mediaType: application/json
+      body: &registrationAccepted
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { nextStep: VERIFY_EMAIL }
+        meta:
+          timestamp: "2026-09-25T01:45:00Z"
+          correlationId: contract-register-1
+
+  - name: confirm email verification successfully
+    operationId: confirmEmailVerification
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/AuthController.java
+      symbol: '@PostMapping("/email-verifications/confirm")'
+    request:
+      mediaType: application/json
+      body:
+        token: "{{VERIFICATION_TOKEN}}"
+        password: "{{VALID_PASSWORD}}"
+    response:
+      status: 200
       mediaType: application/json
       body: &authSession
         success: true
-        code: RESOURCE_CREATED
-        message: Tạo dữ liệu thành công.
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
         data:
           accessToken: "{{ACCESS_TOKEN}}"
           expiresAt: "2026-09-25T02:00:00Z"
@@ -35,6 +57,51 @@ cases:
         meta:
           timestamp: "2026-09-25T01:45:00Z"
           correlationId: contract-register-1
+
+  - name: resend email verification accepted
+    operationId: resendEmailVerification
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/AuthController.java
+      symbol: '@PostMapping("/email-verifications/resend")'
+    request:
+      mediaType: application/json
+      body: { email: teacher@example.test }
+    response:
+      status: 202
+      mediaType: application/json
+      body: *registrationAccepted
+
+  - name: invalid email verification rejected
+    operationId: confirmEmailVerification
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/exception/AuthExceptionHandler.java
+      symbol: invalidEmailVerification
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/invalid_email_verification
+        title: Liên kết xác minh không hợp lệ
+        status: 422
+        detail: Liên kết đã hết hạn, đã được sử dụng hoặc mật khẩu không khớp với lần đăng ký này. Hãy yêu cầu gửi lại email xác minh.
+        code: INVALID_EMAIL_VERIFICATION
+        correlationId: contract-verification-1
+
+  - name: legacy Google linking requires email verification
+    operationId: loginWithGoogle
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/exception/AuthExceptionHandler.java
+      symbol: emailVerificationRequired
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/email_verification_required
+        title: Cần xác minh email
+        status: 422
+        detail: Vui lòng xác minh email bằng mật khẩu hiện có trước khi liên kết Google.
+        code: EMAIL_VERIFICATION_REQUIRED
+        correlationId: contract-legacy-1
 
   - name: login successfully
     operationId: login

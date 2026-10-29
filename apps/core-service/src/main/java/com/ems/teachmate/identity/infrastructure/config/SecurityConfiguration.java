@@ -115,6 +115,8 @@ class SecurityConfiguration {
                     .requestMatchers(
                         HttpMethod.POST,
                         apiPrefix + "/auth/register",
+                        apiPrefix + "/auth/email-verifications/confirm",
+                        apiPrefix + "/auth/email-verifications/resend",
                         apiPrefix + "/auth/login",
                         apiPrefix + "/auth/google",
                         apiPrefix + "/auth/token",

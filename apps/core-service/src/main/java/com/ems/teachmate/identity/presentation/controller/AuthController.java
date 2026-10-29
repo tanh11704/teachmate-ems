@@ -1,5 +1,6 @@
 package com.ems.teachmate.identity.presentation.controller;
 
+import com.ems.teachmate.identity.application.command.ConfirmEmailCommand;
 import com.ems.teachmate.identity.application.command.CreateAuthorizationCodeCommand;
 import com.ems.teachmate.identity.application.command.ExchangeAuthorizationCodeCommand;
 import com.ems.teachmate.identity.application.command.GoogleLoginCommand;
@@ -11,6 +12,7 @@ import com.ems.teachmate.identity.application.query.AccountView;
 import com.ems.teachmate.identity.application.query.AuthSession;
 import com.ems.teachmate.identity.application.query.AuthorizationRedirect;
 import com.ems.teachmate.identity.application.query.IssuedAuthSession;
+import com.ems.teachmate.identity.application.query.RegistrationAccepted;
 import com.ems.teachmate.identity.domain.model.OnboardingIntent;
 import com.ems.teachmate.identity.domain.model.Portal;
 import com.ems.teachmate.identity.infrastructure.security.web.RefreshTokenCookieFactory;
@@ -48,13 +50,35 @@ public class AuthController {
   private final ProfileMediaUseCase profileMedia;
 
   @PostMapping("/register")
-  @ResponseStatus(HttpStatus.CREATED)
-  ResponseEntity<AuthSession> register(@Valid @RequestBody RegisterRequest request) {
-    return response(
-        auth.register(
-            new RegisterAccountCommand(request.email(), request.password(), request.intent())),
-        HttpStatus.CREATED);
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  RegistrationAccepted register(@Valid @RequestBody RegisterRequest request) {
+    auth.register(
+        new RegisterAccountCommand(request.email(), request.password(), request.intent()));
+    return new RegistrationAccepted("VERIFY_EMAIL");
   }
+
+  @PostMapping("/email-verifications/confirm")
+  ResponseEntity<AuthSession> confirmEmail(@Valid @RequestBody ConfirmEmailRequest request) {
+    return response(
+        auth.confirmEmail(new ConfirmEmailCommand(request.token(), request.password())),
+        HttpStatus.OK);
+  }
+
+  @PostMapping("/email-verifications/resend")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  RegistrationAccepted resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
+    auth.resendVerification(request.email());
+    return new RegistrationAccepted("VERIFY_EMAIL");
+  }
+
+  record ConfirmEmailRequest(@NotBlank @Size(max = 128) String token, @NotBlank String password) {
+    @Override
+    public String toString() {
+      return "ConfirmEmailRequest[credentials=<redacted>]";
+    }
+  }
+
+  record ResendVerificationRequest(@NotBlank @Email @Size(max = 254) String email) {}
 
   @PostMapping("/login")
   ResponseEntity<AuthSession> login(@Valid @RequestBody LoginRequest request) {

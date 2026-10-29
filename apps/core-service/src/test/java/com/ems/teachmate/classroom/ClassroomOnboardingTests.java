@@ -3,6 +3,8 @@ package com.ems.teachmate.classroom;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -35,6 +37,8 @@ class ClassroomOnboardingTests {
   @Value("${local.server.port}")
   int port;
 
+  @Autowired RecordingAccountMailer accountMail;
+
   @Autowired ObjectMapper json;
 
   @Autowired JdbcTemplate jdbc;
@@ -48,7 +52,7 @@ class ClassroomOnboardingTests {
       throws Exception {
     String email = "first-class-" + UUID.randomUUID() + "@example.test";
     HttpResponse<String> registration = registerTeacher(email);
-    assertThat(registration.statusCode()).isEqualTo(201);
+    assertThat(registration.statusCode()).isEqualTo(200);
     JsonNode session = json.readTree(registration.body()).path("data");
     String token = session.path("accessToken").asString();
     JsonNode workspace = session.path("user").path("memberships").get(0);
@@ -984,23 +988,18 @@ class ClassroomOnboardingTests {
   }
 
   private HttpResponse<String> registerStudent() throws Exception {
-    return post(
-        "/api/v1/auth/register",
-        "{\"email\":\"join-student-"
-            + UUID.randomUUID()
-            + "@example.test\",\"password\":\"long-test-password-123\",\"intent\":\"LEARNING\"}",
-        null,
-        null);
+    return TestAccounts.registerVerified(
+        client,
+        port,
+        accountMail,
+        "join-student-" + UUID.randomUUID() + "@example.test",
+        "long-test-password-123",
+        "LEARNING");
   }
 
   private HttpResponse<String> registerTeacher(String email) throws Exception {
-    return post(
-        "/api/v1/auth/register",
-        "{\"email\":\""
-            + email
-            + "\",\"password\":\"long-test-password-123\",\"intent\":\"TEACHING\"}",
-        null,
-        null);
+    return TestAccounts.registerVerified(
+        client, port, accountMail, email, "long-test-password-123", "TEACHING");
   }
 
   private Session session(HttpResponse<String> response) throws Exception {

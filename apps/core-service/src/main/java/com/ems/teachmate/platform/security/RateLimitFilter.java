@@ -56,14 +56,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
     boolean post = "POST".equals(request.getMethod());
-    // Credential endpoints keep the strict anti-guessing bucket. Session upkeep (code exchange,
-    // refresh, logout) proves possession of a one-time code or refresh cookie, so a class behind
-    // one school IP must not exhaust the credential bucket just by opening the portals.
+    // Credentials, email confirmation and resend share the strict IP bucket. Session upkeep
+    // (code exchange, refresh, logout) proves possession of a code or refresh cookie, so a class
+    // behind one school IP must not exhaust the credential bucket just by opening the portals.
     boolean credential =
         post
             && Set.of(
                     apiPrefix + "/auth/login",
                     apiPrefix + "/auth/register",
+                    apiPrefix + "/auth/email-verifications/confirm",
+                    apiPrefix + "/auth/email-verifications/resend",
                     apiPrefix + "/auth/google")
                 .contains(request.getRequestURI());
     boolean session =

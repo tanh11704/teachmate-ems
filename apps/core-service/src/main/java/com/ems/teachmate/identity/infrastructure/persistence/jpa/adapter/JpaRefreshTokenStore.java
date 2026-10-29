@@ -35,6 +35,11 @@ class JpaRefreshTokenStore implements RefreshTokenStore {
   }
 
   @Override
+  public void revokeAllForAccount(UUID accountId, Instant revokedAt) {
+    repository.revokeAllForAccount(accountId, revokedAt);
+  }
+
+  @Override
   public void revokeFamily(UUID familyId, Instant revokedAt) {
     repository.revokeFamily(familyId, revokedAt);
   }
