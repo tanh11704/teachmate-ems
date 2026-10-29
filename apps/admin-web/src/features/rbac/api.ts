@@ -71,3 +71,44 @@ export const saveAccountOverrides = (
     token,
     { method: "PUT", body: JSON.stringify({ grants, denies }) },
   );
+
+export type AccessControlChangeType =
+  "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_PERMISSIONS_REPLACED" | "ACCOUNT_OVERRIDES_REPLACED";
+export type AccessControlSnapshot = {
+  name?: string | null;
+  description?: string | null;
+  portal?: Portal | null;
+  permissions?: string[] | null;
+  grants?: string[] | null;
+  denies?: string[] | null;
+};
+export type AccessControlAuditEvent = {
+  id: string;
+  changeType: AccessControlChangeType;
+  actorAccountId: string;
+  actorEmail: string | null;
+  roleCode: string | null;
+  targetAccountId: string | null;
+  targetEmail: string | null;
+  workspaceId: string | null;
+  workspaceName: string | null;
+  previousValue: AccessControlSnapshot | null;
+  newValue: AccessControlSnapshot;
+  changedAt: string;
+};
+export type AccessControlAuditPage = {
+  items: AccessControlAuditEvent[];
+  nextCursor: string | null;
+  hasMore: boolean;
+};
+export function listAuditEvents(
+  token: string,
+  filters: { accountId?: string; roleCode?: string; cursor?: string; limit?: number } = {},
+) {
+  const query = new URLSearchParams();
+  if (filters.accountId) query.set("accountId", filters.accountId);
+  if (filters.roleCode) query.set("roleCode", filters.roleCode);
+  if (filters.cursor) query.set("cursor", filters.cursor);
+  if (filters.limit) query.set("limit", String(filters.limit));
+  return request<AccessControlAuditPage>(`/api/v1/rbac/audit-events?${query}`, token);
+}

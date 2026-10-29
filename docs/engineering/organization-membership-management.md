@@ -59,3 +59,5 @@ backend vẫn quyết định cuối cùng. Bao gồm loading, empty, error và 
 4. Thử manager, tài khoản chỉ xem và membership của tổ chức khác.
 
 Các bước trên dùng để capture UI khi human review local.
+
+TM-31 bổ sung trigger từ chối UPDATE trên `organization.membership_changes`; giữ nguyên ON DELETE CASCADE của TM-34.

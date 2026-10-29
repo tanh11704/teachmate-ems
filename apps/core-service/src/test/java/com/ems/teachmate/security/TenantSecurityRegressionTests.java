@@ -169,6 +169,9 @@ class TenantSecurityRegressionTests {
     assertProblem(get("/api/v1/rbac/permissions", teacher, null), 403, "ACCESS_DENIED");
     assertProblem(get("/api/v1/rbac/permissions", student, null), 403, "ACCESS_DENIED");
     assertProblem(get("/api/v1/rbac/permissions", parent, null), 403, "ACCESS_DENIED");
+    assertProblem(get("/api/v1/rbac/audit-events", teacher, null), 403, "ACCESS_DENIED");
+    assertProblem(get("/api/v1/rbac/audit-events", student, null), 403, "ACCESS_DENIED");
+    assertProblem(get("/api/v1/rbac/audit-events", parent, null), 403, "ACCESS_DENIED");
   }
 
   @Test

@@ -26,6 +26,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 @RestControllerAdvice(assignableTypes = {AuthController.class, RbacController.class})
 @RequiredArgsConstructor
@@ -163,6 +164,27 @@ class AuthExceptionHandler {
         "VALIDATION_ERROR",
         "Dữ liệu không hợp lệ",
         "Vui lòng kiểm tra lại các trường bắt buộc và định dạng dữ liệu.",
+        response,
+        errors);
+  }
+
+  @ExceptionHandler(HandlerMethodValidationException.class)
+  ResponseEntity<ProblemDetail> parameterValidation(
+      HandlerMethodValidationException exception, HttpServletResponse response) {
+    List<FieldViolation> errors =
+        exception.getParameterValidationResults().stream()
+            .map(
+                result ->
+                    new FieldViolation(
+                        "/" + result.getMethodParameter().getParameterName(),
+                        "INVALID_VALUE",
+                        "Giá trị không hợp lệ."))
+            .toList();
+    return problem(
+        HttpStatus.UNPROCESSABLE_CONTENT,
+        "VALIDATION_ERROR",
+        "Dữ liệu không hợp lệ",
+        "Vui lòng kiểm tra lại định dạng và giới hạn dữ liệu.",
         response,
         errors);
   }

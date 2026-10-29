@@ -1,5 +1,7 @@
 package com.ems.teachmate.identity.application.port.in;
 
+import com.ems.teachmate.identity.application.query.AccessControlChangeCursor;
+import com.ems.teachmate.identity.application.query.AccessControlChangeViewPage;
 import com.ems.teachmate.identity.domain.model.AdminAccountTarget;
 import com.ems.teachmate.identity.domain.model.PermissionDefinition;
 import com.ems.teachmate.identity.domain.model.PermissionOverride;
@@ -10,6 +12,9 @@ import java.util.Set;
 import java.util.UUID;
 
 public interface RbacUseCase {
+  AccessControlChangeViewPage listAuditEvents(
+      UUID targetAccountId, String roleCode, int limit, AccessControlChangeCursor cursor);
+
   List<PermissionDefinition> listPermissions();
 
   List<RoleDefinition> listRoles();
@@ -17,16 +22,27 @@ public interface RbacUseCase {
   List<AdminAccountTarget> searchAccounts(String email);
 
   RoleDefinition createRole(
-      String code, String name, String description, Portal portal, Set<String> permissions);
+      UUID actorAccountId,
+      String code,
+      String name,
+      String description,
+      Portal portal,
+      Set<String> permissions);
 
-  RoleDefinition updateRole(String code, String name, String description, Portal portal);
+  RoleDefinition updateRole(
+      UUID actorAccountId, String code, String name, String description, Portal portal);
 
   Set<String> getRolePermissions(String roleCode);
 
-  Set<String> replaceRolePermissions(String roleCode, Set<String> permissionCodes);
+  Set<String> replaceRolePermissions(
+      UUID actorAccountId, String roleCode, Set<String> permissionCodes);
 
   List<PermissionOverride> getAccountOverrides(UUID accountId, UUID workspaceId);
 
   List<PermissionOverride> replaceAccountOverrides(
-      UUID accountId, UUID workspaceId, Set<String> grants, Set<String> denies);
+      UUID actorAccountId,
+      UUID accountId,
+      UUID workspaceId,
+      Set<String> grants,
+      Set<String> denies);
 }

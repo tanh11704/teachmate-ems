@@ -11,6 +11,10 @@ import java.util.Set;
 import java.util.UUID;
 
 public interface RbacStore {
+  void lockRole(String roleCode);
+
+  void lockActiveMemberships(UUID accountId, UUID workspaceId);
+
   List<PermissionDefinition> findAllPermissions();
 
   List<RoleDefinition> findAllRoles();

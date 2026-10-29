@@ -47,6 +47,24 @@ class JpaRbacStore implements RbacStore {
   private final RbacMapper mapper;
 
   @Override
+  public void lockRole(String roleCode) {
+    roles
+        .findWithLockByCode(roleCode)
+        .orElseThrow(
+            () -> new InvalidPermissionAssignmentException("Role không tồn tại: " + roleCode));
+  }
+
+  @Override
+  public void lockActiveMemberships(UUID accountId, UUID workspaceId) {
+    if (memberships
+        .findWithLockByAccountIdAndWorkspaceIdAndStatusOrderById(
+            accountId, workspaceId, MembershipStatus.ACTIVE)
+        .isEmpty())
+      throw new InvalidPermissionAssignmentException(
+          "Tài khoản không có membership hoạt động trong workspace này.");
+  }
+
+  @Override
   public List<PermissionDefinition> findAllPermissions() {
     return permissions.findAll().stream().map(mapper::toDomain).toList();
   }
