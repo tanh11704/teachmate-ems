@@ -440,6 +440,28 @@ class QuestionOwnershipTests {
         q.updatedAt());
   }
 
+  @ParameterizedTest
+  @EnumSource(
+      value = QuestionLifecycle.class,
+      names = {"DRAFT", "READY", "REVIEW", "APPROVED"})
+  void updateWithoutLifecyclePreservesCurrentLifecycle(QuestionLifecycle lifecycle) {
+    Question draft = completeQuestion(QuestionVisibility.PRIVATE);
+    Question existing =
+        lifecycle == QuestionLifecycle.DRAFT ? draft : draft.transitionTo(lifecycle, Instant.now());
+    when(questions.findForUpdate(owner.tenantId(), existing.id()))
+        .thenReturn(Optional.of(existing));
+
+    QuestionView view = service.update(completeCommand(existing.id(), existing.version()));
+
+    assertThat(view.lifecycle()).isEqualTo(lifecycle);
+    assertThat(view.version()).isEqualTo(existing.version() + 1);
+    ArgumentCaptor<Question> snapshot = ArgumentCaptor.forClass(Question.class);
+    verify(questions).save(snapshot.capture());
+    assertThat(snapshot.getValue().lifecycle()).isEqualTo(lifecycle);
+    verify(audit).append(snapshot.getValue(), owner.accountId(), "UPDATED");
+    verify(revisions).append(snapshot.getValue());
+  }
+
   private Question question(QuestionVisibility visibility) {
     Instant now = Instant.now();
     return new Question(

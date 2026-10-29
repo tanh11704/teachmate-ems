@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.20.0
+  version: 0.20.1
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -2527,7 +2527,9 @@ components:
         lifecycle:
           $ref: "#/components/schemas/QuestionLifecycle"
           deprecated: true
-          description: Accepted only for compatibility with older clients; ignored on create and update. Use lifecycle-transitions to change state.
+          description: Optional and accepted only for compatibility with older clients;
+            ignored on create and update. Create always starts in DRAFT. Update keeps the
+            current lifecycle when this field is omitted. Use lifecycle-transitions to change state.
         visibility: { $ref: "#/components/schemas/QuestionVisibility" }
         source: { type: [string, "null"], maxLength: 500 }
         sourceDocument: { type: [string, "null"], maxLength: 500 }

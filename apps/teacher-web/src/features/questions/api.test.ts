@@ -180,6 +180,20 @@ describe("question metadata API", () => {
     });
   });
 
+  it("saves metadata without lifecycle so status changes use the transition endpoint", async () => {
+    const fetchMock = successfulFetch(question);
+    await updateQuestion("http://localhost:8080", session, "workspace-1", "question-1", {
+      ...input,
+      expectedVersion: 2,
+    });
+
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(options.method).toBe("PATCH");
+    const body = JSON.parse(options.body as string);
+    expect(body).not.toHaveProperty("lifecycle");
+    expect(body.expectedVersion).toBe(2);
+  });
+
   it("uploads question images with author and tenant context", async () => {
     const image = {
       id: "image-1",

@@ -384,7 +384,11 @@ class AssessmentPolicyApiTests {
         client.sendAsync(build("PUT", path, first, session), HttpResponse.BodyHandlers.ofString());
     CompletableFuture<HttpResponse<String>> b =
         client.sendAsync(build("PUT", path, second, session), HttpResponse.BodyHandlers.ofString());
-    return List.of(a.join().statusCode(), b.join().statusCode());
+    List<HttpResponse<String>> responses = List.of(a.join(), b.join());
+    assertThat(responses)
+        .allSatisfy(
+            response -> assertThat(response.statusCode()).as(response.body()).isNotEqualTo(500));
+    return responses.stream().map(HttpResponse::statusCode).toList();
   }
 
   @Test
