@@ -22,6 +22,10 @@ public interface MembershipStore {
 
   boolean hasActiveRole(UUID accountId, UUID workspaceId, String role);
 
+  java.util.Set<UUID> eligibleClassroomStudents(java.util.Collection<UUID> accountIds);
+
+  java.util.Set<UUID> suspendedAccounts(UUID workspaceId, java.util.Collection<UUID> accountIds);
+
   boolean hasSuspendedMembership(UUID accountId, UUID workspaceId);
 
   Membership activate(UUID accountId, UUID workspaceId, String role, java.time.Instant now);

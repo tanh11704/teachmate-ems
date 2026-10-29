@@ -27,7 +27,9 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
     assignableTypes = {
       ClassroomController.class,
       EnrollmentController.class,
-      EnrollmentControlsController.class
+      EnrollmentControlsController.class,
+      com.ems.teachmate.classroom.presentation.controller.RosterImportController.class,
+      com.ems.teachmate.classroom.presentation.controller.ClassroomInvitationController.class
     })
 class ClassroomExceptionHandler {
   @ExceptionHandler({PessimisticLockingFailureException.class, QueryTimeoutException.class})
@@ -52,6 +54,40 @@ class ClassroomExceptionHandler {
         };
     return problem(
         status, exception.code(), "Không thể tham gia lớp", exception.getMessage(), response);
+  }
+
+  @ExceptionHandler(
+      com.ems.teachmate.classroom.domain.exception.RosterImportRejectedException.class)
+  ResponseEntity<ProblemDetail> importRejected(
+      com.ems.teachmate.classroom.domain.exception.RosterImportRejectedException exception,
+      HttpServletResponse response) {
+    ResponseEntity<ProblemDetail> result =
+        problem(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            exception.code(),
+            "Không thể nhập danh sách",
+            exception.getMessage(),
+            response);
+    result
+        .getBody()
+        .setProperty(
+            "errors",
+            List.of(
+                new FieldViolation(exception.field(), exception.code(), exception.getMessage())));
+    return result;
+  }
+
+  @ExceptionHandler(
+      com.ems.teachmate.classroom.domain.exception.ClassroomInvitationRejectedException.class)
+  ResponseEntity<ProblemDetail> invitationRejected(
+      com.ems.teachmate.classroom.domain.exception.ClassroomInvitationRejectedException exception,
+      HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        exception.code(),
+        "Không thể chấp nhận lời mời",
+        exception.getMessage(),
+        response);
   }
 
   @ExceptionHandler(InvalidAcademicYearException.class)
@@ -172,7 +208,11 @@ class ClassroomExceptionHandler {
                 .map(
                     error ->
                         new FieldViolation(
-                            "/" + error.getField().replace('.', '/'),
+                            "/"
+                                + error
+                                    .getField()
+                                    .replaceAll("\\[(\\d+)\\]", "/$1")
+                                    .replace('.', '/'),
                             "INVALID_VALUE",
                             "Giá trị không hợp lệ."))
                 .toList());

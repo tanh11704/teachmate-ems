@@ -29,6 +29,28 @@ public interface JpaMembershipRepository extends JpaRepository<MembershipEntity,
 
   List<MembershipEntity> findByAccountIdInAndStatus(List<UUID> accountIds, MembershipStatus status);
 
+  // Same effective-permission rule as JpaPermissionRepository, batched for CSV imports.
+  @org.springframework.data.jpa.repository.Query(
+      value =
+          """
+    SELECT DISTINCT student.account_id FROM identity.memberships student
+    WHERE student.account_id IN (:accountIds) AND student.role='STUDENT' AND student.status='ACTIVE'
+      AND NOT EXISTS (SELECT 1 FROM identity.account_permission_overrides o
+        WHERE o.account_id=student.account_id AND o.workspace_id=student.workspace_id
+          AND o.permission_code='CLASSROOM_JOIN' AND o.effect='DENY')
+      AND (EXISTS (SELECT 1 FROM identity.memberships m JOIN identity.role_permissions rp ON rp.role=m.role
+        WHERE m.account_id=student.account_id AND m.workspace_id=student.workspace_id AND m.status='ACTIVE' AND rp.permission_code='CLASSROOM_JOIN')
+        OR EXISTS (SELECT 1 FROM identity.account_permission_overrides o
+          WHERE o.account_id=student.account_id AND o.workspace_id=student.workspace_id
+            AND o.permission_code='CLASSROOM_JOIN' AND o.effect='GRANT'))
+    """,
+      nativeQuery = true)
+  java.util.Set<UUID> eligibleClassroomStudents(java.util.Collection<UUID> accountIds);
+
+  @org.springframework.data.jpa.repository.Query(
+      "select distinct m.accountId from MembershipEntity m where m.workspaceId=:workspaceId and m.accountId in :accountIds and m.status=com.ems.teachmate.identity.domain.model.MembershipStatus.SUSPENDED")
+  java.util.Set<UUID> suspendedAccounts(UUID workspaceId, java.util.Collection<UUID> accountIds);
+
   boolean existsByAccountIdAndWorkspaceIdAndStatus(
       UUID accountId, UUID workspaceId, MembershipStatus status);
 

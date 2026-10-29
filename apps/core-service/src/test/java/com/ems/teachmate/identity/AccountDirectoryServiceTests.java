@@ -90,4 +90,56 @@ class AccountDirectoryServiceTests {
     when(memberships.findActiveByAccountId(tenant.accountId())).thenReturn(List.of());
     assertThat(directory.studentsByIds(tenant, List.of(studentId))).isEmpty();
   }
+
+  @Test
+  void resolvesEmailCandidatesInBatchesAndRechecksMembershipAndEmailPermission() {
+    AccountStore accounts = mock(AccountStore.class);
+    MembershipStore memberships = mock(MembershipStore.class);
+    RbacStore permissions = mock(RbacStore.class);
+    AccountDirectoryService directory =
+        new AccountDirectoryService(accounts, permissions, memberships);
+    TenantContext tenant =
+        new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test-email-directory");
+    String email = "student@example.test";
+    UUID student = UUID.randomUUID();
+    Instant now = Instant.parse("2026-10-29T00:00:00Z");
+    assertThat(directory.studentsByEmails(tenant, List.of(email))).isEmpty();
+    verifyNoInteractions(accounts);
+    when(permissions.hasEffectivePermission(
+            tenant.accountId(), tenant.tenantId(), "CLASSROOM_READ"))
+        .thenReturn(true);
+    when(memberships.findActiveByAccountId(tenant.accountId()))
+        .thenReturn(
+            List.of(
+                new Membership(
+                    UUID.randomUUID(),
+                    tenant.accountId(),
+                    tenant.tenantId(),
+                    "TEACHER",
+                    MembershipStatus.ACTIVE,
+                    now)));
+    when(accounts.findAllByEmailIn(List.of(email)))
+        .thenReturn(
+            List.of(
+                new Account(
+                    student, email, "An", null, null, null, AccountStatus.ACTIVE, now, now, now)));
+    when(memberships.eligibleClassroomStudents(List.of(student)))
+        .thenReturn(java.util.Set.of(student));
+    when(memberships.suspendedAccounts(tenant.tenantId(), List.of(student)))
+        .thenReturn(java.util.Set.of());
+    com.ems.teachmate.identity.application.port.in.AccountDirectoryUseCase.StudentCandidate
+        candidate = directory.studentsByEmails(tenant, List.of(email)).get(email);
+    assertThat(candidate.email()).isNull();
+    assertThat(candidate.maskedEmail()).isEqualTo("st***@example.test");
+    assertThat(candidate.eligible()).isTrue();
+    verify(accounts).findAllByEmailIn(List.of(email));
+    verify(accounts, never()).findById(any());
+    when(permissions.hasEffectivePermission(
+            tenant.accountId(), tenant.tenantId(), "CLASSROOM_ROSTER_EMAIL_READ"))
+        .thenReturn(true);
+    assertThat(directory.studentsByEmails(tenant, List.of(email)).get(email).email())
+        .isEqualTo(email);
+    when(memberships.findActiveByAccountId(tenant.accountId())).thenReturn(List.of());
+    assertThat(directory.studentsByEmails(tenant, List.of(email))).isEmpty();
+  }
 }

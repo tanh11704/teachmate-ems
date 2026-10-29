@@ -338,3 +338,46 @@ it("validates and submits the optional year in create and edit forms", async () 
   });
   expect(mocks.update.mock.calls[0][4].academicYear).toBe("2026-2027");
 });
+
+it("navigates all three visible tabs by keyboard and mounts import only when selected", async () => {
+  await render();
+  await click("Chi tiết lớp");
+  const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  expect(tabs).toHaveLength(3);
+  expect(container.querySelector('[type="file"]')).toBeNull();
+  await act(async () =>
+    tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })),
+  );
+  expect(tabs[2].getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tabs[2]);
+  expect(container.querySelector('[type="file"]')).not.toBeNull();
+  await act(async () =>
+    tabs[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
+  );
+  expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+  expect(container.querySelector('[type="file"]')).toBeNull();
+  await act(async () =>
+    tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })),
+  );
+  expect(tabs[2].getAttribute("aria-selected")).toBe("true");
+  await act(async () =>
+    tabs[2].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })),
+  );
+  expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+});
+it("hides import for archived classrooms", async () => {
+  classroom.status = "ARCHIVED";
+  await render();
+  await click("Chi tiết lớp");
+  expect(
+    [...container.querySelectorAll('[role="tab"]')].map((item) => item.textContent),
+  ).not.toContain("Nhập danh sách");
+});
+it("hides import without classroom management permission", async () => {
+  mocks.session!.user.memberships[0].permissions = ["CLASSROOM_READ"];
+  await render();
+  await click("Chi tiết lớp");
+  expect(
+    [...container.querySelectorAll('[role="tab"]')].map((item) => item.textContent),
+  ).not.toContain("Nhập danh sách");
+});

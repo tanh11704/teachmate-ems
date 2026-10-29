@@ -21,6 +21,8 @@ public interface AccountStore {
 
   List<Account> findAllById(Collection<UUID> ids);
 
+  List<Account> findAllByEmailIn(Collection<String> emails);
+
   Account create(Account account);
 
   Account save(Account account);

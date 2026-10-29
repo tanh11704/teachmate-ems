@@ -82,6 +82,21 @@ class JpaMembershipStore implements MembershipStore {
   }
 
   @Override
+  public java.util.Set<UUID> eligibleClassroomStudents(java.util.Collection<UUID> accountIds) {
+    return accountIds.isEmpty()
+        ? java.util.Set.of()
+        : repository.eligibleClassroomStudents(accountIds);
+  }
+
+  @Override
+  public java.util.Set<UUID> suspendedAccounts(
+      UUID workspaceId, java.util.Collection<UUID> accountIds) {
+    return accountIds.isEmpty()
+        ? java.util.Set.of()
+        : repository.suspendedAccounts(workspaceId, accountIds);
+  }
+
+  @Override
   public boolean hasSuspendedMembership(UUID accountId, UUID workspaceId) {
     return repository.existsByAccountIdAndWorkspaceIdAndStatus(
         accountId, workspaceId, MembershipStatus.SUSPENDED);

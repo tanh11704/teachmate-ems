@@ -29,6 +29,7 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 class JpaEnrollmentLifecycleStore implements EnrollmentLifecycleStore {
   private final JpaClassroomRepository classrooms;
+  private final jakarta.persistence.EntityManager entityManager;
   private final Clock clock;
   private final JpaEnrollmentRepository enrollments;
   private final ClassroomMapper classMapper;
@@ -53,10 +54,14 @@ class JpaEnrollmentLifecycleStore implements EnrollmentLifecycleStore {
   }
 
   public JoinTarget lockClass(TenantContext tenant, UUID classroomId) {
-    return classMapper.toJoinTarget(
+    ClassroomEntity locked =
         classrooms
             .lockByWorkspaceIdAndId(tenant.tenantId(), classroomId)
-            .orElseThrow(ClassroomNotFoundException::new));
+            .orElseThrow(ClassroomNotFoundException::new);
+    // Management authorization may have loaded this entity before waiting on the lock.
+    // Refresh while holding it so archive/admission/capacity checks use current state.
+    entityManager.refresh(locked);
+    return classMapper.toJoinTarget(locked);
   }
 
   public JoinTarget updatePolicy(

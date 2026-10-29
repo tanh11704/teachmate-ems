@@ -86,3 +86,32 @@ it("lists and withdraws only through the student's authenticated context", async
   });
   expect(request.body).toBeUndefined();
 });
+
+it("lists and accepts classroom invitations in the student's own workspace", async () => {
+  const api = await import("./api");
+  const fetchMock = vi.fn().mockImplementation(() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ success: true, data: {} }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  await api.myInvitations("http://localhost:8080", session, "student-workspace", 2);
+  await api.acceptClassroomInvitation(
+    "http://localhost:8080",
+    session,
+    "student-workspace",
+    "invitation",
+  );
+  expect(fetchMock.mock.calls[0][0]).toBe(
+    "http://localhost:8080/api/v1/classrooms/my-invitations?page=2&size=20",
+  );
+  expect(fetchMock.mock.calls[1][0]).toBe(
+    "http://localhost:8080/api/v1/classrooms/my-invitations/invitation/accept",
+  );
+  expect(fetchMock.mock.calls[1][1]).toMatchObject({
+    method: "POST",
+    headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "student-workspace" },
+  });
+});

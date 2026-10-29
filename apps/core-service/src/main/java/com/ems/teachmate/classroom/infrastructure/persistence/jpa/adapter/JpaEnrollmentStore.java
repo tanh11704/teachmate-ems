@@ -53,6 +53,19 @@ class JpaEnrollmentStore implements EnrollmentStore {
   }
 
   @Override
+  public Map<UUID, Enrollment> findByStudents(
+      UUID workspaceId, UUID classroomId, java.util.Collection<UUID> studentIds) {
+    if (studentIds.isEmpty()) return Map.of();
+    return enrollments
+        .findByWorkspaceIdAndClassroomIdAndStudentIdIn(workspaceId, classroomId, studentIds)
+        .stream()
+        .map(mapper::toDomain)
+        .collect(
+            java.util.stream.Collectors.toMap(
+                Enrollment::studentId, java.util.function.Function.identity()));
+  }
+
+  @Override
   public long count(UUID workspaceId, UUID classroomId) {
     return enrollments.countByWorkspaceIdAndClassroomIdAndStatus(
         workspaceId, classroomId, EnrollmentStatus.ACTIVE);
