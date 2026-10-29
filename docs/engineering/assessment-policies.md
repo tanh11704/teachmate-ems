@@ -37,6 +37,8 @@ Chưa có quy tắc sở hữu theo người tạo trong cùng workspace (giáo 
 
 ## Phân chia trách nhiệm
 
+Soạn danh sách câu thủ công: [Assessment composition](assessment-composition.md).
+
 - `AssessmentPolicy`: invariant của policy và các gate theo thời gian (start, submit, reconnect, feedback). `PolicyWarning`: mỗi cảnh báo tự mang điều kiện của nó; thêm cảnh báo không sửa `AssessmentPolicy`.
 - `Assessment`: invariant của đề, quy tắc revise phiên bản, retry và stale write; `Revision` trả assessment và cờ `changed`.
 - `AssessmentConfigurationService` điều phối transaction cấu hình và trả `Outcome` (`CREATED` / `REVISED` / `UNCHANGED`); controller ánh xạ sang 201/200.

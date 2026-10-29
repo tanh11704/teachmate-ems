@@ -1,3 +1,4 @@
+import { AssessmentComposer } from "./AssessmentComposer";
 import { toVietnamTime, type AssessmentType, type PolicyWarning } from "./api";
 import {
   availabilityLabels,
@@ -302,6 +303,11 @@ export function AssessmentPolicies() {
             </div>
           )}
         </form>
+      )}
+      {selected ? (
+        <AssessmentComposer key={selected.id} assessment={selected} canManage={canManage} />
+      ) : (
+        canManage && <p>Lưu cấu hình đề trước khi chọn câu hỏi.</p>
       )}
       {preview && (
         <div role="status" className="border-line bg-paper rounded-xl border p-5">

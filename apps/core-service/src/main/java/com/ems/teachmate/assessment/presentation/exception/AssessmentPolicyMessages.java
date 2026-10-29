@@ -25,6 +25,18 @@ final class AssessmentPolicyMessages {
 
   static String of(AssessmentPolicyException exception) {
     return switch (exception.error()) {
+      case INVALID_ASSESSMENT_ITEMS ->
+          "Danh sách câu hỏi không hợp lệ (tối đa 200 câu, điểm từ 0,01 đến 100).";
+      case ASSESSMENT_ITEM_DUPLICATE -> "Câu hỏi đã có trong đề.";
+      case ASSESSMENT_ITEM_NOT_FOUND ->
+          "Không tìm thấy câu hỏi hoặc bạn không có quyền dùng câu này.";
+      case ASSESSMENT_ITEM_NOT_READY -> "Chỉ được thêm câu hỏi ở trạng thái Sẵn sàng.";
+      case ASSESSMENT_ITEM_LICENSE_REQUIRED ->
+          "Câu hỏi cần license hợp lệ trước khi dùng trong đề.";
+      case ASSESSMENT_ITEM_VERSION_OUTDATED ->
+          "Câu hỏi đã có phiên bản mới. Vui lòng thêm lại phiên bản hiện tại.";
+      case ASSESSMENT_ITEMS_VERSION_CONFLICT ->
+          "Danh sách câu hỏi đã thay đổi. Vui lòng tải lại đề.";
       case INVALID_ASSESSMENT_POLICY ->
           exception.field() == null
               ? "Cấu hình bài đánh giá không hợp lệ."

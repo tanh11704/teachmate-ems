@@ -1,5 +1,5 @@
 import type { LoginSession } from "@teachmate/auth";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { AnswerItem, QuestionType } from "./api";
 import { QuestionContent } from "./QuestionContent";
 
@@ -59,6 +59,7 @@ export function QuestionTypePreview(props: PreviewProps) {
 }
 
 function MultipleChoicePreview({ draft, session, workspaceId }: PreviewProps) {
+  const groupId = useId();
   const [selected, setSelected] = useState<string>();
   return (
     <fieldset className="mt-4 grid gap-3">
@@ -71,7 +72,7 @@ function MultipleChoicePreview({ draft, session, workspaceId }: PreviewProps) {
           <input
             checked={selected === item.itemKey}
             className="mt-1"
-            name="preview-multiple-choice"
+            name={groupId}
             onChange={() => setSelected(item.itemKey)}
             type="radio"
           />
@@ -128,23 +129,25 @@ function TrueFalsePreview({ draft, session, workspaceId }: PreviewProps) {
 }
 
 function ShortAnswerPreview({ draft }: PreviewProps) {
+  const answerId = useId();
+  const hintId = useId();
   const maxLength = draft.shortAnswerMaxLength ?? 4;
   const [answer, setAnswer] = useState("");
   return (
     <div className="border-line bg-paper mt-4 rounded-xl border p-4 sm:p-5">
-      <label className="text-sm font-semibold" htmlFor="preview-short-answer">
+      <label className="text-sm font-semibold" htmlFor={answerId}>
         Câu trả lời
       </label>
       <input
-        aria-describedby="preview-short-answer-hint"
+        aria-describedby={hintId}
         className="sr-only"
-        id="preview-short-answer"
+        id={answerId}
         inputMode="decimal"
         maxLength={maxLength}
         onChange={(event) => setAnswer(event.currentTarget.value)}
         value={answer}
       />
-      <label className="mt-3 flex cursor-text gap-2" htmlFor="preview-short-answer">
+      <label className="mt-3 flex cursor-text gap-2" htmlFor={answerId}>
         {Array.from({ length: maxLength }, (_, index) => (
           <span
             className="border-line bg-app grid size-12 place-items-center rounded-lg border text-lg font-bold"
@@ -154,7 +157,7 @@ function ShortAnswerPreview({ draft }: PreviewProps) {
           </span>
         ))}
       </label>
-      <p className="text-muted mt-3 text-xs" id="preview-short-answer-hint">
+      <p className="text-muted mt-3 text-xs" id={hintId}>
         Nhập từ trái sang phải; có thể để trống các ô không dùng bên phải.
       </p>
     </div>

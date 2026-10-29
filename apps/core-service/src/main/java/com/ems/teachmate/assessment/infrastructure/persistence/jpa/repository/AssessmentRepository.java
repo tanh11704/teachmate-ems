@@ -26,6 +26,11 @@ public interface AssessmentRepository extends JpaRepository<AssessmentEntity, UU
       nativeQuery = true)
   List<AssessmentEntity> findPageAfter(UUID workspaceId, String title, UUID id, int limit);
 
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      "update AssessmentEntity a set a.itemsVersion = :version where a.id = :id and a.workspaceId = :workspaceId and a.itemsVersion = :previousVersion")
+  int advanceItems(UUID id, UUID workspaceId, int version, int previousVersion);
+
   Optional<AssessmentEntity> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -248,3 +248,56 @@ select.assessment-input {
   border-color: var(--brand-primary);
   box-shadow: 0 0 0 1px var(--brand-primary);
 }
+
+.assessment-composer {
+  scroll-margin-top: 6rem;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.composition-totals {
+  position: sticky;
+  top: 5rem;
+  z-index: 10;
+  background: var(--brand-soft);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  font-weight: 700;
+}
+.composition-layout {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.composition-selected,
+.composition-search {
+  min-width: 0;
+}
+.composition-selected {
+  order: 1;
+}
+.composition-actions {
+  order: 2;
+}
+.composition-search {
+  order: 3;
+}
+@media (min-width: 1024px) {
+  .composition-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .composition-search {
+    order: 0;
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .composition-selected {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .composition-actions {
+    grid-column: 1 / -1;
+  }
+}

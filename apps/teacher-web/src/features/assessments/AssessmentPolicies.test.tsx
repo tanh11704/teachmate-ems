@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   configure: vi.fn(),
   preview: vi.fn(),
+  items: vi.fn(),
 }));
 vi.mock("@teachmate/auth/react", async () => ({
   hasPermission: (await import("@teachmate/auth")).hasPermission,
@@ -20,7 +21,12 @@ vi.mock("@teachmate/auth/react", async () => ({
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
-  assessmentApi: () => ({ list: mocks.list, configure: mocks.configure, preview: mocks.preview }),
+  assessmentApi: () => ({
+    list: mocks.list,
+    configure: mocks.configure,
+    preview: mocks.preview,
+    items: mocks.items,
+  }),
 }));
 
 const assessment: Assessment = {
@@ -88,6 +94,14 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mocks.session = sessionWith(["ASSESSMENT_REVIEW"]);
   mocks.workspaceId = "workspace-a";
+  mocks.items.mockResolvedValue({
+    assessmentId: assessment.id,
+    itemsVersion: 0,
+    items: [],
+    itemCount: 0,
+    totalPoints: 0,
+    totalExpectedTimeSeconds: 0,
+  });
   mocks.list.mockResolvedValue({ items: [assessment], nextCursor: null, hasMore: false });
   container = document.createElement("div");
   document.body.append(container);
