@@ -2624,7 +2624,7 @@ paths:
     put:
       operationId: replaceAssessmentItems
       summary: Atomically replace the ordered draft items
-      description: Requires ASSESSMENT_MANAGE and CONTENT_READ. Maximum 200 items, one questionId per draft, exact READY revisions. Newly added references must be current. LICENSED and unreadable questions are rejected. Identical immediate replay returns 200 without incrementing itemsVersion; stale writes return 409. Eligibility and duplicate errors return 422 with indexed JSON Pointer fields.
+      description: Requires ASSESSMENT_MANAGE and CONTENT_READ on a DRAFT assessment; PUBLISHED returns 409 ASSESSMENT_NOT_EDITABLE. Maximum 200 items, one questionId per draft, exact distributable revisions (PRIVATE READY or ORGANIZATION/PLATFORM APPROVED). Newly added references must be current. LICENSED and unreadable questions are rejected. Identical immediate replay returns 200 without incrementing itemsVersion; stale writes return 409. Eligibility and duplicate errors return 422 with indexed JSON Pointer fields.
       requestBody:
         required: true
         content:

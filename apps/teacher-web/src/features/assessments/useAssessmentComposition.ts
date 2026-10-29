@@ -7,14 +7,14 @@ import { assessmentAccess } from "./access";
 import { compositionTotals } from "./composition";
 import { searchQuestions, type QuestionFilters, type QuestionPage } from "../questions/api";
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
-export function useAssessmentComposition(assessmentId: string) {
+export function useAssessmentComposition(assessmentId: string, editable = true) {
   const session = useAuthSession()?.session;
   const workspaceId = useActiveWorkspace()?.activeWorkspace?.workspaceId;
   const api = useMemo(
     () => (session && workspaceId ? assessmentApi(baseUrl, session, workspaceId) : null),
     [session, workspaceId],
   );
-  const canManage = assessmentAccess(session, workspaceId).canManage;
+  const canManage = editable && assessmentAccess(session, workspaceId).canManage;
   const canSearch = Boolean(
     session && workspaceId && hasPermission(session, "CONTENT_READ", workspaceId),
   );
@@ -76,7 +76,10 @@ export function useAssessmentComposition(assessmentId: string) {
     if (!session || !workspaceId || !canSearch || !canManage) return;
     setSearching(true);
     const timer = setTimeout(() => {
-      void searchQuestions(baseUrl, session, workspaceId, { ...filters, lifecycle: "READY" })
+      void searchQuestions(baseUrl, session, workspaceId, {
+        ...filters,
+        lifecycle: filters.lifecycle === "APPROVED" ? "APPROVED" : "READY",
+      })
         .then((value) => {
           if (active) setResults(value);
         })

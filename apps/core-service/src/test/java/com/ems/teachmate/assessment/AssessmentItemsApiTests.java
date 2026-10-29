@@ -3,6 +3,8 @@ package com.ems.teachmate.assessment;
 import static org.assertj.core.api.Assertions.*;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import java.net.URI;
 import java.net.http.*;
 import java.util.*;
@@ -23,6 +25,8 @@ class AssessmentItemsApiTests {
   int port;
 
   @Autowired ObjectMapper json;
+  @Autowired RecordingAccountMailer accountMail;
+  private final Map<String, Integer> questionVersions = new HashMap<>();
   @Autowired JdbcTemplate jdbc;
   private final HttpClient client = HttpClient.newHttpClient();
   private static final String POLICY =
@@ -39,7 +43,9 @@ class AssessmentItemsApiTests {
             request(
                     "PUT",
                     path,
-                    "{\"title\":\"Đề Toán\",\"expectedVersion\":0,\"policy\":" + POLICY + "}",
+                    "{\"title\":\"Đề Toán\",\"type\":\"QUIZ\",\"expectedVersion\":0,\"policy\":"
+                        + POLICY
+                        + "}",
                     teacher)
                 .statusCode())
         .isEqualTo(201);
@@ -53,16 +59,32 @@ class AssessmentItemsApiTests {
             "/api/v1/questions",
             """
  {"content":"Tính 1+1", "type":"SHORT_ANSWER", "answerItems":[], "shortAnswer":"2", "shortAnswerMaxLength":4,
- "subject":"Toán", "expectedTimeSeconds":60, "cognitiveLevel":"NHAN_BIET", "lifecycle":"%s", "visibility":"PRIVATE", "concepts":[]}
- """
-                .formatted(lifecycle),
+ "subject":"Toán", "expectedTimeSeconds":60, "cognitiveLevel":"NHAN_BIET",  "visibility":"PRIVATE", "concepts":["addition"]}
+ """,
             teacher);
     assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
-    return data(response).path("id").asString();
+    String id = data(response).path("id").asString();
+    if (lifecycle.equals("READY")) {
+      HttpResponse<String> transitioned =
+          request(
+              "POST",
+              "/api/v1/questions/" + id + "/lifecycle-transitions",
+              "{\"targetLifecycle\":\"READY\",\"expectedVersion\":1}",
+              teacher);
+      assertThat(transitioned.statusCode()).as(transitioned.body()).isEqualTo(200);
+      questionVersions.put(id, 2);
+    }
+    return id;
   }
 
   private String item(String id, String points) {
-    return "{\"questionId\":\"" + id + "\",\"questionVersion\":1,\"points\":" + points + "}";
+    return "{\"questionId\":\""
+        + id
+        + "\",\"questionVersion\":"
+        + questionVersions.getOrDefault(id, 1)
+        + ",\"points\":"
+        + points
+        + "}";
   }
 
   private String body(int version, String... items) {
@@ -212,21 +234,21 @@ class AssessmentItemsApiTests {
     String changed =
         """
       {"content":"Tính 2+2", "type":"SHORT_ANSWER", "answerItems":[], "shortAnswer":"4", "shortAnswerMaxLength":4,
-      "subject":"Toán", "expectedTimeSeconds":60, "cognitiveLevel":"NHAN_BIET", "lifecycle":"READY", "visibility":"PRIVATE", "concepts":[], "expectedVersion":1}
+      "subject":"Toán", "expectedTimeSeconds":60, "cognitiveLevel":"NHAN_BIET",  "visibility":"PRIVATE", "concepts":["addition"], "expectedVersion":2}
       """;
     HttpResponse<String> revision = request("PATCH", "/api/v1/questions/" + id, changed, teacher);
     assertThat(revision.statusCode()).as(revision.body()).isEqualTo(200);
     HttpResponse<String> retained = request("PUT", path, body(1, item(id, "2")), teacher);
     assertThat(retained.statusCode()).as(retained.body()).isEqualTo(200);
-    assertThat(data(retained).path("items").get(0).path("questionVersion").asInt()).isEqualTo(1);
+    assertThat(data(retained).path("items").get(0).path("questionVersion").asInt()).isEqualTo(2);
     assertThat(data(retained).path("items").get(0).path("latestQuestionVersion").asInt())
-        .isEqualTo(2);
+        .isEqualTo(3);
     String fresh = assessment(teacher);
     problem(
         request("PUT", fresh, body(0, item(id, "1")), teacher),
         "ASSESSMENT_ITEM_VERSION_OUTDATED",
         "/items/0/questionVersion");
-    String current = item(id, "1").replace("\"questionVersion\":1", "\"questionVersion\":2");
+    String current = item(id, "1").replace("\"questionVersion\":2", "\"questionVersion\":3");
     assertThat(request("PUT", fresh, body(0, current), teacher).statusCode()).isEqualTo(200);
     assertThat(request("PUT", path, body(2), teacher).statusCode()).isEqualTo(200);
     assertThat(data(request("GET", path, null, teacher)).path("items").isEmpty()).isTrue();
@@ -278,25 +300,34 @@ class AssessmentItemsApiTests {
         .isEqualTo(1);
   }
 
+  @Test
+  void publishedAssessmentsAreReadOnly() throws Exception {
+    Session teacher = register("TEACHING");
+    String path = assessment(teacher);
+    jdbc.update(
+        "UPDATE assessment.assessments SET status='PUBLISHED' WHERE id=?::uuid",
+        path.split("/")[4]);
+    assertThat(request("GET", path, null, teacher).statusCode()).isEqualTo(200);
+    HttpResponse<String> denied = request("PUT", path, body(0), teacher);
+    assertThat(denied.statusCode()).as(denied.body()).isEqualTo(409);
+    assertThat(json.readTree(denied.body()).path("code").asString())
+        .isEqualTo("ASSESSMENT_NOT_EDITABLE");
+  }
+
   private JsonNode data(HttpResponse<String> response) {
     return json.readTree(response.body()).path("data");
   }
 
   private Session register(String intent) throws Exception {
     HttpResponse<String> response =
-        request(
-            "POST",
-            "/api/v1/auth/register",
-            json.writeValueAsString(
-                Map.of(
-                    "email",
-                    "policy-" + UUID.randomUUID() + "@example.test",
-                    "password",
-                    "long-test-password-123",
-                    "intent",
-                    intent)),
-            null);
-    assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        TestAccounts.registerVerified(
+            client,
+            port,
+            accountMail,
+            "composition-" + UUID.randomUUID() + "@example.test",
+            "long-test-password-123",
+            intent);
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
     JsonNode session = data(response);
     return new Session(
         session.path("accessToken").asString(),

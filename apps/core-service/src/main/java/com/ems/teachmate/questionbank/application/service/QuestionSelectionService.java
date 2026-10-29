@@ -47,7 +47,7 @@ public class QuestionSelectionService implements QuestionSelectionUseCase {
     // Sharing a current question must never reveal a historical PRIVATE revision.
     if (!revision.isReadableBy(tenant.accountId()))
       return SelectableQuestion.unavailable(ref, latest, Eligibility.NOT_FOUND);
-    if (revision.lifecycle() != QuestionLifecycle.READY)
+    if (!revision.distributable())
       return SelectableQuestion.unavailable(ref, latest, Eligibility.NOT_READY);
     try {
       QuestionAnswerPolicy.validate(
@@ -61,7 +61,7 @@ public class QuestionSelectionService implements QuestionSelectionUseCase {
     }
     if (requireCurrent && latest != ref.version())
       return SelectableQuestion.unavailable(ref, latest, Eligibility.VERSION_OUTDATED);
-    if (requireCurrent && current.lifecycle() != QuestionLifecycle.READY)
+    if (requireCurrent && !current.distributable())
       return SelectableQuestion.unavailable(ref, latest, Eligibility.NOT_READY);
     return SelectableQuestion.eligible(revision, latest);
   }

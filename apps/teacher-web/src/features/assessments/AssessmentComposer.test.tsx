@@ -94,7 +94,9 @@ function permissions(values: string[]) {
 }
 async function render() {
   await act(async () =>
-    root.render(<AssessmentComposer assessment={{ id: "assessment-a" } as Assessment} />),
+    root.render(
+      <AssessmentComposer assessment={{ id: "assessment-a", status: "DRAFT" } as Assessment} />,
+    ),
   );
 }
 async function searchReady() {
@@ -254,5 +256,36 @@ describe("assessment composer", () => {
     await click("Thử lại");
     await searchReady();
     expect(container.textContent).toContain("Không có câu Sẵn sàng phù hợp bộ lọc.");
+  });
+  it("searches approved shared questions without admitting draft/review states", async () => {
+    await render();
+    await searchReady();
+    await act(async () => {
+      const select = Array.from(container.querySelectorAll("select")).find((element) =>
+        element.parentElement?.textContent?.includes("Trạng thái sử dụng"),
+      )!;
+      select.value = "APPROVED";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await searchReady();
+    expect(mocks.search).toHaveBeenLastCalledWith(
+      expect.any(String),
+      mocks.session,
+      "workspace-a",
+      expect.objectContaining({ lifecycle: "APPROVED" }),
+    );
+  });
+  it("keeps published assessments read-only even for managers", async () => {
+    await act(async () =>
+      root.render(
+        <AssessmentComposer
+          assessment={{ id: "assessment-a", status: "PUBLISHED" } as Assessment}
+        />,
+      ),
+    );
+    await searchReady();
+    expect(mocks.search).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("Lưu danh sách câu");
+    expect(container.textContent).toContain("Xem trước đề");
   });
 });

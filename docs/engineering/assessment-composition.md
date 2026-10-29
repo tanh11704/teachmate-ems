@@ -17,7 +17,7 @@ cập nhật ngay trên bản nháp; chỉ nút lưu mới ghi danh sách lên s
 - Lưu thành công trả 200 và tăng version. Replay ngay với cùng payload/version trước
   trả 200, không tăng version. Stale write trả 409 `ASSESSMENT_ITEMS_VERSION_CONFLICT`.
   UI giữ bản đang sửa và cho tải lại; tải lại thay bản đang sửa bằng dữ liệu server.
-- Thêm reference mới đòi hỏi revision hiện tại và READY; câu đã có giữ revision READY
+- Thêm reference mới đòi hỏi revision hiện tại và phân phối được (PRIVATE READY hoặc câu chia sẻ APPROVED); câu đã có giữ revision phân phối được
   cũ khi chỉnh điểm/thứ tự. `latestQuestionVersion` giúp nhận biết revision mới hơn.
 
 ## Eligibility và bảo mật
@@ -33,9 +33,9 @@ không đọc repository/table nội bộ của questionbank. Cả current và r
 
 | Eligibility | Khi lưu | Ý nghĩa |
 | --- | --- | --- |
-| ELIGIBLE | Cho phép | Revision READY, cấu hình đáp án hợp lệ, có quyền đọc |
+| ELIGIBLE | Cho phép | Revision phân phối được, cấu hình đáp án hợp lệ, có quyền đọc |
 | NOT_FOUND | 422 ASSESSMENT_ITEM_NOT_FOUND | Không tồn tại, khác tenant hoặc PRIVATE của người khác |
-| NOT_READY | 422 ASSESSMENT_ITEM_NOT_READY | Revision chưa READY hoặc cấu hình đáp án sai |
+| NOT_READY | 422 ASSESSMENT_ITEM_NOT_READY | Revision chưa sẵn sàng phân phối hoặc cấu hình đáp án sai |
 | LICENSE_REQUIRED | 422 ASSESSMENT_ITEM_LICENSE_REQUIRED | Current hoặc revision LICENSED; chưa có module entitlement |
 | VERSION_OUTDATED | 422 ASSESSMENT_ITEM_VERSION_OUTDATED | Reference mới không phải current |
 
@@ -53,8 +53,8 @@ Khóa dòng assessment tuần tự hóa PUT; cập nhật version có điều ki
 chạy trước khi insert danh sách mới để tránh Hibernate insert-before-delete làm lỗi
 unique position/questionId. Tất cả query lọc workspace. Không có FK xuyên context.
 
-TM-56 xử lý blueprint. TM-58 xử lý validate/publish, pinning, quyền snapshot và đóng
-băng sau publish; TM-55 không sửa publication hoặc AssessmentAccessVerifier. TM-58
+TM-56 xử lý blueprint. Đề PUBLISHED chỉ đọc theo trạng thái của TM-54. TM-58 xử lý
+validate/publish, pinning và quyền snapshot; TM-55 không sửa publication hoặc AssessmentAccessVerifier. TM-58
 cần xử lý câu đã có revision mới trước publish. TM-156+ cần nối entitlement thay
 cho việc luôn từ chối LICENSED. Resolver hiện đọc từng câu/revision, tối đa 200 câu.
 
@@ -62,7 +62,16 @@ cho việc luôn từ chối LICENSED. Resolver hiện đọc từng câu/revisi
 
 Tại `/assessments`, đăng nhập giáo viên, lưu policy, tìm và thêm ít nhất ba câu Ready;
 đổi điểm/thứ tự, bỏ câu, hoàn tác và lưu. Kiểm tra preview theo thứ tự và không lộ đáp án.
-Dùng tab khác đổi câu thành Draft trước khi lưu để thấy lỗi từng dòng; hai tab lưu
+Dùng tab khác sửa nội dung hoặc lưu trữ câu trước khi lưu đề để thấy lỗi từng dòng; hai tab lưu
 đồng thời để kiểm tra 409 và tải lại. Kiểm tra REVIEWER chỉ đọc, thiếu CONTENT_READ,
 license/PRIVATE và tenant khác. Chụp trạng thái rỗng, tìm kiếm, ba câu, lỗi, preview
 và read-only ở 360×800 và 1280×800, lưu PNG dưới `.ui-evidence/`.
+
+## Tích hợp develop (TM-49 / TM-54)
+
+Contract bổ sung có version 0.24.0, giữ URL /api/v1. Migration danh sách dùng
+V202610290005 để không trùng migration email verification đã có trên develop.
+Câu phân phối được theo Question.distributable(): PRIVATE READY hoặc
+ORGANIZATION/PLATFORM APPROVED. Picker cho chọn hai trạng thái này, không cho
+chọn DRAFT/REVIEW/ARCHIVED. Đề PUBLISHED chỉ đọc; PUT trả ASSESSMENT_NOT_EDITABLE.
+GET dùng snapshot đọc nhất quán; câu lịch sử PRIVATE vẫn phải có quyền đọc riêng.

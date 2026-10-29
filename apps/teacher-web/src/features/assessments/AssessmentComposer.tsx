@@ -13,7 +13,7 @@ export function AssessmentComposer({
   assessment: Assessment;
   canManage?: boolean;
 }) {
-  const state = useAssessmentComposition(assessment.id);
+  const state = useAssessmentComposition(assessment.id, assessment.status === "DRAFT");
   const [preview, setPreview] = useState(false);
   const previewId = useId();
   if (state.loading) return <p role="status">Đang tải danh sách câu…</p>;
@@ -183,6 +183,21 @@ export function AssessmentComposer({
                     />
                   </label>
                 ))}
+                <label>
+                  Trạng thái sử dụng
+                  <select
+                    className="assessment-input"
+                    value={state.filters.lifecycle ?? "READY"}
+                    onChange={(event) =>
+                      state.filter({
+                        lifecycle: event.currentTarget.value === "APPROVED" ? "APPROVED" : "READY",
+                      })
+                    }
+                  >
+                    <option value="READY">Sẵn sàng (câu riêng)</option>
+                    <option value="APPROVED">Đã duyệt (câu chia sẻ)</option>
+                  </select>
+                </label>
                 <label>
                   Mức độ nhận thức
                   <select

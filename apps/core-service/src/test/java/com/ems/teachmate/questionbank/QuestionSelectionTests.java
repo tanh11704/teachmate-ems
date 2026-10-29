@@ -99,7 +99,6 @@ class QuestionSelectionTests {
         q.subject(),
         q.expectedTimeSeconds(),
         q.cognitiveLevel(),
-        q.lifecycle(),
         visibility,
         null,
         null,
@@ -145,5 +144,28 @@ class QuestionSelectionTests {
             .build()
             .writeValueAsString(service.resolve(tenant, List.of(ref), Set.of()));
     assertThat(json).doesNotContain("\"correct\"", "\"shortAnswer\"", "\"gradingGuide\"");
+  }
+
+  @Test
+  void sharedQuestionsRequireApprovedLifecycle() {
+    allow();
+    for (QuestionVisibility visibility :
+        List.of(QuestionVisibility.ORGANIZATION, QuestionVisibility.PLATFORM)) {
+      for (QuestionLifecycle state :
+          List.of(QuestionLifecycle.READY, QuestionLifecycle.REVIEW, QuestionLifecycle.APPROVED)) {
+        Question candidate = changed(visibility).transitionTo(state, Instant.now());
+        QuestionVersionRef selected = new QuestionVersionRef(id, candidate.version());
+        when(questions.findById(tenant.tenantId(), id)).thenReturn(Optional.of(candidate));
+        when(revisions.find(tenant.tenantId(), id, candidate.version()))
+            .thenReturn(Optional.of(candidate));
+        assertThat(
+                service
+                    .resolve(tenant, List.of(selected), Set.of(selected))
+                    .getFirst()
+                    .eligibility())
+            .isEqualTo(
+                state == QuestionLifecycle.APPROVED ? Eligibility.ELIGIBLE : Eligibility.NOT_READY);
+      }
+    }
   }
 }

@@ -39,7 +39,8 @@ class JpaAssessmentItemStore implements AssessmentItemStore {
                 entity.getWorkspaceId(), entity.getId())
             .stream()
             .map(mapper::toDomain)
-            .toList());
+            .toList(),
+        entity.getStatus());
   }
 
   @Override
