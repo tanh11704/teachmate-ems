@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.21.0
+  version: 0.22.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1073,6 +1073,41 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/AdminAccountTarget" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /rbac/audit-events:
+    parameters: *correlationParams
+    get:
+      operationId: listAccessControlAuditEvents
+      summary: List identity access control audit events
+      description: Requires SYSTEM_MANAGE. Newest first (changedAt then id descending).
+        Records are append-only; no update/delete operation exists.
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - name: accountId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: roleCode
+          in: query
+          schema: { type: string, pattern: "^[A-Z][A-Z0-9_]{1,31}$" }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: "#/components/schemas/AccessControlAuditPage" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -3618,6 +3653,60 @@ components:
           type: array
           uniqueItems: true
           items: { $ref: "#/components/schemas/Permission" }
+    AccessControlAuditPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, hasMore]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AccessControlAuditEvent" }
+        nextCursor: { type: [string, "null"] }
+        hasMore: { type: boolean }
+    AccessControlAuditEvent:
+      type: object
+      additionalProperties: false
+      required: [id, changeType, actorAccountId, newValue, changedAt]
+      properties:
+        id: { type: string, format: uuid }
+        changeType:
+          type: string
+          enum: [ROLE_CREATED, ROLE_UPDATED, ROLE_PERMISSIONS_REPLACED, ACCOUNT_OVERRIDES_REPLACED]
+        actorAccountId: { type: string, format: uuid }
+        actorEmail: { type: [string, "null"], format: email }
+        roleCode: { type: [string, "null"] }
+        targetAccountId: { type: [string, "null"], format: uuid }
+        targetEmail: { type: [string, "null"], format: email }
+        workspaceId: { type: [string, "null"], format: uuid }
+        workspaceName: { type: [string, "null"] }
+        previousValue:
+          oneOf:
+            - { $ref: "#/components/schemas/AccessControlSnapshot" }
+            - { type: "null" }
+        newValue: { $ref: "#/components/schemas/AccessControlSnapshot" }
+        changedAt: { type: string, format: date-time }
+    AccessControlSnapshot:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: [string, "null"] }
+        description: { type: [string, "null"] }
+        portal:
+          oneOf:
+            - { $ref: "#/components/schemas/Portal" }
+            - { type: "null" }
+        permissions:
+          type: [array, "null"]
+          uniqueItems: true
+          items: { type: string }
+        grants:
+          type: [array, "null"]
+          uniqueItems: true
+          items: { type: string }
+        denies:
+          type: [array, "null"]
+          uniqueItems: true
+          items: { type: string }
     Portal:
       type: string
       enum: [EDUCATOR, STUDENT, PARENT, ADMIN]

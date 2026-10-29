@@ -8,6 +8,7 @@ const items = [
   ["/", "Tổng quan"],
   ["/roles", "Vai trò & quyền"],
   ["/accounts", "Tài khoản"],
+  ["/audit", "Nhật ký quyền"],
 ] as const;
 
 export function AdminLayout() {
@@ -26,7 +27,7 @@ export function AdminLayout() {
         <p className="text-muted mt-1 text-xs font-semibold uppercase tracking-[.15em]">
           Admin Console
         </p>
-        <nav className="mt-6 flex gap-2 overflow-x-auto lg:mt-12 lg:grid">
+        <nav className="mt-6 flex flex-wrap gap-2 lg:mt-12 lg:grid">
           {items.map(([path, label]) => (
             <NavLink
               end={path === "/"}

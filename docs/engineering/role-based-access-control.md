@@ -60,3 +60,35 @@ role tùy chỉnh, chọn portal và gán permission. Membership và role-permis
 3. Bảo vệ endpoint bằng `@PreAuthorize("hasAuthority('PERMISSION_<NAME>')")`.
 4. Trả và kiểm tra permission theo workspace ở UI.
 5. Thêm test cho cả trường hợp được phép và bị trả `403 ACCESS_DENIED`.
+
+## Audit thay đổi quyền (TM-31)
+
+`identity.access_control_changes` lưu audit cho `ROLE_CREATED`, `ROLE_UPDATED`,
+`ROLE_PERMISSIONS_REPLACED` và `ACCOUNT_OVERRIDES_REPLACED`: người thực hiện, role hoặc
+account/workspace đích, snapshot JSON cũ/mới và thời điểm UTC. Snapshot chỉ có tên, mô tả,
+portal, permissions, grants và denies; không có trường password, token hoặc reason.
+
+Mutation và audit nằm trong cùng transaction. Ghi audit thất bại sẽ rollback cả thay đổi;
+validation thất bại không tạo bản ghi và HTTP 403 bị chặn trước service. Lưu cùng giá trị
+(no-op) không tạo audit. Service cũng yêu cầu `SYSTEM_MANAGE`. Khóa role hoặc các membership
+ACTIVE theo thứ tự id trước khi đọc snapshot cũ bảo đảm replacement đồng thời ghi đúng lịch sử.
+Quy tắc chỉ `SYSTEM_ADMIN` được có `SYSTEM_MANAGE` áp dụng cả lúc tạo role.
+
+Bản ghi chỉ được thêm: database trigger chặn UPDATE/DELETE, output port và API không có
+thao tác sửa/xóa audit. Foreign key RESTRICT bảo vệ actor, target và workspace; quy trình
+retention/erasure theo ADR-008 trong tương lai cần migration chuyên biệt để xử lý trigger
+và dữ liệu tham chiếu trước khi xóa cứng.
+
+System admin có `SYSTEM_MANAGE` tra cứu bằng `GET /rbac/audit-events` hoặc trang admin `/audit`.
+Endpoint hỗ trợ `accountId`, `roleCode`, `limit` (1–100, mặc định 20) và cursor opaque, sắp xếp
+`changedAt DESC, id DESC`; email và tên workspace được tra cứu hiện thời bằng batch lookup.
+Trang admin lọc theo vai trò, hiển thị thời gian `Asia/Ho_Chi_Minh` và diff quyền chỉ đọc.
+Bộ lọc account bằng tìm kiếm email trên UI được ghi nhận là cải tiến tiếp theo; hiện có thể
+lọc account qua API bằng `accountId`, còn UI hiển thị lịch sử tổng hợp hoặc theo vai trò.
+Email chỉ trả cho system admin. Quyền hệ thống vẫn lấy từ JWT theo D24 nên thay đổi quyền
+admin có hiệu lực sau khi token cũ hết hạn (15 phút).
+
+Membership role/status tiếp tục dùng lịch sử TM-34 trong `organization.membership_changes`,
+được xem bằng `MEMBERSHIP_READ` trên teacher-web. TM-31 chặn UPDATE bảng này và giữ
+ON DELETE CASCADE theo vòng đời membership. Audit xuyên hệ thống thuộc TM-112; không bổ sung
+failed/denied event, correlation ID, lý do bắt buộc hoặc audit invitation/registration ở đây.

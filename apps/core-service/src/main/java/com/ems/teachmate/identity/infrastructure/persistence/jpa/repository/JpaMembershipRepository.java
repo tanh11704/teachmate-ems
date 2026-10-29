@@ -10,6 +10,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 
 public interface JpaMembershipRepository extends JpaRepository<MembershipEntity, UUID> {
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  List<MembershipEntity> findWithLockByAccountIdAndWorkspaceIdAndStatusOrderById(
+      UUID accountId, UUID workspaceId, MembershipStatus status);
+
   List<MembershipEntity> findByWorkspaceIdOrderByCreatedAt(UUID workspaceId);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)

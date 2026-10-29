@@ -7,6 +7,7 @@ import {
   useAuthSession,
 } from "@teachmate/auth/react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { AuditPage } from "./AuditPage";
 import { AccountsPage } from "./AccountsPage";
 import { AdminLayout } from "./AdminLayout";
 import { Dashboard } from "./Dashboard";
@@ -26,6 +27,7 @@ export function App() {
             <Route element={<AdminLayout />}>
               <Route index element={<Dashboard />} />
               <Route path="roles" element={<TokenPage page="roles" />} />
+              <Route path="audit" element={<TokenPage page="audit" />} />
               <Route path="accounts" element={<TokenPage page="accounts" />} />
             </Route>
           </Route>
@@ -45,8 +47,9 @@ function ProtectedAdmin() {
   return <Outlet />;
 }
 
-function TokenPage({ page }: { page: "roles" | "accounts" }) {
+function TokenPage({ page }: { page: "roles" | "accounts" | "audit" }) {
   const token = useAuthSession()?.session?.accessToken;
   if (!token) return null;
+  if (page === "audit") return <AuditPage token={token} />;
   return page === "roles" ? <RolesPage token={token} /> : <AccountsPage token={token} />;
 }
