@@ -441,6 +441,54 @@ class QuestionMetadataTests {
   }
 
   @Test
+  void updateWithoutLifecycleKeepsReadyState() throws Exception {
+    Session teacher = registerTeacher("lifecycle-author-" + UUID.randomUUID() + "@example.test");
+    HttpResponse<String> created =
+        send(
+            "POST",
+            "/api/v1/questions",
+            """
+            {"content":"Ready question","type":"ESSAY","gradingGuide":"Guide",\
+            "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
+            "concepts":["Concept"]}
+            """,
+            teacher);
+    assertThat(created.statusCode()).isEqualTo(201);
+    JsonNode original = json.readTree(created.body()).path("data");
+    assertThat(original.path("lifecycle").asString()).isEqualTo("DRAFT");
+    String questionId = original.path("id").asString();
+    HttpResponse<String> ready = transition(teacher, questionId, "READY", 1);
+    assertThat(ready.statusCode()).isEqualTo(200);
+    assertThat(json.readTree(ready.body()).path("data").path("lifecycle").asString())
+        .isEqualTo("READY");
+
+    String updatePayload =
+        essayPayload("Updated question", "Updated document", 2)
+            .replace("\"concepts\":[]", "\"concepts\":[\"Concept\"]");
+    assertThat(json.readTree(updatePayload).has("lifecycle")).isFalse();
+    HttpResponse<String> updated =
+        send("PATCH", "/api/v1/questions/" + questionId, updatePayload, teacher);
+    assertThat(updated.statusCode()).isEqualTo(200);
+    JsonNode result = json.readTree(updated.body()).path("data");
+    assertThat(result.path("lifecycle").asString()).isEqualTo("READY");
+    assertThat(result.path("version").asInt()).isEqualTo(3);
+
+    HttpResponse<String> detail = send("GET", "/api/v1/questions/" + questionId, null, teacher);
+    assertThat(detail.statusCode()).isEqualTo(200);
+    JsonNode persisted = json.readTree(detail.body()).path("data");
+    assertThat(persisted.path("lifecycle").asString()).isEqualTo("READY");
+    assertThat(persisted.path("version").asInt()).isEqualTo(3);
+
+    HttpResponse<String> audit =
+        send("GET", "/api/v1/questions/" + questionId + "/audit", null, teacher);
+    assertThat(audit.statusCode()).isEqualTo(200);
+    JsonNode entries = json.readTree(audit.body()).path("data");
+    assertThat(entries.size()).isEqualTo(3);
+    assertThat(entries.get(0).path("version").asInt()).isEqualTo(3);
+    assertThat(entries.get(0).path("action").asString()).isEqualTo("UPDATED");
+  }
+
+  @Test
   void questionReferencesAreHiddenAcrossTenants() throws Exception {
     Session first = registerTeacher("question-a-" + UUID.randomUUID() + "@example.test");
     Session second = registerTeacher("question-b-" + UUID.randomUUID() + "@example.test");
