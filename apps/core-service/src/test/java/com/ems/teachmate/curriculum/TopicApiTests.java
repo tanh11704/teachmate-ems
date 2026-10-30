@@ -2,12 +2,19 @@ package com.ems.teachmate.curriculum;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ems.teachmate.curriculum.application.port.out.CurriculumChangeStore;
+import com.ems.teachmate.curriculum.domain.model.CurriculumChange;
+import com.ems.teachmate.curriculum.domain.model.CurriculumChangeAction;
+import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 class TopicApiTests extends CurriculumApiTestSupport {
+  @Autowired CurriculumChangeStore changes;
+
   @Test
   void teacherBuildsReordersAndMovesChaptersAndLessons() throws Exception {
     Account teacher = register("TEACHING");
@@ -41,6 +48,14 @@ class TopicApiTests extends CurriculumApiTestSupport {
     assertThat(moved.statusCode()).isEqualTo(200);
     assertThat(data(moved).path("parentId").asString()).isEqualTo(second);
     assertThat(data(moved).path("name").asString()).isEqualTo("Bài 1. Mệnh đề");
+    assertThat(history(teacher, subject))
+        .hasSize(7)
+        .filteredOn(change -> change.nodeId().equals(UUID.fromString(lessonId)))
+        .extracting(CurriculumChange::action)
+        .containsExactlyInAnyOrder(
+            CurriculumChangeAction.CREATED,
+            CurriculumChangeAction.RENAMED,
+            CurriculumChangeAction.MOVED);
   }
 
   @Test
@@ -61,16 +76,24 @@ class TopicApiTests extends CurriculumApiTestSupport {
             null),
         422,
         "CURRICULUM_ORDER_INVALID");
+    List<CurriculumChange> beforeDelete = history(teacher, subject);
+    assertThat(beforeDelete).hasSize(3);
     assertProblem(
         send("DELETE", API + "/topics/" + chapter, null, teacher, null),
         409,
         "CURRICULUM_HAS_CHILDREN");
+    assertThat(history(teacher, subject)).containsExactlyElementsOf(beforeDelete);
 
     assertThat(send("DELETE", API + "/topics/" + lesson, null, teacher, null).statusCode())
         .isEqualTo(204);
     assertThat(send("DELETE", API + "/topics/" + chapter, null, teacher, null).statusCode())
         .isEqualTo(204);
     assertThat(chapterNames(subject)).isEmpty();
+    assertThat(history(teacher, subject))
+        .hasSize(5)
+        .filteredOn(change -> change.action() == CurriculumChangeAction.DELETED)
+        .extracting(CurriculumChange::nodeId)
+        .containsExactlyInAnyOrder(UUID.fromString(lesson), UUID.fromString(chapter));
   }
 
   @Test
@@ -102,5 +125,11 @@ class TopicApiTests extends CurriculumApiTestSupport {
         """,
         String.class,
         UUID.fromString(subject));
+  }
+
+  private List<CurriculumChange> history(Account teacher, String subject) {
+    TenantContext tenant =
+        new TenantContext(teacher.workspaceId(), teacher.accountId(), "topic-api-history-test");
+    return changes.findBySubject(tenant, UUID.fromString(subject), 0, 20).items();
   }
 }
