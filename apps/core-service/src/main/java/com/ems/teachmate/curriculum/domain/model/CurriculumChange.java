@@ -57,6 +57,101 @@ public record CurriculumChange(
         subject, CurriculumChangeAction.REORDERED, null, subject.name(), actorId, occurredAt);
   }
 
+  public static CurriculumChange created(
+      Topic topic, Topic parent, UUID actorId, Instant occurredAt) {
+    return topicChange(
+        topic,
+        CurriculumChangeAction.CREATED,
+        null,
+        topic.name(),
+        null,
+        parent,
+        actorId,
+        occurredAt);
+  }
+
+  public static CurriculumChange renamed(
+      Topic before, Topic after, UUID actorId, Instant occurredAt) {
+    return topicChange(
+        after,
+        CurriculumChangeAction.RENAMED,
+        before.name(),
+        after.name(),
+        null,
+        null,
+        actorId,
+        occurredAt);
+  }
+
+  public static CurriculumChange moved(
+      Topic before,
+      Topic after,
+      Topic oldParent,
+      Topic newParent,
+      UUID actorId,
+      Instant occurredAt) {
+    return topicChange(
+        after,
+        CurriculumChangeAction.MOVED,
+        before.name(),
+        after.name(),
+        oldParent,
+        newParent,
+        actorId,
+        occurredAt);
+  }
+
+  public static CurriculumChange reordered(Topic parent, UUID actorId, Instant occurredAt) {
+    return topicChange(
+        parent,
+        CurriculumChangeAction.REORDERED,
+        null,
+        parent.name(),
+        null,
+        null,
+        actorId,
+        occurredAt);
+  }
+
+  public static CurriculumChange deleted(
+      Topic topic, Topic parent, UUID actorId, Instant occurredAt) {
+    return topicChange(
+        topic,
+        CurriculumChangeAction.DELETED,
+        topic.name(),
+        null,
+        parent,
+        null,
+        actorId,
+        occurredAt);
+  }
+
+  private static CurriculumChange topicChange(
+      Topic topic,
+      CurriculumChangeAction action,
+      String nameBefore,
+      String nameAfter,
+      Topic parentBefore,
+      Topic parentAfter,
+      UUID actorId,
+      Instant occurredAt) {
+    return new CurriculumChange(
+        UUID.randomUUID(),
+        topic.workspaceId(),
+        topic.subjectId(),
+        CurriculumNodeType.of(topic),
+        topic.id(),
+        action,
+        nameBefore,
+        nameAfter,
+        parentBefore == null ? null : parentBefore.id(),
+        parentAfter == null ? null : parentAfter.id(),
+        parentBefore == null ? null : parentBefore.name(),
+        parentAfter == null ? null : parentAfter.name(),
+        actorId,
+        occurredAt);
+  }
+
   private static CurriculumChange subjectChange(
       Subject subject,
       CurriculumChangeAction action,
