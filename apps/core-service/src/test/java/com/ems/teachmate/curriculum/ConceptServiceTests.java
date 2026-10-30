@@ -6,8 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -16,6 +18,7 @@ import com.ems.teachmate.curriculum.application.command.CreateConceptCommand;
 import com.ems.teachmate.curriculum.application.command.ReorderConceptsCommand;
 import com.ems.teachmate.curriculum.application.command.UpdateConceptCommand;
 import com.ems.teachmate.curriculum.application.port.out.ConceptStore;
+import com.ems.teachmate.curriculum.application.port.out.CurriculumChangeStore;
 import com.ems.teachmate.curriculum.application.port.out.SubjectStore;
 import com.ems.teachmate.curriculum.application.port.out.TopicStore;
 import com.ems.teachmate.curriculum.application.query.ConceptView;
@@ -27,6 +30,9 @@ import com.ems.teachmate.curriculum.domain.exception.CurriculumErrorCode;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumNotFoundException;
 import com.ems.teachmate.curriculum.domain.exception.InvalidCurriculumDataException;
 import com.ems.teachmate.curriculum.domain.model.Concept;
+import com.ems.teachmate.curriculum.domain.model.CurriculumChange;
+import com.ems.teachmate.curriculum.domain.model.CurriculumChangeAction;
+import com.ems.teachmate.curriculum.domain.model.CurriculumNodeType;
 import com.ems.teachmate.curriculum.domain.model.Subject;
 import com.ems.teachmate.curriculum.domain.model.Topic;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
@@ -39,6 +45,10 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 class ConceptServiceTests {
   private static final Instant NOW = Instant.parse("2026-10-18T07:00:00Z");
@@ -47,11 +57,16 @@ class ConceptServiceTests {
 
   private final ConceptStore concepts = mock(ConceptStore.class);
   private final TopicStore topics = mock(TopicStore.class);
+  private final CurriculumChangeStore changes = mock(CurriculumChangeStore.class);
   private final SubjectStore subjects = mock(SubjectStore.class);
   private final RbacStore rbac = mock(RbacStore.class);
   private final ConceptService service =
       new ConceptService(
-          concepts, topics, new CurriculumAccess(rbac, subjects), Clock.fixed(NOW, ZoneOffset.UTC));
+          concepts,
+          topics,
+          changes,
+          new CurriculumAccess(rbac, subjects),
+          Clock.fixed(NOW, ZoneOffset.UTC));
 
   private final Subject math =
       Subject.create(TEACHER.tenantId(), "Toán", "Lớp 10", null, TEACHER.accountId(), NOW);
@@ -90,6 +105,11 @@ class ConceptServiceTests {
         .isInstanceOfSatisfying(
             InvalidCurriculumDataException.class,
             exception -> assertThat(exception.field()).isEqualTo("/topicId"));
+    CurriculumChange change = recorded(1).getFirst();
+    assertThat(change.action()).isEqualTo(CurriculumChangeAction.CREATED);
+    assertThat(change.nodeId()).isEqualTo(created.id());
+    assertThat(change.parentAfter()).isEqualTo(lesson.id());
+    assertThat(change.parentNameAfter()).isEqualTo(lesson.name());
   }
 
   @Test
@@ -107,6 +127,48 @@ class ConceptServiceTests {
     assertThat(cleared.description()).isNull();
     assertThat(moved.lessonId()).isEqualTo(otherLesson.id());
     assertThat(moved.sortOrder()).isZero();
+    List<CurriculumChange> history = recorded(3);
+    assertThat(history)
+        .extracting(CurriculumChange::action)
+        .containsExactly(
+            CurriculumChangeAction.RENAMED,
+            CurriculumChangeAction.DESCRIPTION_CHANGED,
+            CurriculumChangeAction.MOVED);
+    assertThat(history.getFirst().nameBefore()).isEqualTo(first.name());
+    assertThat(history.getFirst().nameAfter()).isEqualTo(renamed.name());
+    assertThat(history.get(1).nameAfter()).isEqualTo(first.name());
+    CurriculumChange move = history.getLast();
+    assertThat(move.parentBefore()).isEqualTo(lesson.id());
+    assertThat(move.parentAfter()).isEqualTo(otherLesson.id());
+    assertThat(move.parentNameBefore()).isEqualTo(lesson.name());
+    assertThat(move.parentNameAfter()).isEqualTo(otherLesson.name());
+  }
+
+  @Test
+  void logsAllThreeChangesInOneBatchAfterSavingTheUpdatedConcept() {
+    service.update(
+        new UpdateConceptCommand(TEACHER, first.id(), "Tên mới", "Mô tả mới", otherLesson.id()));
+    List<CurriculumChange> history = recorded(1);
+    assertThat(history)
+        .extracting(CurriculumChange::action)
+        .containsExactly(
+            CurriculumChangeAction.RENAMED,
+            CurriculumChangeAction.DESCRIPTION_CHANGED,
+            CurriculumChangeAction.MOVED);
+    assertThat(history).extracting(CurriculumChange::nameAfter).containsOnly("Tên mới");
+    InOrder writes = inOrder(concepts, changes);
+    writes.verify(concepts).save(eq(TEACHER), any());
+    writes.verify(changes).append(eq(TEACHER), anyList());
+  }
+
+  @ParameterizedTest
+  @CsvSource({",", "' Mệnh đề ',' Khái niệm '", ",''"})
+  void doesNotLogUpdatesWhoseNormalizedValuesStayTheSame(String name, String description) {
+    Concept existing = description != null && description.isEmpty() ? second : first;
+    when(concepts.findById(TEACHER, existing.id())).thenReturn(Optional.of(existing));
+    service.update(
+        new UpdateConceptCommand(TEACHER, existing.id(), name, description, lesson.id()));
+    verifyNoInteractions(changes);
   }
 
   @Test
@@ -118,6 +180,9 @@ class ConceptServiceTests {
     when(concepts.findById(TEACHER, first.id())).thenReturn(Optional.of(archived));
     assertThat(service.restore(TEACHER, first.id()).status()).isEqualTo("ACTIVE");
     verify(concepts).save(TEACHER, first);
+    assertThat(recorded(2))
+        .extracting(CurriculumChange::action)
+        .containsExactly(CurriculumChangeAction.ARCHIVED, CurriculumChangeAction.RESTORED);
   }
 
   @Test
@@ -131,6 +196,7 @@ class ConceptServiceTests {
     when(concepts.findById(TEACHER, archived.id())).thenReturn(Optional.of(archived));
     assertThat(service.archive(TEACHER, archived.id()).updatedAt()).isEqualTo(archived.updatedAt());
     verify(concepts).save(eq(TEACHER), same(archived));
+    verifyNoInteractions(changes);
   }
 
   @Test
@@ -143,7 +209,7 @@ class ConceptServiceTests {
         }) {
       assertThatThrownBy(action::run).isInstanceOf(CurriculumAccessDeniedException.class);
     }
-    verifyNoInteractions(concepts, subjects, topics);
+    verifyNoInteractions(concepts, subjects, topics, changes);
   }
 
   @Test
@@ -159,7 +225,7 @@ class ConceptServiceTests {
         }) {
       assertThatThrownBy(action::run).isInstanceOf(CurriculumNotFoundException.class);
     }
-    verifyNoInteractions(subjects, topics);
+    verifyNoInteractions(subjects, topics, changes);
     verify(concepts, never()).save(any(), any());
   }
 
@@ -171,6 +237,7 @@ class ConceptServiceTests {
     assertConflict(
         () -> service.restore(TEACHER, first.id()), CurriculumErrorCode.SUBJECT_ARCHIVED);
     verify(concepts, never()).save(any(), any());
+    verifyNoInteractions(changes);
   }
 
   @Test
@@ -184,6 +251,7 @@ class ConceptServiceTests {
             InvalidCurriculumDataException.class,
             exception ->
                 assertThat(exception.errorCode()).isEqualTo(CurriculumErrorCode.NAME_DUPLICATE));
+    verifyNoInteractions(changes);
   }
 
   @Test
@@ -198,7 +266,7 @@ class ConceptServiceTests {
             new UpdateConceptCommand(TEACHER, first.id(), null, null, lesson.id()))) {
       assertConflict(() -> service.update(command), CurriculumErrorCode.CONCEPT_ARCHIVED);
     }
-    verifyNoInteractions(topics);
+    verifyNoInteractions(topics, changes);
     verify(concepts, never()).save(any(), any());
   }
 
@@ -223,6 +291,35 @@ class ConceptServiceTests {
               assertThat(exception.errorCode()).isEqualTo(CurriculumErrorCode.ORDER_INVALID);
               assertThat(exception.field()).isEqualTo("/conceptIds");
             });
+    CurriculumChange change = recorded(1).getFirst();
+    assertThat(change.action()).isEqualTo(CurriculumChangeAction.REORDERED);
+    assertThat(change.nodeType()).isEqualTo(CurriculumNodeType.LESSON);
+    assertThat(change.nodeId()).isEqualTo(lesson.id());
+  }
+
+  @Test
+  void doesNotLogUnchangedOrEmptyReordersIncludingArchivedConceptsAndSortOrderGaps() {
+    when(concepts.findByLesson(TEACHER, lesson.id()))
+        .thenReturn(List.of(first.archive(NOW), second));
+    service.reorder(
+        new ReorderConceptsCommand(TEACHER, lesson.id(), List.of(first.id(), second.id())));
+    when(concepts.findByLesson(TEACHER, lesson.id())).thenReturn(List.of());
+    service.reorder(new ReorderConceptsCommand(TEACHER, lesson.id(), List.of()));
+    verifyNoInteractions(changes);
+  }
+
+  @Test
+  void doesNotLogWhenSavingTheUpdatedConceptFails() {
+    InvalidCurriculumDataException duplicate =
+        new InvalidCurriculumDataException(CurriculumErrorCode.NAME_DUPLICATE, "/name");
+    when(concepts.save(eq(TEACHER), any())).thenThrow(duplicate);
+    assertThatThrownBy(
+            () ->
+                service.update(
+                    new UpdateConceptCommand(
+                        TEACHER, first.id(), "Trùng", "Mô tả mới", otherLesson.id())))
+        .isSameAs(duplicate);
+    verifyNoInteractions(changes);
   }
 
   @Test
@@ -232,15 +329,40 @@ class ConceptServiceTests {
         .isInstanceOf(CurriculumAccessDeniedException.class);
     assertThatThrownBy(() -> service.delete(TEACHER, UUID.randomUUID()))
         .isInstanceOf(CurriculumNotFoundException.class);
+    verifyNoInteractions(changes);
 
     service.delete(TEACHER, first.id());
     verify(concepts).delete(TEACHER, first);
+    CurriculumChange deleted = recorded(1).getFirst();
+    assertThat(deleted.action()).isEqualTo(CurriculumChangeAction.DELETED);
+    assertThat(deleted.nameBefore()).isEqualTo(first.name());
+    assertThat(deleted.parentBefore()).isEqualTo(lesson.id());
+    assertThat(deleted.parentNameBefore()).isEqualTo(lesson.name());
 
     when(subjects.findById(TEACHER, math.id())).thenReturn(Optional.of(math.archive(NOW)));
     assertThatThrownBy(
             () -> service.create(new CreateConceptCommand(TEACHER, lesson.id(), "Tập hợp", null)))
         .isInstanceOf(CurriculumConflictException.class);
     verify(concepts, never()).create(any(), any());
+    recorded(1);
+  }
+
+  private List<CurriculumChange> recorded(int batches) {
+    ArgumentCaptor<List<CurriculumChange>> captured = ArgumentCaptor.captor();
+    verify(changes, times(batches)).append(eq(TEACHER), captured.capture());
+    List<CurriculumChange> history =
+        captured.getAllValues().stream().flatMap(List::stream).toList();
+    assertThat(history)
+        .allSatisfy(
+            change -> {
+              assertThat(change.workspaceId()).isEqualTo(TEACHER.tenantId());
+              assertThat(change.subjectId()).isEqualTo(math.id());
+              assertThat(change.actorId()).isEqualTo(TEACHER.accountId());
+              assertThat(change.occurredAt()).isEqualTo(NOW);
+              if (change.action() != CurriculumChangeAction.REORDERED)
+                assertThat(change.nodeType()).isEqualTo(CurriculumNodeType.CONCEPT);
+            });
+    return history;
   }
 
   private static void assertConflict(Runnable action, CurriculumErrorCode code) {

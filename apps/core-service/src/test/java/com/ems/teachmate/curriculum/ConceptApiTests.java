@@ -4,13 +4,20 @@ import static java.time.temporal.ChronoUnit.MICROS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
+import com.ems.teachmate.curriculum.application.port.out.CurriculumChangeStore;
+import com.ems.teachmate.curriculum.domain.model.CurriculumChange;
+import com.ems.teachmate.curriculum.domain.model.CurriculumChangeAction;
+import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 class ConceptApiTests extends CurriculumApiTestSupport {
+  @Autowired CurriculumChangeStore changes;
+
   @Test
   void teacherManagesConceptsOfALesson() throws Exception {
     Account teacher = register("TEACHING");
@@ -53,6 +60,32 @@ class ConceptApiTests extends CurriculumApiTestSupport {
     assertThat(send("DELETE", API + "/concepts/" + second, null, teacher, null).statusCode())
         .isEqualTo(204);
     assertThat(conceptNames(lesson)).isEmpty();
+    List<CurriculumChange> edits = history(teacher, first);
+    assertThat(edits)
+        .extracting(CurriculumChange::action)
+        .containsExactlyInAnyOrder(
+            CurriculumChangeAction.CREATED, CurriculumChangeAction.RENAMED,
+            CurriculumChangeAction.DESCRIPTION_CHANGED, CurriculumChangeAction.MOVED);
+    assertThat(edits)
+        .filteredOn(change -> change.action() != CurriculumChangeAction.CREATED)
+        .extracting(CurriculumChange::occurredAt)
+        .containsOnly(edits.getFirst().occurredAt());
+    assertThat(edits)
+        .filteredOn(change -> change.action() == CurriculumChangeAction.MOVED)
+        .singleElement()
+        .satisfies(
+            change -> {
+              assertThat(change.parentBefore()).isEqualTo(UUID.fromString(lesson));
+              assertThat(change.parentAfter()).isEqualTo(UUID.fromString(otherLesson));
+              assertThat(change.parentNameBefore()).isEqualTo("Bài 1");
+              assertThat(change.parentNameAfter()).isEqualTo("Bài 2");
+            });
+    assertThat(history(teacher, second))
+        .extracting(CurriculumChange::action)
+        .containsExactlyInAnyOrder(CurriculumChangeAction.CREATED, CurriculumChangeAction.DELETED);
+    assertThat(history(teacher, lesson))
+        .filteredOn(change -> change.action() == CurriculumChangeAction.REORDERED)
+        .hasSize(1);
   }
 
   @Test
@@ -92,6 +125,13 @@ class ConceptApiTests extends CurriculumApiTestSupport {
     createConcept(teacher, lesson, "MỆNH ĐỀ");
     assertProblem(conceptAction(teacher, concept, "restore"), 422, "CURRICULUM_NAME_DUPLICATE");
     assertThat(conceptNames(lesson)).containsExactly("Mệnh đề", "MỆNH ĐỀ");
+    assertThat(history(teacher, concept))
+        .extracting(CurriculumChange::action)
+        .containsExactlyInAnyOrder(
+            CurriculumChangeAction.CREATED,
+            CurriculumChangeAction.ARCHIVED,
+            CurriculumChangeAction.RESTORED,
+            CurriculumChangeAction.ARCHIVED);
   }
 
   @Test
@@ -123,11 +163,13 @@ class ConceptApiTests extends CurriculumApiTestSupport {
     jdbc.execute("CREATE TABLE " + table + " (concept_id UUID REFERENCES curriculum.concepts(id))");
     try {
       jdbc.update("INSERT INTO " + table + " VALUES (?)", UUID.fromString(concept));
+      List<CurriculumChange> beforeDelete = history(teacher, concept);
       assertProblem(
           send("DELETE", API + "/concepts/" + concept, null, teacher, null),
           409,
           "CURRICULUM_CONCEPT_IN_USE");
       assertThat(conceptNames(lesson)).containsExactly("Mệnh đề");
+      assertThat(history(teacher, concept)).containsExactlyElementsOf(beforeDelete);
     } finally {
       jdbc.execute("DROP TABLE " + table);
     }
@@ -200,5 +242,11 @@ class ConceptApiTests extends CurriculumApiTestSupport {
         "SELECT name FROM curriculum.concepts WHERE topic_id = ? ORDER BY sort_order, id",
         String.class,
         UUID.fromString(lesson));
+  }
+
+  private List<CurriculumChange> history(Account teacher, String node) {
+    TenantContext tenant =
+        new TenantContext(teacher.workspaceId(), teacher.accountId(), "concept-api-history-test");
+    return changes.findByNode(tenant, UUID.fromString(node), 0, 20).items();
   }
 }
