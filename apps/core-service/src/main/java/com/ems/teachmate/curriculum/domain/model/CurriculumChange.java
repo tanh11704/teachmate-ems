@@ -126,6 +126,126 @@ public record CurriculumChange(
         occurredAt);
   }
 
+  public static CurriculumChange created(
+      Concept concept, Topic parent, UUID actorId, Instant occurredAt) {
+    return conceptChange(
+        concept,
+        CurriculumChangeAction.CREATED,
+        null,
+        concept.name(),
+        null,
+        parent,
+        actorId,
+        occurredAt);
+  }
+
+  public static CurriculumChange renamed(
+      Concept before, Concept after, UUID actorId, Instant occurredAt) {
+    return conceptChange(
+        after,
+        CurriculumChangeAction.RENAMED,
+        before.name(),
+        after.name(),
+        null,
+        null,
+        actorId,
+        occurredAt);
+  }
+
+  public static CurriculumChange descriptionChanged(
+      Concept concept, UUID actorId, Instant occurredAt) {
+    return conceptChange(
+        concept,
+        CurriculumChangeAction.DESCRIPTION_CHANGED,
+        null,
+        concept.name(),
+        null,
+        null,
+        actorId,
+        occurredAt);
+  }
+
+  public static CurriculumChange moved(
+      Concept before,
+      Concept after,
+      Topic oldParent,
+      Topic newParent,
+      UUID actorId,
+      Instant occurredAt) {
+    return conceptChange(
+        after,
+        CurriculumChangeAction.MOVED,
+        before.name(),
+        after.name(),
+        oldParent,
+        newParent,
+        actorId,
+        occurredAt);
+  }
+
+  public static CurriculumChange archived(Concept concept, UUID actorId, Instant occurredAt) {
+    return conceptChange(
+        concept,
+        CurriculumChangeAction.ARCHIVED,
+        null,
+        concept.name(),
+        null,
+        null,
+        actorId,
+        occurredAt);
+  }
+
+  public static CurriculumChange restored(Concept concept, UUID actorId, Instant occurredAt) {
+    return conceptChange(
+        concept,
+        CurriculumChangeAction.RESTORED,
+        null,
+        concept.name(),
+        null,
+        null,
+        actorId,
+        occurredAt);
+  }
+
+  public static CurriculumChange deleted(
+      Concept concept, Topic parent, UUID actorId, Instant occurredAt) {
+    return conceptChange(
+        concept,
+        CurriculumChangeAction.DELETED,
+        concept.name(),
+        null,
+        parent,
+        null,
+        actorId,
+        occurredAt);
+  }
+
+  private static CurriculumChange conceptChange(
+      Concept concept,
+      CurriculumChangeAction action,
+      String nameBefore,
+      String nameAfter,
+      Topic parentBefore,
+      Topic parentAfter,
+      UUID actorId,
+      Instant occurredAt) {
+    return new CurriculumChange(
+        UUID.randomUUID(),
+        concept.workspaceId(),
+        concept.subjectId(),
+        CurriculumNodeType.CONCEPT,
+        concept.id(),
+        action,
+        nameBefore,
+        nameAfter,
+        parentBefore == null ? null : parentBefore.id(),
+        parentAfter == null ? null : parentAfter.id(),
+        parentBefore == null ? null : parentBefore.name(),
+        parentAfter == null ? null : parentAfter.name(),
+        actorId,
+        occurredAt);
+  }
+
   private static CurriculumChange topicChange(
       Topic topic,
       CurriculumChangeAction action,

@@ -3,6 +3,7 @@ package com.ems.teachmate.curriculum;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import com.ems.teachmate.curriculum.domain.model.Concept;
 import com.ems.teachmate.curriculum.domain.model.CurriculumChange;
 import com.ems.teachmate.curriculum.domain.model.CurriculumChangeAction;
 import com.ems.teachmate.curriculum.domain.model.CurriculumNodeType;
@@ -23,6 +24,8 @@ class CurriculumChangeTests {
   private final Subject subject = Subject.create(WORKSPACE, " Toán ", "Lớp 10", null, AUTHOR, NOW);
   private final Topic chapter = Topic.createChapter(subject, "Chương 1", 0, AUTHOR, NOW);
   private final Topic lesson = Topic.createLesson(chapter, "Bài 1", 0, AUTHOR, NOW);
+  private final Concept concept =
+      Concept.create(lesson, " Mệnh đề ", "Nội dung ban đầu", 0, AUTHOR, NOW);
 
   @Test
   void capturesTheSubjectLabelAndActualActorWithAUniqueChangeId() {
@@ -142,6 +145,97 @@ class CurriculumChangeTests {
     assertThat(change.parentNameAfter()).isNull();
   }
 
+  @Test
+  void capturesCreatedConceptWithItsLessonAndASeparateChangeIdentity() {
+    CurriculumChange change = CurriculumChange.created(concept, lesson, ACTOR, LATER);
+
+    assertConceptChange(change, concept, CurriculumChangeAction.CREATED);
+    assertThat(change.id())
+        .isNotEqualTo(CurriculumChange.created(concept, lesson, ACTOR, LATER).id());
+    assertThat(change.nameBefore()).isNull();
+    assertThat(change.nameAfter()).isEqualTo("Mệnh đề");
+    assertThat(change.parentBefore()).isNull();
+    assertThat(change.parentNameBefore()).isNull();
+    assertThat(change.parentAfter()).isEqualTo(lesson.id());
+    assertThat(change.parentNameAfter()).isEqualTo("Bài 1");
+  }
+
+  @Test
+  void capturesRenamedConceptWithoutRecordingUnrelatedParentColumns() {
+    Concept after = concept.update(" Mệnh đề phủ định ", concept.description(), LATER);
+    CurriculumChange change = CurriculumChange.renamed(concept, after, ACTOR, LATER);
+
+    assertConceptChange(change, after, CurriculumChangeAction.RENAMED);
+    assertThat(change.nameBefore()).isEqualTo("Mệnh đề");
+    assertThat(change.nameAfter()).isEqualTo("Mệnh đề phủ định");
+    assertNoParentChange(change);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"Mô tả mới", ""})
+  void recordsDescriptionEditingAndClearingUsingOnlyTheConceptLabel(String description) {
+    Concept after = concept.update(concept.name(), description, LATER);
+    CurriculumChange change = CurriculumChange.descriptionChanged(after, ACTOR, LATER);
+
+    assertConceptChange(change, after, CurriculumChangeAction.DESCRIPTION_CHANGED);
+    assertThat(change.nameBefore()).isNull();
+    assertThat(change.nameAfter()).isEqualTo("Mệnh đề");
+    assertNoParentChange(change);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void capturesConceptMovementWithBothLessonLabelsAndAnySimultaneousRename(boolean rename) {
+    Topic newLesson = Topic.createLesson(chapter, "Bài 2", 1, AUTHOR, NOW);
+    Concept after =
+        (rename ? concept.update("Tên mới", concept.description(), LATER) : concept)
+            .moveTo(newLesson, 0, LATER);
+    CurriculumChange change =
+        CurriculumChange.moved(concept, after, lesson, newLesson, ACTOR, LATER);
+
+    assertConceptChange(change, after, CurriculumChangeAction.MOVED);
+    assertThat(change.nameBefore()).isEqualTo("Mệnh đề");
+    assertThat(change.nameAfter()).isEqualTo(rename ? "Tên mới" : "Mệnh đề");
+    assertThat(change.parentBefore()).isEqualTo(lesson.id());
+    assertThat(change.parentAfter()).isEqualTo(newLesson.id());
+    assertThat(change.parentNameBefore()).isEqualTo("Bài 1");
+    assertThat(change.parentNameAfter()).isEqualTo("Bài 2");
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void recordsConceptArchivingOrRestoringWithoutImplyingARenameOrMove(boolean restore) {
+    Concept archived = concept.archive(LATER);
+    Concept current = restore ? archived.restore(LATER) : archived;
+    CurriculumChange change =
+        restore
+            ? CurriculumChange.restored(current, ACTOR, LATER)
+            : CurriculumChange.archived(current, ACTOR, LATER);
+
+    assertConceptChange(
+        change,
+        current,
+        restore ? CurriculumChangeAction.RESTORED : CurriculumChangeAction.ARCHIVED);
+    assertThat(change.nameBefore()).isNull();
+    assertThat(change.nameAfter()).isEqualTo("Mệnh đề");
+    assertNoParentChange(change);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void capturesDeletingAnActiveOrArchivedConceptAndItsPreviousLesson(boolean archived) {
+    Concept deleted = archived ? concept.archive(LATER) : concept;
+    CurriculumChange change = CurriculumChange.deleted(deleted, lesson, ACTOR, LATER);
+
+    assertConceptChange(change, deleted, CurriculumChangeAction.DELETED);
+    assertThat(change.nameBefore()).isEqualTo("Mệnh đề");
+    assertThat(change.nameAfter()).isNull();
+    assertThat(change.parentBefore()).isEqualTo(lesson.id());
+    assertThat(change.parentNameBefore()).isEqualTo("Bài 1");
+    assertThat(change.parentAfter()).isNull();
+    assertThat(change.parentNameAfter()).isNull();
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -201,6 +295,18 @@ class CurriculumChangeTests {
     assertThat(change.nodeType())
         .isEqualTo(topic.isLesson() ? CurriculumNodeType.LESSON : CurriculumNodeType.CHAPTER);
     assertThat(change.nodeId()).isEqualTo(topic.id());
+    assertThat(change.action()).isEqualTo(action);
+    assertThat(change.actorId()).isEqualTo(ACTOR);
+    assertThat(change.occurredAt()).isEqualTo(LATER);
+  }
+
+  private static void assertConceptChange(
+      CurriculumChange change, Concept concept, CurriculumChangeAction action) {
+    assertThat(change.id()).isNotNull().isNotEqualTo(concept.id());
+    assertThat(change.workspaceId()).isEqualTo(concept.workspaceId());
+    assertThat(change.subjectId()).isEqualTo(concept.subjectId());
+    assertThat(change.nodeType()).isEqualTo(CurriculumNodeType.CONCEPT);
+    assertThat(change.nodeId()).isEqualTo(concept.id());
     assertThat(change.action()).isEqualTo(action);
     assertThat(change.actorId()).isEqualTo(ACTOR);
     assertThat(change.occurredAt()).isEqualTo(LATER);
