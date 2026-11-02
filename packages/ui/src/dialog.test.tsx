@@ -79,3 +79,25 @@ it("blocks escape and actions during a mutation", async () => {
     true,
   );
 });
+
+it("focuses the supplied fallback when the original trigger was removed", async () => {
+  const trigger = document.createElement("button");
+  const fallback = document.createElement("input");
+  document.body.prepend(trigger, fallback);
+  trigger.focus();
+  await act(async () =>
+    root.render(
+      <ConfirmDialog
+        title="Ẩn kiến thức?"
+        description="Lịch sử được giữ nguyên."
+        fallbackFocusRef={{ current: fallback }}
+        onCancel={() => undefined}
+        onConfirm={() => undefined}
+      />,
+    ),
+  );
+  trigger.remove();
+  await act(async () => root.render(null));
+  expect(document.activeElement).toBe(fallback);
+  fallback.remove();
+});

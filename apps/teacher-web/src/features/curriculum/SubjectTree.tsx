@@ -29,6 +29,7 @@ export function SubjectTree({
   const [adding, setAdding] = useState<Adding | null>(null);
   const [editing, setEditing] = useState<CurriculumNode | null>(null);
   const [deleting, setDeleting] = useState<CurriculumNode | null>(null);
+  const [suggestArchive, setSuggestArchive] = useState(false);
   const [notice, setNotice] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const archiveFilter = useRef<HTMLInputElement>(null);
@@ -91,12 +92,33 @@ export function SubjectTree({
   async function confirmDelete() {
     if (!deleting) return;
     const { level, id, name } = deleting;
+    let inUse = false;
     await perform(
-      () => (level === "CONCEPT" ? state.deleteConcept(id) : state.deleteTopic(id)),
+      () =>
+        level === "CONCEPT"
+          ? state.deleteConcept(id, () => {
+              inUse = true;
+              setSuggestArchive(true);
+              state.clearErrors();
+            })
+          : state.deleteTopic(id),
       `Đã xóa ${LEVELS[level].label} “${name}”.`,
     );
-    // A refused delete (409) is explained in the panel alert, so the confirmation closes either way.
-    setDeleting(null);
+    if (!inUse) setDeleting(null);
+  }
+  async function archiveInstead() {
+    if (!deleting) return;
+    const saved = await perform(
+      () => state.archiveConcept(deleting.id),
+      `Đã ẩn “${deleting.name}”.`,
+    );
+    if (saved) setDeleting(null);
+  }
+  function startDeleting(node: CurriculumNode) {
+    state.clearErrors();
+    setNotice("");
+    setSuggestArchive(false);
+    setDeleting(node);
   }
 
   function addArea(level: Level, parentId: string | null, parentName?: string) {
@@ -205,7 +227,7 @@ export function SubjectTree({
               ariaLabel={`Xóa ${label}`}
               danger
               disabled={busy}
-              onClick={() => setDeleting(node)}
+              onClick={() => startDeleting(node)}
             >
               Xóa
             </ActionButton>
@@ -244,7 +266,7 @@ export function SubjectTree({
           </p>
         )
       )}
-      {error && !editing && (
+      {error && !editing && !deleting && (
         <p className="bg-danger-soft text-danger mt-4 rounded-md p-3" role="alert">
           {error}
         </p>
@@ -345,14 +367,34 @@ export function SubjectTree({
       <AnimatePresence>
         {deleting && (
           <ConfirmDialog
-            title={`Xóa ${LEVELS[deleting.level].label} “${deleting.name}”?`}
-            description={`${LEVELS[deleting.level].deleteRule} Sau khi xóa sẽ không khôi phục được.`}
-            confirmLabel={`Xóa ${LEVELS[deleting.level].label}`}
-            warning
+            title={
+              suggestArchive
+                ? `Không thể xóa kiến thức “${deleting.name}”`
+                : `Xóa ${LEVELS[deleting.level].label} “${deleting.name}”?`
+            }
+            description={
+              suggestArchive
+                ? "Kiến thức này đang được dùng nên không thể xóa. Bạn có thể ẩn để không dùng cho câu hỏi và đề mới; đề và báo cáo cũ giữ nguyên."
+                : `${LEVELS[deleting.level].deleteRule} Sau khi xóa sẽ không khôi phục được.`
+            }
+            confirmLabel={
+              suggestArchive ? "Ẩn khỏi chương trình" : `Xóa ${LEVELS[deleting.level].label}`
+            }
+            warning={!suggestArchive}
             busy={busy}
-            onCancel={() => setDeleting(null)}
-            onConfirm={() => void confirmDelete()}
-          />
+            fallbackFocusRef={archiveFilter}
+            onCancel={() => {
+              setDeleting(null);
+              state.clearErrors();
+            }}
+            onConfirm={() => void (suggestArchive ? archiveInstead() : confirmDelete())}
+          >
+            {suggestArchive && error && (
+              <p className="text-danger mt-3" role="alert">
+                {error}
+              </p>
+            )}
+          </ConfirmDialog>
         )}
       </AnimatePresence>
     </Dialog>

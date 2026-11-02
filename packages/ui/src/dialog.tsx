@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { motion, useIsPresent } from "framer-motion";
 import { panelTransition } from "./motion";
 
@@ -13,6 +13,7 @@ export function Dialog({
   busy = false,
   panel = false,
   description,
+  fallbackFocusRef,
 }: {
   title: string;
   children: ReactNode;
@@ -20,6 +21,7 @@ export function Dialog({
   busy?: boolean;
   panel?: boolean;
   description?: string;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -34,8 +36,9 @@ export function Dialog({
     return () => {
       dialog?.close();
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      else if (fallbackFocusRef?.current?.isConnected) fallbackFocusRef.current.focus();
     };
-  }, [previous]);
+  }, [previous, fallbackFocusRef]);
   return (
     <motion.dialog
       ref={ref}
@@ -98,6 +101,7 @@ export function ConfirmDialog({
   onCancel,
   busy = false,
   warning = false,
+  fallbackFocusRef,
 }: {
   title: string;
   description: string;
@@ -107,9 +111,16 @@ export function ConfirmDialog({
   onCancel: () => void;
   busy?: boolean;
   warning?: boolean;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
 }) {
   return (
-    <Dialog title={title} description={description} onClose={onCancel} busy={busy}>
+    <Dialog
+      title={title}
+      description={description}
+      onClose={onCancel}
+      busy={busy}
+      fallbackFocusRef={fallbackFocusRef}
+    >
       {children}
       <div className="mt-6 flex flex-wrap justify-end gap-3">
         <button

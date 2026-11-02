@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { LoginSession } from "@teachmate/auth";
 import { ApiError } from "@teachmate/api-client";
+import { waitFor } from "@testing-library/react";
 import type { Concept, Subject, SubjectTree as Tree } from "./api";
 import { SubjectTree } from "./SubjectTree";
 
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   archiveConcept: vi.fn(),
   restoreConcept: vi.fn(),
   reorderConcepts: vi.fn(),
+  deleteConcept: vi.fn(),
 }));
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -311,4 +313,86 @@ it("disables archive while saving and displays a revoked-permission error", asyn
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(
     "Bạn không còn quyền chỉnh sửa.",
   );
+});
+
+async function refuseUsedConceptDelete() {
+  mocks.deleteConcept.mockRejectedValue(
+    new ApiError(409, {
+      code: "CURRICULUM_CONCEPT_IN_USE",
+      detail: "Kiến thức đang được sử dụng.",
+    }),
+  );
+  await render();
+  const trigger = button(`Xóa khái niệm “${concept.name}”`);
+  trigger.focus();
+  await act(async () => trigger.click());
+  await act(async () => button("Xóa khái niệm").click());
+  return trigger;
+}
+
+it("offers archive after a used-concept delete fails and restores focus after the row disappears", async () => {
+  const archived = treeOf("ACTIVE");
+  archived.chapters[1].lessons[0].concepts[0] = { ...concept, status: "ARCHIVED" };
+  mocks.getTree.mockResolvedValueOnce(treeOf("ACTIVE")).mockResolvedValue(archived);
+  mocks.archiveConcept.mockResolvedValue({});
+  await refuseUsedConceptDelete();
+  expect(container.textContent).toContain("đề và báo cáo cũ giữ nguyên");
+  expect(mocks.archiveConcept).not.toHaveBeenCalled();
+  await act(async () => button("Ẩn khỏi chương trình").click());
+  expect(mocks.deleteConcept).toHaveBeenCalledTimes(1);
+  expect(mocks.archiveConcept).toHaveBeenCalledWith(concept.id);
+  expect(mocks.getTree).toHaveBeenCalledTimes(2);
+  expect(container.querySelector('[aria-label="Cây chương trình"]')?.textContent).not.toContain(
+    concept.name,
+  );
+  await waitFor(() =>
+    expect(document.activeElement).toBe(container.querySelector('input[type="checkbox"]')),
+  );
+});
+
+it("cancels the archive suggestion without mutating and returns focus to the delete trigger", async () => {
+  const trigger = await refuseUsedConceptDelete();
+  await act(async () => button("Hủy").click());
+  expect(mocks.archiveConcept).not.toHaveBeenCalled();
+  expect(mocks.getTree).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+});
+
+it("keeps the archive choice on failure, blocks duplicate submits and allows retry", async () => {
+  let reject!: (reason: unknown) => void;
+  mocks.archiveConcept
+    .mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    )
+    .mockResolvedValue({});
+  await refuseUsedConceptDelete();
+  const archive = button("Ẩn khỏi chương trình");
+  await act(async () => archive.click());
+  expect(archive.disabled).toBe(true);
+  expect(button("Hủy").disabled).toBe(true);
+  await act(async () => archive.click());
+  expect(mocks.archiveConcept).toHaveBeenCalledTimes(1);
+  await act(async () => reject(new ApiError(503, { detail: "Không thể ẩn lúc này." })));
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe("Không thể ẩn lúc này.");
+  expect(button("Ẩn khỏi chương trình").disabled).toBe(false);
+  await act(async () => button("Ẩn khỏi chương trình").click());
+  expect(mocks.archiveConcept).toHaveBeenCalledTimes(2);
+  expect(mocks.deleteConcept).toHaveBeenCalledTimes(1);
+});
+
+it("does not offer archive for a different delete error code", async () => {
+  mocks.deleteConcept.mockRejectedValue(
+    new ApiError(409, { code: "CURRICULUM_SUBJECT_ARCHIVED", detail: "Môn đã được lưu trữ." }),
+  );
+  await render();
+  await act(async () => button(`Xóa khái niệm “${concept.name}”`).click());
+  await act(async () => button("Xóa khái niệm").click());
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe("Môn đã được lưu trữ.");
+  expect(
+    [...container.querySelectorAll("button")].some(
+      (item) => item.textContent === "Ẩn khỏi chương trình",
+    ),
+  ).toBe(false);
 });
