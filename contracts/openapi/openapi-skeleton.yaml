@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.24.0
+  version: 0.26.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -776,6 +776,58 @@ paths:
       summary: Read a whole subject hierarchy (chapters, lessons, concepts) in display order
       responses:
         "200": { $ref: "#/components/responses/CurriculumSubjectTree" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/subjects/{subjectId}/changes:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: subjectId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: page
+        in: query
+        schema: { type: integer, minimum: 0, default: 0 }
+      - name: size
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    get:
+      operationId: listCurriculumSubjectChanges
+      summary: Read subject history, including archived subjects and deleted nodes
+      description: Requires CONTENT_READ. Ordered by occurredAt DESC, id DESC. Invalid page or size returns 422 CURRICULUM_PAGE_INVALID.
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumChangePage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/concepts/{conceptId}/changes:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: conceptId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: page
+        in: query
+        schema: { type: integer, minimum: 0, default: 0 }
+      - name: size
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    get:
+      operationId: listCurriculumConceptChanges
+      summary: Read the history of an active or archived concept
+      description: Requires CONTENT_READ. Ordered by occurredAt DESC, id DESC. Deleted concepts return 404; their history remains in subject history. Invalid page or size returns 422 CURRICULUM_PAGE_INVALID.
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumChangePage" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -3760,6 +3812,47 @@ components:
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    CurriculumChange:
+      type: object
+      additionalProperties: false
+      required: [id, nodeType, nodeId, action, actorId, occurredAt]
+      properties:
+        id: { type: string, format: uuid }
+        nodeType: { type: string, enum: [SUBJECT, CHAPTER, LESSON, CONCEPT] }
+        nodeId: { type: string, format: uuid }
+        action:
+          type: string
+          enum:
+            [
+              CREATED,
+              RENAMED,
+              DESCRIPTION_CHANGED,
+              MOVED,
+              REORDERED,
+              ARCHIVED,
+              RESTORED,
+              DELETED,
+              SUBJECT_UPDATED,
+            ]
+        nameBefore: { type: [string, "null"], maxLength: 160 }
+        nameAfter: { type: [string, "null"], maxLength: 160 }
+        parentBefore: { type: [string, "null"], format: uuid }
+        parentAfter: { type: [string, "null"], format: uuid }
+        parentNameBefore: { type: [string, "null"], maxLength: 160 }
+        parentNameAfter: { type: [string, "null"], maxLength: 160 }
+        actorId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+    CurriculumChangePage:
+      type: object
+      additionalProperties: false
+      required: [items, page, size, totalItems, totalPages, hasNext]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CurriculumChange" } }
+        page: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+        totalItems: { type: integer, format: int64, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        hasNext: { type: boolean }
     SaveCurriculumSubjectRequest:
       type: object
       additionalProperties: false
@@ -4912,6 +5005,18 @@ components:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/CurriculumConcept" }
+    CurriculumChangePage:
+      description: Curriculum history ordered newest first.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/CurriculumChangePage" }
     CurriculumSubjectTree:
       description: Whole hierarchy of a subject in display order.
       headers:
