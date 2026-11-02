@@ -13,6 +13,10 @@ public interface ConceptUseCase {
 
   ConceptView update(UpdateConceptCommand command);
 
+  ConceptView archive(TenantContext tenant, UUID conceptId);
+
+  ConceptView restore(TenantContext tenant, UUID conceptId);
+
   void delete(TenantContext tenant, UUID conceptId);
 
   List<ConceptView> reorder(ReorderConceptsCommand command);

@@ -34,7 +34,7 @@ export function useSubjectTree(session: LoginSession, tenantId: string, subjectI
     };
   }, [api, subjectId, reloadCount]);
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<unknown>, onError?: (reason: unknown) => void) {
     setBusy(true);
     setError("");
     setFieldErrors([]);
@@ -46,6 +46,7 @@ export function useSubjectTree(session: LoginSession, tenantId: string, subjectI
     } catch (reason) {
       setError(messageOf(reason));
       if (reason instanceof ApiError) setFieldErrors(reason.fieldErrors);
+      onError?.(reason);
       return false;
     } finally {
       setBusy(false);
@@ -71,7 +72,16 @@ export function useSubjectTree(session: LoginSession, tenantId: string, subjectI
       run(() => api.updateConcept(id, input)),
     reorderConcepts: (lessonId: string, conceptIds: string[]) =>
       run(() => api.reorderConcepts(lessonId, conceptIds)),
-    deleteConcept: (id: string) => run(() => api.deleteConcept(id)),
+    deleteConcept: (id: string, onInUse?: () => void) =>
+      run(
+        () => api.deleteConcept(id),
+        (reason) => {
+          if (reason instanceof ApiError && reason.code === "CURRICULUM_CONCEPT_IN_USE")
+            onInUse?.();
+        },
+      ),
+    archiveConcept: (id: string) => run(() => api.archiveConcept(id)),
+    restoreConcept: (id: string) => run(() => api.restoreConcept(id)),
     clearErrors() {
       setError("");
       setFieldErrors([]);

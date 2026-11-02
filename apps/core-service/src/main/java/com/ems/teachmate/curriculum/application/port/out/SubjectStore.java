@@ -14,6 +14,9 @@ public interface SubjectStore {
 
   Optional<Subject> findById(TenantContext tenant, UUID subjectId);
 
+  /** Locks the subject until the caller's write transaction completes. */
+  Optional<Subject> findForUpdate(TenantContext tenant, UUID subjectId);
+
   /** Null filters are ignored; {@code query} matches part of the name, case-insensitively. */
   List<Subject> findAll(
       TenantContext tenant, String query, String gradeLevel, SubjectStatus status);

@@ -63,6 +63,20 @@ public class ConceptController {
             tenant, conceptId, request.name(), request.description(), request.lessonId()));
   }
 
+  @PostMapping("/concepts/{conceptId}/archive")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
+  ConceptView archive(
+      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID conceptId) {
+    return concepts.archive(tenant, conceptId);
+  }
+
+  @PostMapping("/concepts/{conceptId}/restore")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
+  ConceptView restore(
+      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID conceptId) {
+    return concepts.restore(tenant, conceptId);
+  }
+
   @DeleteMapping("/concepts/{conceptId}")
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
   ResponseEntity<Void> delete(

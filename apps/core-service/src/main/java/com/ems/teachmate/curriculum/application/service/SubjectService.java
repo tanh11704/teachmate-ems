@@ -2,16 +2,20 @@ package com.ems.teachmate.curriculum.application.service;
 
 import com.ems.teachmate.curriculum.application.command.SaveSubjectCommand;
 import com.ems.teachmate.curriculum.application.port.in.SubjectUseCase;
+import com.ems.teachmate.curriculum.application.port.out.CurriculumChangeStore;
 import com.ems.teachmate.curriculum.application.port.out.SubjectStore;
 import com.ems.teachmate.curriculum.application.query.SubjectView;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumAccessDeniedException;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumNotFoundException;
+import com.ems.teachmate.curriculum.domain.model.CurriculumChange;
 import com.ems.teachmate.curriculum.domain.model.Subject;
 import com.ems.teachmate.curriculum.domain.model.SubjectStatus;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,11 +25,14 @@ public class SubjectService implements SubjectUseCase {
   private static final String READ = "CONTENT_READ";
   private static final String AUTHOR = "CONTENT_AUTHOR";
   private final SubjectStore subjects;
+  private final CurriculumChangeStore changes;
   private final RbacStore rbac;
   private final Clock clock;
 
-  public SubjectService(SubjectStore subjects, RbacStore rbac, Clock clock) {
+  public SubjectService(
+      SubjectStore subjects, CurriculumChangeStore changes, RbacStore rbac, Clock clock) {
     this.subjects = subjects;
+    this.changes = changes;
     this.rbac = rbac;
     this.clock = clock;
   }
@@ -35,6 +42,7 @@ public class SubjectService implements SubjectUseCase {
   public SubjectView create(SaveSubjectCommand command) {
     TenantContext tenant = command.tenant();
     requirePermission(tenant, AUTHOR);
+    Instant now = clock.instant();
     Subject subject =
         Subject.create(
             tenant.tenantId(),
@@ -42,8 +50,10 @@ public class SubjectService implements SubjectUseCase {
             command.gradeLevel(),
             command.framework(),
             tenant.accountId(),
-            clock.instant());
-    return SubjectView.from(subjects.create(tenant, subject));
+            now);
+    Subject saved = subjects.create(tenant, subject);
+    changes.append(tenant, List.of(CurriculumChange.created(saved, tenant.accountId(), now)));
+    return SubjectView.from(saved);
   }
 
   @Override
@@ -51,18 +61,28 @@ public class SubjectService implements SubjectUseCase {
   public SubjectView update(SaveSubjectCommand command) {
     TenantContext tenant = command.tenant();
     requirePermission(tenant, AUTHOR);
-    Subject updated =
-        find(tenant, command.subjectId())
-            .update(command.name(), command.gradeLevel(), command.framework(), clock.instant());
-    return SubjectView.from(subjects.save(tenant, updated));
+    Subject before = findForUpdate(tenant, command.subjectId());
+    Instant now = clock.instant();
+    Subject updated = before.update(command.name(), command.gradeLevel(), command.framework(), now);
+    Subject saved = subjects.save(tenant, updated);
+    if (!before.name().equals(saved.name())
+        || !before.gradeLevel().equals(saved.gradeLevel())
+        || !Objects.equals(before.framework(), saved.framework()))
+      changes.append(
+          tenant, List.of(CurriculumChange.subjectUpdated(before, saved, tenant.accountId(), now)));
+    return SubjectView.from(saved);
   }
 
   @Override
   @Transactional
   public SubjectView archive(TenantContext tenant, UUID subjectId) {
     requirePermission(tenant, AUTHOR);
-    return SubjectView.from(
-        subjects.save(tenant, find(tenant, subjectId).archive(clock.instant())));
+    Subject before = findForUpdate(tenant, subjectId);
+    Instant now = clock.instant();
+    Subject saved = subjects.save(tenant, before.archive(now));
+    if (before.status() != saved.status())
+      changes.append(tenant, List.of(CurriculumChange.archived(saved, tenant.accountId(), now)));
+    return SubjectView.from(saved);
   }
 
   @Override
@@ -84,6 +104,10 @@ public class SubjectService implements SubjectUseCase {
 
   private Subject find(TenantContext tenant, UUID subjectId) {
     return subjects.findById(tenant, subjectId).orElseThrow(CurriculumNotFoundException::new);
+  }
+
+  private Subject findForUpdate(TenantContext tenant, UUID subjectId) {
+    return subjects.findForUpdate(tenant, subjectId).orElseThrow(CurriculumNotFoundException::new);
   }
 
   private void requirePermission(TenantContext tenant, String permission) {

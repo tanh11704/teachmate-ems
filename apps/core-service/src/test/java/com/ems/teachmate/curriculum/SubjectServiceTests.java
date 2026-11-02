@@ -4,18 +4,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.ems.teachmate.curriculum.application.command.SaveSubjectCommand;
+import com.ems.teachmate.curriculum.application.port.out.CurriculumChangeStore;
 import com.ems.teachmate.curriculum.application.port.out.SubjectStore;
 import com.ems.teachmate.curriculum.application.query.SubjectView;
 import com.ems.teachmate.curriculum.application.service.SubjectService;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumAccessDeniedException;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumConflictException;
+import com.ems.teachmate.curriculum.domain.exception.CurriculumErrorCode;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumNotFoundException;
+import com.ems.teachmate.curriculum.domain.exception.InvalidCurriculumDataException;
+import com.ems.teachmate.curriculum.domain.model.CurriculumChange;
+import com.ems.teachmate.curriculum.domain.model.CurriculumChangeAction;
+import com.ems.teachmate.curriculum.domain.model.CurriculumNodeType;
 import com.ems.teachmate.curriculum.domain.model.Subject;
 import com.ems.teachmate.curriculum.domain.model.SubjectStatus;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
@@ -28,6 +36,11 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 class SubjectServiceTests {
   private static final Instant NOW = Instant.parse("2026-10-17T07:00:00Z");
@@ -35,9 +48,10 @@ class SubjectServiceTests {
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "subject-service-test");
 
   private final SubjectStore subjects = mock(SubjectStore.class);
+  private final CurriculumChangeStore changes = mock(CurriculumChangeStore.class);
   private final RbacStore rbac = mock(RbacStore.class);
   private final SubjectService service =
-      new SubjectService(subjects, rbac, Clock.fixed(NOW, ZoneOffset.UTC));
+      new SubjectService(subjects, changes, rbac, Clock.fixed(NOW, ZoneOffset.UTC));
 
   @BeforeEach
   void allowTeacher() {
@@ -57,25 +71,60 @@ class SubjectServiceTests {
     assertThat(created.status()).isEqualTo("ACTIVE");
     assertThat(created.createdAt()).isEqualTo(NOW);
     verify(rbac).hasEffectivePermission(TEACHER.accountId(), TEACHER.tenantId(), "CONTENT_AUTHOR");
+    CurriculumChange change = recordedChange(created.id());
+    assertThat(change.action()).isEqualTo(CurriculumChangeAction.CREATED);
+    assertThat(change.nameBefore()).isNull();
+    assertThat(change.nameAfter()).isEqualTo("Toán");
+    InOrder writes = inOrder(subjects, changes);
+    writes.verify(subjects).create(eq(TEACHER), any());
+    writes.verify(changes).append(eq(TEACHER), any());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"Đại số,Lớp 10,", "Toán,Lớp 11,", "Toán,Lớp 10,GDPT 2018"})
+  void logsChangesToEachSubjectField(String name, String gradeLevel, String framework) {
+    Subject existing = existingSubject();
+    SubjectView updated =
+        service.update(new SaveSubjectCommand(TEACHER, existing.id(), name, gradeLevel, framework));
+
+    assertThat(updated.name()).isEqualTo(name);
+    assertThat(updated.updatedAt()).isEqualTo(NOW);
+    CurriculumChange change = recordedChange(existing.id());
+    assertThat(change.action()).isEqualTo(CurriculumChangeAction.SUBJECT_UPDATED);
+    assertThat(change.nameBefore()).isEqualTo(existing.name());
+    assertThat(change.nameAfter()).isEqualTo(name);
+    InOrder writes = inOrder(subjects, changes);
+    writes.verify(subjects).findForUpdate(TEACHER, existing.id());
+    writes.verify(subjects).save(eq(TEACHER), any());
+    writes.verify(changes).append(eq(TEACHER), any());
   }
 
   @Test
-  void updatesAndArchivesExistingSubject() {
+  void archivesAndLogsOnlyTheFirstStateTransition() {
     Subject existing = existingSubject();
-
-    SubjectView updated =
-        service.update(new SaveSubjectCommand(TEACHER, existing.id(), "Đại số", "Lớp 10", null));
     SubjectView archived = service.archive(TEACHER, existing.id());
-
-    assertThat(updated.name()).isEqualTo("Đại số");
-    assertThat(updated.updatedAt()).isEqualTo(NOW);
     assertThat(archived.status()).isEqualTo("ARCHIVED");
+    when(subjects.findForUpdate(TEACHER, existing.id()))
+        .thenReturn(Optional.of(existing.archive(NOW)));
+    service.archive(TEACHER, existing.id());
+    assertThat(recordedChange(existing.id()).action()).isEqualTo(CurriculumChangeAction.ARCHIVED);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"Toán,Lớp 10,", "' Toán ',' Lớp 10 ','   '", "' Toán ',Lớp 10,' GDPT 2018 '"})
+  void doesNotLogUpdatesThatOnlyChangeWhitespace(String name, String grade, String framework) {
+    Subject existing = existingSubject();
+    if (framework != null && !framework.isBlank())
+      when(subjects.findForUpdate(TEACHER, existing.id()))
+          .thenReturn(Optional.of(existing.update("Toán", "Lớp 10", "GDPT 2018", NOW)));
+    service.update(new SaveSubjectCommand(TEACHER, existing.id(), name, grade, framework));
+    verifyNoInteractions(changes);
   }
 
   @Test
   void rejectsUpdatingArchivedSubject() {
     Subject archived = existingSubject().archive(NOW);
-    when(subjects.findById(TEACHER, archived.id())).thenReturn(Optional.of(archived));
+    when(subjects.findForUpdate(TEACHER, archived.id())).thenReturn(Optional.of(archived));
 
     assertThatThrownBy(
             () ->
@@ -83,17 +132,24 @@ class SubjectServiceTests {
                     new SaveSubjectCommand(TEACHER, archived.id(), "Toán", "Lớp 11", null)))
         .isInstanceOf(CurriculumConflictException.class);
     verify(subjects, never()).save(any(), any());
+    verifyNoInteractions(changes);
   }
 
   @Test
   void hidesSubjectsOutsideTheWorkspaceAsNotFound() {
     UUID foreignSubject = UUID.randomUUID();
     when(subjects.findById(TEACHER, foreignSubject)).thenReturn(Optional.empty());
+    when(subjects.findForUpdate(TEACHER, foreignSubject)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> service.get(TEACHER, foreignSubject))
         .isInstanceOf(CurriculumNotFoundException.class);
     assertThatThrownBy(() -> service.archive(TEACHER, foreignSubject))
         .isInstanceOf(CurriculumNotFoundException.class);
+    assertThatThrownBy(
+            () ->
+                service.update(new SaveSubjectCommand(TEACHER, foreignSubject, "Toán", "10", null)))
+        .isInstanceOf(CurriculumNotFoundException.class);
+    verifyNoInteractions(changes);
   }
 
   @Test
@@ -109,13 +165,60 @@ class SubjectServiceTests {
             () -> service.create(new SaveSubjectCommand(student, null, "Toán", "Lớp 10", null)))
         .isInstanceOf(CurriculumAccessDeniedException.class);
     verify(subjects, never()).create(eq(student), any());
+    verifyNoInteractions(changes);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"create", "update", "archive"})
+  void rejectsWritesBeforeLookupOrLoggingWhenPermissionIsRevoked(String operation) {
+    when(rbac.hasEffectivePermission(TEACHER.accountId(), TEACHER.tenantId(), "CONTENT_AUTHOR"))
+        .thenReturn(false);
+    assertThatThrownBy(() -> write(operation, UUID.randomUUID()))
+        .isInstanceOf(CurriculumAccessDeniedException.class);
+    verifyNoInteractions(subjects, changes);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"create", "update", "archive"})
+  void doesNotLogWhenTheSubjectWriteFails(String operation) {
+    Subject existing = existingSubject();
+    InvalidCurriculumDataException failure =
+        new InvalidCurriculumDataException(CurriculumErrorCode.NAME_DUPLICATE, "/name");
+    if (operation.equals("create")) when(subjects.create(eq(TEACHER), any())).thenThrow(failure);
+    else when(subjects.save(eq(TEACHER), any())).thenThrow(failure);
+    assertThatThrownBy(() -> write(operation, existing.id())).isSameAs(failure);
+    verifyNoInteractions(changes);
+  }
+
+  private void write(String operation, UUID id) {
+    SaveSubjectCommand command = new SaveSubjectCommand(TEACHER, id, "Đại số", "Lớp 11", null);
+    switch (operation) {
+      case "create" -> service.create(command);
+      case "update" -> service.update(command);
+      case "archive" -> service.archive(TEACHER, id);
+      default -> throw new AssertionError(operation);
+    }
+  }
+
+  private CurriculumChange recordedChange(UUID subjectId) {
+    ArgumentCaptor<List<CurriculumChange>> batch = ArgumentCaptor.captor();
+    verify(changes).append(eq(TEACHER), batch.capture());
+    assertThat(batch.getValue()).hasSize(1);
+    CurriculumChange change = batch.getValue().getFirst();
+    assertThat(change.workspaceId()).isEqualTo(TEACHER.tenantId());
+    assertThat(change.subjectId()).isEqualTo(subjectId);
+    assertThat(change.nodeId()).isEqualTo(subjectId);
+    assertThat(change.nodeType()).isEqualTo(CurriculumNodeType.SUBJECT);
+    assertThat(change.actorId()).isEqualTo(TEACHER.accountId());
+    assertThat(change.occurredAt()).isEqualTo(NOW);
+    return change;
   }
 
   private Subject existingSubject() {
     Subject subject =
         Subject.create(
             TEACHER.tenantId(), "Toán", "Lớp 10", null, TEACHER.accountId(), NOW.minusSeconds(60));
-    when(subjects.findById(TEACHER, subject.id())).thenReturn(Optional.of(subject));
+    when(subjects.findForUpdate(TEACHER, subject.id())).thenReturn(Optional.of(subject));
     return subject;
   }
 }

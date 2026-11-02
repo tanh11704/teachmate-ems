@@ -1,6 +1,6 @@
 import type { LoginSession } from "@teachmate/auth";
 import { afterEach, expect, it, vi } from "vitest";
-import { curriculumApi } from "./api";
+import { curriculumApi, type CurriculumChangePage } from "./api";
 
 const session: LoginSession = {
   accessToken: "test-access-token",
@@ -22,6 +22,43 @@ function stubFetch(status: number, body: unknown) {
   vi.stubGlobal("crypto", { randomUUID: () => "idempotency-key" });
   return fetchMock;
 }
+
+it.each(["subject", "concept"] as const)(
+  "reads %s history with pagination, tenant and cancellation",
+  async (kind) => {
+    const page: CurriculumChangePage = {
+      items: [],
+      page: 2,
+      size: 10,
+      totalItems: 0,
+      totalPages: 0,
+      hasNext: false,
+    };
+    const fetchMock = stubFetch(200, { success: true, data: page });
+    const controller = new AbortController();
+    const read = kind === "subject" ? api.listSubjectChanges : api.listConceptChanges;
+    await expect(read("node-1", 2, 10, controller.signal)).resolves.toEqual(page);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://localhost:8080/api/v1/curriculum/${kind}s/node-1/changes?page=2&size=10`,
+      {
+        headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" },
+        signal: controller.signal,
+      },
+    );
+  },
+);
+
+it("uses the default history page and preserves problem status and code", async () => {
+  const fetchMock = stubFetch(404, {
+    code: "CURRICULUM_NOT_FOUND",
+    detail: "Không tìm thấy kiến thức.",
+  });
+  await expect(api.listConceptChanges("deleted")).rejects.toMatchObject({
+    status: 404,
+    code: "CURRICULUM_NOT_FOUND",
+  });
+  expect(fetchMock.mock.calls[0]?.[0]).toContain("/concepts/deleted/changes?page=0&size=20");
+});
 
 it("lists subjects with only the filters that are set", async () => {
   const fetchMock = stubFetch(200, { success: true, data: [] });
@@ -85,3 +122,29 @@ it("deletes without a body and surfaces a conflict code", async () => {
   });
   expect(fetchMock.mock.calls[0]?.[1]).not.toHaveProperty("body");
 });
+
+it.each(["archive", "restore"] as const)(
+  "sends a tenant-scoped concept %s request without a body",
+  async (action) => {
+    const fetchMock = stubFetch(200, {
+      success: true,
+      data: { id: "concept-1", status: action === "archive" ? "ARCHIVED" : "ACTIVE" },
+    });
+    const result = await (action === "archive"
+      ? api.archiveConcept("concept-1")
+      : api.restoreConcept("concept-1"));
+    expect(result.status).toBe(action === "archive" ? "ARCHIVED" : "ACTIVE");
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://localhost:8080/api/v1/curriculum/concepts/concept-1/${action}`,
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          Authorization: "Bearer test-access-token",
+          "X-Tenant-Id": "workspace-1",
+          "Idempotency-Key": "idempotency-key",
+        }),
+      }),
+    );
+    expect(fetchMock.mock.calls[0]?.[1]).not.toHaveProperty("body");
+  },
+);

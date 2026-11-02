@@ -19,6 +19,10 @@ class SubjectTreeApiTests extends CurriculumApiTestSupport {
     String lessonB = createTopic(teacher, subject, first, "Bài B");
     String conceptX = createConcept(teacher, lessonA, "Concept X");
     String conceptY = createConcept(teacher, lessonA, "Concept Y");
+    assertThat(
+            send("POST", API + "/concepts/" + conceptY + "/archive", null, teacher, null)
+                .statusCode())
+        .isEqualTo(200);
 
     reorder(
         teacher,
@@ -45,6 +49,10 @@ class SubjectTreeApiTests extends CurriculumApiTestSupport {
     assertThat(names(lessons)).containsExactly("Bài B", "Bài A");
     assertThat(lessons.get(0).path("concepts")).isEmpty();
     assertThat(names(lessons.get(1).path("concepts"))).containsExactly("Concept Y", "Concept X");
+    assertThat(lessons.get(1).path("concepts").get(0).path("status").asString())
+        .isEqualTo("ARCHIVED");
+    assertThat(lessons.get(1).path("concepts").get(1).path("status").asString())
+        .isEqualTo("ACTIVE");
   }
 
   @Test
