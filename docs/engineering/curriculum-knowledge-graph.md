@@ -51,6 +51,8 @@ Invariant và validation nghiệp vụ nằm trong model (compact constructor, f
 
 Application service ghi `curriculum.change_log` sau khi lưu thành công, trong cùng transaction. Lỗi ghi log rollback cả thao tác. Chỉ ghi khi giá trị sau chuẩn hóa hoặc thứ tự ID thật sự đổi. `actor_id` lấy từ tenant hiện hành; các dòng của một thao tác dùng chung `Instant` từ `Clock`.
 
+Sửa/ẩn/hiện/xóa concept dùng `PESSIMISTIC_WRITE` trước khi đọc trạng thái để xử lý nghiệp vụ. Reorder khóa các concept hiện có của bài theo ID cố định, rồi xử lý theo thứ tự hiển thị. Khóa được giữ tới cuối transaction, nên thao tác chờ sau archive đọc được trạng thái mới và không ghi đè concept về `ACTIVE` từ dữ liệu cũ. Các API đọc lịch sử/tree vẫn dùng query không khóa.
+
 Các action: `CREATED`, `RENAMED`, `DESCRIPTION_CHANGED`, `MOVED`, `REORDERED`, `ARCHIVED`, `RESTORED`, `DELETED`, `SUBJECT_UPDATED`. Một PATCH có thể sinh nhiều dòng tương ứng từng thay đổi. Reorder ghi một dòng trên container: môn khi sắp xếp chương, chương khi sắp xếp bài, bài khi sắp xếp concept. Log chụp tên node và tên cha cần thiết; không lưu nội dung mô tả cũ/mới.
 
 ## Database

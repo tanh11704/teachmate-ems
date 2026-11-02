@@ -11,6 +11,7 @@ import com.ems.teachmate.curriculum.infrastructure.persistence.jpa.entity.Concep
 import com.ems.teachmate.curriculum.infrastructure.persistence.jpa.mapper.ConceptMapper;
 import com.ems.teachmate.curriculum.infrastructure.persistence.jpa.repository.JpaConceptRepository;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -71,6 +72,21 @@ class JpaConceptStore implements ConceptStore {
   @Override
   public Optional<Concept> findById(TenantContext tenant, UUID conceptId) {
     return repository.findByIdAndWorkspaceId(conceptId, tenant.tenantId()).map(mapper::toDomain);
+  }
+
+  @Override
+  public Optional<Concept> findForUpdate(TenantContext tenant, UUID conceptId) {
+    return repository.findForUpdate(tenant.tenantId(), conceptId).map(mapper::toDomain);
+  }
+
+  @Override
+  public List<Concept> findByLessonForUpdate(TenantContext tenant, UUID lessonId) {
+    return repository.findByLessonForUpdate(tenant.tenantId(), lessonId).stream()
+        .map(mapper::toDomain)
+        .sorted(
+            Comparator.comparingInt(Concept::sortOrder)
+                .thenComparing(concept -> concept.id().toString()))
+        .toList();
   }
 
   @Override

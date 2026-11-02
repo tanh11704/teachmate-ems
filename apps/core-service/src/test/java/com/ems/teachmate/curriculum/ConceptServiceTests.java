@@ -83,8 +83,9 @@ class ConceptServiceTests {
     when(subjects.findById(TEACHER, math.id())).thenReturn(Optional.of(math));
     for (Topic topic : List.of(chapter, lesson, otherLesson))
       when(topics.findById(TEACHER, topic.id())).thenReturn(Optional.of(topic));
-    when(concepts.findById(TEACHER, first.id())).thenReturn(Optional.of(first));
+    when(concepts.findForUpdate(TEACHER, first.id())).thenReturn(Optional.of(first));
     when(concepts.findByLesson(TEACHER, lesson.id())).thenReturn(List.of(first, second));
+    when(concepts.findByLessonForUpdate(TEACHER, lesson.id())).thenReturn(List.of(first, second));
     when(concepts.create(eq(TEACHER), any())).thenAnswer(call -> call.getArgument(1));
     when(concepts.save(eq(TEACHER), any())).thenAnswer(call -> call.getArgument(1));
     when(concepts.saveAll(eq(TEACHER), anyList())).thenAnswer(call -> call.getArgument(1));
@@ -165,7 +166,7 @@ class ConceptServiceTests {
   @CsvSource({",", "' Mệnh đề ',' Khái niệm '", ",''"})
   void doesNotLogUpdatesWhoseNormalizedValuesStayTheSame(String name, String description) {
     Concept existing = description != null && description.isEmpty() ? second : first;
-    when(concepts.findById(TEACHER, existing.id())).thenReturn(Optional.of(existing));
+    when(concepts.findForUpdate(TEACHER, existing.id())).thenReturn(Optional.of(existing));
     service.update(
         new UpdateConceptCommand(TEACHER, existing.id(), name, description, lesson.id()));
     verifyNoInteractions(changes);
@@ -177,7 +178,7 @@ class ConceptServiceTests {
     assertThat(service.archive(TEACHER, first.id()).status()).isEqualTo("ARCHIVED");
     verify(concepts).save(TEACHER, archived);
 
-    when(concepts.findById(TEACHER, first.id())).thenReturn(Optional.of(archived));
+    when(concepts.findForUpdate(TEACHER, first.id())).thenReturn(Optional.of(archived));
     assertThat(service.restore(TEACHER, first.id()).status()).isEqualTo("ACTIVE");
     verify(concepts).save(TEACHER, first);
     assertThat(recorded(2))
@@ -193,7 +194,7 @@ class ConceptServiceTests {
     Concept archived =
         Concept.create(lesson, "Đã ẩn", null, 3, author(), NOW.minusSeconds(120))
             .archive(NOW.minusSeconds(60));
-    when(concepts.findById(TEACHER, archived.id())).thenReturn(Optional.of(archived));
+    when(concepts.findForUpdate(TEACHER, archived.id())).thenReturn(Optional.of(archived));
     assertThat(service.archive(TEACHER, archived.id()).updatedAt()).isEqualTo(archived.updatedAt());
     verify(concepts).save(eq(TEACHER), same(archived));
     verifyNoInteractions(changes);
@@ -218,7 +219,7 @@ class ConceptServiceTests {
         new TenantContext(UUID.randomUUID(), TEACHER.accountId(), "other-workspace");
     when(rbac.hasEffectivePermission(other.accountId(), other.tenantId(), "CONTENT_AUTHOR"))
         .thenReturn(true);
-    when(concepts.findById(other, first.id())).thenReturn(Optional.empty());
+    when(concepts.findForUpdate(other, first.id())).thenReturn(Optional.empty());
     for (Runnable action :
         new Runnable[] {
           () -> service.archive(other, first.id()), () -> service.restore(other, first.id())
@@ -243,7 +244,7 @@ class ConceptServiceTests {
   @Test
   void propagatesTheDuplicateNameErrorWhenRestoringAConcept() {
     Concept archived = first.archive(NOW);
-    when(concepts.findById(TEACHER, first.id())).thenReturn(Optional.of(archived));
+    when(concepts.findForUpdate(TEACHER, first.id())).thenReturn(Optional.of(archived));
     when(concepts.save(TEACHER, first))
         .thenThrow(new InvalidCurriculumDataException(CurriculumErrorCode.NAME_DUPLICATE, "/name"));
     assertThatThrownBy(() -> service.restore(TEACHER, first.id()))
@@ -256,7 +257,7 @@ class ConceptServiceTests {
 
   @Test
   void rejectsEveryUpdateOfAnArchivedConceptBeforeSavingOrLookingUpTheTargetLesson() {
-    when(concepts.findById(TEACHER, first.id())).thenReturn(Optional.of(first.archive(NOW)));
+    when(concepts.findForUpdate(TEACHER, first.id())).thenReturn(Optional.of(first.archive(NOW)));
     for (UpdateConceptCommand command :
         List.of(
             new UpdateConceptCommand(TEACHER, first.id(), "Tên mới", null, null),
@@ -272,7 +273,7 @@ class ConceptServiceTests {
 
   @Test
   void reordersOnlyWithEveryConceptOfTheLessonListedOnce() {
-    when(concepts.findByLesson(TEACHER, lesson.id()))
+    when(concepts.findByLessonForUpdate(TEACHER, lesson.id()))
         .thenReturn(List.of(first.archive(NOW), second));
     List<ConceptView> reordered =
         service.reorder(
@@ -299,11 +300,11 @@ class ConceptServiceTests {
 
   @Test
   void doesNotLogUnchangedOrEmptyReordersIncludingArchivedConceptsAndSortOrderGaps() {
-    when(concepts.findByLesson(TEACHER, lesson.id()))
+    when(concepts.findByLessonForUpdate(TEACHER, lesson.id()))
         .thenReturn(List.of(first.archive(NOW), second));
     service.reorder(
         new ReorderConceptsCommand(TEACHER, lesson.id(), List.of(first.id(), second.id())));
-    when(concepts.findByLesson(TEACHER, lesson.id())).thenReturn(List.of());
+    when(concepts.findByLessonForUpdate(TEACHER, lesson.id())).thenReturn(List.of());
     service.reorder(new ReorderConceptsCommand(TEACHER, lesson.id(), List.of()));
     verifyNoInteractions(changes);
   }

@@ -152,7 +152,7 @@ public class ConceptService implements ConceptUseCase {
     access.requireAuthor(tenant);
     Topic lesson = findTopic(tenant, command.lessonId());
     access.activeSubject(tenant, lesson.subjectId());
-    List<Concept> siblings = concepts.findByLesson(tenant, lesson.id());
+    List<Concept> siblings = concepts.findByLessonForUpdate(tenant, lesson.id());
     SiblingOrder.requireSameSiblings(
         command.conceptIds(), siblings.stream().map(Concept::id).toList(), "/conceptIds");
     Map<UUID, Concept> byId =
@@ -179,6 +179,6 @@ public class ConceptService implements ConceptUseCase {
   }
 
   private Concept find(TenantContext tenant, UUID conceptId) {
-    return concepts.findById(tenant, conceptId).orElseThrow(CurriculumNotFoundException::new);
+    return concepts.findForUpdate(tenant, conceptId).orElseThrow(CurriculumNotFoundException::new);
   }
 }

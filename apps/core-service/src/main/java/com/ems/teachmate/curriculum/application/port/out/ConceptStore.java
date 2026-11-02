@@ -18,6 +18,12 @@ public interface ConceptStore {
 
   Optional<Concept> findById(TenantContext tenant, UUID conceptId);
 
+  /** Locks the concept until the current application transaction ends. */
+  Optional<Concept> findForUpdate(TenantContext tenant, UUID conceptId);
+
+  /** Locks existing lesson concepts in stable ID order, returning them in display order. */
+  List<Concept> findByLessonForUpdate(TenantContext tenant, UUID lessonId);
+
   /** Concepts of a lesson in display order. */
   List<Concept> findByLesson(TenantContext tenant, UUID lessonId);
 
