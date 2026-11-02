@@ -53,8 +53,8 @@ public class ConceptService implements ConceptUseCase {
   public ConceptView create(CreateConceptCommand command) {
     TenantContext tenant = command.tenant();
     access.requireAuthor(tenant);
+    access.activeSubjectOfTopic(tenant, command.lessonId());
     Topic lesson = findTopic(tenant, command.lessonId());
-    access.activeSubject(tenant, lesson.subjectId());
     Instant now = clock.instant();
     Concept concept =
         Concept.create(
@@ -75,8 +75,8 @@ public class ConceptService implements ConceptUseCase {
   public ConceptView update(UpdateConceptCommand command) {
     TenantContext tenant = command.tenant();
     access.requireAuthor(tenant);
+    access.activeSubjectOfConcept(tenant, command.conceptId());
     Concept concept = find(tenant, command.conceptId());
-    access.activeSubject(tenant, concept.subjectId());
     concept.requireActive();
     Instant now = clock.instant();
     Concept updated = concept;
@@ -110,8 +110,8 @@ public class ConceptService implements ConceptUseCase {
   @Transactional
   public ConceptView archive(TenantContext tenant, UUID conceptId) {
     access.requireAuthor(tenant);
+    access.activeSubjectOfConcept(tenant, conceptId);
     Concept concept = find(tenant, conceptId);
-    access.activeSubject(tenant, concept.subjectId());
     Instant now = clock.instant();
     Concept saved = concepts.save(tenant, concept.archive(now));
     if (concept.status() != saved.status())
@@ -123,8 +123,8 @@ public class ConceptService implements ConceptUseCase {
   @Transactional
   public ConceptView restore(TenantContext tenant, UUID conceptId) {
     access.requireAuthor(tenant);
+    access.activeSubjectOfConcept(tenant, conceptId);
     Concept concept = find(tenant, conceptId);
-    access.activeSubject(tenant, concept.subjectId());
     Instant now = clock.instant();
     Concept saved = concepts.save(tenant, concept.restore(now));
     if (concept.status() != saved.status())
@@ -136,8 +136,8 @@ public class ConceptService implements ConceptUseCase {
   @Transactional
   public void delete(TenantContext tenant, UUID conceptId) {
     access.requireAuthor(tenant);
+    access.activeSubjectOfConcept(tenant, conceptId);
     Concept concept = find(tenant, conceptId);
-    access.activeSubject(tenant, concept.subjectId());
     Topic lesson = findTopic(tenant, concept.topicId());
     Instant now = clock.instant();
     concepts.delete(tenant, concept);
@@ -150,8 +150,8 @@ public class ConceptService implements ConceptUseCase {
   public List<ConceptView> reorder(ReorderConceptsCommand command) {
     TenantContext tenant = command.tenant();
     access.requireAuthor(tenant);
+    access.activeSubjectOfTopic(tenant, command.lessonId());
     Topic lesson = findTopic(tenant, command.lessonId());
-    access.activeSubject(tenant, lesson.subjectId());
     List<Concept> siblings = concepts.findByLessonForUpdate(tenant, lesson.id());
     SiblingOrder.requireSameSiblings(
         command.conceptIds(), siblings.stream().map(Concept::id).toList(), "/conceptIds");

@@ -67,8 +67,8 @@ public class TopicService implements TopicUseCase {
   public TopicView update(UpdateTopicCommand command) {
     TenantContext tenant = command.tenant();
     access.requireAuthor(tenant);
+    Subject subject = access.activeSubjectOfTopic(tenant, command.topicId());
     Topic topic = find(tenant, command.topicId());
-    Subject subject = access.activeSubject(tenant, topic.subjectId());
     Instant now = clock.instant();
     Topic updated = command.name() == null ? topic : topic.rename(command.name(), now);
     Topic oldParent = null;
@@ -94,8 +94,8 @@ public class TopicService implements TopicUseCase {
   @Transactional
   public void delete(TenantContext tenant, UUID topicId) {
     access.requireAuthor(tenant);
+    access.activeSubjectOfTopic(tenant, topicId);
     Topic topic = find(tenant, topicId);
-    access.activeSubject(tenant, topic.subjectId());
     Topic parent = topic.parentId() == null ? null : find(tenant, topic.parentId());
     Instant now = clock.instant();
     topics.delete(tenant, topic);

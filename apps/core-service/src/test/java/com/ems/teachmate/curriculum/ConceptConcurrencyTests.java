@@ -4,9 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.ems.teachmate.curriculum.application.command.CreateConceptCommand;
+import com.ems.teachmate.curriculum.application.command.CreateTopicCommand;
 import com.ems.teachmate.curriculum.application.command.ReorderConceptsCommand;
+import com.ems.teachmate.curriculum.application.command.ReorderTopicsCommand;
 import com.ems.teachmate.curriculum.application.command.UpdateConceptCommand;
+import com.ems.teachmate.curriculum.application.command.UpdateTopicCommand;
 import com.ems.teachmate.curriculum.application.port.in.ConceptUseCase;
+import com.ems.teachmate.curriculum.application.port.in.SubjectUseCase;
+import com.ems.teachmate.curriculum.application.port.in.TopicUseCase;
 import com.ems.teachmate.curriculum.application.port.out.ConceptStore;
 import com.ems.teachmate.curriculum.application.port.out.CurriculumChangeStore;
 import com.ems.teachmate.curriculum.application.port.out.SubjectStore;
@@ -19,6 +24,7 @@ import com.ems.teachmate.curriculum.domain.model.Subject;
 import com.ems.teachmate.curriculum.domain.model.Topic;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -26,6 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,6 +44,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
   @Autowired ConceptUseCase service;
+  @Autowired TopicUseCase topicService;
+  @Autowired SubjectUseCase subjectService;
   @Autowired ConceptStore concepts;
   @Autowired CurriculumChangeStore changes;
   @Autowired SubjectStore subjects;
@@ -44,6 +53,7 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
   @Autowired PlatformTransactionManager transactionManager;
   @MockitoBean RbacStore rbac;
   private TenantContext teacher;
+  private Topic chapter;
   private Topic lesson;
   private UUID firstId;
   private UUID secondId;
@@ -58,7 +68,7 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
         subjects.create(
             teacher,
             Subject.create(teacher.tenantId(), "Toán", "Lớp 10", null, teacher.accountId(), NOW));
-    Topic chapter =
+    chapter =
         topics.create(
             teacher, Topic.createChapter(subject, "Chương 1", 0, teacher.accountId(), NOW));
     lesson =
@@ -72,46 +82,10 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
   @ParameterizedTest
   @ValueSource(strings = {"rename", "archive", "restore", "reorder", "delete"})
   void waitingWritersUseTheStateCommittedByArchive(String operation) throws Exception {
-    CompletableFuture<Void> locked = new CompletableFuture<>();
-    CompletableFuture<Void> release = new CompletableFuture<>();
-    CompletableFuture<Integer> started = new CompletableFuture<>();
-    try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-      Future<?> archiving =
-          executor.submit(
-              () ->
-                  transactions.execute(
-                      status -> {
-                        concepts.findForUpdate(teacher, firstId).orElseThrow();
-                        locked.complete(null);
-                        release.join();
-                        return service.archive(teacher, firstId);
-                      }));
-      Future<Object> following;
-      try {
-        locked.get(10, TimeUnit.SECONDS);
-        following =
-            executor.submit(
-                () -> {
-                  try {
-                    return transactions.execute(
-                        status -> {
-                          started.complete(
-                              jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                          return write(operation);
-                        });
-                  } catch (CurriculumConflictException conflict) {
-                    return conflict.errorCode();
-                  }
-                });
-        awaitDatabaseLock(started.get(10, TimeUnit.SECONDS));
-      } finally {
-        release.complete(null);
-      }
-      archiving.get(10, TimeUnit.SECONDS);
-      Object result = following.get(10, TimeUnit.SECONDS);
-      if (operation.equals("rename"))
-        assertThat(result).isEqualTo(CurriculumErrorCode.CONCEPT_ARCHIVED);
-    }
+    List<Object> results =
+        whileSubjectLocked(() -> service.archive(teacher, firstId), List.of(operation));
+    if (operation.equals("rename"))
+      assertThat(results.getFirst()).isEqualTo(CurriculumErrorCode.CONCEPT_ARCHIVED);
     List<String> expected =
         switch (operation) {
           case "restore" -> List.of("RESTORED", "ARCHIVED", "CREATED");
@@ -131,6 +105,43 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "createChapter",
+        "renameChapter",
+        "reorderChapters",
+        "deleteChapter",
+        "createConcept",
+        "rename",
+        "archive",
+        "restore",
+        "reorder",
+        "delete"
+      })
+  void treeWritesWaitingOnSubjectArchiveAreRejected(String operation) throws Exception {
+    UUID subjectId = lesson.subjectId();
+    List<Object> results =
+        whileSubjectLocked(() -> subjectService.archive(teacher, subjectId), List.of(operation));
+
+    assertThat(results.getFirst()).isEqualTo(CurriculumErrorCode.SUBJECT_ARCHIVED);
+    assertThat(changes.findBySubject(teacher, subjectId, 0, 1).items().getFirst().action().name())
+        .isEqualTo("ARCHIVED");
+    assertThat(concepts.findById(teacher, firstId).orElseThrow().name()).isEqualTo("Mệnh đề");
+    assertThat(concepts.findByLesson(teacher, lesson.id())).hasSize(2);
+  }
+
+  @Test
+  void conceptUpdateQueuedBehindReorderDoesNotDeadlock() throws Exception {
+    // Reorder queues first: if update locked its concept before the subject, it would hold the row
+    // reorder needs while waiting for the subject reorder owns.
+    whileSubjectLocked(() -> null, List.of("reorder", "rename"));
+
+    Concept stored = concepts.findById(teacher, firstId).orElseThrow();
+    assertThat(stored.name()).isEqualTo("Tên mới");
+    assertThat(stored.sortOrder()).isEqualTo(1);
+  }
+
   @Test
   void lockingQueriesHideConceptsAndLessonsFromOtherWorkspaces() {
     TenantContext other = newTeacherWorkspace();
@@ -138,11 +149,82 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
         status -> {
           assertThat(concepts.findForUpdate(other, firstId)).isEmpty();
           assertThat(concepts.findByLessonForUpdate(other, lesson.id())).isEmpty();
+          assertThat(subjects.findForUpdateByTopic(other, lesson.id())).isEmpty();
+          assertThat(subjects.findForUpdateByConcept(other, firstId)).isEmpty();
+          assertThat(subjects.findForUpdateByTopic(teacher, lesson.id()))
+              .map(Subject::id)
+              .contains(lesson.subjectId());
+          assertThat(subjects.findForUpdateByConcept(teacher, firstId))
+              .map(Subject::id)
+              .contains(lesson.subjectId());
         });
+  }
+
+  /**
+   * Queues each operation behind a transaction holding the subject lock, one at a time so their
+   * wait order is fixed, then lets the holder finish with {@code holderWrite}.
+   */
+  private List<Object> whileSubjectLocked(Supplier<Object> holderWrite, List<String> operations)
+      throws Exception {
+    CompletableFuture<Void> locked = new CompletableFuture<>();
+    CompletableFuture<Void> release = new CompletableFuture<>();
+    try (ExecutorService executor = Executors.newFixedThreadPool(operations.size() + 1)) {
+      Future<?> holder =
+          executor.submit(
+              () ->
+                  transactions.execute(
+                      status -> {
+                        subjects.findForUpdate(teacher, lesson.subjectId()).orElseThrow();
+                        locked.complete(null);
+                        release.join();
+                        return holderWrite.get();
+                      }));
+      List<Future<Object>> waiting = new ArrayList<>();
+      try {
+        locked.get(10, TimeUnit.SECONDS);
+        for (String operation : operations) {
+          CompletableFuture<Integer> started = new CompletableFuture<>();
+          waiting.add(executor.submit(() -> writeInTransaction(operation, started)));
+          awaitDatabaseLock(started.get(10, TimeUnit.SECONDS));
+        }
+      } finally {
+        release.complete(null);
+      }
+      holder.get(10, TimeUnit.SECONDS);
+      List<Object> results = new ArrayList<>();
+      for (Future<Object> result : waiting) results.add(result.get(10, TimeUnit.SECONDS));
+      return results;
+    }
+  }
+
+  private Object writeInTransaction(String operation, CompletableFuture<Integer> started) {
+    try {
+      return transactions.execute(
+          status -> {
+            started.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            return write(operation);
+          });
+    } catch (CurriculumConflictException conflict) {
+      return conflict.errorCode();
+    }
   }
 
   private Object write(String operation) {
     return switch (operation) {
+      case "createChapter" ->
+          topicService.create(
+              new CreateTopicCommand(teacher, lesson.subjectId(), null, "Chương mới"));
+      case "renameChapter" ->
+          topicService.update(new UpdateTopicCommand(teacher, chapter.id(), "Tên mới", null));
+      case "reorderChapters" ->
+          topicService.reorder(
+              new ReorderTopicsCommand(teacher, lesson.subjectId(), null, List.of(chapter.id())));
+      case "deleteChapter" -> {
+        topicService.delete(teacher, chapter.id());
+        yield null;
+      }
+      case "createConcept" ->
+          service.create(new CreateConceptCommand(teacher, lesson.id(), "Tập hợp", null));
       case "rename" ->
           service.update(new UpdateConceptCommand(teacher, firstId, "Tên mới", null, null));
       case "archive" -> service.archive(teacher, firstId);
@@ -169,6 +251,6 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
       if (Boolean.TRUE.equals(waiting)) return;
       Thread.sleep(20);
     }
-    throw new AssertionError("Writer did not wait for the concept row lock");
+    throw new AssertionError("Writer did not wait for the subject row lock");
   }
 }

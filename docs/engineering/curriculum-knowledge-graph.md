@@ -55,6 +55,8 @@ Sửa/ẩn/hiện/xóa concept dùng `PESSIMISTIC_WRITE` trước khi đọc tr�
 
 `SubjectService.update` và `archive` cũng đọc môn bằng `PESSIMISTIC_WRITE`, lọc theo workspace. Update chờ sau archive bị từ chối với `CURRICULUM_SUBJECT_ARCHIVED`; archive chờ sau update giữ lại thông tin mới; archive đồng thời không ghi trùng log chuyển trạng thái.
 
+Mọi thao tác sửa cây khóa theo thứ tự **môn → node**: `CurriculumAccess` khóa dòng môn trước khi đọc hoặc khóa Chương/Bài/Concept, kể cả khi request chỉ có ID của node (khóa môn qua subquery, không nạp node trước). Vì vậy các ghi trong một môn chạy tuần tự, không deadlock và không dùng node đọc từ trước khi chờ khóa; thao tác chờ sau archive môn nhận `CURRICULUM_SUBJECT_ARCHIVED`. Code mới sửa cây phải giữ thứ tự này.
+
 Các action: `CREATED`, `RENAMED`, `DESCRIPTION_CHANGED`, `MOVED`, `REORDERED`, `ARCHIVED`, `RESTORED`, `DELETED`, `SUBJECT_UPDATED`. Một PATCH có thể sinh nhiều dòng tương ứng từng thay đổi. Reorder ghi một dòng trên container: môn khi sắp xếp chương, chương khi sắp xếp bài, bài khi sắp xếp concept. Log chụp tên node và tên cha cần thiết; không lưu nội dung mô tả cũ/mới.
 
 ### UI teacher
@@ -134,6 +136,4 @@ Concept đã ẩn và môn đã lưu trữ vẫn đọc được lịch sử. Co
 
 ## Giới hạn hiện tại
 
-- `Topic` chưa khóa khi đọc để rename/reorder; `CurriculumAccess.activeSubject()` chưa khóa môn trong thao tác cây, nên vẫn có race giữa sửa cây và lưu trữ môn. Cần thống nhất thứ tự khóa môn → node trước khi mở rộng khóa cho toàn cây.
 - `Idempotency-Key` mới được khai báo trong contract như các endpoint khác của repo; server chưa xử lý.
-- Hai request tạo mục cùng lúc có thể nhận cùng `sort_order`; thứ tự vẫn ổn định nhờ `id` và lần sắp xếp kế tiếp sẽ chuẩn hóa lại.

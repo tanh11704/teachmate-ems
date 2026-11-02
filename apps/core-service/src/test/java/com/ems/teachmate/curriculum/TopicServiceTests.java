@@ -70,7 +70,7 @@ class TopicServiceTests {
   void allowTeacher() {
     when(rbac.hasEffectivePermission(TEACHER.accountId(), TEACHER.tenantId(), "CONTENT_AUTHOR"))
         .thenReturn(true);
-    when(subjects.findById(TEACHER, math.id())).thenReturn(Optional.of(math));
+    subjectIs(math);
     when(topics.findById(TEACHER, first.id())).thenReturn(Optional.of(first));
     when(topics.findById(TEACHER, second.id())).thenReturn(Optional.of(second));
     when(topics.findChildren(TEACHER, math.id(), null)).thenReturn(List.of(first, second));
@@ -269,9 +269,19 @@ class TopicServiceTests {
   }
 
   @Test
+  void locksTheSubjectBeforeReadingTheTopic() {
+    service.update(new UpdateTopicCommand(TEACHER, first.id(), "Chương mới", null));
+    service.delete(TEACHER, first.id());
+    InOrder writes = inOrder(subjects, topics);
+    for (int call = 0; call < 2; call++) {
+      writes.verify(subjects).findForUpdateByTopic(TEACHER, first.id());
+      writes.verify(topics).findById(TEACHER, first.id());
+    }
+  }
+
+  @Test
   void archivedSubjectHierarchyIsReadOnly() {
-    Subject archived = math.archive(NOW);
-    when(subjects.findById(TEACHER, math.id())).thenReturn(Optional.of(archived));
+    subjectIs(math.archive(NOW));
 
     assertThatThrownBy(
             () -> service.create(new CreateTopicCommand(TEACHER, math.id(), null, "Chương 3")))
@@ -300,6 +310,11 @@ class TopicServiceTests {
 
     service.delete(TEACHER, first.id());
     verify(topics).delete(TEACHER, first);
+  }
+
+  private void subjectIs(Subject subject) {
+    when(subjects.findForUpdate(TEACHER, math.id())).thenReturn(Optional.of(subject));
+    when(subjects.findForUpdateByTopic(eq(TEACHER), any())).thenReturn(Optional.of(subject));
   }
 
   private List<CurriculumChange> recorded(int batches) {
