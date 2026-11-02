@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   restoreConcept: vi.fn(),
   reorderConcepts: vi.fn(),
   deleteConcept: vi.fn(),
+  listSubjectChanges: vi.fn(),
+  listConceptChanges: vi.fn(),
 }));
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -106,6 +108,16 @@ beforeEach(() => {
     this.open = false;
   };
   mocks.getTree.mockResolvedValue(treeOf("ACTIVE"));
+  const emptyHistory = {
+    items: [],
+    page: 0,
+    size: 20,
+    totalItems: 0,
+    totalPages: 0,
+    hasNext: false,
+  };
+  mocks.listSubjectChanges.mockResolvedValue(emptyHistory);
+  mocks.listConceptChanges.mockResolvedValue(emptyHistory);
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -128,6 +140,48 @@ it("renders chapters, lessons and concepts in server order", async () => {
   expect(tree?.textContent).toContain("Bài 1");
   expect(tree?.textContent).toContain("Phủ định của một mệnh đề");
 });
+
+it("opens subject history lazily for a reader and reloads on reopening", async () => {
+  await render(false);
+  expect(mocks.listSubjectChanges).not.toHaveBeenCalled();
+  const trigger = button("Lịch sử thay đổi");
+  trigger.focus();
+  await act(async () => trigger.click());
+  expect(mocks.listSubjectChanges).toHaveBeenCalledWith(subject.id, 0, 20, expect.any(AbortSignal));
+  const dialogs = container.querySelectorAll("dialog");
+  await act(async () =>
+    dialogs[dialogs.length - 1].dispatchEvent(
+      new Event("cancel", { cancelable: true, bubbles: true }),
+    ),
+  );
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  await act(async () => trigger.click());
+  expect(mocks.listSubjectChanges).toHaveBeenCalledTimes(2);
+});
+
+it.each(["ACTIVE", "ARCHIVED"] as const)(
+  "opens %s concept history even for a reader of an archived subject",
+  async (status) => {
+    const tree = treeOf("ARCHIVED");
+    tree.chapters[1].lessons[0].concepts[0] = { ...concept, status };
+    mocks.getTree.mockResolvedValue(tree);
+    await render(false);
+    if (status === "ARCHIVED")
+      await act(async () =>
+        container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+      );
+    expect(mocks.listConceptChanges).not.toHaveBeenCalled();
+    await act(async () => button(`Lịch sử thay đổi “${concept.name}”`).click());
+    expect(mocks.listConceptChanges).toHaveBeenCalledWith(
+      concept.id,
+      0,
+      20,
+      expect.any(AbortSignal),
+    );
+    expect(mocks.listSubjectChanges).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Chưa có thay đổi nào");
+  },
+);
 
 it("adds a lesson under its chapter and reloads the tree", async () => {
   mocks.createTopic.mockResolvedValue({});

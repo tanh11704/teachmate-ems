@@ -50,11 +50,45 @@ export type SubjectTree = {
 export type SaveSubjectInput = { name: string; gradeLevel: string; framework: string };
 export type SubjectFilter = { q?: string; gradeLevel?: string; status?: SubjectStatus };
 
+export type CurriculumChange = {
+  id: string;
+  nodeType: "SUBJECT" | "CHAPTER" | "LESSON" | "CONCEPT";
+  nodeId: string;
+  action:
+    | "CREATED"
+    | "RENAMED"
+    | "DESCRIPTION_CHANGED"
+    | "MOVED"
+    | "REORDERED"
+    | "ARCHIVED"
+    | "RESTORED"
+    | "DELETED"
+    | "SUBJECT_UPDATED";
+  nameBefore?: string | null;
+  nameAfter?: string | null;
+  parentBefore?: string | null;
+  parentAfter?: string | null;
+  parentNameBefore?: string | null;
+  parentNameAfter?: string | null;
+  actorId: string;
+  occurredAt: string;
+};
+
+export type CurriculumChangePage = {
+  items: CurriculumChange[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+  hasNext: boolean;
+};
+
 /** Binds the session and tenant once so each call only names its own path and body. */
 export function curriculumApi(baseUrl: string, session: LoginSession, tenantId: string) {
-  function read<T>(path: string) {
+  function read<T>(path: string, signal?: AbortSignal) {
     return requestApi<T>(baseUrl, `/api/v1/curriculum${path}`, {
       headers: { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId },
+      ...(signal ? { signal } : {}),
     });
   }
   function write<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown) {
@@ -81,6 +115,10 @@ export function curriculumApi(baseUrl: string, session: LoginSession, tenantId: 
       write<Subject>("PATCH", `/subjects/${id}`, input),
     archiveSubject: (id: string) => write<Subject>("POST", `/subjects/${id}/archive`),
     getTree: (subjectId: string) => read<SubjectTree>(`/subjects/${subjectId}/tree`),
+    listSubjectChanges: (id: string, page = 0, size = 20, signal?: AbortSignal) =>
+      read<CurriculumChangePage>(`/subjects/${id}/changes?page=${page}&size=${size}`, signal),
+    listConceptChanges: (id: string, page = 0, size = 20, signal?: AbortSignal) =>
+      read<CurriculumChangePage>(`/concepts/${id}/changes?page=${page}&size=${size}`, signal),
     createTopic: (subjectId: string, input: { parentId: string | null; name: string }) =>
       write<Topic>("POST", `/subjects/${subjectId}/topics`, input),
     updateTopic: (id: string, input: { name?: string; parentId?: string }) =>

@@ -7,6 +7,8 @@ import type { Concept, Subject } from "./api";
 import { CurriculumNodeDialog } from "./CurriculumNodeDialog";
 import { LEVELS, type CurriculumNode, type ParentOption } from "./nodeLabels";
 import { useSubjectTree } from "./useSubjectTree";
+import { CurriculumHistory } from "./CurriculumHistory";
+import type { CurriculumHistoryTarget } from "./useCurriculumChanges";
 
 type Level = CurriculumNode["level"];
 type Adding = { level: Level; parentId: string | null; parentName?: string };
@@ -30,6 +32,7 @@ export function SubjectTree({
   const [editing, setEditing] = useState<CurriculumNode | null>(null);
   const [deleting, setDeleting] = useState<CurriculumNode | null>(null);
   const [suggestArchive, setSuggestArchive] = useState(false);
+  const [history, setHistory] = useState<CurriculumHistoryTarget | null>(null);
   const [notice, setNotice] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const archiveFilter = useRef<HTMLInputElement>(null);
@@ -181,6 +184,15 @@ export function SubjectTree({
             </span>
           )}
         </div>
+        {node.level === "CONCEPT" && (
+          <ActionButton
+            ariaLabel={`Lịch sử thay đổi “${node.name}”`}
+            disabled={busy}
+            onClick={() => setHistory({ nodeType: "CONCEPT", id: node.id, name: node.name })}
+          >
+            Lịch sử
+          </ActionButton>
+        )}
         {editable && (
           <div className="flex flex-wrap gap-1.5">
             <ActionButton
@@ -243,6 +255,15 @@ export function SubjectTree({
         {current.gradeLevel}
         {current.framework && ` · ${current.framework}`}
       </p>
+      <div className="mt-4">
+        <ActionButton
+          ariaLabel="Lịch sử thay đổi"
+          disabled={busy}
+          onClick={() => setHistory({ nodeType: "SUBJECT", id: subject.id, name: current.name })}
+        >
+          Lịch sử thay đổi
+        </ActionButton>
+      </div>
       <label className="text-muted mt-4 flex cursor-pointer items-center gap-2 text-sm">
         <input
           ref={archiveFilter}
@@ -351,6 +372,17 @@ export function SubjectTree({
         </ol>
       )}
       {tree && addArea("CHAPTER", null)}
+      <AnimatePresence>
+        {history && (
+          <CurriculumHistory
+            key={`${history.nodeType}:${history.id}`}
+            session={session}
+            tenantId={tenantId}
+            target={history}
+            onClose={() => setHistory(null)}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {editing && (
           <CurriculumNodeDialog

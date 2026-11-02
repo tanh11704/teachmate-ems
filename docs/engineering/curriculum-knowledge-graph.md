@@ -7,7 +7,7 @@ EP05 (TM-5) gắn câu hỏi và đề thi với khung chương trình để ph�
 | Story  | Nội dung                                                               | Trạng thái thiết kế                              |
 | ------ | ---------------------------------------------------------------------- | ------------------------------------------------ |
 | TM-42  | Cây Môn → Chương → Bài → Concept: tạo, sửa, sắp xếp, xóa, tìm theo môn | Đã triển khai backend                            |
-| TM-44  | Ẩn/hiện concept, nhật ký thay đổi chương trình                         | Đã triển khai backend; UI ngoài phạm vi lượt này |
+| TM-44  | Ẩn/hiện concept, nhật ký thay đổi chương trình                         | Đã có backend và UI teacher; chờ nghiệm thu      |
 | TM-43  | Quan hệ tiên quyết giữa concept, không chu trình                       | Chốt bảng; model chọn khi làm story              |
 | TM-160 | Taxonomy nền tảng, seed và phát hành có phiên bản                      | Phạm vi mở rộng, chưa triển khai                 |
 | TM-45  | Gắn câu hỏi với concept có ID ổn định                                  | Chốt ràng buộc FK                                |
@@ -54,6 +54,12 @@ Application service ghi `curriculum.change_log` sau khi lưu thành công, trong
 Sửa/ẩn/hiện/xóa concept dùng `PESSIMISTIC_WRITE` trước khi đọc trạng thái để xử lý nghiệp vụ. Reorder khóa các concept hiện có của bài theo ID cố định, rồi xử lý theo thứ tự hiển thị. Khóa được giữ tới cuối transaction, nên thao tác chờ sau archive đọc được trạng thái mới và không ghi đè concept về `ACTIVE` từ dữ liệu cũ. Các API đọc lịch sử/tree vẫn dùng query không khóa.
 
 Các action: `CREATED`, `RENAMED`, `DESCRIPTION_CHANGED`, `MOVED`, `REORDERED`, `ARCHIVED`, `RESTORED`, `DELETED`, `SUBJECT_UPDATED`. Một PATCH có thể sinh nhiều dòng tương ứng từng thay đổi. Reorder ghi một dòng trên container: môn khi sắp xếp chương, chương khi sắp xếp bài, bài khi sắp xếp concept. Log chụp tên node và tên cha cần thiết; không lưu nội dung mô tả cũ/mới.
+
+### UI teacher
+
+Trong cây môn, **Lịch sử thay đổi** mở lịch sử toàn môn; nút **Lịch sử** ở mỗi khái niệm mở lịch sử riêng. Người có quyền đọc vẫn xem được lịch sử của môn đã lưu trữ và khái niệm đã ẩn. Bộ lọc **Hiện cả kiến thức đã ẩn** mặc định tắt.
+
+Panel chỉ tải khi mở, mỗi trang 20 dòng, mới nhất trước; nhóm ngày và giờ theo `Asia/Ho_Chi_Minh`. Câu mô tả dùng nhãn được chụp trong log, không dựng từ tên hiện tại. UI không tra cứu hay hiển thị email của người thao tác. Đóng panel hủy request; đổi workspace, tài khoản hoặc mục đang xem loại bỏ dữ liệu cũ và phản hồi đến muộn. Có trạng thái tải, rỗng, lỗi, hết phiên và thiếu quyền; lỗi tải cho thử lại.
 
 ## Database
 
