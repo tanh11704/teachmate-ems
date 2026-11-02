@@ -80,7 +80,7 @@ class ConceptServiceTests {
   void allowTeacher() {
     when(rbac.hasEffectivePermission(TEACHER.accountId(), TEACHER.tenantId(), "CONTENT_AUTHOR"))
         .thenReturn(true);
-    when(subjects.findById(TEACHER, math.id())).thenReturn(Optional.of(math));
+    subjectIs(math);
     for (Topic topic : List.of(chapter, lesson, otherLesson))
       when(topics.findById(TEACHER, topic.id())).thenReturn(Optional.of(topic));
     when(concepts.findForUpdate(TEACHER, first.id())).thenReturn(Optional.of(first));
@@ -219,20 +219,43 @@ class ConceptServiceTests {
         new TenantContext(UUID.randomUUID(), TEACHER.accountId(), "other-workspace");
     when(rbac.hasEffectivePermission(other.accountId(), other.tenantId(), "CONTENT_AUTHOR"))
         .thenReturn(true);
-    when(concepts.findForUpdate(other, first.id())).thenReturn(Optional.empty());
+    when(subjects.findForUpdateByConcept(other, first.id())).thenReturn(Optional.empty());
     for (Runnable action :
         new Runnable[] {
           () -> service.archive(other, first.id()), () -> service.restore(other, first.id())
         }) {
       assertThatThrownBy(action::run).isInstanceOf(CurriculumNotFoundException.class);
     }
-    verifyNoInteractions(subjects, topics, changes);
-    verify(concepts, never()).save(any(), any());
+    verifyNoInteractions(concepts, topics, changes);
+  }
+
+  @Test
+  void locksTheSubjectBeforeReadingAnyNode() {
+    service.create(new CreateConceptCommand(TEACHER, lesson.id(), "Tập hợp", null));
+    InOrder creating = inOrder(subjects, topics);
+    creating.verify(subjects).findForUpdateByTopic(TEACHER, lesson.id());
+    creating.verify(topics).findById(TEACHER, lesson.id());
+
+    service.update(new UpdateConceptCommand(TEACHER, first.id(), "Tên mới", null, null));
+    service.archive(TEACHER, first.id());
+    service.restore(TEACHER, first.id());
+    service.delete(TEACHER, first.id());
+    InOrder writing = inOrder(subjects, concepts);
+    for (int call = 0; call < 4; call++) {
+      writing.verify(subjects).findForUpdateByConcept(TEACHER, first.id());
+      writing.verify(concepts).findForUpdate(TEACHER, first.id());
+    }
+
+    service.reorder(
+        new ReorderConceptsCommand(TEACHER, lesson.id(), List.of(first.id(), second.id())));
+    InOrder reordering = inOrder(subjects, concepts);
+    reordering.verify(subjects, times(2)).findForUpdateByTopic(TEACHER, lesson.id());
+    reordering.verify(concepts).findByLessonForUpdate(TEACHER, lesson.id());
   }
 
   @Test
   void archivedSubjectBlocksBothStateChangesIncludingAnActiveRestore() {
-    when(subjects.findById(TEACHER, math.id())).thenReturn(Optional.of(math.archive(NOW)));
+    subjectIs(math.archive(NOW));
     assertConflict(
         () -> service.archive(TEACHER, first.id()), CurriculumErrorCode.SUBJECT_ARCHIVED);
     assertConflict(
@@ -340,12 +363,17 @@ class ConceptServiceTests {
     assertThat(deleted.parentBefore()).isEqualTo(lesson.id());
     assertThat(deleted.parentNameBefore()).isEqualTo(lesson.name());
 
-    when(subjects.findById(TEACHER, math.id())).thenReturn(Optional.of(math.archive(NOW)));
+    subjectIs(math.archive(NOW));
     assertThatThrownBy(
             () -> service.create(new CreateConceptCommand(TEACHER, lesson.id(), "Tập hợp", null)))
         .isInstanceOf(CurriculumConflictException.class);
     verify(concepts, never()).create(any(), any());
     recorded(1);
+  }
+
+  private void subjectIs(Subject subject) {
+    when(subjects.findForUpdateByTopic(eq(TEACHER), any())).thenReturn(Optional.of(subject));
+    when(subjects.findForUpdateByConcept(eq(TEACHER), any())).thenReturn(Optional.of(subject));
   }
 
   private List<CurriculumChange> recorded(int batches) {

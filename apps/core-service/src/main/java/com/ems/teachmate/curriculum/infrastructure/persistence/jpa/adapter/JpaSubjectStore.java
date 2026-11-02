@@ -50,6 +50,16 @@ class JpaSubjectStore implements SubjectStore {
   }
 
   @Override
+  public Optional<Subject> findForUpdateByTopic(TenantContext tenant, UUID topicId) {
+    return repository.findForUpdateByTopic(tenant.tenantId(), topicId).map(mapper::toDomain);
+  }
+
+  @Override
+  public Optional<Subject> findForUpdateByConcept(TenantContext tenant, UUID conceptId) {
+    return repository.findForUpdateByConcept(tenant.tenantId(), conceptId).map(mapper::toDomain);
+  }
+
+  @Override
   public List<Subject> findAll(
       TenantContext tenant, String query, String gradeLevel, SubjectStatus status) {
     Specification<SubjectEntity> specification =

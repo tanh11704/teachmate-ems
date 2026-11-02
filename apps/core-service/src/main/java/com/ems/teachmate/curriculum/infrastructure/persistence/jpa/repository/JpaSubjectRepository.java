@@ -16,4 +16,24 @@ public interface JpaSubjectRepository
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select s from SubjectEntity s where s.workspaceId = :workspaceId and s.id = :subjectId")
   Optional<SubjectEntity> findForUpdate(UUID workspaceId, UUID subjectId);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      """
+      select s from SubjectEntity s
+      where s.workspaceId = :workspaceId
+        and s.id = (select t.subjectId from TopicEntity t
+                    where t.workspaceId = :workspaceId and t.id = :topicId)
+      """)
+  Optional<SubjectEntity> findForUpdateByTopic(UUID workspaceId, UUID topicId);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      """
+      select s from SubjectEntity s
+      where s.workspaceId = :workspaceId
+        and s.id = (select c.subjectId from ConceptEntity c
+                    where c.workspaceId = :workspaceId and c.id = :conceptId)
+      """)
+  Optional<SubjectEntity> findForUpdateByConcept(UUID workspaceId, UUID conceptId);
 }
