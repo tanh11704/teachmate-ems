@@ -72,6 +72,8 @@ export function useSubjectTree(session: LoginSession, tenantId: string, subjectI
     reorderConcepts: (lessonId: string, conceptIds: string[]) =>
       run(() => api.reorderConcepts(lessonId, conceptIds)),
     deleteConcept: (id: string) => run(() => api.deleteConcept(id)),
+    archiveConcept: (id: string) => run(() => api.archiveConcept(id)),
+    restoreConcept: (id: string) => run(() => api.restoreConcept(id)),
     clearErrors() {
       setError("");
       setFieldErrors([]);

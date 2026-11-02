@@ -32,6 +32,7 @@ export type Concept = {
   name: string;
   description: string | null;
   sortOrder: number;
+  status: "ACTIVE" | "ARCHIVED";
   createdAt: string;
   updatedAt: string;
 };
@@ -94,6 +95,8 @@ export function curriculumApi(baseUrl: string, session: LoginSession, tenantId: 
       input: { name?: string; description?: string; lessonId?: string },
     ) => write<Concept>("PATCH", `/concepts/${id}`, input),
     deleteConcept: (id: string) => write<void>("DELETE", `/concepts/${id}`),
+    archiveConcept: (id: string) => write<Concept>("POST", `/concepts/${id}/archive`),
+    restoreConcept: (id: string) => write<Concept>("POST", `/concepts/${id}/restore`),
     reorderConcepts: (lessonId: string, conceptIds: string[]) =>
       write<Concept[]>("PUT", `/topics/${lessonId}/concepts/order`, { conceptIds }),
   };

@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { LoginSession } from "@teachmate/auth";
 import { ApiError } from "@teachmate/api-client";
-import type { Subject, SubjectTree as Tree } from "./api";
+import type { Concept, Subject, SubjectTree as Tree } from "./api";
 import { SubjectTree } from "./SubjectTree";
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
   deleteTopic: vi.fn(),
   reorderTopics: vi.fn(),
   updateConcept: vi.fn(),
+  archiveConcept: vi.fn(),
+  restoreConcept: vi.fn(),
+  reorderConcepts: vi.fn(),
 }));
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -34,13 +37,14 @@ const subject: Subject = {
   createdAt: "2026-10-18T00:00:00Z",
   updatedAt: "2026-10-18T00:00:00Z",
 };
-const concept = {
+const concept: Concept = {
   id: "concept-1",
   subjectId: "subject-1",
   lessonId: "lesson-1",
   name: "Mệnh đề phủ định",
   description: "Phủ định của một mệnh đề",
   sortOrder: 0,
+  status: "ACTIVE",
   createdAt: "2026-10-18T00:00:00Z",
   updatedAt: "2026-10-18T00:00:00Z",
 };
@@ -172,6 +176,8 @@ it.each([
 
   const labels = [...container.querySelectorAll("button")].map((item) => item.textContent);
   expect(labels).not.toContain("Sửa");
+  expect(labels).not.toContain("Ẩn");
+  expect(labels).not.toContain("Hiện lại");
   expect(labels.some((label) => label?.includes("Thêm"))).toBe(false);
 });
 
@@ -204,4 +210,105 @@ it("moves a concept to the lesson picked in the edit dialog", async () => {
     description: "Phủ định của một mệnh đề",
     lessonId: "lesson-2",
   });
+});
+
+it("archives a concept, reloads and hides it until archived concepts are shown", async () => {
+  const archived = treeOf("ACTIVE");
+  archived.chapters[1].lessons[0].concepts[0] = { ...concept, status: "ARCHIVED" };
+  mocks.getTree.mockResolvedValueOnce(treeOf("ACTIVE")).mockResolvedValue(archived);
+  mocks.archiveConcept.mockResolvedValue({});
+  await render();
+  await act(async () => button(`Ẩn khỏi chương trình “${concept.name}”`).click());
+  expect(mocks.archiveConcept).toHaveBeenCalledWith(concept.id);
+  expect(mocks.getTree).toHaveBeenCalledTimes(2);
+  expect(container.querySelector('[aria-label="Cây chương trình"]')?.textContent).not.toContain(
+    concept.name,
+  );
+  const filter = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  expect(filter.checked).toBe(false);
+  expect(document.activeElement).toBe(filter);
+  await act(async () => filter.click());
+  expect(container.querySelector('[aria-label="Cây chương trình"]')?.textContent).toContain(
+    "Đã ẩn",
+  );
+  expect(button(`Hiện lại “${concept.name}”`)).toBeTruthy();
+  expect(
+    container.querySelector(`button[aria-label="Sửa khái niệm “${concept.name}”"]`),
+  ).toBeNull();
+});
+
+it("restores an archived concept and makes its edit action available again", async () => {
+  const archived = treeOf("ACTIVE");
+  archived.chapters[1].lessons[0].concepts[0] = { ...concept, status: "ARCHIVED" };
+  mocks.getTree.mockResolvedValueOnce(archived).mockResolvedValue(treeOf("ACTIVE"));
+  mocks.restoreConcept.mockResolvedValue({});
+  await render();
+  await act(async () =>
+    container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+  );
+  await act(async () => button(`Hiện lại “${concept.name}”`).click());
+  expect(mocks.restoreConcept).toHaveBeenCalledWith(concept.id);
+  expect(button(`Sửa khái niệm “${concept.name}”`)).toBeTruthy();
+  expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã hiện lại");
+});
+
+it("shows a restore conflict and keeps the concept archived", async () => {
+  const archived = treeOf("ACTIVE");
+  archived.chapters[1].lessons[0].concepts[0] = { ...concept, status: "ARCHIVED" };
+  mocks.getTree.mockResolvedValue(archived);
+  mocks.restoreConcept.mockRejectedValue(
+    new ApiError(422, {
+      code: "CURRICULUM_NAME_DUPLICATE",
+      detail: "Tên đã tồn tại trong bài học.",
+    }),
+  );
+  await render();
+  await act(async () =>
+    container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+  );
+  await act(async () => button(`Hiện lại “${concept.name}”`).click());
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    "Tên đã tồn tại trong bài học.",
+  );
+  expect(button(`Hiện lại “${concept.name}”`).disabled).toBe(false);
+  expect(mocks.getTree).toHaveBeenCalledTimes(1);
+});
+
+it("sends every sibling ID when moving between visible concepts while archived ones are filtered", async () => {
+  const tree = treeOf("ACTIVE");
+  tree.chapters[1].lessons[0].concepts = [
+    concept,
+    { ...concept, id: "hidden", name: "Đã ẩn riêng", status: "ARCHIVED", sortOrder: 1 },
+    { ...concept, id: "visible-2", name: "Mệnh đề khác", sortOrder: 2 },
+  ];
+  mocks.getTree.mockResolvedValue(tree);
+  mocks.reorderConcepts.mockResolvedValue([]);
+  await render();
+  expect(container.querySelector('[aria-label="Cây chương trình"]')?.textContent).not.toContain(
+    "Đã ẩn riêng",
+  );
+  await act(async () => button(`Đưa khái niệm “${concept.name}” xuống dưới`).click());
+  expect(mocks.reorderConcepts).toHaveBeenCalledWith("lesson-1", [
+    "visible-2",
+    "hidden",
+    concept.id,
+  ]);
+});
+
+it("disables archive while saving and displays a revoked-permission error", async () => {
+  let reject!: (reason: unknown) => void;
+  mocks.archiveConcept.mockReturnValue(
+    new Promise((_, rejectPromise) => {
+      reject = rejectPromise;
+    }),
+  );
+  await render();
+  await act(async () => button(`Ẩn khỏi chương trình “${concept.name}”`).click());
+  expect(button(`Ẩn khỏi chương trình “${concept.name}”`).disabled).toBe(true);
+  await act(async () => button(`Ẩn khỏi chương trình “${concept.name}”`).click());
+  expect(mocks.archiveConcept).toHaveBeenCalledTimes(1);
+  await act(async () => reject(new ApiError(403, { detail: "Bạn không còn quyền chỉnh sửa." })));
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    "Bạn không còn quyền chỉnh sửa.",
+  );
 });

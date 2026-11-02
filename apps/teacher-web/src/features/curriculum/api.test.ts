@@ -85,3 +85,29 @@ it("deletes without a body and surfaces a conflict code", async () => {
   });
   expect(fetchMock.mock.calls[0]?.[1]).not.toHaveProperty("body");
 });
+
+it.each(["archive", "restore"] as const)(
+  "sends a tenant-scoped concept %s request without a body",
+  async (action) => {
+    const fetchMock = stubFetch(200, {
+      success: true,
+      data: { id: "concept-1", status: action === "archive" ? "ARCHIVED" : "ACTIVE" },
+    });
+    const result = await (action === "archive"
+      ? api.archiveConcept("concept-1")
+      : api.restoreConcept("concept-1"));
+    expect(result.status).toBe(action === "archive" ? "ARCHIVED" : "ACTIVE");
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://localhost:8080/api/v1/curriculum/concepts/concept-1/${action}`,
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          Authorization: "Bearer test-access-token",
+          "X-Tenant-Id": "workspace-1",
+          "Idempotency-Key": "idempotency-key",
+        }),
+      }),
+    );
+    expect(fetchMock.mock.calls[0]?.[1]).not.toHaveProperty("body");
+  },
+);

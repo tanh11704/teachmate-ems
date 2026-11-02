@@ -1,9 +1,9 @@
-import { useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
 import { AnimatePresence } from "framer-motion";
 import type { LoginSession } from "@teachmate/auth";
 import type { ApiFieldError } from "@teachmate/api-client";
 import { ConfirmDialog, Dialog } from "@teachmate/ui";
-import type { Subject } from "./api";
+import type { Concept, Subject } from "./api";
 import { CurriculumNodeDialog } from "./CurriculumNodeDialog";
 import { LEVELS, type CurriculumNode, type ParentOption } from "./nodeLabels";
 import { useSubjectTree } from "./useSubjectTree";
@@ -30,6 +30,8 @@ export function SubjectTree({
   const [editing, setEditing] = useState<CurriculumNode | null>(null);
   const [deleting, setDeleting] = useState<CurriculumNode | null>(null);
   const [notice, setNotice] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const archiveFilter = useRef<HTMLInputElement>(null);
   const current = tree?.subject ?? subject;
   const editable = canAuthor && current.status === "ACTIVE";
   const chapterOptions: ParentOption[] =
@@ -129,12 +131,17 @@ export function SubjectTree({
     siblingIds: string[],
     reorder: (ids: string[]) => Promise<boolean>,
     content: ReactNode,
+    options?: { status: Concept["status"]; visibleIds: string[] },
   ) {
-    const index = siblingIds.indexOf(node.id);
+    const visibleIds = options?.visibleIds ?? siblingIds;
+    const index = visibleIds.indexOf(node.id);
+    const archived = options?.status === "ARCHIVED";
     const label = `${LEVELS[node.level].label} “${node.name}”`;
     function move(offset: -1 | 1) {
       const ids = [...siblingIds];
-      [ids[index], ids[index + offset]] = [ids[index + offset], ids[index]];
+      const from = ids.indexOf(node.id);
+      const to = ids.indexOf(visibleIds[index + offset]);
+      [ids[from], ids[to]] = [ids[to], ids[from]];
       void perform(() => reorder(ids), `Đã đổi vị trí ${label}.`);
     }
     return (
@@ -144,7 +151,14 @@ export function SubjectTree({
         >
           {LEVELS[node.level].badge}
         </span>
-        <div className="min-w-0 flex-1 basis-48">{content}</div>
+        <div className={`min-w-0 flex-1 basis-48 ${archived ? "text-muted" : ""}`}>
+          {content}
+          {archived && (
+            <span className="bg-app text-muted ml-2 rounded px-2 py-1 text-xs font-semibold">
+              Đã ẩn
+            </span>
+          )}
+        </div>
         {editable && (
           <div className="flex flex-wrap gap-1.5">
             <ActionButton
@@ -156,18 +170,37 @@ export function SubjectTree({
             </ActionButton>
             <ActionButton
               ariaLabel={`Đưa ${label} xuống dưới`}
-              disabled={busy || index === siblingIds.length - 1}
+              disabled={busy || index === visibleIds.length - 1}
               onClick={() => move(1)}
             >
               ↓ Xuống
             </ActionButton>
-            <ActionButton
-              ariaLabel={`Sửa ${label}`}
-              disabled={busy}
-              onClick={() => startEditing(node)}
-            >
-              Sửa
-            </ActionButton>
+            {!archived && (
+              <ActionButton
+                ariaLabel={`Sửa ${label}`}
+                disabled={busy}
+                onClick={() => startEditing(node)}
+              >
+                Sửa
+              </ActionButton>
+            )}
+            {node.level === "CONCEPT" && (
+              <ActionButton
+                ariaLabel={`${archived ? "Hiện lại" : "Ẩn khỏi chương trình"} “${node.name}”`}
+                disabled={busy}
+                onClick={() => {
+                  void perform(
+                    () =>
+                      archived ? state.restoreConcept(node.id) : state.archiveConcept(node.id),
+                    `Đã ${archived ? "hiện lại" : "ẩn"} “${node.name}”.`,
+                  ).then((saved) => {
+                    if (saved && !archived && !showArchived) archiveFilter.current?.focus();
+                  });
+                }}
+              >
+                {archived ? "Hiện lại" : "Ẩn"}
+              </ActionButton>
+            )}
             <ActionButton
               ariaLabel={`Xóa ${label}`}
               danger
@@ -188,6 +221,15 @@ export function SubjectTree({
         {current.gradeLevel}
         {current.framework && ` · ${current.framework}`}
       </p>
+      <label className="text-muted mt-4 flex cursor-pointer items-center gap-2 text-sm">
+        <input
+          ref={archiveFilter}
+          type="checkbox"
+          checked={showArchived}
+          onChange={(event) => setShowArchived(event.target.checked)}
+        />
+        Hiện cả kiến thức đã ẩn
+      </label>
       {current.status === "ARCHIVED" ? (
         <p className="bg-app text-muted mt-4 rounded-md p-3">
           Môn này đã được lưu trữ nên chỉ xem được, không thể thêm hoặc sửa.
@@ -245,29 +287,37 @@ export function SubjectTree({
                       <span className="font-semibold">{lesson.name}</span>,
                     )}
                     <ul className="border-line ml-2 mt-2 grid gap-2 border-l-2 border-dotted pl-4">
-                      {lesson.concepts.map((concept) => (
-                        <li key={concept.id}>
-                          {nodeRow(
-                            {
-                              level: "CONCEPT",
-                              id: concept.id,
-                              name: concept.name,
-                              description: concept.description,
-                              parentId: lesson.id,
-                            },
-                            lesson.concepts.map((item) => item.id),
-                            (ids) => state.reorderConcepts(lesson.id, ids),
-                            <>
-                              <span>{concept.name}</span>
-                              {concept.description && (
-                                <span className="text-muted block text-sm">
-                                  {concept.description}
-                                </span>
-                              )}
-                            </>,
-                          )}
-                        </li>
-                      ))}
+                      {lesson.concepts
+                        .filter((concept) => showArchived || concept.status !== "ARCHIVED")
+                        .map((concept) => (
+                          <li key={concept.id}>
+                            {nodeRow(
+                              {
+                                level: "CONCEPT",
+                                id: concept.id,
+                                name: concept.name,
+                                description: concept.description,
+                                parentId: lesson.id,
+                              },
+                              lesson.concepts.map((item) => item.id),
+                              (ids) => state.reorderConcepts(lesson.id, ids),
+                              <>
+                                <span>{concept.name}</span>
+                                {concept.description && (
+                                  <span className="text-muted block text-sm">
+                                    {concept.description}
+                                  </span>
+                                )}
+                              </>,
+                              {
+                                status: concept.status,
+                                visibleIds: lesson.concepts
+                                  .filter((item) => showArchived || item.status !== "ARCHIVED")
+                                  .map((item) => item.id),
+                              },
+                            )}
+                          </li>
+                        ))}
                     </ul>
                     <div className="ml-6">{addArea("CONCEPT", lesson.id, lesson.name)}</div>
                   </li>
