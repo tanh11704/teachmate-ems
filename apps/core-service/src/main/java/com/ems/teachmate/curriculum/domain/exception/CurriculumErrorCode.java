@@ -10,6 +10,7 @@ public enum CurriculumErrorCode {
   NAME_DUPLICATE("Tên đã tồn tại trong cùng cấp của khung chương trình."),
   ORDER_INVALID("Danh sách sắp xếp phải gồm đủ và đúng các mục cùng cấp."),
   PAGE_INVALID("Trang phải không âm và số mục mỗi trang phải từ 1 đến 100."),
+  TAXONOMY_NOTE_INVALID("Ghi chú phát hành phải có từ 1 đến 500 ký tự."),
   SUBJECT_ARCHIVED("Môn học đã được lưu trữ, không thể chỉnh sửa."),
   CONCEPT_ARCHIVED("Kiến thức đã được ẩn khỏi chương trình, hãy hiện lại trước khi chỉnh sửa."),
   HAS_CHILDREN("Không thể xóa vì vẫn còn bài học hoặc concept bên trong."),
