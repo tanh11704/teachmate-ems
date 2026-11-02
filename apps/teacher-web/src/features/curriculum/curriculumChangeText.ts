@@ -23,7 +23,9 @@ export function curriculumChangeText(change: CurriculumChange): string {
     case "DELETED":
       return `Xóa ${before}`;
     case "SUBJECT_UPDATED":
-      return `Cập nhật thông tin môn: ${before} → ${name}`;
+      return before === name
+        ? `Cập nhật thông tin môn ${name}`
+        : `Cập nhật thông tin môn: ${before} → ${name}`;
   }
 }
 

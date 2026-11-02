@@ -25,8 +25,8 @@ export function useCurriculumChanges(
   const [attempt, setAttempt] = useState(0);
   // Bind results to the complete request so a render never exposes an earlier tenant or page.
   const query = useMemo(
-    () => ({ api, nodeType, id, page, attempt, enabled }),
-    [api, nodeType, id, page, attempt, enabled],
+    () => ({ api, nodeType, id, page, attempt }),
+    [api, nodeType, id, page, attempt],
   );
   const [result, setResult] = useState<{
     query: typeof query;
@@ -35,7 +35,7 @@ export function useCurriculumChanges(
   } | null>(null);
 
   useEffect(() => {
-    if (!query.enabled) return;
+    if (!enabled) return;
     const controller = new AbortController();
     let active = true;
     const read =
@@ -51,10 +51,10 @@ export function useCurriculumChanges(
       active = false;
       controller.abort();
     };
-  }, [query]);
+  }, [query, enabled]);
 
-  const current = enabled && result?.query === query ? result : null;
-  const loading = enabled && !current;
+  const current = result?.query === query ? result : null;
+  const loading = !current;
   const error = current && "error" in current ? current.error : undefined;
   const status = error instanceof ApiError ? error.status : 0;
   const message =
@@ -75,13 +75,13 @@ export function useCurriculumChanges(
     canRetry: status !== 401 && status !== 403,
     page,
     previous() {
-      if (!loading && page > 0) setSelection({ scope, page: page - 1 });
+      if (enabled && !loading && page > 0) setSelection({ scope, page: page - 1 });
     },
     next() {
-      if (!loading && current?.data?.hasNext) setSelection({ scope, page: page + 1 });
+      if (enabled && !loading && current?.data?.hasNext) setSelection({ scope, page: page + 1 });
     },
     retry() {
-      setAttempt((value) => value + 1);
+      if (enabled) setAttempt((value) => value + 1);
     },
   };
 }

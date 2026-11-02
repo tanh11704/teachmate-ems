@@ -1,4 +1,11 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 import { AnimatePresence } from "framer-motion";
 import type { LoginSession } from "@teachmate/auth";
 import type { ApiFieldError } from "@teachmate/api-client";
@@ -12,6 +19,7 @@ import type { CurriculumHistoryTarget } from "./useCurriculumChanges";
 
 type Level = CurriculumNode["level"];
 type Adding = { level: Level; parentId: string | null; parentName?: string };
+type Deleting = CurriculumNode & { status?: Concept["status"] };
 
 export function SubjectTree({
   session,
@@ -30,12 +38,16 @@ export function SubjectTree({
   const { tree, loading, busy, error, fieldErrors } = state;
   const [adding, setAdding] = useState<Adding | null>(null);
   const [editing, setEditing] = useState<CurriculumNode | null>(null);
-  const [deleting, setDeleting] = useState<CurriculumNode | null>(null);
+  const [deleting, setDeleting] = useState<Deleting | null>(null);
   const [suggestArchive, setSuggestArchive] = useState(false);
   const [history, setHistory] = useState<CurriculumHistoryTarget | null>(null);
   const [notice, setNotice] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const archiveFilter = useRef<HTMLInputElement>(null);
+  const archiveConfirm = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (suggestArchive && !busy) archiveConfirm.current?.focus();
+  }, [suggestArchive, busy]);
   const current = tree?.subject ?? subject;
   const editable = canAuthor && current.status === "ACTIVE";
   const chapterOptions: ParentOption[] =
@@ -100,6 +112,7 @@ export function SubjectTree({
       () =>
         level === "CONCEPT"
           ? state.deleteConcept(id, () => {
+              if (deleting.status === "ARCHIVED") return;
               inUse = true;
               setSuggestArchive(true);
               state.clearErrors();
@@ -117,11 +130,11 @@ export function SubjectTree({
     );
     if (saved) setDeleting(null);
   }
-  function startDeleting(node: CurriculumNode) {
+  function startDeleting(node: CurriculumNode, status?: Concept["status"]) {
     state.clearErrors();
     setNotice("");
     setSuggestArchive(false);
-    setDeleting(node);
+    setDeleting({ ...node, status });
   }
 
   function addArea(level: Level, parentId: string | null, parentName?: string) {
@@ -232,14 +245,14 @@ export function SubjectTree({
                   });
                 }}
               >
-                {archived ? "Hiện lại" : "Ẩn"}
+                {archived ? "Hiện lại" : "Ẩn khỏi chương trình"}
               </ActionButton>
             )}
             <ActionButton
               ariaLabel={`Xóa ${label}`}
               danger
               disabled={busy}
-              onClick={() => startDeleting(node)}
+              onClick={() => startDeleting(node, options?.status)}
             >
               Xóa
             </ActionButton>
@@ -271,7 +284,7 @@ export function SubjectTree({
           checked={showArchived}
           onChange={(event) => setShowArchived(event.target.checked)}
         />
-        Hiện cả kiến thức đã ẩn
+        Hiện cả khái niệm đã ẩn
       </label>
       {current.status === "ARCHIVED" ? (
         <p className="bg-app text-muted mt-4 rounded-md p-3">
@@ -362,6 +375,22 @@ export function SubjectTree({
                           </li>
                         ))}
                     </ul>
+                    {!showArchived &&
+                      lesson.concepts.some((item) => item.status === "ARCHIVED") && (
+                        <p className="text-muted ml-6 mt-2 text-sm">
+                          Bài này có khái niệm đã ẩn.{" "}
+                          <button
+                            type="button"
+                            className="text-brand underline"
+                            onClick={() => {
+                              setShowArchived(true);
+                              archiveFilter.current?.focus();
+                            }}
+                          >
+                            Hiện cả khái niệm đã ẩn
+                          </button>
+                        </p>
+                      )}
                     <div className="ml-6">{addArea("CONCEPT", lesson.id, lesson.name)}</div>
                   </li>
                 ))}
@@ -401,12 +430,12 @@ export function SubjectTree({
           <ConfirmDialog
             title={
               suggestArchive
-                ? `Không thể xóa kiến thức “${deleting.name}”`
+                ? `Không thể xóa khái niệm “${deleting.name}”`
                 : `Xóa ${LEVELS[deleting.level].label} “${deleting.name}”?`
             }
             description={
               suggestArchive
-                ? "Kiến thức này đang được dùng nên không thể xóa. Bạn có thể ẩn để không dùng cho câu hỏi và đề mới; đề và báo cáo cũ giữ nguyên."
+                ? "Khái niệm này đang được dùng nên không thể xóa. Bạn có thể ẩn để không dùng cho câu hỏi và đề mới; đề và báo cáo cũ giữ nguyên."
                 : `${LEVELS[deleting.level].deleteRule} Sau khi xóa sẽ không khôi phục được.`
             }
             confirmLabel={
@@ -415,15 +444,16 @@ export function SubjectTree({
             warning={!suggestArchive}
             busy={busy}
             fallbackFocusRef={archiveFilter}
+            confirmButtonRef={archiveConfirm}
             onCancel={() => {
               setDeleting(null);
               state.clearErrors();
             }}
             onConfirm={() => void (suggestArchive ? archiveInstead() : confirmDelete())}
           >
-            {suggestArchive && error && (
+            {suggestArchive && (
               <p className="text-danger mt-3" role="alert">
-                {error}
+                {error || `Không thể xóa khái niệm “${deleting.name}” vì đang được sử dụng.`}
               </p>
             )}
           </ConfirmDialog>

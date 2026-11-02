@@ -34,7 +34,12 @@ export function CurriculumHistory({
         <div className="bg-danger-soft text-danger mt-6 rounded-md p-4" role="alert">
           <p>{state.error}</p>
           {state.canRetry && (
-            <button type="button" className={`${historyButton} mt-3`} onClick={state.retry}>
+            <button
+              type="button"
+              className={`${historyButton} mt-3`}
+              disabled={!present}
+              onClick={state.retry}
+            >
               Thử lại
             </button>
           )}
@@ -71,7 +76,7 @@ export function CurriculumHistory({
         <button
           type="button"
           className={historyButton}
-          disabled={state.loading || state.page === 0}
+          disabled={!present || state.loading || state.page === 0}
           onClick={state.previous}
         >
           Trang trước
@@ -83,7 +88,7 @@ export function CurriculumHistory({
         <button
           type="button"
           className={historyButton}
-          disabled={state.loading || !state.data?.hasNext}
+          disabled={!present || state.loading || !state.data?.hasNext}
           onClick={state.next}
         >
           Trang sau

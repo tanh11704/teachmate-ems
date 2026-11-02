@@ -102,6 +102,7 @@ export function ConfirmDialog({
   busy = false,
   warning = false,
   fallbackFocusRef,
+  confirmButtonRef,
 }: {
   title: string;
   description: string;
@@ -112,6 +113,7 @@ export function ConfirmDialog({
   busy?: boolean;
   warning?: boolean;
   fallbackFocusRef?: RefObject<HTMLElement | null>;
+  confirmButtonRef?: RefObject<HTMLButtonElement | null>;
 }) {
   return (
     <Dialog
@@ -135,6 +137,7 @@ export function ConfirmDialog({
         <button
           type="button"
           disabled={busy}
+          ref={confirmButtonRef}
           onClick={onConfirm}
           className={`rounded-md px-4 py-2 font-semibold disabled:opacity-50 ${warning ? "bg-danger-soft text-danger enabled:hover:bg-danger enabled:hover:text-white" : "bg-brand text-white enabled:hover:brightness-95"}`}
         >

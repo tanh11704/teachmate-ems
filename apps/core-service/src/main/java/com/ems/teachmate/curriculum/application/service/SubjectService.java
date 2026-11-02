@@ -61,7 +61,7 @@ public class SubjectService implements SubjectUseCase {
   public SubjectView update(SaveSubjectCommand command) {
     TenantContext tenant = command.tenant();
     requirePermission(tenant, AUTHOR);
-    Subject before = find(tenant, command.subjectId());
+    Subject before = findForUpdate(tenant, command.subjectId());
     Instant now = clock.instant();
     Subject updated = before.update(command.name(), command.gradeLevel(), command.framework(), now);
     Subject saved = subjects.save(tenant, updated);
@@ -77,7 +77,7 @@ public class SubjectService implements SubjectUseCase {
   @Transactional
   public SubjectView archive(TenantContext tenant, UUID subjectId) {
     requirePermission(tenant, AUTHOR);
-    Subject before = find(tenant, subjectId);
+    Subject before = findForUpdate(tenant, subjectId);
     Instant now = clock.instant();
     Subject saved = subjects.save(tenant, before.archive(now));
     if (before.status() != saved.status())
@@ -104,6 +104,10 @@ public class SubjectService implements SubjectUseCase {
 
   private Subject find(TenantContext tenant, UUID subjectId) {
     return subjects.findById(tenant, subjectId).orElseThrow(CurriculumNotFoundException::new);
+  }
+
+  private Subject findForUpdate(TenantContext tenant, UUID subjectId) {
+    return subjects.findForUpdate(tenant, subjectId).orElseThrow(CurriculumNotFoundException::new);
   }
 
   private void requirePermission(TenantContext tenant, String permission) {

@@ -94,6 +94,7 @@ class SubjectServiceTests {
     assertThat(change.nameBefore()).isEqualTo(existing.name());
     assertThat(change.nameAfter()).isEqualTo(name);
     InOrder writes = inOrder(subjects, changes);
+    writes.verify(subjects).findForUpdate(TEACHER, existing.id());
     writes.verify(subjects).save(eq(TEACHER), any());
     writes.verify(changes).append(eq(TEACHER), any());
   }
@@ -103,7 +104,8 @@ class SubjectServiceTests {
     Subject existing = existingSubject();
     SubjectView archived = service.archive(TEACHER, existing.id());
     assertThat(archived.status()).isEqualTo("ARCHIVED");
-    when(subjects.findById(TEACHER, existing.id())).thenReturn(Optional.of(existing.archive(NOW)));
+    when(subjects.findForUpdate(TEACHER, existing.id()))
+        .thenReturn(Optional.of(existing.archive(NOW)));
     service.archive(TEACHER, existing.id());
     assertThat(recordedChange(existing.id()).action()).isEqualTo(CurriculumChangeAction.ARCHIVED);
   }
@@ -113,7 +115,7 @@ class SubjectServiceTests {
   void doesNotLogUpdatesThatOnlyChangeWhitespace(String name, String grade, String framework) {
     Subject existing = existingSubject();
     if (framework != null && !framework.isBlank())
-      when(subjects.findById(TEACHER, existing.id()))
+      when(subjects.findForUpdate(TEACHER, existing.id()))
           .thenReturn(Optional.of(existing.update("Toán", "Lớp 10", "GDPT 2018", NOW)));
     service.update(new SaveSubjectCommand(TEACHER, existing.id(), name, grade, framework));
     verifyNoInteractions(changes);
@@ -122,7 +124,7 @@ class SubjectServiceTests {
   @Test
   void rejectsUpdatingArchivedSubject() {
     Subject archived = existingSubject().archive(NOW);
-    when(subjects.findById(TEACHER, archived.id())).thenReturn(Optional.of(archived));
+    when(subjects.findForUpdate(TEACHER, archived.id())).thenReturn(Optional.of(archived));
 
     assertThatThrownBy(
             () ->
@@ -137,6 +139,7 @@ class SubjectServiceTests {
   void hidesSubjectsOutsideTheWorkspaceAsNotFound() {
     UUID foreignSubject = UUID.randomUUID();
     when(subjects.findById(TEACHER, foreignSubject)).thenReturn(Optional.empty());
+    when(subjects.findForUpdate(TEACHER, foreignSubject)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> service.get(TEACHER, foreignSubject))
         .isInstanceOf(CurriculumNotFoundException.class);
@@ -215,7 +218,7 @@ class SubjectServiceTests {
     Subject subject =
         Subject.create(
             TEACHER.tenantId(), "Toán", "Lớp 10", null, TEACHER.accountId(), NOW.minusSeconds(60));
-    when(subjects.findById(TEACHER, subject.id())).thenReturn(Optional.of(subject));
+    when(subjects.findForUpdate(TEACHER, subject.id())).thenReturn(Optional.of(subject));
     return subject;
   }
 }

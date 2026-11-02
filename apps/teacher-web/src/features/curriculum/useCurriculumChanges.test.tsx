@@ -61,7 +61,8 @@ it("does not read until enabled and aborts as closing starts", async () => {
   const signal: AbortSignal = mocks.subject.mock.calls[0][3];
   rerender({ ...initialProps, enabled: false });
   expect(signal.aborted).toBe(true);
-  expect(result.current.data).toBeNull();
+  expect(result.current.data).toEqual(emptyPage);
+  expect(result.current.loading).toBe(false);
   rerender(initialProps);
   await waitFor(() => expect(mocks.subject).toHaveBeenCalledTimes(2));
   const reopenedSignal: AbortSignal = mocks.subject.mock.calls[1][3];
@@ -156,5 +157,5 @@ it("ignores rejection after closing instead of exposing an abort as a network er
   rerender({ ...initialProps, enabled: false });
   await act(async () => reject(new Error("aborted")));
   expect(result.current.error).toBe("");
-  expect(result.current.loading).toBe(false);
+  expect(result.current.loading).toBe(true);
 });

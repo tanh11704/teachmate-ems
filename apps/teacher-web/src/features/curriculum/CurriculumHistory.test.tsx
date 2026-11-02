@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { ApiError } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, MotionGlobalConfig } from "framer-motion";
 import type { CurriculumChange, CurriculumChangePage } from "./api";
 import { CurriculumHistory } from "./CurriculumHistory";
 
@@ -87,6 +87,62 @@ it.each<[CurriculumChange["nodeType"], string]>([
   mocks.subject.mockResolvedValue(pageOf([{ ...change, nodeType, parentNameAfter: null }]));
   panel();
   expect(await screen.findByText(`Thêm ${label} “B”`)).toBeTruthy();
+});
+
+it("describes a subject field update without implying an unchanged name was renamed", async () => {
+  mocks.subject.mockResolvedValue(
+    pageOf([
+      {
+        ...change,
+        nodeType: "SUBJECT",
+        action: "SUBJECT_UPDATED",
+        nameBefore: "Toán",
+        nameAfter: "Toán",
+      },
+    ]),
+  );
+  panel();
+  expect(await screen.findByText("Cập nhật thông tin môn “Toán”")).toBeTruthy();
+  expect(screen.queryByText(/→/)).toBeNull();
+});
+
+it("keeps loaded entries during the exit animation and stops reads and navigation", async () => {
+  MotionGlobalConfig.skipAnimations = false;
+  mocks.subject.mockResolvedValue({ ...pageOf([change]), hasNext: true, totalPages: 2 });
+  const content = (open: boolean) => (
+    <AnimatePresence>
+      {open && (
+        <CurriculumHistory
+          session={session}
+          tenantId="workspace"
+          target={target}
+          onClose={vi.fn()}
+        />
+      )}
+    </AnimatePresence>
+  );
+  const view = render(content(true));
+  try {
+    await screen.findByText("Thêm khái niệm “B” vào “Bài 4”");
+    const signal: AbortSignal = mocks.subject.mock.calls[0][3];
+    view.rerender(content(false));
+    const exiting = view.container.querySelector('dialog[data-state="closed"]')!;
+    expect(exiting).not.toBeNull();
+    expect(within(exiting as HTMLElement).getByText("Thêm khái niệm “B” vào “Bài 4”")).toBeTruthy();
+    expect(within(exiting as HTMLElement).queryByText("Chưa có thay đổi nào")).toBeNull();
+    expect(
+      (
+        within(exiting as HTMLElement).getByRole("button", {
+          name: "Trang sau",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(signal.aborted).toBe(true);
+    expect(mocks.subject).toHaveBeenCalledTimes(1);
+  } finally {
+    view.unmount();
+    MotionGlobalConfig.skipAnimations = true;
+  }
 });
 
 it("groups across UTC midnight by the Vietnam date and preserves server order", async () => {
