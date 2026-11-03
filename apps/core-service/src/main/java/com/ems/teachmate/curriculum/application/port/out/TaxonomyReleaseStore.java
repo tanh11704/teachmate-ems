@@ -10,6 +10,14 @@ import java.util.UUID;
 public interface TaxonomyReleaseStore {
   Optional<TaxonomyRelease> findLatest();
 
+  void lockPublishing();
+
+  void create(TaxonomyRelease release, List<TaxonomyReleaseNode> nodes);
+
+  List<TaxonomyRelease> findPage(int page, int size);
+
+  long count();
+
   List<TaxonomyReleaseNode> findNodes(UUID releaseId);
 
   List<TaxonomyReleaseNode> findSubjects(UUID releaseId);

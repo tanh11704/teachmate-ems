@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.28.0
+  version: 0.29.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -574,6 +574,84 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /curriculum/platform/releases:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    post:
+      operationId: publishPlatformTaxonomy
+      summary: Publish the platform draft. Requires platform workspace and CONTENT_PUBLISH.
+      description: No Idempotency-Key is used. expectedVersion provides compare-and-set; safe retries return 409 CURRICULUM_TAXONOMY_RELEASE_STALE without creating another version. Missing, null or negative expectedVersion returns 422 CURRICULUM_TAXONOMY_EXPECTED_VERSION_INVALID at /expectedVersion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note, expectedVersion]
+              properties:
+                note: { type: string, minLength: 1, maxLength: 500 }
+                expectedVersion: { type: integer, minimum: 0 }
+      responses:
+        "201":
+          description: Immutable release created atomically with its nodes.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/PlatformTaxonomyRelease" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    get:
+      operationId: listPlatformTaxonomyReleases
+      summary: Release history, newest first. Requires platform workspace and CONTENT_PUBLISH.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - {
+            name: size,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+      responses:
+        "200":
+          description: Release page ordered by version descending.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [items, page, size, totalItems, totalPages, hasNext]
+                        properties:
+                          items:
+                            {
+                              type: array,
+                              items: { $ref: "#/components/schemas/PlatformTaxonomyRelease" },
+                            }
+                          page: { type: integer }
+                          size: { type: integer }
+                          totalItems: { type: integer }
+                          totalPages: { type: integer }
+                          hasNext: { type: boolean }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /curriculum/platform/draft/changes:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -583,7 +661,7 @@ paths:
       summary: Preview draft changes. Requires platform workspace and effective CONTENT_PUBLISH.
       responses:
         "200":
-          description: Ordered by subject name, node type (SUBJECT, CHAPTER, LESSON, CONCEPT), name (after, or before when removed), nodeId, then change type; baseVersion is zero before first publication.
+          description: Ordered by Vietnamese collation of subject name, node type (SUBJECT, CHAPTER, LESSON, CONCEPT), name (after, or before when removed), nodeId, then change type; baseVersion is zero before first publication.
           headers:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
@@ -2900,6 +2978,15 @@ components:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    PlatformTaxonomyRelease:
+      type: object
+      required: [id, version, note, publishedBy, publishedAt]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        note: { type: string }
+        publishedBy: { type: string, format: uuid }
+        publishedAt: { type: string, format: date-time }
     PlatformTaxonomyChange:
       type: object
       required:

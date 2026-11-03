@@ -104,6 +104,24 @@ class TaxonomyDiffTests {
         .allSatisfy(change -> assertThat(change.subjectName()).isEqualTo("New subject"));
   }
 
+  @Test
+  void sortsVietnameseNamesIncludingLowercase() {
+    List<TaxonomyReleaseNode> nodes =
+        List.of(
+            fixture(UUID.randomUUID(), CurriculumNodeType.SUBJECT, "Ôn tập"),
+            fixture(UUID.randomUUID(), CurriculumNodeType.SUBJECT, "Đại số"),
+            fixture(UUID.randomUUID(), CurriculumNodeType.SUBJECT, "an toàn"));
+    assertThat(TaxonomyDiff.compare(List.of(), nodes))
+        .extracting(TaxonomyChange::subjectName)
+        .containsExactly("an toàn", "Đại số", "Ôn tập");
+    TaxonomyReleaseNode a = fixture(id, CurriculumNodeType.CONCEPT, "Ôn tập");
+    TaxonomyReleaseNode b = fixture(id, CurriculumNodeType.CONCEPT, "Đại số");
+    TaxonomyReleaseNode c = fixture(id, CurriculumNodeType.CONCEPT, "an toàn");
+    assertThat(TaxonomyDiff.compare(List.of(subject), List.of(subject, a, b, c)))
+        .extracting(TaxonomyChange::nameAfter)
+        .containsExactly("an toàn", "Đại số", "Ôn tập");
+  }
+
   private TaxonomyReleaseNode fixture(UUID subjectId, CurriculumNodeType type, String name) {
     UUID nodeId = type == CurriculumNodeType.SUBJECT ? subjectId : UUID.randomUUID();
     return new TaxonomyReleaseNode(

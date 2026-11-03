@@ -1,8 +1,10 @@
 package com.ems.teachmate.curriculum.domain.model;
 
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -60,11 +62,13 @@ public final class TaxonomyDiff {
                 parentName(next, after)));
       }
     }
+    Collator names = Collator.getInstance(Locale.forLanguageTag("vi"));
     changes.sort(
-        Comparator.comparing(TaxonomyChange::subjectName)
+        Comparator.comparing(TaxonomyChange::subjectName, names)
             .thenComparing(TaxonomyChange::nodeType)
             .thenComparing(
-                change -> change.nameAfter() == null ? change.nameBefore() : change.nameAfter())
+                change -> change.nameAfter() == null ? change.nameBefore() : change.nameAfter(),
+                names)
             .thenComparing(TaxonomyChange::nodeId)
             .thenComparing(TaxonomyChange::change));
     return List.copyOf(changes);
