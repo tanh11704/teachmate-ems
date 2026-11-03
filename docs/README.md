@@ -54,6 +54,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 ## Operations and research
 
 - [DevOps and MLOps](operations/devops-mlops.md)
+- [Triển khai môi trường demo](operations/deployment.md)
 - [AI research plan](research/ai-research-plan.md)
 - [Research source log](research/source-log.md)
 
