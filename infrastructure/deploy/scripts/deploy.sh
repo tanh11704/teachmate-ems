@@ -8,7 +8,8 @@ umask 077
 tag=${1:?Usage: scripts/deploy.sh sha-<commit>}
 [[ $tag =~ ^sha-[0-9a-f]{40}$ ]] || { echo "Invalid image tag: $tag" >&2; exit 2; }
 [[ -f .env ]] || { echo ".env is missing; run scripts/init-env.sh first." >&2; exit 1; }
-if unset_keys=$(grep -E '=(CHANGE_ME|__GENERATE__)$' .env | cut -d= -f1) && [[ -n $unset_keys ]]; then
+if unset_keys=$(grep -E '=(CHANGE_ME|__GENERATE__)$|^SMTP_PASSWORD=$' .env | cut -d= -f1) &&
+  [[ -n $unset_keys ]]; then
   echo "Fill in these .env values before deploying:" >&2
   echo "$unset_keys" >&2
   exit 1

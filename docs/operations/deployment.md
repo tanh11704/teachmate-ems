@@ -79,7 +79,7 @@ cd /opt/teachmate && scripts/init-env.sh
 nano .env    # điền ACME_EMAIL, SMTP_PASSWORD (và GOOGLE_CLIENT_ID nếu đã có)
 ```
 
-`provision.sh` cài Docker từ repo chính thức, tạo user `deploy` (thuộc nhóm `docker`), swap 2 GB, UFW (22/80/443), fail2ban, cập nhật bảo mật tự động và cron backup lúc 02:30. `init-env.sh` sinh mật khẩu, `AUTH_JWT_SECRET` ngay trên VPS. `deploy.sh` sẽ từ chối chạy khi còn giá trị `CHANGE_ME`.
+`provision.sh` cài Docker từ repo chính thức, tạo user `deploy` (thuộc nhóm `docker`), swap 2 GB, UFW (22/80/443), fail2ban, cập nhật bảo mật tự động và cron backup lúc 02:30. `init-env.sh` sinh mật khẩu, `AUTH_JWT_SECRET` ngay trên VPS. `deploy.sh` sẽ từ chối chạy khi còn giá trị `CHANGE_ME` hoặc `SMTP_PASSWORD` còn trống.
 
 User `deploy` thuộc nhóm `docker` nên có quyền tương đương root. Chỉ dùng key của CD cho user này.
 

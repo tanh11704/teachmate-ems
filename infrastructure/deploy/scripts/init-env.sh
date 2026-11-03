@@ -23,4 +23,4 @@ done <.env.example >.env
 chmod 600 .env
 
 echo "Created .env with generated secrets. Fill in these values before deploying:"
-grep -n '=CHANGE_ME$' .env | cut -d= -f1
+grep -E '=CHANGE_ME$|^SMTP_PASSWORD=$' .env | cut -d= -f1
