@@ -12,6 +12,10 @@
 	}
 }
 
+{$APP_DOMAIN} {
+	redir https://teacher.{$APP_DOMAIN}{uri}
+}
+
 auth.{$APP_DOMAIN} {
 	import common
 	reverse_proxy auth-web:80

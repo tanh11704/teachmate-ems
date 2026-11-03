@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# One-time setup of a fresh Ubuntu 22.04/24.04 VPS. Run as root:
-#   DEPLOY_PUBLIC_KEY="ssh-ed25519 AAAA... teachmate-cd" bash provision.sh
+# One-time setup of a fresh Ubuntu 22.04/24.04 VPS. Run as root (or with sudo):
+#   DEPLOY_PUBLIC_KEY="ssh-ed25519 AAAA... teachmate-cd" \
+#   OWNER_PUBLIC_KEY="$(cat ~/.ssh/id_ed25519.pub)" bash provision.sh
+# The app runs as DEPLOY_USER (default teachmate). OWNER_PUBLIC_KEY is optional: your own
+# key, which also gets sudo so day-to-day work never needs root.
 set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
 : "${DEPLOY_PUBLIC_KEY:?Set DEPLOY_PUBLIC_KEY to the CD public key}"
 
 APP_DIR=/opt/teachmate
-DEPLOY_USER=deploy
+DEPLOY_USER=${DEPLOY_USER:-teachmate}
 SWAP_SIZE=${SWAP_SIZE:-2G}
 export DEBIAN_FRONTEND=noninteractive
 
@@ -52,10 +55,13 @@ sysctl --system >/dev/null
 echo "==> Deploy user"
 id "$DEPLOY_USER" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash "$DEPLOY_USER"
 usermod -aG docker "$DEPLOY_USER"
+[[ -z ${OWNER_PUBLIC_KEY:-} ]] || usermod -aG sudo "$DEPLOY_USER"
 install -d -m 700 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "/home/$DEPLOY_USER/.ssh"
 keys="/home/$DEPLOY_USER/.ssh/authorized_keys"
 touch "$keys"
-grep -qxF "$DEPLOY_PUBLIC_KEY" "$keys" || echo "$DEPLOY_PUBLIC_KEY" >>"$keys"
+for key in "$DEPLOY_PUBLIC_KEY" "${OWNER_PUBLIC_KEY:-}"; do
+  [[ -z $key ]] || grep -qxF "$key" "$keys" || echo "$key" >>"$keys"
+done
 chown "$DEPLOY_USER:$DEPLOY_USER" "$keys"
 chmod 600 "$keys"
 
@@ -80,6 +86,7 @@ cat <<DONE
 
 Provisioning finished.
 Next: copy the deploy bundle to $APP_DIR, then as $DEPLOY_USER run scripts/init-env.sh.
-Once you can log in with your own SSH key, consider setting
-"PasswordAuthentication no" in /etc/ssh/sshd_config and restarting ssh.
+Set a sudo password with: passwd $DEPLOY_USER
+After "ssh $DEPLOY_USER@<IP>" and "sudo -v" both work, disable root and password logins
+(see docs/operations/deployment.md).
 DONE

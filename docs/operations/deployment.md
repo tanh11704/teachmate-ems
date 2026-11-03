@@ -6,8 +6,8 @@ Môi trường demo duy nhất chạy trên một VPS (4 vCPU, 8 GB RAM, Ubuntu 
 
 ```text
 Internet ─▶ Caddy :80/:443 (TLS Let's Encrypt)
-   auth|teacher|student|parent|admin.teachmate.phuocanh.me ─▶ 5 container nginx (SPA)
-   api.teachmate.phuocanh.me ─▶ core-service:8080   (chỉ /api/*, /profile-defaults/*, /actuator/health*)
+   auth|teacher|student|parent|admin.teachmate.id.vn ─▶ 5 container nginx (SPA)
+   api.teachmate.id.vn ─▶ core-service:8080   (chỉ /api/*, /profile-defaults/*, /actuator/health*)
                                    ├─ postgres, redis, minio          (luôn bật)
                                    ├─ kafka                           (profile events)
                                    └─ OTLP ─▶ prometheus, jaeger ◀─ grafana  (profile observability)
@@ -36,31 +36,34 @@ Chạy lại hoặc rollback thủ công: **Actions → CD → Run workflow** tr
 
 ## 1. Chuẩn bị bên ngoài
 
-### DNS (Namecheap → Advanced DNS)
+### DNS (trang quản lý tên miền `teachmate.id.vn`)
 
-| Type     | Host          | Value  |
-| -------- | ------------- | ------ |
-| A Record | `*.teachmate` | IP VPS |
+| Type | Host | Value  |
+| ---- | ---- | ------ |
+| A    | `@`  | IP VPS |
+| A    | `*`  | IP VPS |
 
-Kiểm tra: `dig +short teacher.teachmate.phuocanh.me` phải trả về IP VPS. Caddy tự xin chứng chỉ cho từng subdomain khi có request đầu tiên.
+Kiểm tra: `dig +short teacher.teachmate.id.vn` phải trả về IP VPS. Caddy tự xin chứng chỉ cho từng subdomain khi có request đầu tiên; `teachmate.id.vn` chuyển hướng sang `teacher.teachmate.id.vn`. `id.vn` nằm trong Public Suffix List nên giới hạn Let's Encrypt và cookie chỉ tính riêng cho `teachmate.id.vn`.
 
 ### Resend (gửi email)
 
-1. Tạo tài khoản tại resend.com, vào **Domains → Add domain** và nhập `mail.phuocanh.me`.
-2. Thêm vào Namecheap đúng các bản ghi Resend hiển thị (DKIM `TXT`, cùng `MX` và `TXT` SPF cho subdomain gửi), rồi chờ trạng thái **Verified**.
-3. Vào **API Keys → Create** với quyền _Sending access_, giới hạn cho domain `mail.phuocanh.me`. Dán key vào `SMTP_PASSWORD` trong `.env` trên VPS, không lưu ở nơi khác.
+1. Tạo tài khoản tại resend.com, vào **Domains → Add domain** và nhập `mail.teachmate.id.vn`.
+2. Thêm vào trang quản lý DNS đúng các bản ghi Resend hiển thị (DKIM `TXT`, cùng `MX` và `TXT` SPF cho subdomain gửi), rồi chờ trạng thái **Verified**.
+3. Vào **API Keys → Create** với quyền _Sending access_, giới hạn cho domain `mail.teachmate.id.vn`. Dán key vào `SMTP_PASSWORD` trong `.env` trên VPS, không lưu ở nơi khác.
 
 Gói miễn phí giới hạn 100 email/ngày. Muốn đổi nhà cung cấp chỉ cần sửa `SMTP_*`.
 
 ### Google OAuth
 
 1. Vào Google Cloud Console → **APIs & Services → Credentials → Create credentials → OAuth client ID**, chọn loại _Web application_.
-2. Ở **Authorized JavaScript origins**, thêm `https://auth.teachmate.phuocanh.me`, `https://teacher.teachmate.phuocanh.me`, `https://student.teachmate.phuocanh.me` và `https://parent.teachmate.phuocanh.me`.
+2. Ở **Authorized JavaScript origins**, thêm `https://auth.teachmate.id.vn`, `https://teacher.teachmate.id.vn`, `https://student.teachmate.id.vn` và `https://parent.teachmate.id.vn`.
 3. Đặt Client ID vào hai nơi: GitHub variable `GOOGLE_CLIENT_ID` (cho frontend) và `GOOGLE_CLIENT_ID` trong `.env` trên VPS (cho backend). Sau đó chạy lại CD để build lại frontend.
 
 Khi chưa có Client ID, nút đăng nhập Google tự ẩn.
 
 ## 2. Cài VPS lần đầu
+
+Ứng dụng chạy dưới user `teachmate`, không chạy bằng root. Chỉ bước `provision.sh` cần root, và chỉ chạy một lần. Trên host chỉ cài Docker Engine và Compose plugin; Java, Node, PostgreSQL, Nginx… đều nằm trong container.
 
 Từ máy local, ở thư mục gốc repo:
 
@@ -72,25 +75,50 @@ ssh root@<IP>
 Trên VPS (root):
 
 ```bash
-DEPLOY_PUBLIC_KEY="<public key CD>" bash /root/teachmate-deploy/scripts/provision.sh
-cp -r /root/teachmate-deploy/. /opt/teachmate/ && chown -R deploy:deploy /opt/teachmate
-su - deploy
-cd /opt/teachmate && scripts/init-env.sh
-nano .env    # điền ACME_EMAIL, SMTP_PASSWORD (và GOOGLE_CLIENT_ID nếu đã có)
+DEPLOY_PUBLIC_KEY="<public key CD>" \
+OWNER_PUBLIC_KEY="<public key máy của bạn>" \
+  bash /root/teachmate-deploy/scripts/provision.sh
+passwd teachmate                     # mật khẩu cho sudo
+cp -r /root/teachmate-deploy/. /opt/teachmate/ && chown -R teachmate:teachmate /opt/teachmate
 ```
 
-`provision.sh` cài Docker từ repo chính thức, tạo user `deploy` (thuộc nhóm `docker`), swap 2 GB, UFW (22/80/443), fail2ban, cập nhật bảo mật tự động và cron backup lúc 02:30. `init-env.sh` sinh mật khẩu, `AUTH_JWT_SECRET` ngay trên VPS. `deploy.sh` sẽ từ chối chạy khi còn giá trị `CHANGE_ME` hoặc `SMTP_PASSWORD` còn trống.
+`provision.sh` thực hiện:
 
-User `deploy` thuộc nhóm `docker` nên có quyền tương đương root. Chỉ dùng key của CD cho user này.
+- Cập nhật hệ thống, đặt múi giờ `Asia/Ho_Chi_Minh`.
+- Cài Docker Engine và Compose plugin từ repo chính thức.
+- Tạo user `teachmate` thuộc nhóm `docker` (và nhóm `sudo` khi có `OWNER_PUBLIC_KEY`), nạp hai SSH key.
+- Thêm swap 2 GB, bật UFW chỉ mở 22/80/443, fail2ban và cập nhật bảo mật tự động.
+- Đặt cron backup lúc 02:30.
+
+Từ máy local, đăng nhập lại bằng user `teachmate`:
+
+```bash
+ssh teachmate@<IP>
+sudo -v                              # kiểm tra sudo trước khi khoá root
+cd /opt/teachmate && scripts/init-env.sh
+nano .env                            # điền ACME_EMAIL, SMTP_PASSWORD (và GOOGLE_CLIENT_ID nếu đã có)
+```
+
+`init-env.sh` sinh mật khẩu và `AUTH_JWT_SECRET` ngay trên VPS. `deploy.sh` từ chối chạy khi còn giá trị `CHANGE_ME` hoặc `SMTP_PASSWORD` còn trống.
+
+Khi `ssh teachmate@<IP>` và `sudo -v` đều chạy được, khoá đăng nhập root và đăng nhập bằng mật khẩu:
+
+```bash
+printf 'PermitRootLogin no\nPasswordAuthentication no\n' | sudo tee /etc/ssh/sshd_config.d/99-teachmate.conf
+sudo sshd -t && sudo systemctl restart ssh
+```
+
+Giữ phiên SSH hiện tại mở và thử đăng nhập ở một cửa sổ khác trước khi thoát. User `teachmate` thuộc nhóm `docker` nên có quyền tương đương root; giữ kín cả hai private key.
 
 ## 3. Cấu hình GitHub (Settings → Secrets and variables → Actions)
 
 | Loại     | Tên                  | Giá trị                                                        |
 | -------- | -------------------- | -------------------------------------------------------------- |
-| Variable | `APP_DOMAIN`         | `teachmate.phuocanh.me`                                        |
+| Variable | `APP_DOMAIN`         | `teachmate.id.vn`                                        |
 | Variable | `GOOGLE_CLIENT_ID`   | Client ID Google (để trống nếu chưa có)                        |
 | Variable | `DEPLOY_ENABLED`     | `true` khi VPS đã sẵn sàng; `false` để chỉ publish image       |
 | Variable | `DEPLOY_PORT`        | Không bắt buộc, mặc định `22`                                  |
+| Variable | `DEPLOY_USER`        | Không bắt buộc, mặc định `teachmate`                           |
 | Secret   | `DEPLOY_HOST`        | IP VPS                                                         |
 | Secret   | `DEPLOY_SSH_KEY`     | Private key ed25519 tương ứng với `DEPLOY_PUBLIC_KEY`           |
 | Secret   | `DEPLOY_KNOWN_HOSTS` | Kết quả `ssh-keyscan -t ed25519 <IP>`, kiểm tra fingerprint     |
@@ -100,12 +128,12 @@ GHCR không cần PAT: job deploy đăng nhập cho VPS bằng `GITHUB_TOKEN` t�
 ## 4. Release đầu tiên và tạo admin
 
 1. Mở PR `develop → main` và merge bằng **merge commit** (không squash, để hai nhánh không lệch lịch sử). CI chạy xong thì CD tự deploy.
-2. Đăng ký tài khoản tại `https://auth.teachmate.phuocanh.me` và xác minh email.
-3. Trên VPS: `cd /opt/teachmate && scripts/grant-system-admin.sh <email>`, rồi đăng nhập `https://admin.teachmate.phuocanh.me`.
+2. Đăng ký tài khoản tại `https://auth.teachmate.id.vn` và xác minh email.
+3. Trên VPS: `cd /opt/teachmate && scripts/grant-system-admin.sh <email>`, rồi đăng nhập `https://admin.teachmate.id.vn`.
 
 ## 5. Vận hành
 
-Mọi lệnh chạy dưới user `deploy` trong `/opt/teachmate`.
+Mọi lệnh chạy dưới user `teachmate` trong `/opt/teachmate`.
 
 | Việc                       | Lệnh                                                                    |
 | -------------------------- | ----------------------------------------------------------------------- |
@@ -113,7 +141,7 @@ Mọi lệnh chạy dưới user `deploy` trong `/opt/teachmate`.
 | Log backend                | `docker compose logs -f --tail 200 core-service`                        |
 | Bản đang chạy / lịch sử    | `cat .release/current`, `cat .release/history`                          |
 | Đổi biến môi trường        | sửa `.env`, rồi `docker compose up -d`                                  |
-| Grafana, Jaeger, MinIO     | `ssh -L 3000:localhost:3000 -L 16686:localhost:16686 -L 9002:localhost:9002 deploy@<IP>` |
+| Grafana, Jaeger, MinIO     | `ssh -L 3000:localhost:3000 -L 16686:localhost:16686 -L 9002:localhost:9002 teachmate@<IP>` |
 | Tắt Kafka/observability    | bỏ profile khỏi `COMPOSE_PROFILES` và đặt `KAFKA_PUBLISHER_ENABLED=false`, `OTLP_*_ENABLED=false` |
 | Dung lượng                 | `df -h /`, `docker system df`                                           |
 
@@ -122,7 +150,7 @@ Mọi lệnh chạy dưới user `deploy` trong `/opt/teachmate`.
 ### Backup và khôi phục
 
 - `backups/postgres-nightly-*.dump` và `backups/minio-*.tar.gz` được giữ 7 ngày. Mỗi lần deploy tạo thêm `postgres-pre-deploy-*.dump`, giữ 5 bản gần nhất.
-- Bản backup đang nằm trên chính VPS. Nên định kỳ chép ra ngoài, ví dụ: `scp deploy@<IP>:/opt/teachmate/backups/*.dump .`.
+- Bản backup đang nằm trên chính VPS. Nên định kỳ chép ra ngoài, ví dụ: `scp teachmate@<IP>:/opt/teachmate/backups/*.dump .`.
 
 Khôi phục PostgreSQL:
 
