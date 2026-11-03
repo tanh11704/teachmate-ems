@@ -11,4 +11,8 @@ public interface TaxonomyReleaseStore {
   Optional<TaxonomyRelease> findLatest();
 
   List<TaxonomyReleaseNode> findNodes(UUID releaseId);
+
+  List<TaxonomyReleaseNode> findSubjects(UUID releaseId);
+
+  List<TaxonomyReleaseNode> findSubjectNodes(UUID releaseId, UUID subjectId);
 }

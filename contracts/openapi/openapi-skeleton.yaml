@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.26.1
+  version: 0.27.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -574,6 +574,61 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /curriculum/platform/subjects:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    get:
+      operationId: listPlatformTaxonomySubjects
+      summary: Latest published subjects; empty before first publication. Requires CONTENT_READ in the active workspace.
+      responses:
+        "200":
+          description: Published snapshot shared across workspaces.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/PlatformTaxonomySubject" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /curriculum/platform/subjects/{subjectId}/tree:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { name: subjectId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getPlatformTaxonomyTree
+      summary: Latest published subject tree ordered by sortOrder and id; excludes archived concepts. Requires CONTENT_READ.
+      responses:
+        "200":
+          description: Published snapshot shared across workspaces.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - {
+                      type: object,
+                      properties: { data: { $ref: "#/components/schemas/PlatformTaxonomyTree" } },
+                    }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
   /curriculum/subjects:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -2813,6 +2868,49 @@ components:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    PlatformTaxonomySubject:
+      type: object
+      required: [id, name, gradeLevel, framework, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        gradeLevel: { type: [string, "null"] }
+        framework: { type: [string, "null"] }
+        version: { type: integer, minimum: 1 }
+    PlatformTaxonomyTree:
+      type: object
+      required: [version, subject, chapters]
+      properties:
+        version: { type: integer, minimum: 1 }
+        subject: { $ref: "#/components/schemas/PlatformTaxonomySubject" }
+        chapters:
+          type: array
+          items:
+            type: object
+            required: [id, name, sortOrder, lessons]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              sortOrder: { type: integer }
+              lessons:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, sortOrder, concepts]
+                  properties:
+                    id: { type: string, format: uuid }
+                    name: { type: string }
+                    sortOrder: { type: integer }
+                    concepts:
+                      type: array
+                      items:
+                        type: object
+                        required: [id, name, description, sortOrder]
+                        properties:
+                          id: { type: string, format: uuid }
+                          name: { type: string }
+                          description: { type: [string, "null"] }
+                          sortOrder: { type: integer }
     RosterImportRowReason:
       type: string
       enum:

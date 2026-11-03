@@ -26,4 +26,16 @@ class JpaTaxonomyReleaseStore implements TaxonomyReleaseStore {
   public List<TaxonomyReleaseNode> findNodes(UUID releaseId) {
     return repository.findNodes(releaseId).stream().map(mapper::toDomain).toList();
   }
+
+  @Override
+  public List<TaxonomyReleaseNode> findSubjects(UUID releaseId) {
+    return repository.findSubjects(releaseId).stream().map(mapper::toDomain).toList();
+  }
+
+  @Override
+  public List<TaxonomyReleaseNode> findSubjectNodes(UUID releaseId, UUID subjectId) {
+    return repository.findSubjectNodes(releaseId, subjectId).stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
 }

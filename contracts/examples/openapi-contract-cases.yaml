@@ -2395,3 +2395,39 @@ cases:
           studentId: 55555555-5555-4555-8555-555555555555
           status: ACTIVE
           joinedAt: 2026-10-29T00:00:00Z
+  - name: listPlatformTaxonomySubjects succeeds
+    operationId: listPlatformTaxonomySubjects
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/PlatformTaxonomyController.java
+      symbol: "List<PlatformTaxonomyTreeView.Summary> subjects("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { timestamp: "2026-11-02T00:00:00Z", correlationId: contract-platform }
+        data: []
+  - name: getPlatformTaxonomyTree succeeds
+    operationId: getPlatformTaxonomyTree
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/PlatformTaxonomyController.java
+      symbol: "PlatformTaxonomyTreeView tree("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { timestamp: "2026-11-02T00:00:00Z", correlationId: contract-platform }
+        data:
+          version: 7
+          subject:
+            id: 44444444-4444-4444-8444-444444444444
+            name: Toán
+            gradeLevel: null
+            framework: null
+            version: 7
+          chapters: []
