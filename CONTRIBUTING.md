@@ -91,4 +91,4 @@ Một Story chỉ được coi là hoàn tất khi:
 - Test tự động phù hợp đã có; kiểm tra local và CI đạt, PR được review và merge.
 - Jira có link PR, ghi chú kiểm thử và không còn blocker chưa xử lý. Nếu có phần cố ý chưa làm, tạo issue tiếp nối thay vì đánh dấu ngầm là hoàn thành.
 
-CD hiện chỉ publish container images lên GitHub Container Registry sau CI trên `main`; **chưa deploy lên VPS**. Vì vậy `Done` không đồng nghĩa đã chạy production. Việc xác nhận trên môi trường triển khai sẽ có tiêu chí riêng khi môi trường đó được thiết lập.
+CD deploy lên môi trường demo sau khi CI trên `main` thành công (xem [deployment](docs/operations/deployment.md)). Story được merge vào `develop` chỉ lên demo khi `develop` được release sang `main`, vì vậy `Done` không đồng nghĩa đã chạy trên demo.

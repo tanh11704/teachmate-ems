@@ -5,6 +5,12 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Existing tag to redeploy without building (sha-<40-char commit>), e.g. for rollback. Leave empty to build and deploy main.
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -14,42 +20,99 @@ concurrency:
   group: cd-main
   cancel-in-progress: false
 
+env:
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/teachmate
+  APP_DIR: /opt/teachmate
+
 jobs:
+  prepare:
+    name: Resolve release
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      build: ${{ steps.resolve.outputs.build }}
+    steps:
+      - name: Resolve commit and image tag
+        id: resolve
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+          # workflow_run runs on the latest main commit, which may be newer than the tested one.
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [[ -n "$INPUT_TAG" ]]; then
+            [[ "$INPUT_TAG" =~ ^sha-[0-9a-f]{40}$ ]] || { echo "::error::image_tag must be sha-<40-char commit>"; exit 1; }
+            sha=${INPUT_TAG#sha-}
+            build=false
+          else
+            sha=${TESTED_SHA:-$GITHUB_SHA}
+            build=true
+          fi
+          {
+            echo "sha=$sha"
+            echo "tag=sha-$sha"
+            echo "build=$build"
+          } >>"$GITHUB_OUTPUT"
+
   publish-images:
     name: Publish ${{ matrix.image }}
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push'
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - image: core-service
             context: apps/core-service
             dockerfile: apps/core-service/Dockerfile
-            build_args: ""
           - image: auth-web
             context: .
             dockerfile: infrastructure/docker/frontend.Dockerfile
-            build_args: APP_NAME=auth-web
           - image: teacher-web
             context: .
             dockerfile: infrastructure/docker/frontend.Dockerfile
-            build_args: APP_NAME=teacher-web
           - image: student-web
             context: .
             dockerfile: infrastructure/docker/frontend.Dockerfile
-            build_args: APP_NAME=student-web
           - image: parent-web
             context: .
             dockerfile: infrastructure/docker/frontend.Dockerfile
-            build_args: APP_NAME=parent-web
+          - image: admin-web
+            context: .
+            dockerfile: infrastructure/docker/frontend.Dockerfile
     steps:
       - name: Checkout tested revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - name: Compute frontend build arguments
+        id: args
+        if: matrix.image != 'core-service'
+        env:
+          APP_NAME: ${{ matrix.image }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+        run: |
+          [[ -n "$APP_DOMAIN" ]] || { echo "::error::Set the APP_DOMAIN repository variable"; exit 1; }
+          {
+            echo "args<<EOF"
+            echo "APP_NAME=$APP_NAME"
+            echo "VITE_API_BASE_URL=https://api.$APP_DOMAIN"
+            echo "VITE_AUTH_WEB_URL=https://auth.$APP_DOMAIN"
+            echo "VITE_STUDENT_WEB_URL=https://student.$APP_DOMAIN"
+            echo "VITE_GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
+            echo "VITE_EDUCATOR_CALLBACK=https://teacher.$APP_DOMAIN/auth/callback"
+            echo "VITE_STUDENT_CALLBACK=https://student.$APP_DOMAIN/auth/callback"
+            echo "VITE_PARENT_CALLBACK=https://parent.$APP_DOMAIN/auth/callback"
+            echo "VITE_ADMIN_CALLBACK=https://admin.$APP_DOMAIN/auth/callback"
+            echo "EOF"
+          } >>"$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -61,23 +124,109 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Generate image metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/teachmate-${{ matrix.image }}
-          tags: |
-            type=raw,value=latest
-            type=sha,format=long,prefix=sha-
-
       - name: Build and publish image
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
-          build-args: ${{ matrix.build_args }}
+          build-args: ${{ steps.args.outputs.args }}
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: |
+            ${{ env.IMAGE_PREFIX }}-${{ matrix.image }}:${{ needs.prepare.outputs.tag }}
+            ${{ env.IMAGE_PREFIX }}-${{ matrix.image }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy:
+    name: Deploy to demo VPS
+    needs: [prepare, publish-images]
+    # Stays off until the VPS is provisioned and DEPLOY_ENABLED=true is set.
+    if: >-
+      !cancelled() && vars.DEPLOY_ENABLED == 'true' &&
+      needs.prepare.result == 'success' &&
+      (needs.publish-images.result == 'success' || needs.publish-images.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SHA: ${{ needs.prepare.outputs.sha }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+    steps:
+      - name: Checkout released revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Configure SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" >~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >~/.ssh/known_hosts
+          cat >~/.ssh/config <<EOF
+          Host vps
+            HostName $DEPLOY_HOST
+            Port ${DEPLOY_PORT:-22}
+            User deploy
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          EOF
+
+      - name: Upload deploy bundle
+        id: previous
+        run: |
+          tar -C infrastructure/deploy -czf - . | ssh vps "tar -xzf - -C $APP_DIR"
+          echo "tag=$(ssh vps "cat $APP_DIR/.release/current 2>/dev/null || true")" >>"$GITHUB_OUTPUT"
+
+      - name: Log the VPS in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: printf '%s' "$GHCR_TOKEN" | ssh vps "docker login ghcr.io -u $GHCR_USER --password-stdin"
+
+      - name: Deploy ${{ needs.prepare.outputs.tag }}
+        run: ssh vps "$APP_DIR/scripts/deploy.sh $TAG"
+
+      - name: Smoke test public endpoints
+        run: |
+          for url in \
+            "https://api.$APP_DOMAIN/actuator/health/readiness" \
+            "https://auth.$APP_DOMAIN/" \
+            "https://teacher.$APP_DOMAIN/" \
+            "https://student.$APP_DOMAIN/" \
+            "https://parent.$APP_DOMAIN/" \
+            "https://admin.$APP_DOMAIN/"; do
+            curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "$url"
+            echo "OK $url"
+          done
+
+      - name: Roll back to the previous release
+        if: failure() && steps.previous.outputs.tag != '' && steps.previous.outputs.tag != env.TAG
+        env:
+          PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
+        run: |
+          previous_sha=${PREVIOUS_TAG#sha-}
+          migrations=apps/core-service/src/main/resources/db/migration
+          # Flyway only moves forward: an older image may not match a schema that already migrated.
+          if ! git cat-file -e "$previous_sha^{commit}" 2>/dev/null ||
+            ! git diff --quiet "$previous_sha" "$SHA" -- "$migrations"; then
+            echo "::error::New migrations since $PREVIOUS_TAG; not rolling back automatically. See docs/operations/deployment.md#rollback."
+            exit 1
+          fi
+          ssh vps "$APP_DIR/scripts/deploy.sh $PREVIOUS_TAG"
+          echo "::warning::Rolled back to $PREVIOUS_TAG"
+
+      - name: Log the VPS out of GitHub Container Registry
+        if: always()
+        run: ssh vps "docker logout ghcr.io" || true

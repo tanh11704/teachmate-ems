@@ -34,6 +34,19 @@ jobs:
       - name: Validate all profiles
         run: docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability config --quiet
 
+      - name: Validate production stack
+        working-directory: infrastructure/deploy
+        run: |
+          sed -e 's/=__GENERATE__$/=ci-placeholder/' -e 's/=CHANGE_ME$/=ci@example.test/' .env.example >.env
+          docker compose config --quiet
+          docker run --rm -e APP_DOMAIN=ci.example.test -e ACME_EMAIL=ci@example.test \
+            -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          rm .env
+
+      - name: Lint deploy scripts
+        run: shellcheck infrastructure/deploy/scripts/*.sh
+
   frontend:
     name: Frontend quality
     runs-on: ubuntu-latest
