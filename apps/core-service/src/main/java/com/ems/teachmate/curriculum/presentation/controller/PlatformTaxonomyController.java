@@ -1,6 +1,8 @@
 package com.ems.teachmate.curriculum.presentation.controller;
 
 import com.ems.teachmate.curriculum.application.port.in.PlatformTaxonomyUseCase;
+import com.ems.teachmate.curriculum.application.port.in.TaxonomyPublishingUseCase;
+import com.ems.teachmate.curriculum.application.port.in.TaxonomyPublishingUseCase.DraftChanges;
 import com.ems.teachmate.curriculum.application.query.PlatformTaxonomyTreeView;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.List;
@@ -19,6 +21,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class PlatformTaxonomyController {
   private final PlatformTaxonomyUseCase taxonomy;
+  private final TaxonomyPublishingUseCase publishing;
+
+  @GetMapping("/draft/changes")
+  @PreAuthorize("@taxonomyPublishingService.isPublisher(#tenant)")
+  DraftChanges changes(@RequestAttribute("tenantContext") TenantContext tenant) {
+    return publishing.changes(tenant);
+  }
 
   @GetMapping("/subjects")
   List<PlatformTaxonomyTreeView.Summary> subjects(

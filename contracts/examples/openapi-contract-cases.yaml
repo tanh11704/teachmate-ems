@@ -2431,3 +2431,30 @@ cases:
             framework: null
             version: 7
           chapters: []
+  - name: getPlatformTaxonomyChanges succeeds
+    operationId: getPlatformTaxonomyChanges
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/PlatformTaxonomyController.java
+      symbol: "DraftChanges changes("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { timestamp: "2026-11-03T00:00:00Z", correlationId: contract-changes }
+        data:
+          baseVersion: 0
+          items:
+            - {
+                subjectId: "44444444-4444-4444-8444-444444444444",
+                subjectName: "Math",
+                nodeType: SUBJECT,
+                nodeId: "44444444-4444-4444-8444-444444444444",
+                change: ADDED,
+                nameBefore: null,
+                nameAfter: "Math",
+                parentNameBefore: null,
+                parentNameAfter: null,
+              }

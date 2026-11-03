@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.27.0
+  version: 0.28.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -572,6 +572,38 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/platform/draft/changes:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    get:
+      operationId: getPlatformTaxonomyChanges
+      summary: Preview draft changes. Requires platform workspace and effective CONTENT_PUBLISH.
+      responses:
+        "200":
+          description: Ordered by subject name, node type (SUBJECT, CHAPTER, LESSON, CONCEPT), name (after, or before when removed), nodeId, then change type; baseVersion is zero before first publication.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [baseVersion, items]
+                        properties:
+                          baseVersion: { type: integer, minimum: 0 }
+                          items:
+                            type: array
+                            items: { $ref: "#/components/schemas/PlatformTaxonomyChange" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /curriculum/platform/subjects:
@@ -2868,6 +2900,35 @@ components:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    PlatformTaxonomyChange:
+      type: object
+      required:
+        [
+          subjectId,
+          subjectName,
+          nodeType,
+          nodeId,
+          change,
+          nameBefore,
+          nameAfter,
+          parentNameBefore,
+          parentNameAfter,
+        ]
+      properties:
+        subjectId: { type: string, format: uuid }
+        subjectName: { type: string }
+        nodeType: { type: string, enum: [SUBJECT, CHAPTER, LESSON, CONCEPT] }
+        nodeId: { type: string, format: uuid }
+        change:
+          {
+            type: string,
+            enum:
+              [ADDED, RENAMED, DESCRIPTION_CHANGED, MOVED, REORDERED, HIDDEN, RESTORED, REMOVED],
+          }
+        nameBefore: { type: [string, "null"] }
+        nameAfter: { type: [string, "null"] }
+        parentNameBefore: { type: [string, "null"] }
+        parentNameAfter: { type: [string, "null"] }
     PlatformTaxonomySubject:
       type: object
       required: [id, name, gradeLevel, framework, version]
