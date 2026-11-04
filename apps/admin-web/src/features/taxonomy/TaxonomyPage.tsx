@@ -1,0 +1,122 @@
+import { useState } from "react";
+import type { LoginSession } from "@teachmate/auth";
+import { platformWorkspaceId } from "./api";
+import { DraftOutline } from "./DraftOutline";
+import { secondaryButton } from "./InlineName";
+import { useDraftCurriculum } from "./useDraftCurriculum";
+
+const STEPS = ["Soạn nội dung", "Kiểm tra thay đổi", "Phát hành"] as const;
+
+export function TaxonomyPage({ session }: { session: LoginSession }) {
+  const tenantId = platformWorkspaceId(session);
+  return (
+    <>
+      <header className="mb-7">
+        <p className="text-muted text-xs font-bold uppercase tracking-[.18em]">Nội dung</p>
+        <h1 className="font-display mt-1 text-3xl font-bold">Chương trình chuẩn</h1>
+        <p className="text-muted mt-2 max-w-3xl leading-7">
+          Chương trình dùng chung cho mọi giáo viên. Những gì bạn sửa ở đây chỉ là bản nháp; giáo
+          viên chỉ thấy sau khi bạn phát hành.
+        </p>
+      </header>
+      {tenantId ? (
+        <>
+          <ol aria-label="Các bước phát hành" className="grid gap-2 sm:grid-cols-3">
+            {STEPS.map((label, index) => (
+              <li
+                aria-current={index === 0 ? "step" : undefined}
+                className={`flex items-center gap-3 rounded-xl border p-3 font-semibold ${index === 0 ? "border-brand bg-brand-soft" : "border-line bg-paper text-muted"}`}
+                key={label}
+              >
+                <span
+                  className={`grid size-8 shrink-0 place-items-center rounded-full ${index === 0 ? "bg-brand text-white" : "bg-app"}`}
+                >
+                  {index + 1}
+                </span>
+                {label}
+              </li>
+            ))}
+          </ol>
+          <DraftEditor key={session.user.id} tenantId={tenantId} token={session.accessToken} />
+        </>
+      ) : (
+        <div className="border-line bg-paper rounded-xl border p-6" role="alert">
+          <h2 className="text-xl font-bold">
+            Tài khoản chưa được cấp quyền quản lý chương trình chuẩn
+          </h2>
+          <p className="text-muted mt-2 leading-7">
+            Hãy nhờ bộ phận kỹ thuật cấp vai trò “Quản trị hệ thống” trong không gian “Nền tảng
+            TeachMate”. Sau khi được cấp, bạn đăng xuất rồi đăng nhập lại để quyền có hiệu lực.
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
+
+function DraftEditor({ token, tenantId }: { token: string; tenantId: string }) {
+  const [chosenId, setChosenId] = useState("");
+  const draft = useDraftCurriculum(token, tenantId, chosenId);
+  const { subjects, selected, tree } = draft;
+  return (
+    <div className="mt-8">
+      {draft.loadingSubjects ? (
+        <p role="status">Đang tải các môn học…</p>
+      ) : subjects.length ? (
+        <div aria-label="Chọn môn học" className="flex flex-wrap gap-3" role="group">
+          {subjects.map((subject) => (
+            <button
+              aria-pressed={subject.id === selected?.id}
+              className={`min-h-11 rounded-xl border px-4 py-3 text-left ${subject.id === selected?.id ? "border-brand bg-brand-soft" : "border-line bg-paper hover:border-brand"}`}
+              disabled={draft.busy}
+              key={subject.id}
+              onClick={() => setChosenId(subject.id)}
+              type="button"
+            >
+              <span className="block font-bold">{subject.name}</span>
+              <span className="text-muted block text-sm">{subject.gradeLevel}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        !draft.loadError && (
+          <p className="border-line bg-paper text-muted rounded-xl border border-dashed p-8 text-center">
+            Bản nháp chưa có môn học nào.
+          </p>
+        )
+      )}
+      {draft.loadError && (
+        <div className="bg-danger-soft text-danger mt-6 rounded-md p-4" role="alert">
+          <p>{draft.loadError}</p>
+          {draft.canRetry && (
+            <button className={`${secondaryButton} mt-3`} onClick={draft.retry} type="button">
+              Thử lại
+            </button>
+          )}
+        </div>
+      )}
+      {draft.loadingTree ? (
+        <p className="mt-6" role="status">
+          Đang tải môn “{selected?.name}”…
+        </p>
+      ) : (
+        tree && <DraftOutline draft={draft} key={tree.subject.id} tree={tree} />
+      )}
+      {/* Fixed so the outcome of a save stays visible however far down the outline it happened. */}
+      <div className="pointer-events-none fixed inset-x-4 bottom-4 z-10 grid justify-items-center">
+        <p aria-live="polite" className={draft.notice ? toast : "sr-only"} role="status">
+          {draft.notice && `✓ ${draft.notice}`}
+        </p>
+        {draft.actionError && (
+          <p className={`${toastShape} border-danger/30 bg-danger-soft text-danger`} role="alert">
+            {draft.actionError}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const toastShape =
+  "pointer-events-auto max-w-xl rounded-xl border px-4 py-3 font-semibold shadow-lg";
+const toast = `${toastShape} border-line bg-paper`;

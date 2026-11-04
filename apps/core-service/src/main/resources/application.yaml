@@ -58,6 +58,9 @@ spring:
       max-file-size: ${API_UPLOAD_MAX_SIZE:15MB}
       max-request-size: ${API_UPLOAD_MAX_REQUEST_SIZE:16MB}
 teachmate:
+  curriculum:
+    taxonomy-seed:
+      enabled: false
   classroom:
     roster-import:
       max-bytes: ${CLASSROOM_ROSTER_IMPORT_MAX_BYTES:1048576}

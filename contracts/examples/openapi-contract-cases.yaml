@@ -2395,3 +2395,147 @@ cases:
           studentId: 55555555-5555-4555-8555-555555555555
           status: ACTIVE
           joinedAt: 2026-10-29T00:00:00Z
+  - name: listPlatformTaxonomySubjects succeeds
+    operationId: listPlatformTaxonomySubjects
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/PlatformTaxonomyController.java
+      symbol: "List<PlatformTaxonomyTreeView.Summary> subjects("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { timestamp: "2026-11-02T00:00:00Z", correlationId: contract-platform }
+        data: []
+  - name: getPlatformTaxonomyTree succeeds
+    operationId: getPlatformTaxonomyTree
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/PlatformTaxonomyController.java
+      symbol: "PlatformTaxonomyTreeView tree("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { timestamp: "2026-11-02T00:00:00Z", correlationId: contract-platform }
+        data:
+          version: 7
+          subject:
+            id: 44444444-4444-4444-8444-444444444444
+            name: Toán
+            gradeLevel: null
+            framework: null
+            version: 7
+          chapters: []
+  - name: getPlatformTaxonomyChanges succeeds
+    operationId: getPlatformTaxonomyChanges
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/PlatformTaxonomyController.java
+      symbol: "DraftChanges changes("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { timestamp: "2026-11-03T00:00:00Z", correlationId: contract-changes }
+        data:
+          baseVersion: 0
+          items:
+            - {
+                subjectId: "44444444-4444-4444-8444-444444444444",
+                subjectName: "Math",
+                nodeType: SUBJECT,
+                nodeId: "44444444-4444-4444-8444-444444444444",
+                change: ADDED,
+                nameBefore: null,
+                nameAfter: "Math",
+                parentNameBefore: null,
+                parentNameAfter: null,
+              }
+  - name: publish succeeds
+    operationId: publishPlatformTaxonomy
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/PlatformTaxonomyController.java
+      symbol: "TaxonomyRelease publish("
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { timestamp: "2026-11-03T00:00:00Z", correlationId: taxonomy-contract }
+        data:
+          {
+            id: "44444444-4444-4444-8444-444444444444",
+            version: 1,
+            note: "Test",
+            publishedBy: "44444444-4444-4444-8444-444444444444",
+            publishedAt: "2026-11-03T00:00:00Z",
+          }
+  - name: history succeeds
+    operationId: listPlatformTaxonomyReleases
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/PlatformTaxonomyController.java
+      symbol: "ReleasesPage history("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { timestamp: "2026-11-03T00:00:00Z", correlationId: taxonomy-contract }
+        data: { items: [], page: 0, size: 20, totalItems: 0, totalPages: 0, hasNext: false }
+  - name: stale release
+    operationId: publishPlatformTaxonomy
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/PlatformTaxonomyController.java
+      symbol: "TaxonomyRelease publish("
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: about:blank
+        title: Test problem
+        status: 409
+        code: CURRICULUM_TAXONOMY_RELEASE_STALE
+        detail: Yêu cầu không hợp lệ.
+        correlationId: taxonomy-contract
+  - name: unchanged draft
+    operationId: publishPlatformTaxonomy
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/PlatformTaxonomyController.java
+      symbol: "TaxonomyRelease publish("
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: about:blank
+        title: Test problem
+        status: 409
+        code: CURRICULUM_TAXONOMY_NO_CHANGES
+        detail: Yêu cầu không hợp lệ.
+        correlationId: taxonomy-contract
+  - name: invalid note
+    operationId: publishPlatformTaxonomy
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/PlatformTaxonomyController.java
+      symbol: "TaxonomyRelease publish("
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: about:blank
+        title: Test problem
+        status: 422
+        code: CURRICULUM_TAXONOMY_NOTE_INVALID
+        detail: Yêu cầu không hợp lệ.
+        correlationId: taxonomy-contract
+        errors: [{ field: /note, code: CURRICULUM_TAXONOMY_NOTE_INVALID, message: "Sai." }]

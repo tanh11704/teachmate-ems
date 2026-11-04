@@ -7,6 +7,7 @@ import {
   useAuthSession,
 } from "@teachmate/auth/react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { TaxonomyPage } from "../features/taxonomy/TaxonomyPage";
 import { AuditPage } from "./AuditPage";
 import { AccountsPage } from "./AccountsPage";
 import { AdminLayout } from "./AdminLayout";
@@ -29,6 +30,7 @@ export function App() {
               <Route path="roles" element={<TokenPage page="roles" />} />
               <Route path="audit" element={<TokenPage page="audit" />} />
               <Route path="accounts" element={<TokenPage page="accounts" />} />
+              <Route path="curriculum" element={<CurriculumRoute />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -45,6 +47,11 @@ function ProtectedAdmin() {
     return <CentralAuthRedirect authUrl={authUrl} path="login" />;
   }
   return <Outlet />;
+}
+
+function CurriculumRoute() {
+  const session = useAuthSession()?.session;
+  return session ? <TaxonomyPage session={session} /> : null;
 }
 
 function TokenPage({ page }: { page: "roles" | "accounts" | "audit" }) {

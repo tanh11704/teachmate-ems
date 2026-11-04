@@ -1,0 +1,33 @@
+{
+  "seedVersion": 1,
+  "source": "TeachMate test fixture",
+  "author": "Test Content",
+  "subject": {
+    "key": "fixture",
+    "name": "Fixture",
+    "gradeLevel": "Lớp 12",
+    "framework": "GDPT 2018"
+  },
+  "chapters": [
+    {
+      "key": "fixture/c1",
+      "name": "Chapter One",
+      "lessons": [
+        {
+          "key": "fixture/c1/b1",
+          "name": "Lesson One",
+          "concepts": [
+            { "key": "fixture/c1/b1/k1", "name": "Knowledge One" },
+            { "key": "fixture/c1/b1/k2", "name": "Knowledge Two" }
+          ]
+        },
+        {
+          "key": "fixture/c1/b2",
+          "name": "Lesson Two",
+          "concepts": [{ "key": "fixture/c1/b2/k1", "name": "Knowledge Three" }]
+        }
+      ]
+    },
+    { "key": "fixture/c2", "name": "Chapter Two", "lessons": [] }
+  ]
+}
