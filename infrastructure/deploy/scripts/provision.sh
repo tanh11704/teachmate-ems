@@ -9,8 +9,8 @@ set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
 : "${DEPLOY_PUBLIC_KEY:?Set DEPLOY_PUBLIC_KEY to the CD public key}"
 
-APP_DIR=/opt/teachmate
 DEPLOY_USER=${DEPLOY_USER:-teachmate}
+APP_DIR=${APP_DIR:-/home/$DEPLOY_USER/deploy}
 SWAP_SIZE=${SWAP_SIZE:-2G}
 export DEBIAN_FRONTEND=noninteractive
 
