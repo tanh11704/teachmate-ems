@@ -33,7 +33,7 @@ export function draftApi(token: string, tenantId: string) {
   const headers = { Authorization: `Bearer ${token}`, "X-Tenant-Id": tenantId };
   const read = <T>(path: string, signal: AbortSignal) =>
     requestApi<T>(baseUrl, `/api/v1/curriculum${path}`, { headers, signal });
-  const write = <T>(method: "POST" | "PATCH", path: string, body: unknown) =>
+  const write = <T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown) =>
     requestApi<T>(baseUrl, `/api/v1/curriculum${path}`, {
       method,
       headers: {
@@ -41,7 +41,7 @@ export function draftApi(token: string, tenantId: string) {
         "Content-Type": "application/json",
         ...(method === "POST" ? { "Idempotency-Key": crypto.randomUUID() } : {}),
       },
-      body: JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   return {
     listSubjects: (signal: AbortSignal) => read<DraftSubject[]>("/subjects?status=ACTIVE", signal),
@@ -53,6 +53,16 @@ export function draftApi(token: string, tenantId: string) {
     addConcept: (lessonId: string, name: string) =>
       write("POST", `/topics/${lessonId}/concepts`, { name }),
     renameConcept: (id: string, name: string) => write("PATCH", `/concepts/${id}`, { name }),
+    createSubject: (input: { name: string; gradeLevel: string; framework: string }) =>
+      write<DraftSubject>("POST", "/subjects", input),
+    reorderTopics: (subjectId: string, parentId: string | null, topicIds: string[]) =>
+      write("PUT", `/subjects/${subjectId}/topics/order`, { parentId, topicIds }),
+    reorderConcepts: (lessonId: string, conceptIds: string[]) =>
+      write("PUT", `/topics/${lessonId}/concepts/order`, { conceptIds }),
+    archiveConcept: (id: string) => write("POST", `/concepts/${id}/archive`),
+    restoreConcept: (id: string) => write("POST", `/concepts/${id}/restore`),
+    deleteTopic: (id: string) => write("DELETE", `/topics/${id}`),
+    deleteConcept: (id: string) => write("DELETE", `/concepts/${id}`),
   };
 }
 

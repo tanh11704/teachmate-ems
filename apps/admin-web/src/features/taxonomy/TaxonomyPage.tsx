@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import type { LoginSession } from "@teachmate/auth";
 import { platformWorkspaceId } from "./api";
 import { DraftOutline } from "./DraftOutline";
-import { secondaryButton } from "./InlineName";
-import { useDraftCurriculum } from "./useDraftCurriculum";
+import { primaryButton, secondaryButton } from "./InlineName";
+import { useDraftCurriculum, type DraftCurriculum } from "./useDraftCurriculum";
 
 const STEPS = ["Soạn nội dung", "Kiểm tra thay đổi", "Phát hành"] as const;
 
@@ -56,10 +56,42 @@ export function TaxonomyPage({ session }: { session: LoginSession }) {
 
 function DraftEditor({ token, tenantId }: { token: string; tenantId: string }) {
   const [chosenId, setChosenId] = useState("");
+  const [addingSubject, setAddingSubject] = useState(false);
+  const addSubjectButton = useRef<HTMLButtonElement>(null);
+  const formWasOpen = useRef(false);
   const draft = useDraftCurriculum(token, tenantId, chosenId);
   const { subjects, selected, tree } = draft;
+  // The trigger is replaced by the form, so focus goes back to it once the form closes.
+  useEffect(() => {
+    if (addingSubject || !formWasOpen.current) return;
+    formWasOpen.current = false;
+    addSubjectButton.current?.focus();
+  }, [addingSubject]);
   return (
     <div className="mt-8">
+      {addingSubject ? (
+        <NewSubjectForm
+          draft={draft}
+          onClose={() => setAddingSubject(false)}
+          onCreated={setChosenId}
+        />
+      ) : (
+        !draft.loadingSubjects && (
+          <button
+            className={`${secondaryButton} mb-4`}
+            disabled={draft.busy}
+            onClick={() => {
+              draft.clearMessages();
+              formWasOpen.current = true;
+              setAddingSubject(true);
+            }}
+            ref={addSubjectButton}
+            type="button"
+          >
+            + Thêm môn học
+          </button>
+        )
+      )}
       {draft.loadingSubjects ? (
         <p role="status">Đang tải các môn học…</p>
       ) : subjects.length ? (
@@ -114,6 +146,76 @@ function DraftEditor({ token, tenantId }: { token: string; tenantId: string }) {
         )}
       </div>
     </div>
+  );
+}
+
+const SUBJECT_FIELDS = [
+  { name: "name", label: "Tên môn", placeholder: "Ví dụ: Vật lí", maxLength: 160, value: "" },
+  { name: "gradeLevel", label: "Khối lớp", placeholder: "Ví dụ: Lớp 12", maxLength: 80, value: "" },
+  {
+    name: "framework",
+    label: "Bộ chương trình",
+    placeholder: "Ví dụ: GDPT 2018",
+    maxLength: 120,
+    value: "GDPT 2018",
+  },
+] as const;
+
+function NewSubjectForm({
+  draft,
+  onCreated,
+  onClose,
+}: {
+  draft: DraftCurriculum;
+  onCreated: (id: string) => void;
+  onClose: () => void;
+}) {
+  async function submit(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const value = (name: string) => String(form.get(name) ?? "");
+    const input = {
+      name: value("name"),
+      gradeLevel: value("gradeLevel"),
+      framework: value("framework"),
+    };
+    if (await draft.createSubject(input, onCreated)) onClose();
+  }
+  function cancelOnEscape(event: KeyboardEvent<HTMLFormElement>) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    onClose();
+  }
+  return (
+    <form
+      aria-label="Thêm môn học"
+      className="border-brand/40 bg-brand-soft/40 mb-6 grid gap-3 rounded-xl border p-4 sm:grid-cols-3"
+      onKeyDown={cancelOnEscape}
+      onSubmit={(event) => void submit(event)}
+    >
+      {SUBJECT_FIELDS.map((field, index) => (
+        <label className="grid gap-1 font-semibold" key={field.name}>
+          {field.label}
+          <input
+            autoFocus={index === 0}
+            className="border-line bg-paper focus:border-brand min-h-11 rounded-md border px-3 font-normal outline-none"
+            defaultValue={field.value}
+            maxLength={field.maxLength}
+            name={field.name}
+            placeholder={field.placeholder}
+            required={field.name !== "framework"}
+          />
+        </label>
+      ))}
+      <div className="flex flex-wrap gap-2 sm:col-span-3">
+        <button className={primaryButton} disabled={draft.busy} type="submit">
+          {draft.busy ? "Đang lưu…" : "Lưu môn học"}
+        </button>
+        <button className={secondaryButton} onClick={onClose} type="button">
+          Hủy
+        </button>
+      </div>
+    </form>
   );
 }
 
