@@ -60,6 +60,22 @@ it("uses the default history page and preserves problem status and code", async 
   expect(fetchMock.mock.calls[0]?.[0]).toContain("/concepts/deleted/changes?page=0&size=20");
 });
 
+it.each([
+  ["subjects", () => api.listPlatformSubjects(new AbortController().signal), "/platform/subjects"],
+  [
+    "tree",
+    () => api.getPlatformTree("subject-1", new AbortController().signal),
+    "/platform/subjects/subject-1/tree",
+  ],
+] as const)("reads the published platform %s in the active workspace", async (_, read, path) => {
+  const fetchMock = stubFetch(200, { success: true, data: [] });
+  await read();
+  expect(fetchMock).toHaveBeenCalledWith(`http://localhost:8080/api/v1/curriculum${path}`, {
+    headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" },
+    signal: expect.any(AbortSignal),
+  });
+});
+
 it("lists subjects with only the filters that are set", async () => {
   const fetchMock = stubFetch(200, { success: true, data: [] });
 
