@@ -21,6 +21,37 @@ export type DraftLesson = { id: string; name: string; sortOrder: number; concept
 export type DraftChapter = { id: string; name: string; sortOrder: number; lessons: DraftLesson[] };
 export type DraftTree = { subject: DraftSubject; chapters: DraftChapter[] };
 
+export type NodeType = "SUBJECT" | "CHAPTER" | "LESSON" | "CONCEPT";
+export type ChangeType =
+  | "ADDED"
+  | "RENAMED"
+  | "DESCRIPTION_CHANGED"
+  | "MOVED"
+  | "REORDERED"
+  | "HIDDEN"
+  | "RESTORED"
+  | "REMOVED";
+export type DraftChange = {
+  subjectId: string;
+  subjectName: string;
+  nodeType: NodeType;
+  nodeId: string;
+  change: ChangeType;
+  nameBefore: string | null;
+  nameAfter: string | null;
+  parentNameBefore: string | null;
+  parentNameAfter: string | null;
+};
+export type DraftChanges = { baseVersion: number; items: DraftChange[] };
+export type Release = {
+  id: string;
+  version: number;
+  note: string;
+  publishedBy: string;
+  publishedAt: string;
+};
+export type ReleasePage = { items: Release[]; hasNext: boolean; totalItems: number };
+
 /** The draft lives in the platform workspace; admins edit it with the regular curriculum API. */
 export function platformWorkspaceId(session: LoginSession) {
   return (
@@ -63,6 +94,19 @@ export function draftApi(token: string, tenantId: string) {
     restoreConcept: (id: string) => write("POST", `/concepts/${id}/restore`),
     deleteTopic: (id: string) => write("DELETE", `/topics/${id}`),
     deleteConcept: (id: string) => write("DELETE", `/concepts/${id}`),
+    getChanges: (signal: AbortSignal) => read<DraftChanges>("/platform/draft/changes", signal),
+    listReleases: (size: number, signal?: AbortSignal) =>
+      requestApi<ReleasePage>(baseUrl, `/api/v1/curriculum/platform/releases?page=0&size=${size}`, {
+        headers,
+        ...(signal ? { signal } : {}),
+      }),
+    // No Idempotency-Key: expectedVersion makes a retry fail as stale instead of publishing twice.
+    publish: (note: string, expectedVersion: number) =>
+      requestApi<Release>(baseUrl, "/api/v1/curriculum/platform/releases", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ note, expectedVersion }),
+      }),
   };
 }
 

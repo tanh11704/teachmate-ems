@@ -53,6 +53,24 @@ role tùy chỉnh, chọn portal và gán permission. Membership và role-permis
   Workspace vắng trong claim (mới được cấp, hoặc token được phát khi đang đình chỉ) cần refresh
   trước khi chọn tenant. Token có workspace từ trước đình chỉ dùng lại được ngay sau kích hoạt.
 
+## Quản trị chương trình chuẩn (TM-160)
+
+Chương trình chuẩn nằm trong workspace `PLATFORM` cố định `00000000-0000-4000-8000-000000000001`.
+Người soạn và phát hành cần membership `SYSTEM_ADMIN` **trong workspace này**; quyền `CONTENT_PUBLISH`
+ở workspace khác không đủ. Migration `V202611030001` đã cấp cho các system admin có lúc nâng cấp.
+Admin mới được cấp thủ công bằng SQL (không có trigger đồng bộ), rồi đăng xuất và đăng nhập lại:
+
+```sql
+INSERT INTO identity.memberships (id, account_id, workspace_id, role, status)
+SELECT gen_random_uuid(), id, '00000000-0000-4000-8000-000000000001', 'SYSTEM_ADMIN', 'ACTIVE'
+FROM identity.accounts
+WHERE email = 'admin@example.com'
+ON CONFLICT (account_id, workspace_id, role) DO NOTHING;
+```
+
+Thu hồi bằng cách chuyển membership đó sang `SUSPENDED`; theo D24 quyền mất hiệu lực ở request kế
+tiếp. Tài khoản hệ thống `…0002` dùng cho seed không đăng nhập được và không cần membership.
+
 ## Thêm permission mới
 
 1. Tạo migration thêm permission vào `identity.permissions`.

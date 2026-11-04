@@ -3,7 +3,11 @@ import type { LoginSession } from "@teachmate/auth";
 import { platformWorkspaceId } from "./api";
 import { DraftOutline } from "./DraftOutline";
 import { primaryButton, secondaryButton } from "./InlineName";
+import { PublishStep } from "./PublishStep";
+import { ReleaseHistory } from "./ReleaseHistory";
+import { ReviewStep } from "./ReviewStep";
 import { useDraftCurriculum, type DraftCurriculum } from "./useDraftCurriculum";
+import { usePublishing } from "./usePublishing";
 
 const STEPS = ["Soạn nội dung", "Kiểm tra thay đổi", "Phát hành"] as const;
 
@@ -20,25 +24,7 @@ export function TaxonomyPage({ session }: { session: LoginSession }) {
         </p>
       </header>
       {tenantId ? (
-        <>
-          <ol aria-label="Các bước phát hành" className="grid gap-2 sm:grid-cols-3">
-            {STEPS.map((label, index) => (
-              <li
-                aria-current={index === 0 ? "step" : undefined}
-                className={`flex items-center gap-3 rounded-xl border p-3 font-semibold ${index === 0 ? "border-brand bg-brand-soft" : "border-line bg-paper text-muted"}`}
-                key={label}
-              >
-                <span
-                  className={`grid size-8 shrink-0 place-items-center rounded-full ${index === 0 ? "bg-brand text-white" : "bg-app"}`}
-                >
-                  {index + 1}
-                </span>
-                {label}
-              </li>
-            ))}
-          </ol>
-          <DraftEditor key={session.user.id} tenantId={tenantId} token={session.accessToken} />
-        </>
+        <Workflow key={session.user.id} session={session} tenantId={tenantId} />
       ) : (
         <div className="border-line bg-paper rounded-xl border p-6" role="alert">
           <h2 className="text-xl font-bold">
@@ -50,6 +36,105 @@ export function TaxonomyPage({ session }: { session: LoginSession }) {
           </p>
         </div>
       )}
+    </>
+  );
+}
+
+type Step = "edit" | "review" | "publish" | "done";
+const STEP_INDEX: Record<Step, number> = { edit: 0, review: 1, publish: 2, done: 2 };
+
+/** Steps only move forward through review, so nothing is published without being seen first. */
+function Workflow({ session, tenantId }: { session: LoginSession; tenantId: string }) {
+  const [step, setStep] = useState<Step>("edit");
+  const [reviewNotice, setReviewNotice] = useState("");
+  const [publishedVersion, setPublishedVersion] = useState(0);
+  const stepper = useRef<HTMLOListElement>(null);
+  const moved = useRef(false);
+  const publishing = usePublishing(
+    session.accessToken,
+    tenantId,
+    session.user.id,
+    step === "review" || step === "publish",
+  );
+  // Announce the new step to screen readers, but not on the first render.
+  useEffect(() => {
+    if (moved.current) stepper.current?.focus();
+  }, [step]);
+  function go(next: Step, notice = "") {
+    moved.current = true;
+    setReviewNotice(notice);
+    setStep(next);
+  }
+  const current = STEP_INDEX[step];
+
+  return (
+    <>
+      <ol
+        aria-label="Các bước phát hành"
+        className="grid gap-2 outline-none sm:grid-cols-3"
+        ref={stepper}
+        tabIndex={-1}
+      >
+        {STEPS.map((label, index) => (
+          <li
+            aria-current={index === current ? "step" : undefined}
+            className={`flex items-center gap-3 rounded-xl border p-3 font-semibold ${index === current ? "border-brand bg-brand-soft" : "border-line bg-paper text-muted"}`}
+            key={label}
+          >
+            <span
+              className={`grid size-8 shrink-0 place-items-center rounded-full ${index === current ? "bg-brand text-white" : "bg-app"}`}
+            >
+              {index < current || step === "done" ? "✓" : index + 1}
+            </span>
+            {label}
+          </li>
+        ))}
+      </ol>
+      <div hidden={step !== "edit"}>
+        <div className="border-line bg-paper mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+          <p>Soạn xong? Hãy xem lại những gì sẽ thay đổi trước khi phát hành.</p>
+          <button className={primaryButton} onClick={() => go("review")} type="button">
+            Tiếp: Kiểm tra thay đổi
+          </button>
+        </div>
+        <DraftEditor tenantId={tenantId} token={session.accessToken} />
+      </div>
+      {step === "review" && (
+        <>
+          {reviewNotice && (
+            <p className="bg-attention/20 mt-6 rounded-md p-3 font-semibold" role="status">
+              {reviewNotice}
+            </p>
+          )}
+          <ReviewStep
+            onBack={() => go("edit")}
+            onNext={() => go("publish")}
+            publishing={publishing}
+          />
+        </>
+      )}
+      {step === "publish" && publishing.changes && (
+        <PublishStep
+          baseVersion={publishing.changes.baseVersion}
+          onBack={() => go("review")}
+          onOutdated={(message) => go("review", message)}
+          onPublished={(version) => {
+            setPublishedVersion(version);
+            go("done");
+          }}
+          publishing={publishing}
+        />
+      )}
+      {step === "done" && (
+        <div className="border-line bg-paper mt-8 rounded-xl border p-6" role="status">
+          <p className="text-xl font-bold">✓ Đã phát hành phiên bản {publishedVersion}</p>
+          <p className="text-muted mt-1">Giáo viên đã thấy nội dung mới.</p>
+          <button className={`${primaryButton} mt-4`} onClick={() => go("edit")} type="button">
+            Về bước Soạn nội dung
+          </button>
+        </div>
+      )}
+      <ReleaseHistory accountId={session.user.id} publishing={publishing} />
     </>
   );
 }

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   restoreConcept: vi.fn(),
   deleteConcept: vi.fn(),
   createSubject: vi.fn(),
+  listReleases: vi.fn(),
 }));
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -127,6 +128,7 @@ beforeEach(() => {
     mocks.restoreConcept,
   ])
     action.mockResolvedValue({});
+  mocks.listReleases.mockResolvedValue({ items: [], hasNext: false, totalItems: 0 });
   mocks.listSubjects.mockResolvedValue([math, biology]);
   mocks.getTree.mockImplementation((id: string) =>
     Promise.resolve(id === "math" ? mathTree : { subject: biology, chapters: [] }),

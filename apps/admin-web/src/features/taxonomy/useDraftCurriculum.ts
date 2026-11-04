@@ -140,7 +140,7 @@ export function useDraftCurriculum(token: string, tenantId: string, chosenId: st
 export type DraftCurriculum = ReturnType<typeof useDraftCurriculum>;
 
 /** Drops responses of an earlier request, but keeps showing the same subject while it reloads. */
-function useLatest<T>(
+export function useLatest<T>(
   api: DraftApi,
   id: string | undefined,
   revision: number,
@@ -179,7 +179,7 @@ function useLatest<T>(
   };
 }
 
-function messageOf(reason: unknown, fallback: string) {
+export function messageOf(reason: unknown, fallback: string) {
   if (reason instanceof ApiError) {
     if (reason.status === 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
     if (reason.status === 403)
