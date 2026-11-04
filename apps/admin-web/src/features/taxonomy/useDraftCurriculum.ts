@@ -51,7 +51,7 @@ export function useDraftCurriculum(token: string, tenantId: string, chosenId: st
     subjects: subjects.data ?? [],
     selected,
     tree: tree.data,
-    loadingSubjects: subjects.loading,
+    loadingSubjects: subjects.loading && !subjects.data,
     loadingTree: tree.loading && !tree.data,
     loadError:
       loadFailure === undefined
@@ -85,13 +85,62 @@ export function useDraftCurriculum(token: string, tenantId: string, chosenId: st
         `Đã lưu tên mới “${name.trim()}”.`,
       );
     },
+    /** Swaps a node with its neighbour; parentId is the lesson for concepts, else the chapter. */
+    move(
+      level: DraftLevel,
+      node: { id: string; name: string },
+      parentId: string | null,
+      siblingIds: string[],
+      offset: -1 | 1,
+    ) {
+      const ids = [...siblingIds];
+      const from = ids.indexOf(node.id);
+      const to = from + offset;
+      if (from < 0 || to < 0 || to >= ids.length) return Promise.resolve(false);
+      [ids[from], ids[to]] = [ids[to], ids[from]];
+      return run(
+        () =>
+          level === "CONCEPT"
+            ? api.reorderConcepts(parentId ?? "", ids)
+            : api.reorderTopics(selected?.id ?? "", parentId, ids),
+        `Đã chuyển ${LEVEL_LABEL[level]} “${node.name}” ${offset < 0 ? "lên trên" : "xuống dưới"}.`,
+      );
+    },
+    setHidden(id: string, name: string, hidden: boolean) {
+      return run(
+        () => (hidden ? api.archiveConcept(id) : api.restoreConcept(id)),
+        hidden
+          ? `Đã ẩn “${name}”. Sau lần phát hành tới, giáo viên sẽ không thấy kiến thức này.`
+          : `Đã hiện lại “${name}”.`,
+      );
+    },
+    remove(level: DraftLevel, id: string, name: string) {
+      return run(
+        () => (level === "CONCEPT" ? api.deleteConcept(id) : api.deleteTopic(id)),
+        `Đã xóa ${LEVEL_LABEL[level]} “${name}”.`,
+      );
+    },
+    async createSubject(
+      input: { name: string; gradeLevel: string; framework: string },
+      onCreated: (id: string) => void,
+    ) {
+      let createdId = "";
+      const saved = await run(async () => {
+        createdId = (await api.createSubject(input)).id;
+      }, `Đã thêm môn “${input.name.trim()}”.`);
+      if (saved) {
+        setListAttempt((value) => value + 1);
+        onCreated(createdId);
+      }
+      return saved;
+    },
   };
 }
 
 export type DraftCurriculum = ReturnType<typeof useDraftCurriculum>;
 
 /** Drops responses of an earlier request, but keeps showing the same subject while it reloads. */
-function useLatest<T>(
+export function useLatest<T>(
   api: DraftApi,
   id: string | undefined,
   revision: number,
@@ -130,11 +179,16 @@ function useLatest<T>(
   };
 }
 
-function messageOf(reason: unknown, fallback: string) {
+export function messageOf(reason: unknown, fallback: string) {
   if (reason instanceof ApiError) {
     if (reason.status === 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
     if (reason.status === 403)
       return "Tài khoản chưa có quyền soạn chương trình chuẩn. Nếu vừa được cấp quyền, hãy đăng xuất rồi đăng nhập lại.";
+    // The server wording still says "concept"; admins see the plain-language version.
+    if (reason.code === "CURRICULUM_CONCEPT_IN_USE")
+      return "Kiến thức này đang được dùng trong câu hỏi nên không xóa được. Bạn có thể bấm “Ẩn” để giáo viên không thấy nữa.";
+    if (reason.code === "CURRICULUM_HAS_CHILDREN")
+      return "Mục này vẫn còn nội dung bên trong. Hãy xóa các bài hoặc kiến thức bên trong trước.";
     return reason.fieldErrors[0]?.message ?? reason.message;
   }
   return reason instanceof Error && reason.message ? reason.message : fallback;

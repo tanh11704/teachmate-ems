@@ -9,7 +9,7 @@ EP05 (TM-5) gắn câu hỏi và đề thi với khung chương trình để ph�
 | TM-42  | Cây Môn → Chương → Bài → Concept: tạo, sửa, sắp xếp, xóa, tìm theo môn | Đã triển khai backend                            |
 | TM-44  | Ẩn/hiện concept, nhật ký thay đổi chương trình                         | Đã có backend và UI teacher; chờ nghiệm thu      |
 | TM-43  | Quan hệ tiên quyết giữa concept, không chu trình                       | Chốt bảng; model chọn khi làm story              |
-| TM-160 | Taxonomy nền tảng, seed và phát hành có phiên bản                      | Phạm vi mở rộng, chưa triển khai                 |
+| TM-160 | Taxonomy nền tảng, seed và phát hành có phiên bản                      | Đã có backend, UI admin và teacher; Sinh 12 chờ rà |
 | TM-45  | Gắn câu hỏi với concept có ID ổn định                                  | Chốt ràng buộc FK                                |
 | TM-58  | Publish đề và snapshot nhãn concept                                    | Thuộc assessment, ngoài TM-44                    |
 | TM-161 | Duyệt hàng loạt gợi ý concept do AI đề xuất                            | Chốt hướng mở rộng                               |
@@ -125,13 +125,51 @@ Concept đã ẩn và môn đã lưu trữ vẫn đọc được lịch sử. Co
 | `CURRICULUM_CONCEPT_ARCHIVED`                                                                      | 409  | PATCH concept đã ẩn                                       |
 | `CURRICULUM_PAGE_INVALID`                                                                          | 422  | Page âm hoặc size ngoài 1–100, field `/page` hoặc `/size` |
 
+## Taxonomy nền tảng (TM-160)
+
+Một bộ chương trình chuẩn dùng chung cho mọi workspace, không chép vào từng workspace. Bản nháp là cây curriculum bình thường trong workspace `PLATFORM` cố định `00000000-0000-4000-8000-000000000001`; admin soạn bằng các API `/curriculum/...` ở trên với `X-Tenant-Id` là workspace này. Giáo viên chỉ đọc phiên bản đã phát hành mới nhất, không ghim phiên bản; muốn thêm nội dung riêng thì tạo môn trong workspace của mình.
+
+| Thành phần | Quy tắc |
+| --- | --- |
+| `curriculum.taxonomy_releases` | `version` tăng dần, duy nhất; ghi chú 1–500 ký tự sau trim, người và thời điểm phát hành |
+| `curriculum.taxonomy_release_nodes` | Bản chụp toàn bộ node của môn `ACTIVE` (gồm concept `ARCHIVED`), `parent_id` giữ như bản nháp; không FK tới bảng nháp để sống qua việc xóa node |
+| Bất biến | Trigger từ chối cả `UPDATE` và `DELETE` trên hai bảng phiên bản |
+| Phát hành | Kiểm quyền và ghi chú → advisory lock `taxonomy-publish` → khóa mọi môn nền tảng theo id (thứ tự môn → node) → so `expectedVersion` → dựng node nháp → diff → ghi phiên bản và node trong một transaction |
+| Quyền phát hành | Phải đồng thời ở workspace nền tảng **và** có `CONTENT_PUBLISH`; `CONTENT_PUBLISH` ở workspace khác bị 403 |
+| Đọc của giáo viên | `CONTENT_READ` trong workspace của mình; chỉ đọc bảng phiên bản, bỏ concept `ARCHIVED` |
+
+`POST /platform/releases` không dùng `Idempotency-Key`: `expectedVersion` là compare-and-set nên gửi lại sau khi thành công nhận `409 CURRICULUM_TAXONOMY_RELEASE_STALE`, không tạo phiên bản trùng. UI admin coi trường hợp phiên bản mới nhất do chính mình phát hành với đúng ghi chú là thành công.
+
+| Endpoint (`/curriculum/platform`) | Quyền | Ghi chú |
+| --- | --- | --- |
+| `GET /subjects`, `GET /subjects/{id}/tree` | `CONTENT_READ` | Phiên bản mới nhất; rỗng hoặc 404 trước lần phát hành đầu |
+| `GET /draft/changes` | Publisher | `baseVersion` và thay đổi `ADDED`, `RENAMED`, `DESCRIPTION_CHANGED`, `MOVED`, `REORDERED`, `HIDDEN`, `RESTORED`, `REMOVED`, sắp theo tên môn, cấp, tên |
+| `GET /releases?page&size` | Publisher | Mới nhất trước |
+| `POST /releases` | Publisher | `{note, expectedVersion}`; 422 `CURRICULUM_TAXONOMY_NOTE_INVALID` / `…_EXPECTED_VERSION_INVALID`, 409 `…_NO_CHANGES` / `…_RELEASE_STALE` |
+
+### Seed
+
+`TaxonomySeedRunner` nạp `resources/taxonomy/gdpt-2018/*.json` (Toán 12, Sinh 12 theo GDPT 2018) **vào bản nháp** khi `teachmate.curriculum.taxonomy-seed.enabled=true` (mặc định `false`; bật trong `application-local.example.yaml`). Mỗi file một transaction dưới advisory lock `taxonomy-seed`, khóa môn trước khi ghi node. `key` trong file là định danh vĩnh viễn, ghi vào `curriculum.taxonomy_seed_entries` cùng nguồn, tác giả và `seedVersion`:
+
+- Key đã có: bỏ qua, không ghi đè và không tạo lại mục admin đã sửa hoặc xóa.
+- Key mới trùng tên anh em (không phân biệt hoa thường, kể cả concept đã ẩn, ưu tiên `ACTIVE`): nhận node đó.
+- Cha không còn hoặc môn đã lưu trữ: bỏ nhánh con, log WARN.
+- Node mới xếp sau anh em hiện có; lịch sử ghi với tài khoản hệ thống `…0002`.
+
+Seed không phát hành. Giáo viên chỉ thấy nội dung sau khi admin phát hành; concept Sinh 12 là bản nháp cần giáo viên Sinh rà trước lần phát hành đầu.
+
+### UI
+
+- **admin-web `/curriculum`**: ba bước *Soạn nội dung → Kiểm tra thay đổi → Phát hành*. Soạn: chọn/thêm môn, thêm, đổi tên tại chỗ (Enter/Esc), lên/xuống, ẩn/hiện, xóa có xác nhận. Kiểm tra: tóm tắt và câu tiếng Việt nhóm theo môn. Phát hành: ghi chú bắt buộc và hộp xác nhận. Có lịch sử phát hành. Tài khoản thiếu workspace nền tảng thấy hướng dẫn xin quyền.
+- **teacher-web**: tab *Chương trình chuẩn* chỉ đọc cạnh *Chương trình của tôi*; chọn môn, cây gập mở, “Phiên bản N”, tìm bài/khái niệm không phân biệt dấu.
+
 ## Quy ước cho module dùng curriculum
 
 - Tham chiếu `concept_id` tới `curriculum.concepts(id)` bằng FK `RESTRICT`/`NO ACTION`, không `CASCADE`. Adapter dịch vi phạm FK khi xóa thành `CURRICULUM_CONCEPT_IN_USE`; người dùng có thể ẩn concept thay cho xóa.
 - Luồng tạo mapping mới chỉ cho chọn concept `ACTIVE`. Tham chiếu cũ vẫn giữ nguyên khi concept bị ẩn; module sử dụng phải kiểm tra điều kiện chọn qua public port phù hợp.
 - Snapshot cần giữ nghĩa lịch sử phải chép `conceptId`, dấu concept chính, tên concept và đường dẫn Chương › Bài tại thời điểm chụp; không dựng lại nhãn lịch sử từ cây hiện tại.
 - TM-45 tiếp nhận mapping câu hỏi với ID concept ổn định và migration tag tự do trong `questionbank.question_concepts`; mapping không phụ thuộc bảng phiên bản của TM-44. TM-43 tiếp nhận cạnh tiên quyết giữa concept cùng môn, không tự trỏ và không có chu trình; invariant chu trình thuộc đồ thị của môn.
-- TM-160 tiếp nhận seed và phát hành taxonomy nền tảng có phiên bản; TM-58 tiếp nhận snapshot nhãn concept khi publish đề. Các cơ chế này chưa được triển khai trong TM-44.
+- TM-160 cung cấp taxonomy nền tảng có phiên bản (mục bên dưới); TM-58 tiếp nhận snapshot nhãn concept khi publish đề.
 - TM-161 bổ sung nguồn, độ tin cậy, phiên bản model và người duyệt cho gợi ý mapping; gợi ý độ tin cậy thấp không tự xác nhận.
 
 ## Giới hạn hiện tại

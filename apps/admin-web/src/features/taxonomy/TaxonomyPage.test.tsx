@@ -12,6 +12,13 @@ const mocks = vi.hoisted(() => ({
   getTree: vi.fn(),
   addConcept: vi.fn(),
   renameTopic: vi.fn(),
+  reorderTopics: vi.fn(),
+  reorderConcepts: vi.fn(),
+  archiveConcept: vi.fn(),
+  restoreConcept: vi.fn(),
+  deleteConcept: vi.fn(),
+  createSubject: vi.fn(),
+  listReleases: vi.fn(),
 }));
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -86,8 +93,8 @@ function button(name: string) {
 async function click(target: HTMLElement) {
   await act(async () => target.click());
 }
-async function type(value: string) {
-  const input = container.querySelector<HTMLInputElement>("form input")!;
+async function type(value: string, selector = "form input") {
+  const input = container.querySelector<HTMLInputElement>(selector)!;
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   await act(async () => {
     setter?.call(input, value);
@@ -108,6 +115,20 @@ async function escape() {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  for (const action of [
+    mocks.reorderTopics,
+    mocks.reorderConcepts,
+    mocks.archiveConcept,
+    mocks.restoreConcept,
+  ])
+    action.mockResolvedValue({});
+  mocks.listReleases.mockResolvedValue({ items: [], hasNext: false, totalItems: 0 });
   mocks.listSubjects.mockResolvedValue([math, biology]);
   mocks.getTree.mockImplementation((id: string) =>
     Promise.resolve(id === "math" ? mathTree : { subject: biology, chapters: [] }),
@@ -220,3 +241,74 @@ it.each([
     expect(container.querySelector("h2")?.textContent).toBe("Toán");
   },
 );
+
+it("moves rows up and down, disables the ends and keeps focus on the moved row", async () => {
+  const swapped = { ...mathTree, chapters: [...mathTree.chapters].reverse() };
+  await render();
+  expect(button("Đưa chương “Ứng dụng đạo hàm” lên trên").disabled).toBe(true);
+  mocks.getTree.mockResolvedValueOnce(swapped);
+  await click(button("Đưa chương “Ứng dụng đạo hàm” xuống dưới"));
+  expect(mocks.reorderTopics).toHaveBeenCalledWith("math", null, ["c2", "c1"]);
+  expect(document.activeElement?.id).toBe("up-c1");
+  expect(container.querySelector('[role="status"]')?.textContent).toContain("xuống dưới");
+
+  await click(button("Đưa kiến thức “Cực trị” xuống dưới"));
+  expect(mocks.reorderConcepts).toHaveBeenCalledWith("b1", ["k2", "k1"]);
+});
+
+it("hides a concept from teachers and shows a hidden one again", async () => {
+  await render();
+  await click(button("Ẩn kiến thức “Cực trị” khỏi giáo viên"));
+  expect(mocks.archiveConcept).toHaveBeenCalledWith("k1");
+  expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã ẩn “Cực trị”.");
+  await click(button("Hiện lại kiến thức “Điểm uốn”"));
+  expect(mocks.restoreConcept).toHaveBeenCalledWith("k2");
+});
+
+it("deletes only after confirmation and explains why a used concept cannot be deleted", async () => {
+  mocks.deleteConcept.mockRejectedValue(
+    new ApiError(409, { code: "CURRICULUM_CONCEPT_IN_USE", detail: "concept" }),
+  );
+  await render();
+  await click(button("Xóa kiến thức “Cực trị”"));
+  expect(container.querySelector("dialog")?.textContent).toContain(
+    "Giáo viên vẫn thấy mục này cho tới lần phát hành tới.",
+  );
+  await click(button("Hủy"));
+  expect(mocks.deleteConcept).not.toHaveBeenCalled();
+
+  await click(button("Xóa kiến thức “Cực trị”"));
+  await click(button("Xóa kiến thức"));
+  expect(mocks.deleteConcept).toHaveBeenCalledWith("k1");
+  expect(container.querySelector("dialog")).toBeNull();
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("bấm “Ẩn”");
+});
+
+it("adds a subject, opens it and returns focus to the add button on Esc", async () => {
+  const physics: DraftSubject = { ...math, id: "physics", name: "Vật lí" };
+  mocks.createSubject.mockResolvedValue(physics);
+  await render();
+  await click(button("+ Thêm môn học"));
+  expect(container.querySelector<HTMLInputElement>('input[name="framework"]')?.value).toBe(
+    "GDPT 2018",
+  );
+  await type("Vật lí", 'input[name="name"]');
+  await type("Lớp 12", 'input[name="gradeLevel"]');
+  mocks.listSubjects.mockResolvedValue([math, biology, physics]);
+  mocks.getTree.mockImplementation((id: string) =>
+    Promise.resolve(id === "physics" ? { subject: physics, chapters: [] } : mathTree),
+  );
+  await submit();
+  expect(mocks.createSubject).toHaveBeenCalledWith({
+    name: "Vật lí",
+    gradeLevel: "Lớp 12",
+    framework: "GDPT 2018",
+  });
+  expect(container.querySelector('form[aria-label="Thêm môn học"]')).toBeNull();
+  expect(container.querySelector("h2")?.textContent).toBe("Vật lí");
+  expect(document.activeElement?.textContent).toBe("+ Thêm môn học");
+
+  await click(button("+ Thêm môn học"));
+  await escape();
+  expect(document.activeElement?.textContent).toBe("+ Thêm môn học");
+});

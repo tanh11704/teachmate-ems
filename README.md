@@ -174,6 +174,13 @@ cd apps/core-service
 
 Nhấn `Ctrl+C` để dừng backend; PostgreSQL Testcontainer sẽ được thu hồi. Không chạy hai cách cùng lúc trên cùng cổng backend.
 
+Chương trình chuẩn Toán 12 và Sinh 12 được nạp vào **bản nháp** khi bật
+`teachmate.curriculum.taxonomy-seed.enabled: true` trong `application-local.yaml` (file mẫu đã bật;
+file local tạo trước TM-160 cần thêm tay). Seed chạy lại không nhân bản và không ghi đè chỉnh sửa
+của admin. Giáo viên chỉ thấy sau khi admin phát hành ở admin web, mục “Chương trình chuẩn”; xem
+[quyền admin](docs/engineering/role-based-access-control.md#quản-trị-chương-trình-chuẩn-tm-160) và
+[mô hình phiên bản](docs/engineering/curriculum-knowledge-graph.md#taxonomy-nền-tảng-tm-160).
+
 Cũng có thể chạy `TestTeachMateApplication` trực tiếp trong IntelliJ IDEA.
 
 ### 3. Chạy từng frontend
