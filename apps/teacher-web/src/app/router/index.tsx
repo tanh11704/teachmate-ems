@@ -1,38 +1,82 @@
+import {
+  AuthorizationCallback,
+  ActiveWorkspaceProvider,
+  AuthProvider,
+  CentralAuthRedirect,
+  hasPermission,
+  hasPortalAccess,
+  useAuthSession,
+} from "@teachmate/auth/react";
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { AssessmentPolicies } from "../../features/assessments/AssessmentPolicies";
+import { TeacherClassrooms } from "../../features/classrooms/TeacherClassrooms";
+import { CurriculumPage } from "../../features/curriculum/CurriculumPage";
+import { OrganizationMembers } from "../../features/members/OrganizationMembers";
+import { OrganizationProfileManager } from "../../features/organization/OrganizationProfileManager";
 import { TeacherLayout } from "../layouts/TeacherLayout";
 
-function Dashboard() {
-  return (
-    <section>
-      <p className="eyebrow">Tổng quan hôm nay</p>
-      <h1>Không gian làm việc của giáo viên</h1>
-      <p className="lead">Quản lý lớp học, ngân hàng câu hỏi, bài đánh giá và tiến độ học tập.</p>
-      <div className="cards">
-        <article>
-          <strong>4</strong>
-          <span>Lớp đang giảng dạy</span>
-        </article>
-        <article>
-          <strong>12</strong>
-          <span>Bài cần chấm</span>
-        </article>
-        <article>
-          <strong>3</strong>
-          <span>Cảnh báo học tập</span>
-        </article>
-      </div>
-    </section>
-  );
-}
+const QuestionBank = lazy(() =>
+  import("../../features/questions/QuestionBank").then((module) => ({
+    default: module.QuestionBank,
+  })),
+);
 
 export function AppRouter() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<TeacherLayout />}>
-          <Route index element={<Dashboard />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+    <AuthProvider
+      baseUrl={import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080"}
+      googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
+      workspace="TEACHER"
+    >
+      <ActiveWorkspaceProvider portal="TEACHER">
+        <BrowserRouter>
+          <Routes>
+            <Route
+              path="/login"
+              element={<CentralAuthRedirect authUrl={authWebUrl} path="login" />}
+            />
+            <Route
+              path="/register"
+              element={<CentralAuthRedirect authUrl={authWebUrl} path="register" />}
+            />
+            <Route path="/auth/callback" element={<AuthorizationCallback />} />
+            <Route element={<ProtectedLayout />}>
+              <Route index element={<TeacherClassrooms />} />
+              <Route path="assessments" element={<AssessmentPolicies />} />
+              <Route path="classrooms" element={<TeacherClassrooms />} />
+              <Route path="curriculum" element={<CurriculumPage />} />
+              <Route path="organization" element={<OrganizationProfileManager />} />
+              <Route path="members" element={<OrganizationMembers />} />
+              <Route
+                path="questions"
+                element={
+                  <Suspense
+                    fallback={
+                      <p className="text-muted py-12 text-center">Đang mở trình soạn câu hỏi…</p>
+                    }
+                  >
+                    <QuestionBank />
+                  </Suspense>
+                }
+              />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </ActiveWorkspaceProvider>
+    </AuthProvider>
   );
 }
+
+function ProtectedLayout() {
+  const session = useAuthSession()?.session;
+  return session &&
+    hasPortalAccess(session, "TEACHER") &&
+    hasPermission(session, "CLASSROOM_READ") ? (
+    <TeacherLayout />
+  ) : (
+    <CentralAuthRedirect authUrl={authWebUrl} path="login" />
+  );
+}
+
+const authWebUrl = import.meta.env.VITE_AUTH_WEB_URL ?? "http://localhost:5176";

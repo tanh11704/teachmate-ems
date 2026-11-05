@@ -1,8 +1,35 @@
-dev-infra:
-	docker compose -f infrastructure/compose.yaml up -d
+.PHONY: bootstrap setup dev dev-infra stack stack-observability stack-down backend auth-web admin-web teacher-web student-web parent-web test-backend build-web format check down
 
-backend:
-	cd apps/core-service && ./mvnw spring-boot:run
+bootstrap:
+	node scripts/bootstrap-local.mjs
+
+setup: bootstrap
+	pnpm install --frozen-lockfile
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile objects up -d --wait
+
+dev: setup
+	node scripts/run-local.mjs
+
+dev-infra: bootstrap
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile objects up -d --wait
+
+stack: bootstrap
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile objects up -d --wait
+
+stack-observability: bootstrap
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile observability up -d --wait
+
+stack-down:
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down
+
+backend: bootstrap
+	node scripts/run-local.mjs backend
+
+auth-web:
+	pnpm dev:auth
+
+admin-web:
+	pnpm dev:admin
 
 teacher-web:
 	pnpm dev:teacher
@@ -25,11 +52,14 @@ format:
 
 check:
 	pnpm format:check
+	pnpm validate:events
+	pnpm validate:openapi
 	pnpm lint:web
 	pnpm typecheck:web
+	pnpm test:web
 	pnpm build:web
 	cd apps/core-service && ./mvnw spotless:check
-	cd apps/core-service && ./mvnw test
+	cd apps/core-service && ./mvnw verify
 
 down:
-	docker compose -f infrastructure/compose.yaml down
+	docker compose --env-file .env -f infrastructure/compose.yaml down

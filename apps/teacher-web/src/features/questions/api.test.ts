@@ -1,0 +1,331 @@
+import type { LoginSession } from "@teachmate/auth";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createQuestion,
+  transitionQuestionLifecycle,
+  deleteQuestion,
+  getQuestionAudit,
+  getQuestion,
+  getQuestionRevision,
+  loadQuestionImage,
+  searchQuestions,
+  updateQuestion,
+  uploadQuestionImage,
+  type Question,
+} from "./api";
+
+const session: LoginSession = {
+  accessToken: "test-access-token",
+  expiresAt: "2026-09-26T08:00:00Z",
+  user: { id: "author-1", email: "teacher@example.test", avatarUrl: "", memberships: [] },
+};
+
+const input = {
+  content: "Đạo hàm của x² là gì?",
+  type: "MULTIPLE_CHOICE" as const,
+  answerItems: [
+    { itemKey: "A" as const, content: "2x", correct: true },
+    { itemKey: "B" as const, content: "x", correct: false },
+    { itemKey: "C" as const, content: "x²", correct: false },
+    { itemKey: "D" as const, content: "2", correct: false },
+  ],
+  shortAnswer: null,
+  shortAnswerMaxLength: null,
+  gradingGuide: null,
+  subject: "Toán",
+  expectedTimeSeconds: 45,
+  cognitiveLevel: "VAN_DUNG" as const,
+  visibility: "PRIVATE" as const,
+  source: "Đề minh họa",
+  sourceDocument: "Tài liệu minh họa",
+  sourceVersion: "2026.1",
+  sourceExam: "Đề thi 2026",
+  importBatch: "batch-2026-01",
+  sourcePage: 12,
+  concepts: ["Đạo hàm"],
+};
+
+const question: Question = {
+  lifecycle: "READY",
+  id: "question-1",
+  workspaceId: "workspace-1",
+  authorId: "author-1",
+  authorEmail: "teacher@example.test",
+  ...input,
+  quality: "INSUFFICIENT_DATA",
+  exposure: "UNUSED",
+  version: 1,
+  statistics: {
+    sampleSize: 0,
+    correctCount: 0,
+    correctRate: null,
+    difficultyIndex: null,
+    difficulty: "INSUFFICIENT_DATA",
+    updatedAt: null,
+  },
+  createdAt: "2026-09-26T07:00:00Z",
+  updatedAt: "2026-09-26T07:00:00Z",
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("question metadata API", () => {
+  it("transitions separately with expected version and an idempotency key", async () => {
+    const fetchMock = successfulFetch(question);
+    const input = { targetLifecycle: "READY" as const, expectedVersion: 1 };
+    await transitionQuestionLifecycle(
+      "http://localhost:8080",
+      session,
+      "workspace-1",
+      "question-1",
+      input,
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/v1/questions/question-1/lifecycle-transitions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer test-access-token",
+          "X-Tenant-Id": "workspace-1",
+          "Content-Type": "application/json",
+          "Idempotency-Key": expect.any(String),
+        },
+        body: JSON.stringify(input),
+      },
+    );
+  });
+  it("loads audit history with the current tenant and bearer token", async () => {
+    const entries = [{ version: 1, visibility: "PRIVATE", sourceDocument: "Document" }];
+    const fetchMock = successfulFetch(entries);
+    await expect(
+      getQuestionAudit("http://localhost:8080", session, "workspace-1", "question-1"),
+    ).resolves.toEqual(entries);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/v1/questions/question-1/audit",
+      { headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" } },
+    );
+  });
+  it("reloads the authoritative question with authentication and tenant context", async () => {
+    const fetchMock = successfulFetch(question);
+    await expect(
+      getQuestion("http://localhost:8080", session, "workspace-1", question.id),
+    ).resolves.toEqual(question);
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/questions/question-1", {
+      headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" },
+    });
+  });
+  it("searches with metadata filters in the active tenant", async () => {
+    const page = {
+      items: [question],
+      page: 0,
+      size: 20,
+      totalItems: 1,
+      totalPages: 1,
+      hasNext: false,
+    };
+    const fetchMock = successfulFetch(page);
+
+    await expect(
+      searchQuestions("http://localhost:8080", session, "workspace-1", {
+        query: "đạo hàm",
+        subject: "Toán",
+        concept: "Đạo hàm",
+        difficulty: "INSUFFICIENT_DATA",
+        cognitiveLevel: "VAN_DUNG",
+        lifecycle: "READY",
+        quality: "INSUFFICIENT_DATA",
+        exposure: "UNUSED",
+        visibility: "PRIVATE",
+      }),
+    ).resolves.toEqual(page);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/v1/questions?q=%C4%91%E1%BA%A1o+h%C3%A0m&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PRIVATE&page=0&size=20",
+      {
+        headers: {
+          Authorization: "Bearer test-access-token",
+          "X-Tenant-Id": "workspace-1",
+        },
+      },
+    );
+  });
+
+  it.each([
+    [
+      "create",
+      () => createQuestion("http://localhost:8080", session, "workspace-1", input),
+      "/api/v1/questions",
+      "POST",
+    ],
+    [
+      "update",
+      () => updateQuestion("http://localhost:8080", session, "workspace-1", "question-1", input),
+      "/api/v1/questions/question-1",
+      "PATCH",
+    ],
+  ])("sends a tenant-scoped %s request", async (_name, invoke, path, method) => {
+    const fetchMock = successfulFetch(question);
+    vi.stubGlobal("crypto", { randomUUID: () => "question-request-key" });
+
+    await expect(invoke()).resolves.toEqual(question);
+    const expectedHeaders: Record<string, string> = {
+      Authorization: "Bearer test-access-token",
+      "Content-Type": "application/json",
+      "X-Tenant-Id": "workspace-1",
+    };
+    if (method === "POST") expectedHeaders["Idempotency-Key"] = "question-request-key";
+    expect(fetchMock).toHaveBeenCalledWith(`http://localhost:8080${path}`, {
+      method,
+      headers: expectedHeaders,
+      body: JSON.stringify(input),
+    });
+  });
+
+  it("saves metadata without lifecycle so status changes use the transition endpoint", async () => {
+    const fetchMock = successfulFetch(question);
+    await updateQuestion("http://localhost:8080", session, "workspace-1", "question-1", {
+      ...input,
+      expectedVersion: 2,
+    });
+
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(options.method).toBe("PATCH");
+    const body = JSON.parse(options.body as string);
+    expect(body).not.toHaveProperty("lifecycle");
+    expect(body.expectedVersion).toBe(2);
+  });
+
+  it("uploads question images with author and tenant context", async () => {
+    const image = {
+      id: "image-1",
+      purpose: "QUESTION_CONTENT" as const,
+      url: "/api/v1/media/question-images/image-1/content",
+    };
+    const fetchMock = successfulFetch(image);
+    vi.stubGlobal("crypto", { randomUUID: () => "question-image-key" });
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "graph.png", {
+      type: "image/png",
+    });
+
+    await expect(
+      uploadQuestionImage("http://localhost:8080", session, "workspace-1", file),
+    ).resolves.toEqual(image);
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("http://localhost:8080/api/v1/media/question-images");
+    expect(options.method).toBe("POST");
+    expect(options.headers).toEqual({
+      Authorization: "Bearer test-access-token",
+      "Idempotency-Key": "question-image-key",
+      "X-Tenant-Id": "workspace-1",
+    });
+    expect(options.body).toBeInstanceOf(FormData);
+    expect((options.body as FormData).get("file")).toBe(file);
+  });
+
+  it("loads protected question images with tenant context", async () => {
+    const blob = new Blob(["image"], { type: "image/png" });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: () => Promise.resolve(blob) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      loadQuestionImage(
+        "http://localhost:8080",
+        session,
+        "workspace-1",
+        "/api/v1/media/question-images/image-1/content",
+      ),
+    ).resolves.toBe(blob);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/v1/media/question-images/image-1/content",
+      {
+        headers: {
+          Authorization: "Bearer test-access-token",
+          "X-Tenant-Id": "workspace-1",
+        },
+      },
+    );
+  });
+});
+
+function successfulFetch(data: unknown) {
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    headers: new Headers({ "content-type": "application/json" }),
+    json: () =>
+      Promise.resolve({
+        success: true,
+        code: "REQUEST_SUCCEEDED",
+        message: "Thành công.",
+        data,
+        meta: { timestamp: "2026-09-26T07:00:00Z", correlationId: "request-1" },
+      }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+it("loads an immutable revision with authenticated tenant context", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        success: true,
+        data: { id: "question-1", version: 1, content: "Nội dung cũ" },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const revision = await getQuestionRevision(
+    "http://localhost:8080",
+    session,
+    "workspace-1",
+    "question-1",
+    1,
+  );
+  expect(revision.version).toBe(1);
+  expect(fetchMock).toHaveBeenCalledWith(
+    "http://localhost:8080/api/v1/questions/question-1/versions/1",
+    expect.objectContaining({
+      headers: expect.objectContaining({
+        Authorization: "Bearer test-access-token",
+        "X-Tenant-Id": "workspace-1",
+      }),
+    }),
+  );
+});
+
+it("deletes with expected version and current tenant authorization", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(
+    deleteQuestion("http://localhost:8080", session, "workspace-1", "question-1", 3),
+  ).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledWith(
+    "http://localhost:8080/api/v1/questions/question-1?expectedVersion=3",
+    {
+      method: "DELETE",
+      headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" },
+    },
+  );
+});
+it("preserves published-question conflict details for the archive guidance", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          code: "QUESTION_ALREADY_PUBLISHED",
+          detail: "Vui lòng chuyển sang Lưu trữ.",
+        }),
+        { status: 409, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    ),
+  );
+  await expect(
+    deleteQuestion("http://localhost:8080", session, "workspace-1", "question-1", 3),
+  ).rejects.toMatchObject({
+    code: "QUESTION_ALREADY_PUBLISHED",
+    status: 409,
+    message: "Vui lòng chuyển sang Lưu trữ.",
+  });
+});

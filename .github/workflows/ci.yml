@@ -12,6 +12,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  compose:
+    name: Compose contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Generate local-only credentials
+        run: node scripts/bootstrap-local.mjs
+
+      - name: Validate default stack
+        run: docker compose --env-file .env -f infrastructure/compose.yaml config --quiet
+
+      - name: Validate all profiles
+        run: docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability config --quiet
+
+      - name: Validate production stack
+        working-directory: infrastructure/deploy
+        run: |
+          sed -e 's/=__GENERATE__$/=ci-placeholder/' -e 's/=CHANGE_ME$/=ci@example.test/' .env.example >.env
+          docker compose config --quiet
+          docker run --rm -e APP_DOMAIN=ci.example.test -e ACME_EMAIL=ci@example.test \
+            -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          rm .env
+
+      - name: Lint deploy scripts
+        run: shellcheck infrastructure/deploy/scripts/*.sh
+
   frontend:
     name: Frontend quality
     runs-on: ubuntu-latest
@@ -19,6 +54,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -37,11 +74,31 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
+      - name: Validate event schemas
+        run: pnpm validate:events
+
+      - name: Check event schema compatibility
+        if: github.event_name == 'pull_request'
+        run: pnpm validate:events --baseline-ref ${{ github.event.pull_request.base.sha }}
+
+      - name: Validate OpenAPI contract
+        run: pnpm validate:openapi
+
+      - name: Test contract examples and implementations
+        run: pnpm test:contracts
+
+      - name: Check OpenAPI compatibility
+        if: github.event_name == 'pull_request'
+        run: pnpm test:contracts --baseline-ref ${{ github.event.pull_request.base.sha }}
+
       - name: Lint
         run: pnpm lint:web
 
       - name: Type-check
         run: pnpm typecheck:web
+
+      - name: Unit tests
+        run: pnpm test:web
 
       - name: Build
         run: pnpm build:web

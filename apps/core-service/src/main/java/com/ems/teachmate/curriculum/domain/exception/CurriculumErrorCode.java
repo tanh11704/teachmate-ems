@@ -1,0 +1,35 @@
+package com.ems.teachmate.curriculum.domain.exception;
+
+public enum CurriculumErrorCode {
+  NAME_INVALID("Tên phải có từ 1 đến 160 ký tự."),
+  GRADE_LEVEL_INVALID("Khối lớp phải có từ 1 đến 80 ký tự."),
+  FRAMEWORK_INVALID("Bộ chương trình tối đa 120 ký tự."),
+  DESCRIPTION_INVALID("Mô tả tối đa 1000 ký tự."),
+  SORT_ORDER_INVALID("Thứ tự hiển thị không hợp lệ."),
+  INVALID_PARENT("Vị trí trong khung chương trình không hợp lệ."),
+  NAME_DUPLICATE("Tên đã tồn tại trong cùng cấp của khung chương trình."),
+  ORDER_INVALID("Danh sách sắp xếp phải gồm đủ và đúng các mục cùng cấp."),
+  PAGE_INVALID("Trang phải không âm và số mục mỗi trang phải từ 1 đến 100."),
+  TAXONOMY_NOTE_INVALID("Ghi chú phát hành phải có từ 1 đến 500 ký tự."),
+  TAXONOMY_EXPECTED_VERSION_INVALID("Phiên bản dự kiến phải là số nguyên không âm."),
+  TAXONOMY_NO_CHANGES("Chưa có thay đổi để phát hành."),
+  TAXONOMY_RELEASE_STALE("Phiên bản đã thay đổi, hãy kiểm tra lại trước khi phát hành."),
+  SUBJECT_ARCHIVED("Môn học đã được lưu trữ, không thể chỉnh sửa."),
+  CONCEPT_ARCHIVED("Kiến thức đã được ẩn khỏi chương trình, hãy hiện lại trước khi chỉnh sửa."),
+  HAS_CHILDREN("Không thể xóa vì vẫn còn bài học hoặc concept bên trong."),
+  CONCEPT_IN_USE("Không thể xóa concept đang được sử dụng, ví dụ đã gắn với câu hỏi.");
+
+  private final String message;
+
+  CurriculumErrorCode(String message) {
+    this.message = message;
+  }
+
+  public String code() {
+    return "CURRICULUM_" + name();
+  }
+
+  public String message() {
+    return message;
+  }
+}

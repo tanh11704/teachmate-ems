@@ -9,13 +9,27 @@
     "dev:teacher": "pnpm --filter @teachmate/teacher-web dev",
     "dev:student": "pnpm --filter @teachmate/student-web dev",
     "dev:parent": "pnpm --filter @teachmate/parent-web dev",
+    "dev:auth": "pnpm --filter @teachmate/auth-web dev",
+    "dev:admin": "pnpm --filter @teachmate/admin-web dev",
     "build:web": "pnpm --filter './apps/*-web' build",
     "lint:web": "pnpm --filter './apps/*-web' lint",
     "typecheck:web": "pnpm --filter './apps/*-web' typecheck",
+    "test:web": "vitest run",
+    "validate:events": "node scripts/validate-event-schemas.mjs",
+    "validate:openapi": "redocly lint 'contracts/openapi/*.yaml' && node scripts/validate-rest-standards.mjs",
+    "test:contracts": "node scripts/test-contracts.mjs",
+    "validate:contracts": "pnpm validate:openapi && pnpm validate:events && pnpm test:contracts",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "prettier": "^3.6.0"
+    "@redocly/cli": "^2.53.3",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "jsdom": "^26.1.0",
+    "prettier": "^3.6.0",
+    "prettier-plugin-tailwindcss": "^0.6.14",
+    "vitest": "^3.2.7",
+    "yaml": "^2.9.1"
   }
 }

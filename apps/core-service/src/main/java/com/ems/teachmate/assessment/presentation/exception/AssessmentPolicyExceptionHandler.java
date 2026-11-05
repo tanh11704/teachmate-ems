@@ -1,0 +1,144 @@
+package com.ems.teachmate.assessment.presentation.exception;
+
+import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
+import com.ems.teachmate.assessment.presentation.controller.AssessmentItemsController;
+import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyController;
+import jakarta.servlet.http.HttpServletResponse;
+import java.net.URI;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import org.springframework.http.*;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+
+@RestControllerAdvice(
+    assignableTypes = {AssessmentPolicyController.class, AssessmentItemsController.class})
+class AssessmentPolicyExceptionHandler {
+  @ExceptionHandler(AssessmentPolicyException.class)
+  ResponseEntity<ProblemDetail> policy(
+      AssessmentPolicyException exception, HttpServletResponse response) {
+    return policyProblem(exception, exception.field(), response);
+  }
+
+  @ExceptionHandler(InvalidAssessmentRequestException.class)
+  ResponseEntity<ProblemDetail> invalidRequest(
+      InvalidAssessmentRequestException exception, HttpServletResponse response) {
+    return policyProblem(exception.violation(), exception.field(), response);
+  }
+
+  private ResponseEntity<ProblemDetail> policyProblem(
+      AssessmentPolicyException exception, String field, HttpServletResponse response) {
+    HttpStatus status =
+        switch (exception.error()) {
+          case ASSESSMENT_ACCESS_DENIED -> HttpStatus.FORBIDDEN;
+          case ASSESSMENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
+          case INVALID_ASSESSMENT_ITEMS,
+              ASSESSMENT_ITEM_DUPLICATE,
+              ASSESSMENT_ITEM_NOT_FOUND,
+              ASSESSMENT_ITEM_NOT_READY,
+              ASSESSMENT_ITEM_LICENSE_REQUIRED,
+              ASSESSMENT_ITEM_VERSION_OUTDATED,
+              INVALID_ASSESSMENT_POLICY ->
+              HttpStatus.UNPROCESSABLE_CONTENT;
+          case ASSESSMENT_ITEMS_VERSION_CONFLICT,
+              POLICY_VERSION_CONFLICT,
+              ASSESSMENT_NOT_EDITABLE,
+              ASSESSMENT_WINDOW_CLOSED,
+              ATTEMPT_LIMIT_EXCEEDED,
+              ATTEMPT_DEADLINE_PASSED,
+              RECONNECT_EXPIRED,
+              FEEDBACK_NOT_AVAILABLE ->
+              HttpStatus.CONFLICT;
+        };
+    String message = AssessmentPolicyMessages.of(exception);
+    ProblemDetail detail = problem(status, exception.code(), message, response);
+    if (field != null)
+      detail.setProperty(
+          "errors",
+          List.of(
+              violation(
+                  field,
+                  message,
+                  exception.code().contains("ITEM") ? exception.code() : "INVALID_VALUE")));
+    return ResponseEntity.status(status).body(detail);
+  }
+
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  ResponseEntity<ProblemDetail> malformed(HttpServletResponse response) {
+    return ResponseEntity.badRequest()
+        .body(
+            problem(
+                HttpStatus.BAD_REQUEST,
+                "INVALID_REQUEST",
+                "Dữ liệu hoặc thời gian không đúng định dạng.",
+                response));
+  }
+
+  @ExceptionHandler(HandlerMethodValidationException.class)
+  ResponseEntity<ProblemDetail> parameterValidation(
+      HandlerMethodValidationException exception, HttpServletResponse response) {
+    ProblemDetail detail =
+        problem(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "VALIDATION_ERROR",
+            "Vui lòng kiểm tra tham số yêu cầu.",
+            response);
+    detail.setProperty(
+        "errors",
+        exception.getParameterValidationResults().stream()
+            .map(
+                result ->
+                    violation(
+                        Objects.requireNonNullElse(
+                            result.getMethodParameter().getParameterName(), "parameter"),
+                        "Giá trị không hợp lệ."))
+            .toList());
+    return ResponseEntity.unprocessableContent().body(detail);
+  }
+
+  @ExceptionHandler(MethodArgumentNotValidException.class)
+  ResponseEntity<ProblemDetail> validation(
+      MethodArgumentNotValidException exception, HttpServletResponse response) {
+    ProblemDetail detail =
+        problem(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "VALIDATION_ERROR",
+            "Vui lòng kiểm tra cấu hình bài đánh giá.",
+            response);
+    detail.setProperty(
+        "errors",
+        exception.getBindingResult().getFieldErrors().stream()
+            .map(e -> violation(e.getField(), AssessmentPolicyMessages.invalidField(e.getField())))
+            .toList());
+    return ResponseEntity.unprocessableContent().body(detail);
+  }
+
+  private Map<String, String> violation(String field, String message) {
+    return violation(field, message, "INVALID_VALUE");
+  }
+
+  private Map<String, String> violation(String field, String message, String code) {
+    return Map.of(
+        "field",
+        "/" + field.replace("[", "/").replace("]", "").replace('.', '/'),
+        "code",
+        code,
+        "message",
+        message);
+  }
+
+  private ProblemDetail problem(
+      HttpStatus status, String code, String message, HttpServletResponse response) {
+    ProblemDetail detail = ProblemDetail.forStatusAndDetail(status, message);
+    detail.setTitle("Không thể xử lý cấu hình bài đánh giá");
+    detail.setType(
+        URI.create("https://teachmate.example/problems/" + code.toLowerCase(Locale.ROOT)));
+    detail.setProperty("code", code);
+    detail.setProperty("correlationId", response.getHeader("X-Correlation-ID"));
+    return detail;
+  }
+}

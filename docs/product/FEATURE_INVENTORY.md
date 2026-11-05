@@ -34,7 +34,7 @@ Tài liệu này tổng hợp phạm vi từ Project Charter, SRS, Architecture,
 ### IAM, tenant và organization
 
 - Đăng ký, đăng nhập, logout, access token và refresh token.
-- Tự tạo Personal Workspace khi giáo viên cá nhân đăng ký; organization/tenant được ẩn khỏi onboarding cơ bản.
+- Tự tạo Personal Workspace sau khi giáo viên cá nhân xác minh email hoặc đăng nhập Google hợp lệ; organization/tenant được ẩn khỏi onboarding cơ bản.
 - RBAC: System Admin, Org Owner/Manager, Teacher, Reviewer, Student và Parent.
 - Tenant context và tenant isolation cho mọi dữ liệu nghiệp vụ.
 - Tạo/cập nhật tenant và organization profile.
@@ -46,7 +46,8 @@ Tài liệu này tổng hợp phạm vi từ Project Charter, SRS, Architecture,
 ### Classroom và enrollment
 
 - Tạo, cập nhật, lưu trữ và nhân bản lớp.
-- Join lớp bằng code/invitation.
+- Join lớp bằng code/invitation, lưu thời điểm enrollment; không bắt buộc Diagnostic khi tham gia lớp mới hoặc lớp đang học.
+- Tách enrollment, student maturity, nội dung lớp đã dạy và điều kiện kiểm tra bổ sung; join không tự giao lại toàn bộ đề lịch sử.
 - Import danh sách học sinh.
 - Enrollment history theo academic year.
 - Nhóm học sinh thủ công hoặc do AI đề xuất.
@@ -65,10 +66,11 @@ Tài liệu này tổng hợp phạm vi từ Project Charter, SRS, Architecture,
 
 - Câu hỏi multiple choice, true/false và short answer; boundary mở rộng loại câu hỏi.
 - Question editor, preview và validation.
-- Metadata: difficulty, expected time, cognitive level, source, author và concept.
+- Metadata do giáo viên khai báo: expected time, cognitive level, source, author và concept.
+- Độ khó thực nghiệm được dẫn xuất từ kết quả FINALIZED hợp lệ; trước 30 mẫu hiển thị "Chưa đủ dữ liệu".
 - Versioning; teacher-private dùng Draft → Ready → Archived, còn platform/marketplace dùng lifecycle review/calibration đầy đủ.
 - Content review: submit, approve, reject và comment.
-- Psychometric parameters và item statistics.
+- Psychometric parameters và raw item statistics; nhãn difficulty được dẫn xuất từ policy có phiên bản.
 - Search/filter theo subject, concept, difficulty, status, quality và exposure.
 - Usage/exposure tracking.
 - Ownership/visibility: teacher-private, organization-shared, platform-owned và licensed; giữ provenance tới tài liệu, đề, batch, trang và version nguồn.
@@ -87,7 +89,10 @@ Tài liệu này tổng hợp phạm vi từ Project Charter, SRS, Architecture,
 - Publish event và notification.
 - Common benchmark cho toàn lớp hoặc personalized improvement theo weakness/mastery từng học sinh.
 - Repetition policy: unseen-only, previously-incorrect, allow-repeat, mixed ratio, minimum reuse interval và exposure limit.
-- Diagnostic onboarding khi học sinh chưa đủ dữ liệu để cá nhân hóa.
+- Optional late-join Diagnostic & Baseline Assessment: giáo viên tùy chọn kiểm tra bổ sung cho học sinh vào muộn, chỉ theo concept lớp đã dạy để xác định nhu cầu ôn tập và khả năng theo kịp. Có thể bỏ qua nếu học sinh đã học ở nơi khác.
+- MVP: giáo viên tự chọn/xác nhận concept đã dạy ngay khi tạo/chọn Diagnostic; lưu phạm vi, người xác nhận và thời điểm. Không coi concept đã được kiểm tra là đã được dạy.
+- Không có nội dung đã dạy, thiếu câu hỏi hoặc bỏ qua Diagnostic: vẫn cho join và nhận bài chung, không tạo đề rỗng. Chỉ hiển thị/mở assignment được giao hợp lệ theo enrollment, target và availability.
+- Common Benchmark/assessment chung là lựa chọn khi thiếu evidence; không tự yêu cầu Diagnostic. Personalized Improvement chỉ dùng phạm vi concept có bằng chứng đạt policy.
 
 ### CBT và attempt
 
@@ -125,7 +130,9 @@ Tài liệu này tổng hợp phạm vi từ Project Charter, SRS, Architecture,
 ### Analytics và Student Twin
 
 - Longitudinal student profile.
-- Maturity NEW → INSUFFICIENT_DATA → EMERGING → ESTABLISHED; không hiển thị mastery như kết luận chắc chắn khi thiếu evidence.
+- Maturity NEW / INSUFFICIENT_DATA / EMERGING / ESTABLISHED cập nhật theo evidence và policy; NEW không đồng nghĩa phải làm Diagnostic.
+- Baseline tích lũy từ quiz, homework, mock exam, benchmark và Diagnostic tùy chọn khi kết quả hợp lệ/đạt quality gate; không cần Diagnostic để chuyển maturity.
+- Maturity có thể khác nhau theo concept, kèm source, sample size, chất lượng, as-of và policy version. Thiếu evidence không có nghĩa là yếu; một bài ngắn điểm thấp không đủ kết luận yếu lâu dài.
 - Mastery theo concept và trajectory.
 - Ability và behavioral indicators.
 - CBT readiness: knowledge, pace, stability và review efficiency.
@@ -166,7 +173,8 @@ Tài liệu này tổng hợp phạm vi từ Project Charter, SRS, Architecture,
 
 - Next-item policy theo information, weakness và coverage.
 - Exposure và workload penalty.
-- Adaptive assignment generation cho cá nhân/nhóm.
+- Adaptive assignment generation cho cá nhân/nhóm chỉ trên concept đủ evidence theo policy; kiểm tra từng học sinh/concept trong nhóm, giải thích phần chưa đủ và cho phép dùng đề chung.
+- Rule-based fallback ghi provenance, không được gắn nhãn cá nhân hóa đáng tin cậy khi thiếu evidence; mọi draft cần teacher review trước publish/assign.
 - Evidence, confidence và policy version.
 - Teacher review: accept, modify hoặc reject.
 - Tạo assignment từ recommendation đã duyệt.

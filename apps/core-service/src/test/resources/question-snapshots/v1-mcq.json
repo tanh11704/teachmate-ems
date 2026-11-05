@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "10000000-0000-4000-8000-000000000001",
+  "workspaceId": "10000000-0000-4000-8000-000000000002",
+  "authorId": "10000000-0000-4000-8000-000000000003",
+  "content": "Giá trị nào đúng?",
+  "type": "MULTIPLE_CHOICE",
+  "answerItems": [
+    {
+      "itemKey": "A",
+      "content": "1",
+      "correct": true
+    },
+    {
+      "itemKey": "B",
+      "content": "2",
+      "correct": false
+    },
+    {
+      "itemKey": "C",
+      "content": "3",
+      "correct": false
+    },
+    {
+      "itemKey": "D",
+      "content": "4",
+      "correct": false
+    }
+  ],
+  "shortAnswer": null,
+  "shortAnswerMaxLength": null,
+  "gradingGuide": null,
+  "subject": "Toán",
+  "expectedTimeSeconds": 60,
+  "cognitiveLevel": "VAN_DUNG",
+  "lifecycle": "READY",
+  "visibility": "PRIVATE",
+  "source": "Legacy source",
+  "sourceDocument": "Legacy document",
+  "sourceVersion": "source-v3",
+  "sourceExam": null,
+  "importBatch": null,
+  "sourcePage": 2,
+  "version": 7,
+  "concepts": ["Đại số"],
+  "createdAt": "2026-10-01T00:00:00Z",
+  "updatedAt": "2026-10-02T00:00:00Z"
+}

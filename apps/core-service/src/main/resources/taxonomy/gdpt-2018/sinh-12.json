@@ -1,0 +1,389 @@
+{
+  "seedVersion": 1,
+  "source": "Chương trình GDPT môn Sinh học 2018, Thông tư 32/2018/TT-BGDĐT; cấp concept là bản nháp, cần giáo viên Sinh rà trước khi phát hành",
+  "author": "TeachMate Content",
+  "subject": {
+    "key": "sinh-12",
+    "name": "Sinh học",
+    "gradeLevel": "Lớp 12",
+    "framework": "GDPT 2018"
+  },
+  "chapters": [
+    {
+      "key": "sinh-12/c1",
+      "name": "Di truyền học",
+      "lessons": [
+        {
+          "key": "sinh-12/c1/b1",
+          "name": "Di truyền phân tử",
+          "concepts": [
+            {
+              "key": "sinh-12/c1/b1/k1",
+              "name": "Cấu trúc và chức năng của gene"
+            },
+            {
+              "key": "sinh-12/c1/b1/k2",
+              "name": "Mã di truyền"
+            },
+            {
+              "key": "sinh-12/c1/b1/k3",
+              "name": "Nhân đôi DNA"
+            },
+            {
+              "key": "sinh-12/c1/b1/k4",
+              "name": "Phiên mã"
+            },
+            {
+              "key": "sinh-12/c1/b1/k5",
+              "name": "Dịch mã"
+            },
+            {
+              "key": "sinh-12/c1/b1/k6",
+              "name": "Điều hoà biểu hiện gene"
+            },
+            {
+              "key": "sinh-12/c1/b1/k7",
+              "name": "Đột biến gene"
+            },
+            {
+              "key": "sinh-12/c1/b1/k8",
+              "name": "Hệ gene và công nghệ gene"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c1/b2",
+          "name": "Di truyền nhiễm sắc thể",
+          "concepts": [
+            {
+              "key": "sinh-12/c1/b2/k1",
+              "name": "Cấu trúc và chức năng của nhiễm sắc thể"
+            },
+            {
+              "key": "sinh-12/c1/b2/k2",
+              "name": "Đột biến nhiễm sắc thể"
+            },
+            {
+              "key": "sinh-12/c1/b2/k3",
+              "name": "Học thuyết di truyền của Mendel"
+            },
+            {
+              "key": "sinh-12/c1/b2/k4",
+              "name": "Tương tác gene"
+            },
+            {
+              "key": "sinh-12/c1/b2/k5",
+              "name": "Liên kết gene và hoán vị gene"
+            },
+            {
+              "key": "sinh-12/c1/b2/k6",
+              "name": "Di truyền giới tính và liên kết giới tính"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c1/b3",
+          "name": "Di truyền gene ngoài nhân",
+          "concepts": [
+            {
+              "key": "sinh-12/c1/b3/k1",
+              "name": "Gene trong ti thể và lục lạp"
+            },
+            {
+              "key": "sinh-12/c1/b3/k2",
+              "name": "Đặc điểm di truyền theo dòng mẹ"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c1/b4",
+          "name": "Mối quan hệ giữa kiểu gene, môi trường và kiểu hình",
+          "concepts": [
+            {
+              "key": "sinh-12/c1/b4/k1",
+              "name": "Tương tác giữa kiểu gene và môi trường"
+            },
+            {
+              "key": "sinh-12/c1/b4/k2",
+              "name": "Mức phản ứng"
+            },
+            {
+              "key": "sinh-12/c1/b4/k3",
+              "name": "Sự mềm dẻo kiểu hình"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c1/b5",
+          "name": "Thành tựu chọn, tạo giống bằng lai hữu tính",
+          "concepts": [
+            {
+              "key": "sinh-12/c1/b5/k1",
+              "name": "Tạo giống bằng lai hữu tính"
+            },
+            {
+              "key": "sinh-12/c1/b5/k2",
+              "name": "Ưu thế lai"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c1/b6",
+          "name": "Di truyền quần thể",
+          "concepts": [
+            {
+              "key": "sinh-12/c1/b6/k1",
+              "name": "Vốn gene, tần số allele và tần số kiểu gene"
+            },
+            {
+              "key": "sinh-12/c1/b6/k2",
+              "name": "Quần thể tự thụ phấn và giao phối gần"
+            },
+            {
+              "key": "sinh-12/c1/b6/k3",
+              "name": "Quần thể ngẫu phối"
+            },
+            {
+              "key": "sinh-12/c1/b6/k4",
+              "name": "Định luật Hardy - Weinberg"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c1/b7",
+          "name": "Di truyền học người",
+          "concepts": [
+            {
+              "key": "sinh-12/c1/b7/k1",
+              "name": "Bệnh và tật di truyền ở người"
+            },
+            {
+              "key": "sinh-12/c1/b7/k2",
+              "name": "Phân tích phả hệ"
+            },
+            {
+              "key": "sinh-12/c1/b7/k3",
+              "name": "Tư vấn di truyền"
+            },
+            {
+              "key": "sinh-12/c1/b7/k4",
+              "name": "Liệu pháp gene"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "sinh-12/c2",
+      "name": "Tiến hoá",
+      "lessons": [
+        {
+          "key": "sinh-12/c2/b1",
+          "name": "Các bằng chứng tiến hoá",
+          "concepts": [
+            {
+              "key": "sinh-12/c2/b1/k1",
+              "name": "Bằng chứng hoá thạch"
+            },
+            {
+              "key": "sinh-12/c2/b1/k2",
+              "name": "Bằng chứng giải phẫu so sánh"
+            },
+            {
+              "key": "sinh-12/c2/b1/k3",
+              "name": "Bằng chứng tế bào học và sinh học phân tử"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c2/b2",
+          "name": "Quan niệm của Darwin về chọn lọc tự nhiên và hình thành loài",
+          "concepts": [
+            {
+              "key": "sinh-12/c2/b2/k1",
+              "name": "Chọn lọc tự nhiên theo Darwin"
+            },
+            {
+              "key": "sinh-12/c2/b2/k2",
+              "name": "Hình thành loài theo Darwin"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c2/b3",
+          "name": "Thuyết tiến hoá tổng hợp hiện đại",
+          "concepts": [
+            {
+              "key": "sinh-12/c2/b3/k1",
+              "name": "Tiến hoá nhỏ"
+            },
+            {
+              "key": "sinh-12/c2/b3/k2",
+              "name": "Các nhân tố tiến hoá"
+            },
+            {
+              "key": "sinh-12/c2/b3/k3",
+              "name": "Sự hình thành đặc điểm thích nghi"
+            },
+            {
+              "key": "sinh-12/c2/b3/k4",
+              "name": "Loài sinh học và cơ chế cách li"
+            },
+            {
+              "key": "sinh-12/c2/b3/k5",
+              "name": "Quá trình hình thành loài"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c2/b4",
+          "name": "Tiến hoá lớn và phát sinh chủng loại",
+          "concepts": [
+            {
+              "key": "sinh-12/c2/b4/k1",
+              "name": "Khái niệm tiến hoá lớn"
+            },
+            {
+              "key": "sinh-12/c2/b4/k2",
+              "name": "Nguồn gốc sự sống"
+            },
+            {
+              "key": "sinh-12/c2/b4/k3",
+              "name": "Sinh giới qua các đại địa chất"
+            },
+            {
+              "key": "sinh-12/c2/b4/k4",
+              "name": "Phát sinh chủng loại"
+            },
+            {
+              "key": "sinh-12/c2/b4/k5",
+              "name": "Sự phát sinh loài người"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "sinh-12/c3",
+      "name": "Sinh thái học và môi trường",
+      "lessons": [
+        {
+          "key": "sinh-12/c3/b1",
+          "name": "Môi trường và các nhân tố sinh thái",
+          "concepts": [
+            {
+              "key": "sinh-12/c3/b1/k1",
+              "name": "Môi trường sống"
+            },
+            {
+              "key": "sinh-12/c3/b1/k2",
+              "name": "Nhân tố sinh thái"
+            },
+            {
+              "key": "sinh-12/c3/b1/k3",
+              "name": "Giới hạn sinh thái và ổ sinh thái"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c3/b2",
+          "name": "Sinh thái học quần thể",
+          "concepts": [
+            {
+              "key": "sinh-12/c3/b2/k1",
+              "name": "Khái niệm quần thể sinh vật"
+            },
+            {
+              "key": "sinh-12/c3/b2/k2",
+              "name": "Các đặc trưng của quần thể"
+            },
+            {
+              "key": "sinh-12/c3/b2/k3",
+              "name": "Mối quan hệ trong quần thể"
+            },
+            {
+              "key": "sinh-12/c3/b2/k4",
+              "name": "Tăng trưởng và biến động số lượng cá thể"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c3/b3",
+          "name": "Sinh thái học quần xã",
+          "concepts": [
+            {
+              "key": "sinh-12/c3/b3/k1",
+              "name": "Khái niệm quần xã sinh vật"
+            },
+            {
+              "key": "sinh-12/c3/b3/k2",
+              "name": "Các đặc trưng của quần xã"
+            },
+            {
+              "key": "sinh-12/c3/b3/k3",
+              "name": "Mối quan hệ giữa các loài"
+            },
+            {
+              "key": "sinh-12/c3/b3/k4",
+              "name": "Diễn thế sinh thái"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c3/b4",
+          "name": "Hệ sinh thái",
+          "concepts": [
+            {
+              "key": "sinh-12/c3/b4/k1",
+              "name": "Cấu trúc hệ sinh thái"
+            },
+            {
+              "key": "sinh-12/c3/b4/k2",
+              "name": "Chuỗi và lưới thức ăn"
+            },
+            {
+              "key": "sinh-12/c3/b4/k3",
+              "name": "Dòng năng lượng và hiệu suất sinh thái"
+            },
+            {
+              "key": "sinh-12/c3/b4/k4",
+              "name": "Chu trình sinh địa hoá"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c3/b5",
+          "name": "Sinh quyển",
+          "concepts": [
+            {
+              "key": "sinh-12/c3/b5/k1",
+              "name": "Khái niệm sinh quyển"
+            },
+            {
+              "key": "sinh-12/c3/b5/k2",
+              "name": "Các khu sinh học"
+            }
+          ]
+        },
+        {
+          "key": "sinh-12/c3/b6",
+          "name": "Sinh thái học phục hồi, bảo tồn và phát triển bền vững",
+          "concepts": [
+            {
+              "key": "sinh-12/c3/b6/k1",
+              "name": "Sinh thái học phục hồi"
+            },
+            {
+              "key": "sinh-12/c3/b6/k2",
+              "name": "Bảo tồn đa dạng sinh học"
+            },
+            {
+              "key": "sinh-12/c3/b6/k3",
+              "name": "Phát triển bền vững"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

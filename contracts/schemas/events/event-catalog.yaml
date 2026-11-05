@@ -1,5 +1,9 @@
-version: 1
+version: 5
 events:
+  - name: classroom.created
+    domain: Classroom
+    payload: "classroomId,createdBy,name"
+    consumers: "Audit, Analytics"
   - name: assessment.published
     domain: Assessment
     payload: "assessmentId, target, policy, version"
@@ -14,7 +18,7 @@ events:
     consumers: "Telemetry, Feature Pipeline"
   - name: answer.selected
     domain: CBT
-    payload: "attemptId, questionId, option/value, elapsed"
+    payload: "attemptId, questionId, value, elapsed"
     consumers: "Telemetry"
   - name: answer.changed
     domain: CBT
@@ -44,6 +48,10 @@ events:
     domain: Assessment
     payload: "score, itemResults"
     consumers: "Student Twin, Reporting"
+  - name: attempt.question-result-finalized
+    domain: Assessment
+    payload: "attemptId, questionId, eventVersion, eligible, isCorrect, score, maxScore, finalizedAt"
+    consumers: "Question Bank"
   - name: student.state.updated
     domain: AI
     payload: "studentId, conceptState, modelVersion"
@@ -136,3 +144,12 @@ events:
     domain: Teacher Discovery
     payload: "requestId, teacherId, guardianId, status"
     consumers: "Teacher Notification, Audit"
+
+  - name: classroom.enrollment.created
+    domain: Classroom
+    payload: "enrollmentId,classroomId,studentId,status,joinedAt"
+    consumers: "Analytics (TM-79), Audit"
+  - name: classroom.enrollment.status.changed
+    domain: Classroom
+    payload: "enrollmentId,classroomId,studentId,previousStatus,status,changedBy,changedAt"
+    consumers: "Analytics (TM-79), Audit"

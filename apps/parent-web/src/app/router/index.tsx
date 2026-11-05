@@ -1,29 +1,53 @@
+import {
+  AuthorizationCallback,
+  AuthProvider,
+  CentralAuthRedirect,
+  hasPermission,
+  hasPortalAccess,
+  useAuthSession,
+} from "@teachmate/auth/react";
+import { LinkedChildren } from "../../features/guardian-links/LinkedChildren";
+import { AcceptGuardianInvitation } from "../../features/guardian-links/AcceptGuardianInvitation";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { ParentLayout } from "../layouts/ParentLayout";
 
-function Dashboard() {
+export function AppRouter() {
   return (
-    <section>
-      <span className="overline">Báo cáo tuần này</span>
-      <h1>An đang tiến bộ đều</h1>
-      <p className="summary">Con đã hoàn thành 86% bài tập và cải thiện rõ nhất ở môn Toán.</p>
-      <div className="progress">
-        <span>Tiến độ học tập</span>
-        <strong>86%</strong>
-        <i />
-      </div>
-    </section>
+    <AuthProvider
+      baseUrl={import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080"}
+      googleClientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
+      workspace="PARENT"
+    >
+      <BrowserRouter>
+        <Routes>
+          <Route
+            path="/login"
+            element={<CentralAuthRedirect authUrl={authWebUrl} path="login" />}
+          />
+          <Route
+            path="/register"
+            element={<CentralAuthRedirect authUrl={authWebUrl} path="register" />}
+          />
+          <Route path="/auth/callback" element={<AuthorizationCallback />} />
+          <Route path="/guardian-links/accept" element={<AcceptGuardianInvitation />} />
+          <Route element={<ProtectedLayout />}>
+            <Route index element={<LinkedChildren />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 
-export function AppRouter() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<ParentLayout />}>
-          <Route index element={<Dashboard />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+function ProtectedLayout() {
+  const session = useAuthSession()?.session;
+  return session &&
+    hasPortalAccess(session, "PARENT") &&
+    hasPermission(session, "CHILD_PROGRESS_READ") ? (
+    <ParentLayout />
+  ) : (
+    <CentralAuthRedirect authUrl={authWebUrl} path="login" />
   );
 }
+
+const authWebUrl = import.meta.env.VITE_AUTH_WEB_URL ?? "http://localhost:5176";

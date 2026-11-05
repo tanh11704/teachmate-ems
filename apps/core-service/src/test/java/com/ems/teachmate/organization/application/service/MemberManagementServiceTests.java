@@ -1,0 +1,268 @@
+package com.ems.teachmate.organization.application.service;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.ems.teachmate.identity.application.port.out.AccountStore;
+import com.ems.teachmate.identity.application.port.out.MembershipStore;
+import com.ems.teachmate.identity.application.port.out.RbacStore;
+import com.ems.teachmate.identity.domain.model.Account;
+import com.ems.teachmate.identity.domain.model.AccountStatus;
+import com.ems.teachmate.identity.domain.model.Membership;
+import com.ems.teachmate.identity.domain.model.MembershipStatus;
+import com.ems.teachmate.organization.application.command.ChangeMemberRoleCommand;
+import com.ems.teachmate.organization.application.command.ChangeMemberStatusCommand;
+import com.ems.teachmate.organization.application.port.out.MembershipChangeStore;
+import com.ems.teachmate.organization.application.port.out.OrganizationStore;
+import com.ems.teachmate.organization.domain.exception.*;
+import com.ems.teachmate.organization.domain.model.MembershipChange;
+import com.ems.teachmate.organization.domain.model.MembershipChangeType;
+import com.ems.teachmate.organization.domain.model.Organization;
+import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+
+class MemberManagementServiceTests {
+  private final MembershipStore memberships = mock(MembershipStore.class);
+  private final MembershipChangeStore changes = mock(MembershipChangeStore.class);
+  private final AccountStore accounts = mock(AccountStore.class);
+  private final RbacStore rbac = mock(RbacStore.class);
+  private final OrganizationStore organizations = mock(OrganizationStore.class);
+  private final MemberManagementService service =
+      new MemberManagementService(memberships, changes, accounts, rbac, organizations);
+  private final TenantContext tenant =
+      new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "member-test");
+  private final Instant now = Instant.now();
+  private final UUID targetAccount = UUID.randomUUID();
+  private Membership target;
+
+  @BeforeEach
+  void setup() {
+    when(organizations.findById(tenant.tenantId()))
+        .thenReturn(
+            Optional.of(
+                new Organization(
+                    tenant.tenantId(),
+                    "Test",
+                    "test",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    now,
+                    now)));
+    when(rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), "MEMBERSHIP_MANAGE"))
+        .thenReturn(true);
+    when(memberships.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    when(accounts.findById(targetAccount))
+        .thenReturn(
+            Optional.of(
+                new Account(
+                    targetAccount,
+                    "teacher@example.test",
+                    "Teacher",
+                    null,
+                    null,
+                    null,
+                    AccountStatus.ACTIVE,
+                    now,
+                    now,
+                    now)));
+    target("TEACHER", MembershipStatus.ACTIVE);
+  }
+
+  private void target(String role, MembershipStatus status) {
+    target = new Membership(UUID.randomUUID(), targetAccount, tenant.tenantId(), role, status, now);
+    when(memberships.findByIdAndWorkspaceIdForUpdate(target.id(), tenant.tenantId()))
+        .thenReturn(Optional.of(target));
+  }
+
+  private void owner() {
+    when(memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "ORG_OWNER"))
+        .thenReturn(true);
+  }
+
+  private void role(String role) {
+    service.changeRole(new ChangeMemberRoleCommand(tenant, target.id(), role, "  Phân công mới  "));
+  }
+
+  private void status(MembershipStatus status) {
+    service.changeStatus(
+        new ChangeMemberStatusCommand(tenant, target.id(), status, "  Tạm nghỉ  "));
+  }
+
+  @Test
+  void managerChangesTeacherRoleWithAppendOnlyHistory() {
+    role("REVIEWER");
+    ArgumentCaptor<MembershipChange> captor = ArgumentCaptor.forClass(MembershipChange.class);
+    verify(changes).append(captor.capture());
+    MembershipChange change = captor.getValue();
+    assertThat(change.actorAccountId()).isEqualTo(tenant.accountId());
+    assertThat(change.workspaceId()).isEqualTo(tenant.tenantId());
+    assertThat(change.reason()).isEqualTo("Phân công mới");
+    assertThat(change.previousRole()).isEqualTo("TEACHER");
+    assertThat(change.newRole()).isEqualTo("REVIEWER");
+    assertThat(change.changeType()).isEqualTo(MembershipChangeType.ROLE_CHANGED);
+    assertThat(change.changedAt()).isBetween(now, Instant.now());
+  }
+
+  @Test
+  void statusChangesAuditBothTransitions() {
+    status(MembershipStatus.SUSPENDED);
+    target("TEACHER", MembershipStatus.SUSPENDED);
+    status(MembershipStatus.ACTIVE);
+    ArgumentCaptor<MembershipChange> captor = ArgumentCaptor.forClass(MembershipChange.class);
+    verify(changes, times(2)).append(captor.capture());
+    assertThat(captor.getAllValues())
+        .extracting(MembershipChange::changeType)
+        .containsExactly(MembershipChangeType.SUSPENDED, MembershipChangeType.REACTIVATED);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"ORG_MANAGER", "ORG_OWNER", "STUDENT", "PARENT", "SYSTEM_ADMIN"})
+  void managerCannotAssignPrivilegedOrUnmanagedRoles(String role) {
+    assertThatThrownBy(() -> role(role)).isInstanceOf(MemberChangeNotAllowedException.class);
+    verifyNoInteractions(changes);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"ORG_MANAGER", "ORG_OWNER", "STUDENT", "PARENT", "SYSTEM_ADMIN"})
+  void managerCannotTouchPrivilegedOrUnmanagedMembers(String role) {
+    target(role, MembershipStatus.ACTIVE);
+    assertThatThrownBy(() -> status(MembershipStatus.SUSPENDED))
+        .isInstanceOf(MemberChangeNotAllowedException.class);
+  }
+
+  @Test
+  void ownerCannotAssignOwnership() {
+    owner();
+    assertThatThrownBy(() -> role("ORG_OWNER")).isInstanceOf(MemberChangeNotAllowedException.class);
+  }
+
+  @Test
+  void cannotChangeAnyOwnMembership() {
+    target =
+        new Membership(
+            target.id(),
+            tenant.accountId(),
+            tenant.tenantId(),
+            "TEACHER",
+            MembershipStatus.ACTIVE,
+            now);
+    when(memberships.findByIdAndWorkspaceIdForUpdate(target.id(), tenant.tenantId()))
+        .thenReturn(Optional.of(target));
+    assertThatThrownBy(() -> role("REVIEWER")).isInstanceOf(MemberChangeNotAllowedException.class);
+    assertThatThrownBy(() -> status(MembershipStatus.SUSPENDED))
+        .isInstanceOf(MemberChangeNotAllowedException.class);
+  }
+
+  @Test
+  void lastOwnerCannotBeSuspendedOrDemoted() {
+    owner();
+    target("ORG_OWNER", MembershipStatus.ACTIVE);
+    when(memberships.lockActiveByWorkspaceIdAndRole(tenant.tenantId(), "ORG_OWNER"))
+        .thenReturn(List.of(target));
+    assertThatThrownBy(() -> role("TEACHER")).isInstanceOf(LastOwnerRequiredException.class);
+    assertThatThrownBy(() -> status(MembershipStatus.SUSPENDED))
+        .isInstanceOf(LastOwnerRequiredException.class);
+    verifyNoInteractions(changes);
+  }
+
+  @Test
+  void ownerCanDemoteAndSuspendAnotherOwnerWhenTwoRemain() {
+    owner();
+    target("ORG_OWNER", MembershipStatus.ACTIVE);
+    Membership actor =
+        new Membership(
+            UUID.randomUUID(),
+            tenant.accountId(),
+            tenant.tenantId(),
+            "ORG_OWNER",
+            MembershipStatus.ACTIVE,
+            now);
+    when(memberships.lockActiveByWorkspaceIdAndRole(tenant.tenantId(), "ORG_OWNER"))
+        .thenReturn(List.of(actor, target));
+    role("TEACHER");
+    status(MembershipStatus.SUSPENDED);
+    verify(changes, times(2)).append(any());
+    org.mockito.InOrder order = inOrder(memberships);
+    order.verify(memberships).lockActiveByWorkspaceIdAndRole(tenant.tenantId(), "ORG_OWNER");
+    order.verify(memberships).findByIdAndWorkspaceIdForUpdate(target.id(), tenant.tenantId());
+  }
+
+  @Test
+  void suspendedOrDepartedMembershipCannotUseInvalidTransition() {
+    target("TEACHER", MembershipStatus.SUSPENDED);
+    assertThatThrownBy(() -> status(MembershipStatus.SUSPENDED))
+        .isInstanceOf(MemberStateConflictException.class);
+    assertThatThrownBy(() -> role("REVIEWER")).isInstanceOf(MemberStateConflictException.class);
+    target("TEACHER", MembershipStatus.LEFT);
+    assertThatThrownBy(() -> status(MembershipStatus.ACTIVE))
+        .isInstanceOf(MemberStateConflictException.class);
+    target("TEACHER", MembershipStatus.INVITED);
+    assertThatThrownBy(() -> status(MembershipStatus.ACTIVE))
+        .isInstanceOf(MemberStateConflictException.class);
+  }
+
+  @Test
+  void sameRoleIsAConflict() {
+    assertThatThrownBy(() -> role("TEACHER")).isInstanceOf(MemberStateConflictException.class);
+  }
+
+  @Test
+  void duplicateRoleIsAConflictEvenForInactiveRow() {
+    when(memberships.existsByAccountIdAndWorkspaceIdAndRole(
+            targetAccount, tenant.tenantId(), "REVIEWER"))
+        .thenReturn(true);
+    assertThatThrownBy(() -> role("REVIEWER")).isInstanceOf(MemberAlreadyExistsException.class);
+  }
+
+  @Test
+  void concurrentRoleCollisionIsAConflictWithoutHistory() {
+    when(memberships.save(any()))
+        .thenThrow(
+            new com.ems.teachmate.identity.domain.exception.MembershipRoleConflictException());
+    assertThatThrownBy(() -> role("REVIEWER")).isInstanceOf(MemberAlreadyExistsException.class);
+    verifyNoInteractions(changes);
+  }
+
+  @Test
+  void foreignMembershipIsNotFound() {
+    when(memberships.findByIdAndWorkspaceIdForUpdate(target.id(), tenant.tenantId()))
+        .thenReturn(Optional.empty());
+    assertThatThrownBy(() -> role("REVIEWER")).isInstanceOf(MemberNotFoundException.class);
+  }
+
+  @Test
+  void actorWithoutPermissionCannotChangeMembers() {
+    when(rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), "MEMBERSHIP_MANAGE"))
+        .thenReturn(false);
+    assertThatThrownBy(() -> role("REVIEWER")).isInstanceOf(MemberChangeNotAllowedException.class);
+    verifyNoInteractions(changes);
+  }
+
+  @Test
+  void actorPermissionIsRecheckedAfterWaitingForLocks() {
+    when(rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), "MEMBERSHIP_MANAGE"))
+        .thenReturn(true, false);
+    assertThatThrownBy(() -> status(MembershipStatus.SUSPENDED))
+        .isInstanceOf(MemberChangeNotAllowedException.class);
+    verify(memberships, never()).save(any());
+  }
+
+  @Test
+  void personalWorkspaceIsRejectedBeforePermissionCheck() {
+    when(organizations.findById(tenant.tenantId())).thenReturn(Optional.empty());
+    assertThatThrownBy(() -> role("REVIEWER")).isInstanceOf(OrganizationNotFoundException.class);
+    verifyNoInteractions(rbac);
+  }
+}

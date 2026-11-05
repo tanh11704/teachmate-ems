@@ -1,0 +1,10 @@
+name: teachmate
+
+include:
+  - ./postgres/compose.yaml
+  - ./redis/compose.yaml
+  - ./kafka/compose.yaml
+  - ./clickhouse/compose.yaml
+  - ./minio/compose.yaml
+  - ./opensearch/compose.yaml
+  - ./observability/compose.yaml

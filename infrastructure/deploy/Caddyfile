@@ -1,0 +1,58 @@
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+{$APP_DOMAIN} {
+	redir https://teacher.{$APP_DOMAIN}{uri}
+}
+
+auth.{$APP_DOMAIN} {
+	import common
+	reverse_proxy auth-web:80
+}
+
+teacher.{$APP_DOMAIN} {
+	import common
+	reverse_proxy teacher-web:80
+}
+
+student.{$APP_DOMAIN} {
+	import common
+	reverse_proxy student-web:80
+}
+
+parent.{$APP_DOMAIN} {
+	import common
+	reverse_proxy parent-web:80
+}
+
+admin.{$APP_DOMAIN} {
+	import common
+	reverse_proxy admin-web:80
+}
+
+api.{$APP_DOMAIN} {
+	import common
+	request_body {
+		max_size 20MB
+	}
+
+	# Only the public API surface; metrics and other actuator endpoints stay internal.
+	@public path /api/* /profile-defaults/* /actuator/health /actuator/health/*
+	handle @public {
+		reverse_proxy core-service:8080
+	}
+	handle {
+		respond 404
+	}
+}

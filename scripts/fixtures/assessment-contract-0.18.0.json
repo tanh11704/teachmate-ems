@@ -1,0 +1,145 @@
+{
+  "info": {
+    "version": "0.18.0"
+  },
+  "paths": {
+    "/assessments": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/CorrelationId"
+        },
+        {
+          "$ref": "#/components/parameters/TenantId"
+        }
+      ],
+      "get": {
+        "operationId": "listAssessments",
+        "summary": "List assessment drafts in the active workspace",
+        "description": "Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW; ASSESSMENT_READ alone (granted to learners) is not enough to read configuration. Ordered by title, then id; nextCursor continues after the last item.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiResponse"
+                    },
+                    {
+                      "type": "object",
+                      "required": ["data"],
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AssessmentPage"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Assessment": {
+        "type": "object",
+        "required": ["type", "status", "ownerId", "id", "workspaceId", "title", "policySnapshot"],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/AssessmentType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AssessmentStatus"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "policySnapshot": {
+            "$ref": "#/components/schemas/AssessmentPolicySnapshot"
+          }
+        }
+      },
+      "ConfigureAssessmentPolicyRequest": {
+        "type": "object",
+        "description": "Type and policy may change while DRAFT. Changing type preserves the submitted policy; presets only prefill a new draft. PUBLISHED assessments reject all edits with 409 ASSESSMENT_NOT_EDITABLE, including identical retries.",
+        "required": ["type", "title", "expectedVersion", "policy"],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/AssessmentType"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "policy": {
+            "$ref": "#/components/schemas/AssessmentPolicy"
+          }
+        }
+      },
+      "AssessmentType": {
+        "type": "string",
+        "enum": ["QUIZ", "HOMEWORK", "DIAGNOSTIC", "MOCK", "DRILL"]
+      },
+      "AssessmentStatus": {
+        "type": "string",
+        "enum": ["DRAFT", "PUBLISHED"]
+      }
+    }
+  }
+}

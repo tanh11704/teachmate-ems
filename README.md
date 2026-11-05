@@ -5,7 +5,8 @@ TeachMate EMS là nền tảng quản lý học tập và đánh giá, được 
 ## Công nghệ chính
 
 - Java 21, Spring Boot 4.1, Spring Modulith, Spring Security
-- PostgreSQL, Flyway, Testcontainers
+- PostgreSQL, Redis, Flyway, Testcontainers
+- Micrometer, OpenTelemetry tracing, Prometheus metrics, ECS JSON logs
 - React 19, TypeScript, Vite 7, Tailwind CSS 4
 - pnpm workspace
 - Docker hoặc OrbStack
@@ -19,6 +20,7 @@ teachmate-ems/
 │   ├── teacher-web/           # Web giáo viên, port 5173
 │   ├── student-web/           # Web học sinh, port 5174
 │   ├── parent-web/            # Web phụ huynh, port 5175
+│   ├── admin-web/             # Web quản trị hệ thống, port 5177
 │   ├── ai-service/            # AI service, đang phát triển
 │   └── analytics-worker/      # Analytics worker, đang phát triển
 ├── packages/
@@ -62,18 +64,50 @@ Nếu máy chưa có pnpm:
 npm install --global pnpm@10.17.1
 ```
 
-## Cài đặt project lần đầu
+### Chuẩn bị theo hệ điều hành
+
+Trên macOS, `make` có sẵn sau khi cài Xcode Command Line Tools:
+
+```bash
+xcode-select --install
+```
+
+Trên Windows, cài GNU Make bằng `winget`:
+
+```powershell
+winget install GnuWin32.Make
+```
+
+Sau khi cài, thêm `C:\Program Files (x86)\GnuWin32\bin` vào biến môi trường `Path`, đóng và mở lại terminal, rồi kiểm tra:
+
+```powershell
+make --version
+java -version
+javac -version
+```
+
+`java` và `javac` phải cùng là phiên bản 21. Nếu `JAVA_HOME` đã trỏ tới JDK 21 nhưng terminal vẫn chọn Java cũ, đặt `%JAVA_HOME%\bin` lên trước các đường dẫn Java khác trong `Path`. Không cần cài WSL; script local tự chọn `mvnw.cmd` và Windows command shell, còn macOS/Linux tiếp tục dùng `./mvnw`.
+
+## Khởi động local trong một lệnh
 
 ```bash
 git clone <repository-url>
 cd teachmate-ems
-cp .env.example .env
-pnpm install
+make dev
 ```
 
-Chạy `pnpm install` tại thư mục gốc là cách được khuyến nghị. Lệnh này cài dependency cho cả ba web và liên kết các package nội bộ trong `packages/`.
+Lệnh này tạo `.env` với mật khẩu PostgreSQL và Redis ngẫu nhiên (chỉ khi chưa có), tạo cấu hình backend local không được Git theo dõi, cài dependency đúng phiên bản lockfile, đợi PostgreSQL và Redis sẵn sàng rồi chạy backend cùng các web. Truy cập backend tại `http://localhost:8080`, auth web tại `http://localhost:5176`, teacher web tại `http://localhost:5173`, student web tại `http://localhost:5174`, parent web tại `http://localhost:5175` và admin web tại `http://localhost:5177`. Nhấn `Ctrl+C` để dừng các ứng dụng; `make down` dừng hạ tầng local nhưng giữ dữ liệu.
 
-Backend dùng Maven Wrapper nên không cần cài Maven riêng. Dependency Java sẽ được tải khi chạy `./mvnw` lần đầu.
+Yêu cầu: JDK 21, Node.js 22+, pnpm 10.17.1, Docker Compose và Docker engine đang chạy. Nếu máy chưa có pnpm, chạy `corepack enable` hoặc cài phiên bản được khai báo trong `package.json`. Các hướng dẫn kỹ thuật được tập trung tại [mục lục tài liệu](docs/README.md).
+
+`pnpm install --frozen-lockfile` tại thư mục gốc cài dependency cho cả ba web và liên kết các package nội bộ trong `packages/`. Backend dùng Maven Wrapper nên không cần cài Maven riêng; dependency Java được tải trong lần chạy đầu tiên.
+
+Backend có health, metrics và trace/correlation ID; cấu hình vận hành được nhóm trong [tài liệu operations](docs/operations/devops-mlops.md).
+
+`make dev` khởi động PostgreSQL và Redis; Redis lưu rate-limit counter dùng chung. Dùng `make stack`
+khi cần chạy thêm Kafka cho transactional outbox; dùng `make stack-observability` khi cần cả Kafka,
+Prometheus, Grafana và Jaeger. ClickHouse, MinIO và OpenSearch hiện bị tắt vì chưa có feature runtime
+sử dụng chúng.
 
 ## Cài dependency cho từng web
 
@@ -117,13 +151,20 @@ Không chạy `npm install` riêng bên trong từng thư mục web vì project 
 
 ### 1. Khởi động Docker
 
-Backend local sử dụng Testcontainers để tự khởi tạo PostgreSQL. Chỉ cần bảo đảm Docker Desktop hoặc OrbStack đang chạy; không cần tạo database thủ công.
+Backend local có hai cách dùng PostgreSQL: Docker Compose cho database giữ dữ liệu giữa các lần chạy, hoặc Testcontainers cho phiên chạy tạm thời. Bảo đảm Docker Desktop hoặc OrbStack đang chạy.
 
-File `infrastructure/compose.yaml` hiện là placeholder cho hạ tầng tích hợp sau này. Chưa sử dụng `make dev-infra` ở giai đoạn hiện tại.
+`make dev` tự tạo `.env` và `application-local.yaml` nếu cần. Không commit hai file này. Xem [kiến trúc dữ liệu](docs/architecture/data-event-api.md) để biết thêm chi tiết.
 
 ### 2. Chạy backend
 
-Từ thư mục gốc:
+Với PostgreSQL Compose, từ thư mục gốc:
+
+```bash
+make dev-infra
+make backend
+```
+
+Backend chạy tại <http://localhost:8080>; Flyway tự chạy migration khi khởi động. Nếu muốn dùng PostgreSQL tạm thời từ Testcontainers thay vì Compose:
 
 ```bash
 cd apps/core-service
@@ -131,7 +172,14 @@ cd apps/core-service
   -Dspring-boot.run.main-class=com.ems.teachmate.TestTeachMateApplication
 ```
 
-Backend chạy tại <http://localhost:8080>. Nhấn `Ctrl+C` để dừng backend; PostgreSQL container sẽ được Testcontainers thu hồi.
+Nhấn `Ctrl+C` để dừng backend; PostgreSQL Testcontainer sẽ được thu hồi. Không chạy hai cách cùng lúc trên cùng cổng backend.
+
+Chương trình chuẩn Toán 12 và Sinh 12 được nạp vào **bản nháp** khi bật
+`teachmate.curriculum.taxonomy-seed.enabled: true` trong `application-local.yaml` (file mẫu đã bật;
+file local tạo trước TM-160 cần thêm tay). Seed chạy lại không nhân bản và không ghi đè chỉnh sửa
+của admin. Giáo viên chỉ thấy sau khi admin phát hành ở admin web, mục “Chương trình chuẩn”; xem
+[quyền admin](docs/engineering/role-based-access-control.md#quản-trị-chương-trình-chuẩn-tm-160) và
+[mô hình phiên bản](docs/engineering/curriculum-knowledge-graph.md#taxonomy-nền-tảng-tm-160).
 
 Cũng có thể chạy `TestTeachMateApplication` trực tiếp trong IntelliJ IDEA.
 
@@ -140,6 +188,9 @@ Cũng có thể chạy `TestTeachMateApplication` trực tiếp trong IntelliJ I
 Mở terminal mới tại thư mục gốc.
 
 ```bash
+# ExamTwin Identity: http://localhost:5176
+pnpm dev:auth
+
 # Teacher Web: http://localhost:5173
 pnpm dev:teacher
 
@@ -150,25 +201,20 @@ pnpm dev:student
 pnpm dev:parent
 ```
 
-### 4. Chạy đồng thời cả ba frontend
+Ba portal sẽ tự chuyển người dùng chưa đăng nhập đến ExamTwin Identity. Sau khi xác thực,
+hệ thống chuyển thẳng đến portal duy nhất mà tài khoản có quyền truy cập hoặc hiển thị màn hình
+chọn portal khi tài khoản có nhiều nhóm quyền.
+
+Quyền truy cập được cấp theo membership của từng workspace và được kiểm tra ở cả API lẫn route
+frontend. Xem [ma trận role và quy tắc RBAC](docs/engineering/role-based-access-control.md).
+
+### 4. Chạy đồng thời cả bốn frontend
 
 ```bash
 pnpm --parallel --filter './apps/*-web' dev
 ```
 
-Để chạy toàn bộ hệ thống local, sử dụng hai terminal:
-
-```bash
-# Terminal 1: backend + PostgreSQL Testcontainer
-cd apps/core-service
-./mvnw spring-boot:test-run \
-  -Dspring-boot.run.main-class=com.ems.teachmate.TestTeachMateApplication
-```
-
-```bash
-# Terminal 2: teacher, student và parent web
-pnpm --parallel --filter './apps/*-web' dev
-```
+Để chạy toàn bộ hệ thống local, sử dụng `make dev` tại thư mục gốc.
 
 ## Biến môi trường frontend
 
@@ -176,6 +222,7 @@ Biến mặc định trong `.env.example`:
 
 ```dotenv
 VITE_API_BASE_URL=http://localhost:8080
+VITE_AUTH_WEB_URL=http://localhost:5176
 ```
 
 Khi một web cần cấu hình riêng, tạo file `.env.local` bên trong ứng dụng đó:
@@ -184,6 +231,7 @@ Khi một web cần cấu hình riêng, tạo file `.env.local` bên trong ứng
 apps/teacher-web/.env.local
 apps/student-web/.env.local
 apps/parent-web/.env.local
+apps/auth-web/.env.local
 ```
 
 Chỉ biến bắt đầu bằng `VITE_` mới được Vite đưa vào frontend. Không lưu secret, mật khẩu database hoặc private key trong biến môi trường frontend.
@@ -198,7 +246,7 @@ cd apps/core-service
 # Quay lại thư mục gốc trước khi chạy các lệnh frontend
 cd ../..
 
-# Build, type-check và lint cả ba web
+# Build, type-check và lint cả bốn web
 pnpm build:web
 pnpm typecheck:web
 pnpm lint:web
@@ -296,7 +344,7 @@ make format
 make check
 ```
 
-`make backend` dành cho lúc backend đã có datasource local được cấu hình trong `application-local.yaml`. Hiện tại, dùng `spring-boot:test-run` như hướng dẫn phía trên để PostgreSQL được khởi tạo tự động.
+`make backend` chạy với profile `local` và kết nối PostgreSQL trên `localhost:5432`; `make down` dừng Compose nhưng giữ volume dữ liệu.
 
 ## CI/CD
 
@@ -307,10 +355,12 @@ GitHub Actions được chia thành hai workflow:
 
 CI kiểm tra:
 
-- Prettier cho frontend, workspace config và API/event contracts.
-- ESLint, TypeScript type-check và production build cho cả ba web.
+- Compose config cho stack mặc định và tất cả profile; OpenAPI/event contracts và Prettier.
+- ESLint, TypeScript type-check, Vitest và production build cho cả ba web; Vitest cũng kiểm tra các package dùng chung.
 - Spotless/Google Java Format cho backend.
-- Maven test và package với PostgreSQL Testcontainers.
+- Maven `verify` (unit/integration tests và package) với PostgreSQL Testcontainers.
+
+`develop` và `main` yêu cầu ba status checks `Compose contracts`, `Frontend quality` và `Backend quality` thành công trước khi merge; xem [tài liệu quality](docs/README.md#quality).
 
 Format code trước khi commit:
 
@@ -319,29 +369,31 @@ pnpm format
 cd apps/core-service && ./mvnw spotless:apply
 ```
 
-Chạy gần tương đương CI ở local:
+Chạy các quality gates tương đương CI ở local (cần Docker cho Testcontainers):
 
 ```bash
 make check
 ```
 
-Sau khi CI trên `main` thành công, CD build và publish các image sau lên GitHub Container Registry:
+Sau khi CI trên `main` thành công, CD build và publish sáu image lên GitHub Container Registry, rồi deploy lên VPS demo:
 
 ```text
-ghcr.io/<github-owner>/teachmate-core-service:latest
-ghcr.io/<github-owner>/teachmate-teacher-web:latest
-ghcr.io/<github-owner>/teachmate-student-web:latest
-ghcr.io/<github-owner>/teachmate-parent-web:latest
+ghcr.io/<github-owner>/teachmate-{core-service,auth-web,teacher-web,student-web,parent-web,admin-web}:sha-<commit-sha>
 ```
 
-Mỗi image cũng có tag bất biến dạng `sha-<commit-sha>` để rollback. Workflow hiện thực hiện Continuous Delivery tới registry; bước deploy lên VPS/Kubernetes sẽ được bổ sung khi có thông tin môi trường đích và secrets tương ứng.
+Tag `sha-<commit-sha>` là bất biến và được dùng để deploy và rollback; tag `latest` chỉ để tham khảo. Bước deploy chạy khi GitHub variable `DEPLOY_ENABLED=true`, gồm backup database, `docker compose up --wait`, smoke test HTTPS và tự rollback khi không có migration mới. Cấu hình VPS, biến môi trường và quy trình vận hành nằm trong [docs/operations/deployment.md](docs/operations/deployment.md).
 
 ## Tài liệu liên quan
 
 - Hướng dẫn đóng góp, coding và Jira: `CONTRIBUTING.md`
-- Kiến trúc: `docs/03_ARCHITECTURE.md`
-- SRS: `docs/02_SRS.md`
+- Mục lục tài liệu: `docs/README.md`
+- Kiến trúc: `docs/architecture/system-architecture.md`
+- SRS: `docs/product/software-requirements.md`
 - Danh mục chức năng và mức ưu tiên: `docs/product/FEATURE_INVENTORY.md`
 - ADR: `docs/adr/`
 - OpenAPI: `contracts/openapi/`
+- REST API và error model: `contracts/openapi/openapi-skeleton.yaml`
+- Dữ liệu, event và API: `docs/architecture/data-event-api.md`
 - Event contracts: `contracts/asyncapi/` và `contracts/schemas/events/`
+- Contract test suite: `docs/quality/contract-test-suite.md`
+- Quy tắc event envelope và schema: `contracts/asyncapi/domain-events.yaml`

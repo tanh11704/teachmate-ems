@@ -1,0 +1,167 @@
+version: 5
+definitions:
+  id: &id { type: string, minLength: 1 }
+  text: &text { type: string }
+  number: &number { type: number }
+  integer: &integer { type: integer }
+  object: &object { type: object }
+  array: &array { type: array }
+schemas:
+  classroom.created:
+    required: [classroomId, createdBy, name]
+    properties: { classroomId: *id, createdBy: *id, name: *text }
+  assessment.published:
+    required: [assessmentId, target, policy, version]
+    properties: { assessmentId: *id, target: *object, policy: *object, version: *integer }
+  attempt.started:
+    required: [attemptId, studentId, assessmentId, startedAt]
+    properties:
+      {
+        attemptId: *id,
+        studentId: *id,
+        assessmentId: *id,
+        startedAt: { type: string, format: date-time },
+      }
+  question.opened:
+    required: [attemptId, questionId, index, timestamp]
+    properties:
+      {
+        attemptId: *id,
+        questionId: *id,
+        index: *integer,
+        timestamp: { type: string, format: date-time },
+      }
+  answer.selected:
+    required: [attemptId, questionId, value, elapsed]
+    properties: { attemptId: *id, questionId: *id, value: {}, elapsed: *number }
+  answer.changed:
+    required: [from, to, elapsed, remainingTime]
+    properties: { from: {}, to: {}, elapsed: *number, remainingTime: *number }
+  question.flagged:
+    required: [questionId, elapsed]
+    properties: { questionId: *id, elapsed: *number }
+  question.revisited:
+    required: [questionId, revisitCount]
+    properties: { questionId: *id, revisitCount: *integer }
+  question.skipped:
+    required: [questionId, elapsed]
+    properties: { questionId: *id, elapsed: *number }
+  attempt.autosaved:
+    required: [attemptId, answerVersion]
+    properties: { attemptId: *id, answerVersion: *integer }
+  attempt.submitted:
+    required: [attemptId, idempotencyKey, submittedAt]
+    properties:
+      { attemptId: *id, idempotencyKey: *id, submittedAt: { type: string, format: date-time } }
+  attempt.scored:
+    required: [score, itemResults]
+    properties: { score: *number, itemResults: *array }
+  attempt.question-result-finalized:
+    required:
+      [attemptId, questionId, eventVersion, eligible, isCorrect, score, maxScore, finalizedAt]
+    properties:
+      attemptId: *id
+      questionId: *id
+      eventVersion: { type: integer, minimum: 1 }
+      eligible: { type: boolean }
+      isCorrect: { type: boolean }
+      score: { type: [number, "null"], minimum: 0 }
+      maxScore: { type: [number, "null"], exclusiveMinimum: 0 }
+      finalizedAt: { type: string, format: date-time }
+  student.state.updated:
+    required: [studentId, conceptState, modelVersion]
+    properties: { studentId: *id, conceptState: *object, modelVersion: *id }
+  irt.item.calibrated:
+    required: [questionId, a, b, c, sampleSize]
+    properties: { questionId: *id, a: *number, b: *number, c: *number, sampleSize: *integer }
+  adaptive.assignment.generated:
+    required: [studentId, selectedQuestions, policy]
+    properties: { studentId: *id, selectedQuestions: *array, policy: *object }
+  teacher.recommendation.approved:
+    required: [recommendationId, modifications]
+    properties: { recommendationId: *id, modifications: *object }
+  student.risk.detected:
+    required: [riskType, evidence, confidence]
+    properties: { riskType: *id, evidence: *object, confidence: *number }
+  report.generated:
+    required: [reportId, type, scope]
+    properties: { reportId: *id, type: *id, scope: *object }
+  membership.created:
+    required: [tenantId, userId, role]
+    properties: { tenantId: *id, userId: *id, role: *id }
+  question.approved:
+    required: [questionId, version, reviewerId]
+    properties: { questionId: *id, version: *integer, reviewerId: *id }
+  model.promoted:
+    required: [modelName, version, stage]
+    properties: { modelName: *id, version: *id, stage: *id }
+  integrity.signal.detected:
+    required: [attemptId, signalType, evidence, severity, confidence]
+    properties:
+      { attemptId: *id, signalType: *id, evidence: *object, severity: *number, confidence: *number }
+  integrity.review.completed:
+    required: [attemptId, conclusion, action, reviewerId, reason]
+    properties: { attemptId: *id, conclusion: *id, action: *id, reviewerId: *id, reason: *text }
+  assessment.incident.recorded:
+    required: [attemptId, action, reason, actorId]
+    properties: { attemptId: *id, action: *id, reason: *text, actorId: *id }
+  question.feedback.submitted:
+    required: [attemptId, questionId, category, comment]
+    properties: { attemptId: *id, questionId: *id, category: *id, comment: *text }
+  attempt.regraded:
+    required: [attemptId, oldScore, newScore, reason, actorId]
+    properties:
+      { attemptId: *id, oldScore: *number, newScore: *number, reason: *text, actorId: *id }
+  intervention.created:
+    required: [studentId, insightIds, actions, dueDate]
+    properties:
+      {
+        studentId: *id,
+        insightIds: *array,
+        actions: *array,
+        dueDate: { type: string, format: date },
+      }
+  intervention.outcome.recorded:
+    required: [interventionId, completion, masteryDelta, workload]
+    properties:
+      { interventionId: *id, completion: *number, masteryDelta: *number, workload: *number }
+  question-pack.published:
+    required: [packId, version, price, currency, licenseType]
+    properties: { packId: *id, version: *integer, price: *number, currency: *id, licenseType: *id }
+  marketplace.order.created:
+    required: [orderId, buyerId, packId, priceSnapshot]
+    properties: { orderId: *id, buyerId: *id, packId: *id, priceSnapshot: *object }
+  marketplace.payment.confirmed:
+    required: [orderId, paymentReference, paidAt]
+    properties: { orderId: *id, paymentReference: *id, paidAt: { type: string, format: date-time } }
+  question-pack.license.granted:
+    required: [licenseId, buyerScope, packId, packVersion]
+    properties: { licenseId: *id, buyerScope: *object, packId: *id, packVersion: *integer }
+  marketplace.order.refunded:
+    required: [orderId, refundReference, reason]
+    properties: { orderId: *id, refundReference: *id, reason: *text }
+  teacher.discovery-profile.published:
+    required: [teacherId, profileVersion, publicArea]
+    properties: { teacherId: *id, profileVersion: *integer, publicArea: *object }
+  teacher.contact-request.created:
+    required: [requestId, teacherId, guardianId, status]
+    properties: { requestId: *id, teacherId: *id, guardianId: *id, status: *id }
+
+  classroom.enrollment.created:
+    required: [enrollmentId, classroomId, studentId, status, joinedAt]
+    properties:
+      enrollmentId: *id
+      classroomId: *id
+      studentId: *id
+      status: { type: string, enum: [ACTIVE] }
+      joinedAt: { type: string, format: date-time }
+  classroom.enrollment.status.changed:
+    required: [enrollmentId, classroomId, studentId, previousStatus, status, changedBy, changedAt]
+    properties:
+      enrollmentId: *id
+      classroomId: *id
+      studentId: *id
+      previousStatus: { type: string, enum: [ACTIVE, REMOVED, WITHDRAWN] }
+      status: { type: string, enum: [ACTIVE, REMOVED, WITHDRAWN] }
+      changedBy: *id
+      changedAt: { type: string, format: date-time }

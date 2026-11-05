@@ -1,3 +1,159 @@
 spring:
   application:
     name: TeachMate
+  jackson:
+    time-zone: ${SYSTEM_TIME_ZONE:Asia/Ho_Chi_Minh}
+  datasource:
+    hikari:
+      connection-init-sql: SET TIME ZONE '${SYSTEM_TIME_ZONE:Asia/Ho_Chi_Minh}'
+  task:
+    execution:
+      propagate-context: true
+  sql:
+    init:
+      mode: never
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: platform
+        jdbc:
+          time_zone: ${SYSTEM_TIME_ZONE:Asia/Ho_Chi_Minh}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    default-schema: public
+    create-schemas: false
+    baseline-on-migrate: false
+    validate-on-migrate: true
+    validate-migration-naming: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:19092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      mail.smtp.starttls.required: ${SMTP_STARTTLS_REQUIRED:false}
+    test-connection: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+      timeout: ${REDIS_COMMAND_TIMEOUT:2s}
+  servlet:
+    multipart:
+      max-file-size: ${API_UPLOAD_MAX_SIZE:15MB}
+      max-request-size: ${API_UPLOAD_MAX_REQUEST_SIZE:16MB}
+teachmate:
+  curriculum:
+    taxonomy-seed:
+      enabled: false
+  classroom:
+    roster-import:
+      max-bytes: ${CLASSROOM_ROSTER_IMPORT_MAX_BYTES:1048576}
+      max-rows: ${CLASSROOM_ROSTER_IMPORT_MAX_ROWS:500}
+  time-zone: ${SYSTEM_TIME_ZONE:Asia/Ho_Chi_Minh}
+  api:
+    prefix: /api/v1
+  api-protection:
+    rate-limit:
+      provider: ${API_RATE_LIMIT_PROVIDER:redis}
+      general-capacity: ${API_RATE_LIMIT_GENERAL_CAPACITY:240}
+      auth-capacity: ${API_RATE_LIMIT_AUTH_CAPACITY:30}
+      session-capacity: ${API_RATE_LIMIT_SESSION_CAPACITY:300}
+      window: ${API_RATE_LIMIT_WINDOW:PT1M}
+    upload:
+      max-bytes: ${API_UPLOAD_MAX_BYTES:15728640}
+  media:
+    storage:
+      provider: ${MEDIA_STORAGE_PROVIDER:minio}
+      endpoint: ${MINIO_ENDPOINT:http://localhost:9001}
+      access-key: ${MINIO_ROOT_USER:teachmate-local}
+      secret-key: ${MINIO_ROOT_PASSWORD:}
+      bucket: ${MINIO_MEDIA_BUCKET:teachmate-profile-media}
+  auth:
+    email-verification:
+      ttl: ${AUTH_EMAIL_VERIFICATION_TTL:PT24H}
+      base-url: ${AUTH_EMAIL_VERIFICATION_BASE_URL:http://localhost:5176/verify-email}
+      resend-cooldown: ${AUTH_EMAIL_RESEND_COOLDOWN:PT60S}
+      max-per-day: ${AUTH_EMAIL_MAX_PER_DAY:5}
+    login-url: ${AUTH_LOGIN_URL:http://localhost:5176/login}
+    mail:
+      enabled: ${AUTH_MAIL_ENABLED:${INVITATION_MAIL_ENABLED:false}}
+      from: ${AUTH_MAIL_FROM:${INVITATION_MAIL_FROM:no-reply@examtwin.vn}}
+    refresh-token-ttl: ${AUTH_REFRESH_TOKEN_TTL:P30D}
+    refresh-reuse-grace: ${AUTH_REFRESH_REUSE_GRACE:PT10S}
+    refresh-cookie:
+      name: ${AUTH_REFRESH_COOKIE_NAME:teachmate_refresh}
+      secure: ${AUTH_REFRESH_COOKIE_SECURE:true}
+      same-site: ${AUTH_REFRESH_COOKIE_SAME_SITE:Strict}
+  guardian-links:
+    ttl: ${GUARDIAN_LINK_TTL:P7D}
+    accept-base-url: ${GUARDIAN_LINK_ACCEPT_BASE_URL:http://localhost:5175/guardian-links/accept}
+  invitations:
+    ttl: ${INVITATION_TTL:P7D}
+    accept-base-url: ${INVITATION_ACCEPT_BASE_URL:http://localhost:5176/invitations/accept}
+    mail:
+      enabled: ${INVITATION_MAIL_ENABLED:false}
+      from: ${INVITATION_MAIL_FROM:no-reply@examtwin.vn}
+  events:
+    kafka:
+      enabled: ${KAFKA_PUBLISHER_ENABLED:false}
+      topic: ${KAFKA_DOMAIN_EVENT_TOPIC:teachmate.domain-events.v1}
+      dead-letter-topic: ${KAFKA_DOMAIN_EVENT_DLT:teachmate.domain-events.dlt.v1}
+      batch-size: ${KAFKA_OUTBOX_BATCH_SIZE:50}
+      max-attempts: ${KAFKA_OUTBOX_MAX_ATTEMPTS:10}
+      fixed-delay: ${KAFKA_OUTBOX_FIXED_DELAY:PT2S}
+  question:
+    statistics:
+      min-sample-size: ${QUESTION_STATISTICS_MIN_SAMPLE_SIZE:30}
+      hard-upper-bound: ${QUESTION_STATISTICS_HARD_UPPER_BOUND:0.40}
+      medium-upper-bound: ${QUESTION_STATISTICS_MEDIUM_UPPER_BOUND:0.70}
+      reconciliation-enabled: ${QUESTION_STATISTICS_RECONCILIATION_ENABLED:false}
+      reconciliation-cron: ${QUESTION_STATISTICS_RECONCILIATION_CRON:0 15 3 * * *}
+      consumer-group: ${QUESTION_STATISTICS_CONSUMER_GROUP:question-statistics-v1}
+management:
+  health:
+    mail:
+      enabled: ${MAIL_HEALTH_ENABLED:${AUTH_MAIL_ENABLED:${INVITATION_MAIL_ENABLED:false}}}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}
+        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  tracing:
+    propagation:
+      type: W3C
+    sampling:
+      probability: ${TRACING_SAMPLE_PROBABILITY:0.1}
+    export:
+      otlp:
+        enabled: ${OTLP_TRACING_ENABLED:false}
+logging:
+  structured:
+    format:
+      console: ecs
+server:
+  max-http-request-header-size: ${MAX_HTTP_REQUEST_HEADER_SIZE:16KB}

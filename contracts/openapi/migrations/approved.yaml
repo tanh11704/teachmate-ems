@@ -1,0 +1,46 @@
+version: 1
+migrations:
+  - id: first-demo-release
+    fromVersion: 0.1.0
+    toVersion: 0.31.0
+    decision: "First deployment releases the implemented assessment creation API
+      from develop in place of main's unimplemented skeleton POST operation."
+    plan: docs/engineering/assessment-policies.md
+    changes:
+      - Breaking OpenAPI change removed POST /assessments
+    guards:
+      - pointer: /paths/~1assessments/post
+        beforeSha256: 39e2615384e11ac3c5dda342fd7758f7d19f4e45c8f317f3846220134b87f6b1
+        afterSha256: eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c
+      - pointer: /paths/~1assessments~1{assessmentId}/put
+        beforeSha256: eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c
+        afterSha256: 5dc9c4e30d47de3197d0d96255c74d18d5a42def6a2e08dac952a1bb7ba945b3
+  - id: TM-54
+    fromVersion: 0.17.0
+    toVersion: 0.18.0
+    decision: "Human decision for TM-54: approve exactly five compatibility changes
+      for 0.17.0 -> 0.18.0, with regression tests protecting all other changes."
+    plan: docs/engineering/assessment-policies.md
+    changes:
+      - Breaking OpenAPI change removed POST /assessments
+      - Breaking OpenAPI change added required field
+        ConfigureAssessmentPolicyRequest.type
+      - Breaking OpenAPI change added required field Assessment.type
+      - Breaking OpenAPI change added required field Assessment.status
+      - Breaking OpenAPI change added required field Assessment.ownerId
+    guards:
+      - pointer: /paths/~1assessments/post
+        beforeSha256: 69a1e6e2a3321ed7937dff2ac1337be1ac10683fc490a7e52a092968ae9de42a
+        afterSha256: eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c
+      - pointer: /components/schemas/Assessment
+        beforeSha256: 3ffe53f082fac45f8f37aecc0a7046b072d78b3c86b86266e9a15abe99153526
+        afterSha256: 3854d1a25893f3206eb2350e0b5b1c615677a19703e025ff738ab826636e13c0
+      - pointer: /components/schemas/ConfigureAssessmentPolicyRequest
+        beforeSha256: 8b75648d41c1aa90e157002a3ed14570b18884a774ec172a75c6b9ddd076bc98
+        afterSha256: f165716f503e8142c36484c26a73ab9b14e0b5b87fc76c6a9d72fd103fc1fcd0
+      - pointer: /components/schemas/AssessmentType
+        beforeSha256: eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c
+        afterSha256: c532ae7539ef08bd34ee84c49414f727cb4b7dadc9ae4858dfa009949c5ee44d
+      - pointer: /components/schemas/AssessmentStatus
+        beforeSha256: eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c
+        afterSha256: c705cdc411bda86876821d86fa2870ea7d66bf20dfd98fb581e5d42a462f01d4

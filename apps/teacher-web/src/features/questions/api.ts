@@ -1,0 +1,294 @@
+import type { LoginSession } from "@teachmate/auth";
+import { requestApi } from "@teachmate/api-client";
+
+export type CognitiveLevel = "NHAN_BIET" | "THONG_HIEU" | "VAN_DUNG" | "VAN_DUNG_CAO";
+export type EmpiricalDifficulty = "INSUFFICIENT_DATA" | "HARD" | "MEDIUM" | "EASY";
+export type QuestionType = "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "ESSAY";
+export type QuestionLifecycle = "DRAFT" | "READY" | "REVIEW" | "APPROVED" | "ARCHIVED";
+export type QuestionQuality = "INSUFFICIENT_DATA" | "SUFFICIENT_SAMPLE";
+export type QuestionExposure = "UNUSED" | "USED";
+export type QuestionVisibility = "PRIVATE" | "ORGANIZATION" | "PLATFORM" | "LICENSED";
+export type AnswerItem = { itemKey: "A" | "B" | "C" | "D"; content: string; correct: boolean };
+
+export type QuestionStatistics = {
+  sampleSize: number;
+  correctCount: number;
+  correctRate: number | null;
+  difficultyIndex: number | null;
+  difficulty: EmpiricalDifficulty;
+  updatedAt: string | null;
+};
+
+export type Question = {
+  id: string;
+  workspaceId: string;
+  authorId: string;
+  authorEmail: string;
+  content: string;
+  type: QuestionType;
+  answerItems: AnswerItem[];
+  shortAnswer: string | null;
+  shortAnswerMaxLength: number | null;
+  gradingGuide: string | null;
+  subject: string;
+  expectedTimeSeconds: number;
+  cognitiveLevel: CognitiveLevel;
+  lifecycle: QuestionLifecycle;
+  quality: QuestionQuality;
+  exposure: QuestionExposure;
+  visibility: QuestionVisibility;
+  source: string | null;
+  sourceDocument: string | null;
+  sourceVersion: string | null;
+  sourceExam: string | null;
+  importBatch: string | null;
+  sourcePage: number | null;
+  version: number;
+  concepts: string[];
+  statistics: QuestionStatistics;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SaveQuestionInput = Pick<
+  Question,
+  | "content"
+  | "type"
+  | "answerItems"
+  | "shortAnswer"
+  | "shortAnswerMaxLength"
+  | "gradingGuide"
+  | "subject"
+  | "expectedTimeSeconds"
+  | "cognitiveLevel"
+  | "visibility"
+  | "concepts"
+> & {
+  source?: string;
+  sourceDocument?: string;
+  sourceVersion?: string;
+  sourceExam?: string;
+  importBatch?: string;
+  sourcePage?: number | null;
+  expectedVersion?: number;
+};
+
+export type QuestionFilters = {
+  query?: string;
+  subject?: string;
+  concept?: string;
+  difficulty?: EmpiricalDifficulty;
+  cognitiveLevel?: CognitiveLevel;
+  lifecycle?: QuestionLifecycle;
+  quality?: QuestionQuality;
+  exposure?: QuestionExposure;
+  visibility?: QuestionVisibility;
+  page?: number;
+  size?: number;
+};
+
+export type QuestionPage = {
+  items: Question[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+  hasNext: boolean;
+};
+
+export type QuestionImage = {
+  id: string;
+  purpose: "QUESTION_CONTENT";
+  url: string;
+};
+
+export type QuestionAuditEntry = {
+  actorId: string;
+  action: "CREATED" | "UPDATED" | "TRANSITIONED";
+  lifecycle?: QuestionLifecycle | null;
+  fromLifecycle?: QuestionLifecycle | null;
+  toLifecycle?: QuestionLifecycle | null;
+  version: number;
+  visibility: QuestionVisibility;
+  source: string | null;
+  sourceDocument: string | null;
+  sourceVersion: string | null;
+  sourceExam: string | null;
+  importBatch: string | null;
+  sourcePage: number | null;
+  occurredAt: string;
+};
+
+export function getQuestionAudit(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+): Promise<QuestionAuditEntry[]> {
+  return requestApi<QuestionAuditEntry[]>(baseUrl, `/api/v1/questions/${questionId}/audit`, {
+    headers: headers(session, workspaceId),
+  });
+}
+
+export async function searchQuestions(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  filters: QuestionFilters = {},
+): Promise<QuestionPage> {
+  const query = new URLSearchParams();
+  if (filters.query) query.set("q", filters.query);
+  if (filters.subject) query.set("subject", filters.subject);
+  if (filters.concept) query.set("concept", filters.concept);
+  if (filters.difficulty) query.set("difficulty", filters.difficulty);
+  if (filters.cognitiveLevel) query.set("cognitiveLevel", filters.cognitiveLevel);
+  if (filters.lifecycle) query.set("lifecycle", filters.lifecycle);
+  if (filters.quality) query.set("quality", filters.quality);
+  if (filters.exposure) query.set("exposure", filters.exposure);
+  if (filters.visibility) query.set("visibility", filters.visibility);
+  query.set("page", String(filters.page ?? 0));
+  query.set("size", String(filters.size ?? 20));
+  const suffix = query.size ? `?${query.toString()}` : "";
+  return requestApi<QuestionPage>(baseUrl, `/api/v1/questions${suffix}`, {
+    headers: headers(session, workspaceId),
+  });
+}
+
+export function createQuestion(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  input: SaveQuestionInput,
+): Promise<Question> {
+  return requestApi<Question>(baseUrl, "/api/v1/questions", {
+    method: "POST",
+    headers: {
+      ...headers(session, workspaceId),
+      "Content-Type": "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateQuestion(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+  input: SaveQuestionInput,
+): Promise<Question> {
+  return requestApi<Question>(baseUrl, `/api/v1/questions/${questionId}`, {
+    method: "PATCH",
+    headers: { ...headers(session, workspaceId), "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function uploadQuestionImage(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  file: File,
+): Promise<QuestionImage> {
+  const body = new FormData();
+  body.set("file", file);
+  return requestApi<QuestionImage>(baseUrl, "/api/v1/media/question-images", {
+    method: "POST",
+    headers: {
+      ...headers(session, workspaceId),
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+    body,
+  });
+}
+
+export async function loadQuestionImage(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  path: string,
+): Promise<Blob> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    headers: headers(session, workspaceId),
+  });
+  if (!response.ok) throw new Error("Không thể tải hình minh họa câu hỏi.");
+  return response.blob();
+}
+
+function headers(session: LoginSession, workspaceId: string) {
+  return {
+    Authorization: `Bearer ${session.accessToken}`,
+    "X-Tenant-Id": workspaceId,
+  };
+}
+
+export type QuestionRevision = Pick<
+  Question,
+  | "id"
+  | "version"
+  | "content"
+  | "type"
+  | "answerItems"
+  | "shortAnswer"
+  | "shortAnswerMaxLength"
+  | "gradingGuide"
+  | "lifecycle"
+  | "updatedAt"
+>;
+export function getQuestionRevision(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+  version: number,
+): Promise<QuestionRevision> {
+  return requestApi<QuestionRevision>(
+    baseUrl,
+    `/api/v1/questions/${questionId}/versions/${version}`,
+    { headers: headers(session, workspaceId) },
+  );
+}
+
+export function deleteQuestion(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+  expectedVersion: number,
+): Promise<void> {
+  return requestApi<void>(
+    baseUrl,
+    `/api/v1/questions/${questionId}?expectedVersion=${expectedVersion}`,
+    { method: "DELETE", headers: headers(session, workspaceId) },
+  );
+}
+
+export function getQuestion(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+): Promise<Question> {
+  return requestApi<Question>(baseUrl, `/api/v1/questions/${questionId}`, {
+    headers: headers(session, workspaceId),
+  });
+}
+
+export function transitionQuestionLifecycle(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+  input: { targetLifecycle: QuestionLifecycle; expectedVersion: number },
+): Promise<Question> {
+  return requestApi<Question>(baseUrl, `/api/v1/questions/${questionId}/lifecycle-transitions`, {
+    method: "POST",
+    headers: {
+      ...headers(session, workspaceId),
+      "Content-Type": "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+    body: JSON.stringify(input),
+  });
+}

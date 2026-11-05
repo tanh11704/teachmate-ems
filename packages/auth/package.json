@@ -4,9 +4,22 @@
   "private": true,
   "type": "module",
   "peerDependencies": {
+    "framer-motion": ">=13",
     "react": ">=19"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./react": "./src/react.ts",
+    "./form": "./src/AuthForm.tsx"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "dependencies": {
+    "@fortawesome/free-solid-svg-icons": "^7.3.1",
+    "@fortawesome/react-fontawesome": "^3.5.0",
+    "@teachmate/api-client": "workspace:*"
   }
 }

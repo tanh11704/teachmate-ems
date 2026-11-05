@@ -1,0 +1,99 @@
+package com.ems.teachmate.curriculum.infrastructure.persistence.jpa.adapter;
+
+import com.ems.teachmate.curriculum.application.port.out.TaxonomyReleaseStore;
+import com.ems.teachmate.curriculum.domain.model.TaxonomyRelease;
+import com.ems.teachmate.curriculum.domain.model.TaxonomyReleaseNode;
+import com.ems.teachmate.curriculum.infrastructure.persistence.jpa.mapper.TaxonomyReleaseMapper;
+import com.ems.teachmate.curriculum.infrastructure.persistence.jpa.repository.JpaTaxonomyReleaseRepository;
+import java.sql.Timestamp;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+@Repository
+@RequiredArgsConstructor
+class JpaTaxonomyReleaseStore implements TaxonomyReleaseStore {
+  private final JpaTaxonomyReleaseRepository repository;
+  private final TaxonomyReleaseMapper mapper;
+  private final JdbcTemplate jdbc;
+
+  @Override
+  public void lockPublishing() {
+    jdbc.execute("SELECT pg_advisory_xact_lock(hashtextextended('taxonomy-publish', 160))");
+  }
+
+  @Override
+  public void create(TaxonomyRelease release, List<TaxonomyReleaseNode> nodes) {
+    jdbc.update(
+        "INSERT INTO curriculum.taxonomy_releases (id, version, note, published_by, published_at) VALUES (?, ?, ?, ?, ?)",
+        release.id(),
+        release.version(),
+        release.note(),
+        release.publishedBy(),
+        Timestamp.from(release.publishedAt()));
+    jdbc.batchUpdate(
+        "INSERT INTO curriculum.taxonomy_release_nodes (release_id, node_id, node_type, subject_id, parent_id, name, description, grade_level, framework, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        nodes.stream()
+            .map(
+                node ->
+                    new Object[] {
+                      release.id(),
+                      node.nodeId(),
+                      node.nodeType().name(),
+                      node.subjectId(),
+                      node.parentId(),
+                      node.name(),
+                      node.description(),
+                      node.gradeLevel(),
+                      node.framework(),
+                      node.status().name(),
+                      node.sortOrder()
+                    })
+            .toList());
+  }
+
+  @Override
+  public List<TaxonomyRelease> findPage(int page, int size) {
+    return jdbc.query(
+        "SELECT * FROM curriculum.taxonomy_releases ORDER BY version DESC LIMIT ? OFFSET ?",
+        (row, index) ->
+            new TaxonomyRelease(
+                row.getObject("id", UUID.class),
+                row.getInt("version"),
+                row.getString("note"),
+                row.getObject("published_by", UUID.class),
+                row.getTimestamp("published_at").toInstant()),
+        size,
+        (long) page * size);
+  }
+
+  @Override
+  public long count() {
+    return jdbc.queryForObject("SELECT count(*) FROM curriculum.taxonomy_releases", Long.class);
+  }
+
+  @Override
+  public Optional<TaxonomyRelease> findLatest() {
+    return repository.findFirstByOrderByVersionDesc().map(mapper::toDomain);
+  }
+
+  @Override
+  public List<TaxonomyReleaseNode> findNodes(UUID releaseId) {
+    return repository.findNodes(releaseId).stream().map(mapper::toDomain).toList();
+  }
+
+  @Override
+  public List<TaxonomyReleaseNode> findSubjects(UUID releaseId) {
+    return repository.findSubjects(releaseId).stream().map(mapper::toDomain).toList();
+  }
+
+  @Override
+  public List<TaxonomyReleaseNode> findSubjectNodes(UUID releaseId, UUID subjectId) {
+    return repository.findSubjectNodes(releaseId, subjectId).stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
+}
