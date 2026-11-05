@@ -41,7 +41,16 @@ class AssessmentPolicyTests {
       Instant opensAt,
       Instant closesAt) {
     return new AssessmentPolicy(
-        duration, attempts, mode, detail, true, false, opensAt, closesAt, 60);
+        duration,
+        attempts,
+        mode,
+        detail,
+        true,
+        false,
+        opensAt,
+        closesAt,
+        60,
+        com.ems.teachmate.assessment.domain.model.RepetitionPolicy.allowRepeat());
   }
 
   private PolicySnapshot snapshot(AssessmentPolicy policy, int version) {
@@ -117,7 +126,8 @@ class AssessmentPolicyTests {
                     false,
                     OPEN,
                     CLOSE,
-                    0))
+                    0,
+                    com.ems.teachmate.assessment.domain.model.RepetitionPolicy.allowRepeat()))
         .isInstanceOfSatisfying(
             AssessmentPolicyException.class,
             exception -> assertThat(exception.field()).isEqualTo("feedbackDetailLevel"));
@@ -174,7 +184,8 @@ class AssessmentPolicyTests {
                 false,
                 OPEN,
                 CLOSE,
-                0),
+                0,
+                com.ems.teachmate.assessment.domain.model.RepetitionPolicy.allowRepeat()),
             2);
     rejects("RECONNECT_EXPIRED", () -> runtime(OPEN).reconnect(disabled, OPEN, OPEN));
   }
@@ -299,7 +310,8 @@ class AssessmentPolicyTests {
             false,
             OPEN,
             CLOSE,
-            300);
+            300,
+            RepetitionPolicy.allowRepeat());
     PolicySnapshot snapshot = snapshot(policy, 1);
     assertThat(runtime(OPEN).start(snapshot, 0).deadline()).isEqualTo(CLOSE);
     assertThat(runtime(OPEN.plusSeconds(600)).start(snapshot, 1).deadline()).isEqualTo(CLOSE);
@@ -381,6 +393,44 @@ class AssessmentPolicyTests {
     assertThat(closed.hypotheticalDeadlineAt()).isNull();
     assertThat(closed.warnings()).containsExactly(PolicyWarning.WINDOW_ALREADY_CLOSED);
     verifyNoInteractions(store, reader);
+  }
+
+  @Test
+  void repetitionWarningsAreReturnedByBothConfigureAndPreview() {
+    allow();
+    AssessmentPolicy base = policy(FeedbackReleaseMode.AFTER_WINDOW_CLOSE);
+    when(store.findForUpdate(tenant, id)).thenReturn(Optional.empty());
+    when(store.createIfAbsent(eq(tenant), any())).thenReturn(true);
+    for (RepetitionPolicy repetition :
+        List.of(
+            new RepetitionPolicy(RepetitionPolicy.RepetitionMode.UNSEEN_ONLY, null, null, null),
+            new RepetitionPolicy(RepetitionPolicy.RepetitionMode.PREVIOUSLY_INCORRECT, null, 0, 1),
+            new RepetitionPolicy(RepetitionPolicy.RepetitionMode.MIXED, 70, 14, 3))) {
+      AssessmentPolicy configured =
+          new AssessmentPolicy(
+              base.durationSeconds(),
+              base.maxAttempts(),
+              base.feedbackReleaseMode(),
+              base.feedbackDetailLevel(),
+              base.shuffleQuestions(),
+              base.shuffleAnswers(),
+              base.opensAt(),
+              base.closesAt(),
+              base.reconnectGraceSeconds(),
+              repetition);
+      PolicyWarning expected =
+          switch (repetition.mode()) {
+            case UNSEEN_ONLY -> PolicyWarning.UNSEEN_ONLY_MAY_REDUCE_COVERAGE;
+            case PREVIOUSLY_INCORRECT -> PolicyWarning.PREVIOUSLY_INCORRECT_NEEDS_HISTORY;
+            case MIXED -> PolicyWarning.MIXED_RATIO_MAY_REDUCE_COVERAGE;
+            case ALLOW_REPEAT -> throw new AssertionError();
+          };
+      Result result =
+          service().configure(tenant, id, "Đề Toán", AssessmentType.QUIZ, 0, configured);
+      assertThat(result.warnings()).contains(expected);
+      assertThat(result.assessment().policySnapshot().policy().repetition()).isEqualTo(repetition);
+      assertThat(previews(OPEN).preview(tenant, configured).warnings()).contains(expected);
+    }
   }
 
   @Test

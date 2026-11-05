@@ -15,7 +15,8 @@ public record AssessmentPolicy(
     boolean shuffleAnswers,
     Instant opensAt,
     Instant closesAt,
-    int reconnectGraceSeconds) {
+    int reconnectGraceSeconds,
+    RepetitionPolicy repetition) {
   public enum FeedbackReleaseMode {
     AFTER_WINDOW_CLOSE,
     AFTER_FINAL_SUBMISSION,
@@ -29,6 +30,7 @@ public record AssessmentPolicy(
   }
 
   public AssessmentPolicy {
+    if (repetition == null) invalid("repetition");
     if (durationSeconds < 0 || durationSeconds > 604800) invalid("durationSeconds");
     if (maxAttempts < 1 || maxAttempts > 100) invalid("maxAttempts");
     if (feedbackReleaseMode == null) invalid("feedbackReleaseMode");

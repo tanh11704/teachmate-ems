@@ -18,6 +18,12 @@ const policy: AssessmentPolicy = {
   opensAt: "2026-10-17T01:00:00Z",
   closesAt: "2026-10-17T03:00:00Z",
   reconnectGraceSeconds: 60,
+  repetition: {
+    mode: "MIXED",
+    unseenPercent: 70,
+    minReuseIntervalDays: 0,
+    maxExposuresPerStudent: 3,
+  },
 };
 afterEach(() => vi.unstubAllGlobals());
 describe("assessment policy API", () => {

@@ -7,6 +7,7 @@ import com.ems.teachmate.assessment.application.port.in.PreviewAssessmentPolicy;
 import com.ems.teachmate.assessment.application.query.AssessmentPage;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy;
 import com.ems.teachmate.assessment.domain.model.AssessmentType;
+import com.ems.teachmate.assessment.domain.model.RepetitionPolicy;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyResponses.*;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
@@ -104,5 +105,12 @@ public class AssessmentPolicyController {
       @NotNull Boolean shuffleAnswers,
       @NotNull Instant opensAt,
       @NotNull Instant closesAt,
-      @NotNull @Min(0) @Max(604800) Integer reconnectGraceSeconds) {}
+      @NotNull @Min(0) @Max(604800) Integer reconnectGraceSeconds,
+      @Valid RepetitionRequest repetition) {}
+
+  public record RepetitionRequest(
+      @NotNull RepetitionPolicy.RepetitionMode mode,
+      @Min(1) @Max(99) Integer unseenPercent,
+      @Min(0) @Max(365) Integer minReuseIntervalDays,
+      @Min(1) @Max(100) Integer maxExposuresPerStudent) {}
 }

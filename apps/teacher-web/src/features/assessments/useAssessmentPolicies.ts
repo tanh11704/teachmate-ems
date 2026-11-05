@@ -10,6 +10,7 @@ import {
   type AssessmentPolicy,
   type PolicyPreview,
   type PolicyWarning,
+  type RepetitionMode,
 } from "./api";
 
 import { typeDefaults } from "./policyPresets";
@@ -63,7 +64,20 @@ export function useAssessmentPolicies() {
     event.preventDefault();
     if (!api || !canManage || selected?.status === "PUBLISHED") return;
     const form = new FormData(event.currentTarget);
+    const optionalNumber = (name: string) => {
+      const value = form.get(name);
+      return value === null || value === "" ? null : Number(value);
+    };
+    const mode = String(form.get("repetitionMode") ?? "ALLOW_REPEAT") as RepetitionMode;
     const policy: AssessmentPolicy = {
+      repetition: {
+        mode,
+        unseenPercent: mode === "MIXED" ? optionalNumber("unseenPercent") : null,
+        minReuseIntervalDays:
+          mode === "UNSEEN_ONLY" ? null : optionalNumber("minReuseIntervalDays"),
+        maxExposuresPerStudent:
+          mode === "UNSEEN_ONLY" ? null : optionalNumber("maxExposuresPerStudent"),
+      },
       durationSeconds: unlimitedDuration ? 0 : Number(form.get("durationSeconds")),
       maxAttempts: Number(form.get("maxAttempts")),
       feedbackReleaseMode: String(
@@ -83,6 +97,27 @@ export function useAssessmentPolicies() {
     setNotice("");
     setWarnings([]);
     setPreview(null);
+    const repetition = policy.repetition!;
+    const repetitionErrors: Record<string, string> = {};
+    if (
+      mode === "MIXED" &&
+      (repetition.unseenPercent === null ||
+        !Number.isInteger(repetition.unseenPercent) ||
+        repetition.unseenPercent < 1 ||
+        repetition.unseenPercent > 99)
+    )
+      repetitionErrors.unseenPercent = "Tỷ lệ câu chưa gặp phải từ 1 đến 99%.";
+    for (const [name, value, min, max] of [
+      ["minReuseIntervalDays", repetition.minReuseIntervalDays, 0, 365],
+      ["maxExposuresPerStudent", repetition.maxExposuresPerStudent, 1, 100],
+    ] as const) {
+      if (value !== null && (!Number.isInteger(value) || value < min || value > max))
+        repetitionErrors[name] = `Giá trị phải là số nguyên từ ${min} đến ${max}.`;
+    }
+    if (Object.keys(repetitionErrors).length) {
+      setFieldErrors(repetitionErrors);
+      return;
+    }
     if (policy.closesAt <= policy.opensAt) {
       setFieldErrors({ closesAt: "Giờ kết thúc phải sau giờ bắt đầu." });
       return;

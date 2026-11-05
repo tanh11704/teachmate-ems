@@ -6,6 +6,7 @@ import com.ems.teachmate.assessment.domain.model.AssessmentStatus;
 import com.ems.teachmate.assessment.domain.model.AssessmentType;
 import com.ems.teachmate.assessment.domain.model.PolicyAvailability;
 import com.ems.teachmate.assessment.domain.model.PolicyWarning;
+import com.ems.teachmate.assessment.domain.model.RepetitionPolicy.RepetitionMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -22,7 +23,14 @@ public final class AssessmentPolicyResponses {
       boolean shuffleAnswers,
       Instant opensAt,
       Instant closesAt,
-      int reconnectGraceSeconds) {}
+      int reconnectGraceSeconds,
+      RepetitionResponse repetition) {}
+
+  public record RepetitionResponse(
+      RepetitionMode mode,
+      Integer unseenPercent,
+      Integer minReuseIntervalDays,
+      Integer maxExposuresPerStudent) {}
 
   public record PolicySnapshotResponse(
       UUID assessmentId,
