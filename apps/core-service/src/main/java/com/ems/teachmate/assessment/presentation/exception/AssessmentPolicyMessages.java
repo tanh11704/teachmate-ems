@@ -7,6 +7,20 @@ final class AssessmentPolicyMessages {
   private static final Map<String, String> INVALID_FIELDS =
       Map.ofEntries(
           Map.entry("type", "Vui lòng chọn loại đề."),
+          Map.entry("repetition", "Vui lòng chọn chế độ lặp câu hỏi."),
+          Map.entry("repetition.mode", "Vui lòng chọn chế độ lặp câu hỏi."),
+          Map.entry(
+              "repetition.unseenPercent",
+              "Tỷ lệ câu chưa gặp phải từ 1 đến 99% và chỉ dùng cho chế độ kết hợp."),
+          Map.entry(
+              "repetition.minReuseIntervalDays",
+              "Khoảng cách tối thiểu phải từ 0 đến 365 ngày; không áp dụng cho chế độ chỉ câu chưa gặp."),
+          Map.entry(
+              "repetition.maxExposuresPerStudent",
+              "Giới hạn hiển thị phải từ 1 đến 100 lần; không áp dụng cho chế độ chỉ câu chưa gặp."),
+          Map.entry("requestedCount", "Số câu yêu cầu phải lớn hơn 0."),
+          Map.entry(
+              "candidateQuestionIds", "Danh sách câu hỏi không được trống giá trị hoặc trùng câu."),
           Map.entry("title", "Tên đề phải có từ 1 đến 160 ký tự."),
           Map.entry("expectedVersion", "Phiên bản cấu hình không hợp lệ."),
           Map.entry(
@@ -22,6 +36,11 @@ final class AssessmentPolicyMessages {
           Map.entry("cursor", "Con trỏ phân trang không hợp lệ. Vui lòng tải lại danh sách."));
 
   private AssessmentPolicyMessages() {}
+
+  static String invalidField(String field) {
+    String key = field.startsWith("policy.") ? field.substring(7) : field;
+    return INVALID_FIELDS.getOrDefault(key, "Giá trị không hợp lệ.");
+  }
 
   static String of(AssessmentPolicyException exception) {
     return switch (exception.error()) {

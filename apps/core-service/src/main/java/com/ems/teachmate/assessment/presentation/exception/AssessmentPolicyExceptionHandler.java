@@ -112,7 +112,7 @@ class AssessmentPolicyExceptionHandler {
     detail.setProperty(
         "errors",
         exception.getBindingResult().getFieldErrors().stream()
-            .map(e -> violation(e.getField(), "Giá trị không hợp lệ."))
+            .map(e -> violation(e.getField(), AssessmentPolicyMessages.invalidField(e.getField())))
             .toList());
     return ResponseEntity.unprocessableContent().body(detail);
   }

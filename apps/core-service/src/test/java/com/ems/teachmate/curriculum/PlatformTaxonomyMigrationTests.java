@@ -135,9 +135,11 @@ class PlatformTaxonomyMigrationTests {
           """,
           workspace,
           account);
+      // Scope this upgrade test to taxonomy so later unrelated migrations do not change its count.
       Flyway latest =
           Flyway.configure()
               .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+              .target("202611030001")
               .load();
       assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
       assertThat(latest.validateWithResult().validationSuccessful).isTrue();

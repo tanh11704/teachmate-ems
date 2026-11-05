@@ -109,3 +109,39 @@ Kế hoạch chuyển đổi:
 4. Chạy `pnpm test:contracts --baseline-ref <base-commit>` và `make check`. Gate in rõ `Accepted approved OpenAPI migration TM-54: 5 changes (0.17.0 -> 0.18.0)`; mọi lỗi khác phải được sửa. Thay đổi nội dung ràng buộc, danh sách lỗi hoặc phiên bản cần quyết định mới, không tự cập nhật hash để làm gate xanh.
 
 `scripts/openapi-compatibility.test.mjs` dùng fixture lịch sử cố định cho cả hai phiên bản, kiểm tra migration hợp lệ và từ chối thiếu/sai approval, sai phiên bản, định nghĩa bị đổi, xóa operation/response/schema/property hay thêm field bắt buộc ngoài phạm vi. Fixture không phụ thuộc HEAD hoặc contract hiện hành sau khi các issue tiếp theo tăng phiên bản.
+
+## Chính sách lặp câu hỏi (TM-140)
+
+Cấu hình lặp được mở rộng trong snapshot TM-57, API cấu hình/xem trước và form **Lặp lại câu hỏi** trên teacher-web. Selector và persistence có application port nội bộ; chưa có luồng sinh đề TM-56 hoặc attempt nộp/chấm TM-66/TM-67 gọi các port này trong production. Phạm vi nghiệm thu TM-140 đã được người dùng duyệt gồm cấu hình policy, domain selector, port nội bộ, persistence và UI form; AC2/AC3 được nghiệm thu bằng test domain/port/API/migration, không chờ TM-56.
+
+Các quyết định trực tiếp của người dùng khi tiếp tục TM-140 thay thế các giả định tương ứng trong kế hoạch ban đầu:
+
+- `UNSEEN_ONLY`: chỉ chọn câu học sinh chưa gặp; báo số câu thiếu, không dùng câu đã gặp để bù.
+- `PREVIOUSLY_INCORRECT`: chỉ chọn câu có kết quả chấm gần nhất là sai; không có lịch sử hoặc chưa chấm thì không đủ điều kiện, không fallback sang câu chưa gặp. Khi tổng hợp, kết quả gần nhất được xác định theo `outcome_recorded_at`, sau đó `exposed_at` và `attempt_id` để thứ tự ổn định khi trùng thời điểm.
+- `ALLOW_REPEAT`: cho phép lặp, vẫn phải thỏa khoảng cách và giới hạn exposure nếu cấu hình.
+- `MIXED`: kết hợp câu chưa gặp với câu có kết quả chấm gần nhất là sai. Tỷ lệ chưa gặp phải từ 1–99%; mục tiêu là `(requestedCount * unseenPercent + 50) / 100` với phép chia nguyên. Chọn theo quota trước, sau đó được bù từ nhóm hợp lệ còn lại theo thứ tự ứng viên. Không bỏ qua khoảng cách/giới hạn để bù. `ratioAdjusted=true` khi có bù; TM-56 phải thông báo cho giáo viên tỷ lệ đã đổi, sử dụng mục tiêu và các item đã chọn để hiển thị tỷ lệ thực tế. Vẫn báo thiếu hụt nếu tổng hai nhóm hợp lệ không đủ.
+
+`unseenPercent` chỉ có giá trị trong MIXED. `minReuseIntervalDays` là số nguyên 0–365 hoặc null; null không đặt khoảng cách tối thiểu, 0 cho phép dùng lại ngay nếu các điều kiện khác cho phép. So sánh theo chu kỳ 24 giờ với UTC instant: đúng bằng thời điểm exposure gần nhất cộng số ngày là đủ điều kiện. `maxExposuresPerStudent` là số nguyên 1–100 hoặc null để không đặt trần riêng. UNSEEN_ONLY yêu cầu cả khoảng cách và giới hạn là null. Null không bỏ qua chế độ lặp hoặc kiểm tra quyền.
+
+Snapshot cũ và request bỏ qua `repetition` mặc định `ALLOW_REPEAT` với các trường còn lại null, giữ hành vi trước TM-140. Trường repetition vẫn optional trong OpenAPI để tương thích ngược; response luôn có repetition. Thay đổi repetition tạo phiên bản mới theo cơ chế revise hiện có; retry cùng payload và expectedVersion cũ giữ nguyên phiên bản. Snapshot cũ không đổi.
+
+### Lịch sử và quyết định chọn
+
+Exposure chỉ tính khi nộp attempt; không tính lúc bắt đầu, hiển thị câu hoặc teacher preview. Lịch sử được đếm theo `(workspace, student, canonical question identity)` qua các lớp và bài đánh giá trong workspace, giữ lại khi học sinh đổi lớp; không tổng hợp xuyên tenant. Cờ USED/UNUSED trong questionbank là thống kê toàn ngân hàng, không thay thế lịch sử này. Adapter assessment không truy cập bảng questionbank; caller phải cung cấp ID câu chuẩn từ public port của context đó.
+
+`RepetitionPolicy.select` thuần domain, nhận thứ tự ứng viên từ caller và trả kết quả ổn định theo thứ tự đó. Từ chối requestedCount nhỏ hơn 1 và ứng viên null/trùng; kho rỗng hợp lệ và báo thiếu toàn bộ. `RepetitionSelection` trả các item/reason, số loại trừ theo lý do, shortfall, targetUnseenCount và ratioAdjusted. Những câu hợp lệ không được chọn do đã đủ quota không bị tính là bị loại bởi policy.
+
+Migration mới `V202611050001` bổ sung repetition cho snapshot bất biến, bảng exposure, quyết định và item quyết định. Quyết định lưu student/workspace, assessment, policyVersion, thời điểm, thứ tự/reason từng câu, số loại trừ, shortfall và thông tin điều chỉnh tỷ lệ. Quyết định và item cấm UPDATE/DELETE. Không có idempotency key cho quyết định; caller sinh đề phải sở hữu idempotency nếu retry cần dùng lại cùng quyết định.
+
+### Trách nhiệm tích hợp chuyển sang các story tiếp theo
+
+- `QuestionRepetitionSelection.select` là port nội bộ, không có HTTP endpoint mới. TM-56/TM-61 phải kiểm tra assignment, enrollment và quyền của học sinh trước khi gọi; version và ID câu phải lấy từ dữ liệu server, không tin client. Port tải snapshot bằng workspace/assessment/version; không tìm thấy trả ASSESSMENT_NOT_FOUND trước khi đọc lịch sử.
+- TM-66 gọi `QuestionExposureHistory.recordExposure` cho từng câu chuẩn trong bài nộp được chấp nhận, cùng transaction nộp bài, với thời điểm nộp do server ghi nhận. Retry cùng workspace/attempt/question không tăng số đếm. TM-61 không ghi exposure khi bắt đầu bài.
+- TM-67 gọi `recordOutcome` sau khi có exposure và kết quả chấm; cập nhật chỉ khi timestamp mới hơn. Cùng timestamp hoặc sự kiện cũ không ghi đè. Caller phải kiểm tra quyền và ownership của attempt; adapter chỉ truy vấn trong workspace được cung cấp.
+- TM-56 phải hiển thị thiếu hụt và thông báo tỷ lệ MIXED đã đổi cho giáo viên. Cảnh báo coverage ở form lưu/xem trước không thay thế thông báo trên kết quả sinh đề. Tích hợp này thuộc TM-56 và không chặn nghiệm thu TM-140 theo phạm vi đã được duyệt.
+
+D11 trong decision register chưa được sửa trạng thái ở thay đổi này. Hành vi bù MIXED và thông báo cho giáo viên đã được người dùng duyệt trực tiếp; không cần xin xác nhận lại.
+
+Kiểm thử bổ sung: RepetitionPolicyTests, QuestionRepetitionServiceTests, QuestionRepetitionApiTests và QuestionRepetitionMigrationTests kiểm tra lựa chọn, biên thời gian/giới hạn, bù MIXED, tenant/student isolation, audit, retry exposure, thứ tự outcome, migration snapshot cũ và immutability. Vitest kiểm tra điều kiện bật/tắt field, payload/null/0, lỗi lồng nhau, warning, preview và reviewer chỉ đọc.
+
+Kiểm tra UI thủ công: mở `/assessments` bằng tài khoản ASSESSMENT_MANAGE; chọn lần lượt bốn chế độ, kiểm tra các field, lưu MIXED 70%/14 ngày/3 lần và đọc lại; preview để xem cảnh báo coverage. Dùng ASSESSMENT_REVIEW để kiểm tra form chỉ đọc. Chụp phần form và preview trên desktop/mobile; thông báo thiếu hụt/thay đổi tỷ lệ thực tế cần kiểm tra sau khi tích hợp TM-56.

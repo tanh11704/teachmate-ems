@@ -5,7 +5,15 @@ import type { LoginSession } from "@teachmate/auth";
 export type AssessmentType = "QUIZ" | "HOMEWORK" | "DIAGNOSTIC" | "MOCK" | "DRILL";
 export type AssessmentStatus = "DRAFT" | "PUBLISHED";
 
+export type RepetitionMode = "UNSEEN_ONLY" | "PREVIOUSLY_INCORRECT" | "ALLOW_REPEAT" | "MIXED";
+export type RepetitionPolicy = {
+  mode: RepetitionMode;
+  unseenPercent: number | null;
+  minReuseIntervalDays: number | null;
+  maxExposuresPerStudent: number | null;
+};
 export type AssessmentPolicy = {
+  repetition?: RepetitionPolicy;
   durationSeconds: number;
   maxAttempts: number;
   feedbackReleaseMode: "AFTER_WINDOW_CLOSE" | "AFTER_FINAL_SUBMISSION" | "MANUAL_RELEASE";
@@ -33,7 +41,12 @@ export type Assessment = {
   };
 };
 export type PolicyWarning =
-  "WINDOW_ALREADY_CLOSED" | "DURATION_EXCEEDS_WINDOW" | "EARLY_FEEDBACK_WITH_RETAKES";
+  | "WINDOW_ALREADY_CLOSED"
+  | "DURATION_EXCEEDS_WINDOW"
+  | "EARLY_FEEDBACK_WITH_RETAKES"
+  | "UNSEEN_ONLY_MAY_REDUCE_COVERAGE"
+  | "PREVIOUSLY_INCORRECT_NEEDS_HISTORY"
+  | "MIXED_RATIO_MAY_REDUCE_COVERAGE";
 export type AssessmentPage = { items: Assessment[]; nextCursor: string | null; hasMore: boolean };
 export type ConfiguredAssessment = Assessment & { warnings: PolicyWarning[] };
 export type PolicyPreview = {

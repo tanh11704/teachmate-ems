@@ -1,6 +1,7 @@
 package com.ems.teachmate.assessment.infrastructure.persistence.jpa.entity;
 
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy;
+import com.ems.teachmate.assessment.domain.model.RepetitionPolicy.RepetitionMode;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
@@ -14,6 +15,19 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class PolicySnapshotEntity {
+  @Enumerated(EnumType.STRING)
+  @Column(name = "repetition_mode", nullable = false)
+  private RepetitionMode repetitionMode;
+
+  @Column(name = "repetition_unseen_percent")
+  private Integer repetitionUnseenPercent;
+
+  @Column(name = "min_reuse_interval_days")
+  private Integer minReuseIntervalDays;
+
+  @Column(name = "max_exposures_per_student")
+  private Integer maxExposuresPerStudent;
+
   @Id private UUID id;
 
   @Column(name = "assessment_id", nullable = false)

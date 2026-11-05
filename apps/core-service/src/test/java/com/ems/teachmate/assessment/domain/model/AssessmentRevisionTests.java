@@ -24,7 +24,38 @@ class AssessmentRevisionTests {
           false,
           now,
           now.plusSeconds(7200),
-          0);
+          0,
+          com.ems.teachmate.assessment.domain.model.RepetitionPolicy.allowRepeat());
+
+  @Test
+  void repetitionRevisionAndRetryKeepOldSnapshotImmutable() {
+    Assessment original =
+        Assessment.draft(id, workspace, "Đề Toán", AssessmentType.QUIZ, policy, teacher, now);
+    RepetitionPolicy unseen =
+        new RepetitionPolicy(RepetitionPolicy.RepetitionMode.UNSEEN_ONLY, null, null, null);
+    AssessmentPolicy changed =
+        new AssessmentPolicy(
+            policy.durationSeconds(),
+            policy.maxAttempts(),
+            policy.feedbackReleaseMode(),
+            policy.feedbackDetailLevel(),
+            policy.shuffleQuestions(),
+            policy.shuffleAnswers(),
+            policy.opensAt(),
+            policy.closesAt(),
+            policy.reconnectGraceSeconds(),
+            unseen);
+    Assessment revised =
+        original.revise("Đề Toán", AssessmentType.QUIZ, 1, changed, teacher, now).assessment();
+    assertThat(revised.policySnapshot().version()).isEqualTo(2);
+    assertThat(revised.revise("Đề Toán", AssessmentType.QUIZ, 1, changed, teacher, now).changed())
+        .isFalse();
+    assertThat(original.policySnapshot().policy().repetition())
+        .isEqualTo(RepetitionPolicy.allowRepeat());
+    assertThat(revised.policySnapshot().policy().repetition()).isEqualTo(unseen);
+    assertThat(PolicyWarning.evaluate(changed, now))
+        .contains(PolicyWarning.UNSEEN_ONLY_MAY_REDUCE_COVERAGE);
+  }
 
   @Test
   void draftNormalizesTitleAndOwnsItsInitialSnapshot() {

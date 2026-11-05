@@ -1,11 +1,14 @@
 import { AssessmentComposer } from "./AssessmentComposer";
 import { toVietnamTime, type AssessmentType, type PolicyWarning } from "./api";
+import { useState } from "react";
+import { type RepetitionPolicy, type RepetitionMode } from "./api";
 import {
   availabilityLabels,
   detailLevelLabels,
   releaseModeLabels,
   warningLabels,
   typeLabels,
+  repetitionModeLabels,
 } from "./policyLabels";
 import { typeDefaults } from "./policyPresets";
 import { useAssessmentPolicies } from "./useAssessmentPolicies";
@@ -287,6 +290,12 @@ export function AssessmentPolicies() {
               </label>
             </div>
           </fieldset>
+          <RepetitionFields
+            key={`${selected?.id ?? "new"}-${selected?.policySnapshot.version ?? 0}`}
+            policy={selected?.policySnapshot.policy.repetition}
+            disabled={busy || !canManage || published}
+            fieldErrors={fieldErrors}
+          />
           {canManage && !published && (
             <div className="assessment-actions">
               <button className={buttonClass} disabled={busy} type="submit" value="preview">
@@ -343,6 +352,15 @@ export function AssessmentPolicies() {
             Xáo trộn câu: {preview.policy.shuffleQuestions ? "Có" : "Không"} · Xáo trộn đáp án:{" "}
             {preview.policy.shuffleAnswers ? "Có" : "Không"}.
           </p>
+          <p>
+            Lặp lại câu hỏi:{" "}
+            {repetitionModeLabels[preview.policy.repetition?.mode ?? "ALLOW_REPEAT"]}
+            {preview.policy.repetition?.mode === "MIXED" &&
+              ` · ${preview.policy.repetition.unseenPercent}% câu chưa gặp`}
+            {` · Khoảng cách: ${preview.policy.repetition?.minReuseIntervalDays ?? "Không giới hạn"}`}
+            {preview.policy.repetition?.minReuseIntervalDays != null && " ngày"}
+            {` · Giới hạn mỗi học sinh: ${preview.policy.repetition?.maxExposuresPerStudent ?? "Không giới hạn"}`}
+          </p>
           <WarningList warnings={preview.warnings} />
           <p className="text-muted">Xem trước không tạo bài làm hoặc gia hạn thời gian.</p>
         </div>
@@ -367,4 +385,92 @@ function displayTime(value: string) {
     timeStyle: "medium",
     timeZone: "Asia/Ho_Chi_Minh",
   }).format(new Date(value));
+}
+
+function RepetitionFields({
+  policy,
+  disabled,
+  fieldErrors,
+}: {
+  policy?: RepetitionPolicy;
+  disabled: boolean;
+  fieldErrors: Record<string, string>;
+}) {
+  const [mode, setMode] = useState<RepetitionMode>(policy?.mode ?? "ALLOW_REPEAT");
+  return (
+    <fieldset disabled={disabled} className="assessment-fields">
+      <legend>Lặp lại câu hỏi</legend>
+      <div className="assessment-grid">
+        <label className="sm:col-span-2">
+          Chế độ lặp câu hỏi
+          <select
+            name="repetitionMode"
+            className={inputClass}
+            value={mode}
+            onChange={(event) => setMode(event.target.value as RepetitionMode)}
+          >
+            {Object.entries(repetitionModeLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          {(fieldErrors.mode || fieldErrors.repetition) && (
+            <span role="alert">{fieldErrors.mode || fieldErrors.repetition}</span>
+          )}
+        </label>
+        {(
+          [
+            [
+              "unseenPercent",
+              "Tỷ lệ câu chưa gặp (%)",
+              policy?.unseenPercent,
+              1,
+              99,
+              mode !== "MIXED",
+            ],
+            [
+              "minReuseIntervalDays",
+              "Khoảng cách tối thiểu (ngày)",
+              policy?.minReuseIntervalDays,
+              0,
+              365,
+              mode === "UNSEEN_ONLY",
+            ],
+            [
+              "maxExposuresPerStudent",
+              "Giới hạn hiển thị mỗi học sinh",
+              policy?.maxExposuresPerStudent,
+              1,
+              100,
+              mode === "UNSEEN_ONLY",
+            ],
+          ] as const
+        ).map(([name, label, value, min, max, inputDisabled]) => (
+          <label key={name}>
+            {label}
+            <input
+              className={inputClass}
+              name={name}
+              type="number"
+              min={min}
+              max={max}
+              step={1}
+              disabled={inputDisabled}
+              required={name === "unseenPercent" && mode === "MIXED"}
+              defaultValue={value ?? ""}
+              aria-describedby="repetition-help"
+            />
+            {fieldErrors[name] && <span role="alert">{fieldErrors[name]}</span>}
+          </label>
+        ))}
+        <p id="repetition-help" className="text-muted sm:col-span-2">
+          Khoảng cách và giới hạn để trống là không giới hạn; 0 ngày cho phép dùng lại ngay nếu đủ
+          điều kiện. Lịch sử tính khi nộp bài, theo từng học sinh trong không gian này, qua các lớp
+          và bài đánh giá. Chế độ kết hợp dùng câu chưa gặp và câu có kết quả chấm gần nhất là sai;
+          bù giữa hai nhóm phải báo đổi tỷ lệ.
+        </p>
+      </div>
+    </fieldset>
+  );
 }

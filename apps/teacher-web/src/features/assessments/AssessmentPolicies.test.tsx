@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
 import type { Assessment } from "./api";
 import { AssessmentPolicies } from "./AssessmentPolicies";
@@ -200,11 +201,14 @@ async function changeType(type: string) {
 function input(name: string) {
   return container.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
 }
-async function submitForm() {
+async function submitForm(action = "save") {
   await act(async () => {
+    const button = container.querySelector<HTMLButtonElement>(`button[value="${action}"]`)!;
     container
       .querySelector("form")!
-      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      .dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: button }),
+      );
   });
 }
 
@@ -359,5 +363,132 @@ describe("assessment types and draft lifecycle", () => {
     await submitForm();
     expect(container.textContent).toContain("Giờ kết thúc phải sau giờ bắt đầu.");
     expect(mocks.configure).not.toHaveBeenCalled();
+  });
+});
+
+async function changeMode(mode: string) {
+  await act(async () => {
+    const select = container.querySelector<HTMLSelectElement>('[name="repetitionMode"]')!;
+    select.value = mode;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+describe("question repetition configuration", () => {
+  beforeEach(() => {
+    mocks.session = sessionWith(["ASSESSMENT_MANAGE"]);
+  });
+  it("labels the mode and enables only inputs applicable to that mode", async () => {
+    await render();
+    await selectSavedPolicy();
+    const mode = container.querySelector<HTMLSelectElement>('[name="repetitionMode"]')!;
+    expect(mode.closest("label")!.textContent).toContain("Chế độ lặp câu hỏi");
+    expect(mode.value).toBe("ALLOW_REPEAT");
+    const percent = container.querySelector<HTMLInputElement>('[name="unseenPercent"]')!;
+    const days = container.querySelector<HTMLInputElement>('[name="minReuseIntervalDays"]')!;
+    const limit = container.querySelector<HTMLInputElement>('[name="maxExposuresPerStudent"]')!;
+    expect(percent.disabled).toBe(true);
+    await changeMode("MIXED");
+    expect(percent.disabled).toBe(false);
+    expect(percent.required).toBe(true);
+    await changeMode("UNSEEN_ONLY");
+    expect(percent.disabled).toBe(true);
+    expect(days.disabled).toBe(true);
+    expect(limit.disabled).toBe(true);
+    await changeMode("PREVIOUSLY_INCORRECT");
+    expect(days.disabled).toBe(false);
+    expect(limit.disabled).toBe(false);
+  });
+  it("sends null for empty or disabled inputs and preserves zero days", async () => {
+    mocks.configure.mockResolvedValue({ ...assessment, warnings: [] });
+    await render();
+    await selectSavedPolicy();
+    await submitForm();
+    expect(mocks.configure.mock.calls[0][4].repetition).toEqual({
+      mode: "ALLOW_REPEAT",
+      unseenPercent: null,
+      minReuseIntervalDays: null,
+      maxExposuresPerStudent: null,
+    });
+    container.querySelector<HTMLInputElement>('[name="minReuseIntervalDays"]')!.value = "0";
+    await submitForm();
+    expect(mocks.configure.mock.calls[1][4].repetition.minReuseIntervalDays).toBe(0);
+    await changeMode("UNSEEN_ONLY");
+    await submitForm();
+    expect(mocks.configure.mock.calls[2][4].repetition).toEqual({
+      mode: "UNSEEN_ONLY",
+      unseenPercent: null,
+      minReuseIntervalDays: null,
+      maxExposuresPerStudent: null,
+    });
+  });
+  it("validates mixed percentage before submitting and sends a valid ratio", async () => {
+    await render();
+    await selectSavedPolicy();
+    await changeMode("MIXED");
+    await submitForm();
+    expect(mocks.configure).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Tỷ lệ câu chưa gặp phải từ 1 đến 99%");
+    container.querySelector<HTMLInputElement>('[name="unseenPercent"]')!.value = "70";
+    mocks.configure.mockResolvedValue({
+      ...assessment,
+      warnings: ["MIXED_RATIO_MAY_REDUCE_COVERAGE"],
+    });
+    await submitForm();
+    expect(mocks.configure.mock.calls[0][4].repetition.unseenPercent).toBe(70);
+    expect(container.textContent).toContain("thông báo tỷ lệ đã đổi cho giáo viên");
+  });
+  it("shows nested backend validation beside the interval input", async () => {
+    mocks.configure.mockRejectedValue(
+      new ApiError(422, {
+        detail: "Cấu hình không hợp lệ",
+        code: "INVALID_ASSESSMENT_POLICY",
+        errors: [
+          {
+            field: "/policy/repetition/minReuseIntervalDays",
+            code: "INVALID_VALUE",
+            message: "Khoảng cách tối thiểu phải từ 0 đến 365 ngày.",
+          },
+        ],
+      }),
+    );
+    await render();
+    await selectSavedPolicy();
+    await submitForm();
+    const label = container.querySelector('[name="minReuseIntervalDays"]')!.closest("label")!;
+    expect(label.querySelector('[role="alert"]')?.textContent).toContain("0 đến 365 ngày");
+  });
+  it("initializes saved repetition and previews summary and coverage warning", async () => {
+    const policy = {
+      ...assessment.policySnapshot.policy,
+      repetition: {
+        mode: "MIXED" as const,
+        unseenPercent: 70,
+        minReuseIntervalDays: 14,
+        maxExposuresPerStudent: 3,
+      },
+    };
+    mocks.list.mockResolvedValue({
+      items: [{ ...assessment, policySnapshot: { ...assessment.policySnapshot, policy } }],
+      nextCursor: null,
+      hasMore: false,
+    });
+    mocks.preview.mockResolvedValue({
+      policy,
+      serverTime: "2026-10-28T01:00:00Z",
+      availabilityStatus: "CLOSED",
+      canStartNow: false,
+      hypotheticalStartAt: null,
+      hypotheticalDeadlineAt: null,
+      latestFullDurationStartAt: null,
+      warnings: ["UNSEEN_ONLY_MAY_REDUCE_COVERAGE"],
+    });
+    await render();
+    await selectSavedPolicy();
+    expect(container.querySelector<HTMLSelectElement>('[name="repetitionMode"]')!.value).toBe(
+      "MIXED",
+    );
+    await submitForm("preview");
+    expect(container.textContent).toContain("70% câu chưa gặp");
+    expect(container.textContent).toContain("không tự dùng câu đã gặp");
   });
 });

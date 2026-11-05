@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.29.0
+  version: 0.30.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -3512,6 +3512,40 @@ components:
         concepts:
           type: array
           items: { type: string }
+    AssessmentRepetitionPolicy:
+      type: object
+      required: [mode]
+      description: >-
+        Per-student, per-workspace history of submitted attempts across classes and assessments,
+        using canonical question identity. Omitted repetition defaults to ALLOW_REPEAT without limits,
+        including legacy snapshots. UNSEEN_ONLY never selects a seen question.
+        PREVIOUSLY_INCORRECT uses the latest graded outcome, with no fallback for students without history.
+        MIXED targets (requestedCount * unseenPercent + 50) / 100 unseen questions (integer division),
+        with the remainder previously incorrect. Eligible items from the other bucket may fill a gap;
+        the selection decision records ratioAdjusted and the teacher must be informed (D11, human decision).
+        Ineligible items are never substituted; remaining shortfall is reported explicitly.
+        Repeat constraints use rolling UTC 24-hour periods from the latest submitted exposure.
+        Null interval or limit means no explicit constraint, not a bypass of other rules.
+        UNSEEN_ONLY requires interval and limit to be null; unseenPercent is required only for MIXED
+        and must be null otherwise. Internal selection is not an HTTP endpoint; TM-56 owns generator integration and teacher-facing results.
+      properties:
+        mode:
+          type: string
+          enum: [UNSEEN_ONLY, PREVIOUSLY_INCORRECT, ALLOW_REPEAT, MIXED]
+        unseenPercent:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 99
+        minReuseIntervalDays:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 365
+          description: Null means no minimum; zero permits immediate reuse subject to other rules.
+        maxExposuresPerStudent:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 100
+          description: Null means no explicit cap; counts persist across class changes within a workspace.
     AssessmentPolicy:
       type: object
       required:
@@ -3525,6 +3559,8 @@ components:
         - closesAt
         - reconnectGraceSeconds
       properties:
+        repetition:
+          $ref: "#/components/schemas/AssessmentRepetitionPolicy"
         durationSeconds:
           description: Zero means no per-attempt time limit; closesAt still bounds the deadline.
           type: integer
@@ -3652,6 +3688,9 @@ components:
         - WINDOW_ALREADY_CLOSED
         - DURATION_EXCEEDS_WINDOW
         - EARLY_FEEDBACK_WITH_RETAKES
+        - UNSEEN_ONLY_MAY_REDUCE_COVERAGE
+        - PREVIOUSLY_INCORRECT_NEEDS_HISTORY
+        - MIXED_RATIO_MAY_REDUCE_COVERAGE
     ConfiguredAssessment:
       allOf:
         - $ref: "#/components/schemas/Assessment"
