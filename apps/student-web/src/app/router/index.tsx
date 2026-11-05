@@ -8,40 +8,11 @@ import {
 } from "@teachmate/auth/react";
 import { useEffect } from "react";
 import { pendingJoinCodeKey } from "../../features/classrooms/invitation";
-import { motion } from "framer-motion";
-import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
+import { StudentHome } from "../../features/onboarding/StudentHome";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { GuardianLinks } from "../../features/guardian-links/GuardianLinks";
 import { StudentClassrooms } from "../../features/classrooms/StudentClassrooms";
 import { StudentLayout } from "../layouts/StudentLayout";
-
-function Dashboard() {
-  return (
-    <motion.section
-      className="border-line bg-paper max-w-3xl rounded-lg border p-8 text-center shadow-[var(--surface-shadow)] md:p-16"
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
-    >
-      <Link className="text-brand mb-5 block font-semibold" to="/classrooms">
-        Tham gia lớp học →
-      </Link>
-      <Link className="action-link text-brand mb-5 block" to="/guardians">
-        Liên kết phụ huynh →
-      </Link>
-      <span className="text-growth font-semibold">Chào buổi sáng</span>
-      <h1 className="my-4 text-4xl font-black leading-none md:text-7xl">
-        Sẵn sàng chinh phục bài học hôm nay?
-      </h1>
-      <p className="text-muted text-lg">Bạn có 2 bài tập đang chờ và một chuỗi học tập 7 ngày.</p>
-      <motion.button
-        className="bg-brand mt-5 cursor-pointer rounded-md px-7 py-4 font-semibold text-white"
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.98 }}
-      >
-        Bắt đầu học
-      </motion.button>
-    </motion.section>
-  );
-}
 
 export function AppRouter() {
   return (
@@ -62,7 +33,7 @@ export function AppRouter() {
           />
           <Route path="/auth/callback" element={<StudentAuthorizationCallback />} />
           <Route element={<ProtectedLayout />}>
-            <Route index element={<Dashboard />} />
+            <Route index element={<StudentHome />} />
             <Route path="guardians" element={<GuardianLinks />} />
             <Route path="classrooms" element={<StudentClassrooms />} />
           </Route>

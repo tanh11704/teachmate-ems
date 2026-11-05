@@ -3,6 +3,8 @@
 Giáo viên mới có thể đi từ đăng ký đến lớp học đầu tiên mà không cần tạo tổ chức, chọn gói dịch vụ
 hoặc cấu hình thanh toán.
 
+Chỉ intent TEACHING mới tạo workspace PERSONAL (TM-171).
+
 ## Luồng nghiệp vụ
 
 1. Người dùng đăng ký với onboarding intent `TEACHING`.

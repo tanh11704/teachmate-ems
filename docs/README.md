@@ -7,6 +7,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Project charter](product/project-charter.md)
 - [Software requirements](product/software-requirements.md)
 - [Feature inventory](product/FEATURE_INVENTORY.md)
+- [TM-185 — Guardian Consent AC3](product/guardian-consent-ac3-follow-up.md) — DEFERRED TO TM-185; TM-171 scope waiver approved, original AC3 not passed.
 - [Business and product model](product/business-and-product.md)
 - [Roadmap and risks](product/roadmap-risks.md)
 - [Demo and thesis defense](product/demo-defense.md)
@@ -22,6 +23,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 
 ## Engineering
 
+- [Student and parent onboarding](engineering/student-parent-onboarding.md) — ACCOUNT contexts, legacy reclassification and guardian-consent design boundaries and rollout blockers (TM-171).
 - [Role-based access control](engineering/role-based-access-control.md)
 - [Refresh token rotation](engineering/refresh-token-rotation.md)
 - [Email verification and safe Google linking](engineering/email-verification.md)

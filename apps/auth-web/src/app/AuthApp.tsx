@@ -118,6 +118,13 @@ function IdentityPage({
                   : value === "STUDENT"
                     ? "Học tập"
                     : "Theo dõi việc học của con"}
+                {value !== "TEACHER" && (
+                  <span className="text-muted mt-1 block text-sm">
+                    {value === "STUDENT"
+                      ? "Sau khi đăng ký, bạn sẽ nhập mã lớp do giáo viên cung cấp"
+                      : "Sau khi đăng ký, bạn sẽ được hướng dẫn liên kết tài khoản của con"}
+                  </span>
+                )}
               </button>
             ))}
           </div>
