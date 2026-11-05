@@ -10,7 +10,13 @@ const baseline = JSON.parse(
 const current = JSON.parse(
   readFileSync(new URL("./fixtures/assessment-contract-0.18.0.json", import.meta.url), "utf8"),
 );
-const policy = YAML.parse(readFileSync("contracts/openapi/migrations/approved.yaml", "utf8"));
+const releasePolicy = YAML.parse(
+  readFileSync("contracts/openapi/migrations/approved.yaml", "utf8"),
+);
+const policy = {
+  ...releasePolicy,
+  migrations: releasePolicy.migrations.filter((migration) => migration.id === "TM-54"),
+};
 const approvedChanges = [
   "Breaking OpenAPI change removed POST /assessments",
   "Breaking OpenAPI change added required field ConfigureAssessmentPolicyRequest.type",
@@ -218,5 +224,42 @@ describe("approved TM-54 OpenAPI migration", () => {
       contractFingerprint({ enum: ["DRAFT", "PUBLISHED"], type: "string" }),
     );
     expect(contractFingerprint(undefined)).not.toBe(contractFingerprint(null));
+  });
+});
+
+describe("first demo release compatibility", () => {
+  const before = {
+    info: { version: "0.1.0" },
+    paths: {
+      "/assessments": {
+        post: { summary: "Create assessment", responses: { 201: { description: "Created" } } },
+      },
+    },
+  };
+  const after = YAML.parse(readFileSync("contracts/openapi/openapi-skeleton.yaml", "utf8"));
+
+  it("accepts only the skeleton creation replacement in the initial release", () => {
+    expect(checkOpenApiCompatibility(before, after, releasePolicy.migrations)).toEqual({
+      failures: [],
+      appliedMigrations: [{ id: "first-demo-release", changes: 1 }],
+    });
+  });
+
+  it("rejects a changed replacement operation", () => {
+    const changed = structuredClone(after);
+    delete changed.paths["/assessments/{assessmentId}"].put;
+    expect(checkOpenApiCompatibility(before, changed, releasePolicy.migrations).failures).toContain(
+      "Breaking OpenAPI change removed POST /assessments",
+    );
+  });
+
+  it("still rejects removal of any other skeleton endpoint", () => {
+    const original = structuredClone(before);
+    original.paths["/auth/login"] = { post: { responses: { 200: { description: "OK" } } } };
+    const changed = structuredClone(after);
+    delete changed.paths["/auth/login"].post;
+    expect(checkOpenApiCompatibility(original, changed, releasePolicy.migrations).failures).toEqual(
+      ["Breaking OpenAPI change removed POST /auth/login"],
+    );
   });
 });
