@@ -64,7 +64,7 @@ function StudentSignInRedirect() {
     }
     window.location.replace(`${authWebUrl}/login`);
   }, []);
-  return <p className="p-8">Đang chuyển đến ExamTwin Identity…</p>;
+  return <p className="p-8">Đang chuyển đến TeachMate Identity…</p>;
 }
 
 function StudentAuthorizationCallback() {

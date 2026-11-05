@@ -67,7 +67,7 @@ export function TeacherLayout() {
             className="font-display text-ink hidden items-center gap-2 rounded-lg text-lg font-semibold no-underline hover:opacity-80 sm:flex md:hidden"
             href="/"
           >
-            <span className="twin-signal" aria-hidden="true" /> ExamTwin
+            <span className="twin-signal" aria-hidden="true" /> TeachMate
             <small className="sr-only">Educator</small>
           </a>
           <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
@@ -153,7 +153,7 @@ function TeacherNavigation({
         className="font-display text-ink flex min-w-0 items-center gap-3 rounded-lg pr-12 text-xl font-semibold no-underline hover:opacity-80 md:pr-0"
         href="/"
       >
-        <span className="twin-signal" aria-hidden="true" /> ExamTwin
+        <span className="twin-signal" aria-hidden="true" /> TeachMate
         <small className="sr-only">Educator</small>
       </a>
       <nav className="mt-10 grid min-h-0 flex-1 content-start gap-2 overflow-y-auto">

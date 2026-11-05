@@ -10,7 +10,7 @@ export function CentralAuthRedirect({
   path?: "login" | "register";
 }) {
   useEffect(() => window.location.replace(`${authUrl}/${path}`), [authUrl, path]);
-  return <p className="p-8">Đang chuyển đến ExamTwin Identity…</p>;
+  return <p className="p-8">Đang chuyển đến TeachMate Identity…</p>;
 }
 
 export function AuthorizationCallback({ redirectTo = "/" }: { redirectTo?: string }) {

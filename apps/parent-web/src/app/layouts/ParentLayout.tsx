@@ -12,7 +12,7 @@ export function ParentLayout() {
           className="font-display text-ink flex items-center gap-3 rounded-lg text-xl font-semibold no-underline hover:opacity-80"
           href="/"
         >
-          <span className="twin-signal" aria-hidden="true" /> ExamTwin{" "}
+          <span className="twin-signal" aria-hidden="true" /> TeachMate{" "}
           <small className="text-muted font-medium">Family</small>
         </a>
         <nav className="flex flex-wrap items-center gap-2">
