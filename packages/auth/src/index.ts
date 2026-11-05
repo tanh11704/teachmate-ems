@@ -16,7 +16,7 @@ export type Permission = string;
 export type Membership = {
   workspaceId: string;
   workspaceName: string;
-  workspaceType: "PERSONAL" | "ORGANIZATION" | "PLATFORM";
+  workspaceType: "PERSONAL" | "ORGANIZATION" | "PLATFORM" | "ACCOUNT";
   roles: Role[];
   portals?: Portal[];
   permissions: Permission[];

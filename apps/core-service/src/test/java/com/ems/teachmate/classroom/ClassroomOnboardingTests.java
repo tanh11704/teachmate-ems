@@ -203,6 +203,23 @@ class ClassroomOnboardingTests {
         session(registerTeacher("join-teacher-" + UUID.randomUUID() + "@example.test"));
     HttpResponse<String> registered = registerStudent();
     Session student = session(registered);
+    assertThat(
+            json.readTree(registered.body())
+                .path("data")
+                .path("user")
+                .path("memberships")
+                .get(0)
+                .path("workspaceType")
+                .asString())
+        .isEqualTo("ACCOUNT");
+    assertThat(
+            post(
+                    "/api/v1/classrooms",
+                    "{\"name\":\"Không được tạo\",\"subject\":\"Toán\"}",
+                    student.token(),
+                    student.tenantId())
+                .statusCode())
+        .isEqualTo(403);
     String studentId =
         json.readTree(registered.body()).path("data").path("user").path("id").asString();
     JsonNode classroom =

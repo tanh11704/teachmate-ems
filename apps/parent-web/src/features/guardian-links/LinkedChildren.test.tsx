@@ -63,6 +63,9 @@ it("shows server errors", async () => {
   vi.mocked(api.listLinkedChildren).mockRejectedValue(new Error("Không thể tải con."));
   mount();
   expect((await screen.findByRole("alert")).textContent).toContain("Không thể tải con.");
+  expect(screen.getByRole("link", { name: "Liên kết con" }).getAttribute("href")).toBe(
+    "/guardian-links/accept",
+  );
 });
 it("denies a session without a parent membership", () => {
   render(<ChildrenList session={{ ...session, user: { ...session.user, memberships: [] } }} />);

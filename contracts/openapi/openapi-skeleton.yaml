@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.30.0
+  version: 0.31.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -4561,7 +4561,11 @@ components:
       properties:
         workspaceId: { type: string, format: uuid }
         workspaceName: { type: string, minLength: 1, maxLength: 160 }
-        workspaceType: { type: string, enum: [PERSONAL, ORGANIZATION, PLATFORM] }
+        workspaceType:
+          type: string
+          enum: [PERSONAL, ORGANIZATION, PLATFORM, ACCOUNT]
+          description: ACCOUNT is the student/parent account-scoped role context; class access uses enrollment (ADR-007).
+
         roles:
           type: array
           minItems: 1

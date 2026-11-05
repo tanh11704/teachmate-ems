@@ -49,6 +49,50 @@ class AuthJourneyTests {
   private final HttpClient client = HttpClient.newHttpClient();
 
   @Test
+  void learningRegistrationCreatesStudentAccountContextNotPersonalWorkspace() throws Exception {
+    assertAccountContext("LEARNING", "Hồ sơ học sinh", "STUDENT", "CLASSROOM_JOIN", 5174);
+  }
+
+  @Test
+  void parentingRegistrationCreatesParentAccountContext() throws Exception {
+    assertAccountContext("PARENTING", "Hồ sơ phụ huynh", "PARENT", "CHILD_PROGRESS_READ", 5175);
+  }
+
+  private void assertAccountContext(
+      String intent, String name, String role, String permission, int portalPort) throws Exception {
+    HttpResponse<String> registration =
+        registerVerified(
+            body(
+                "context-" + UUID.randomUUID() + "@example.test",
+                "long-test-password-123",
+                intent));
+    assertThat(registration.statusCode()).isEqualTo(200);
+    JsonNode data = json.readTree(registration.body()).path("data");
+    JsonNode membership = data.path("user").path("memberships").get(0);
+    assertThat(membership.path("workspaceType").asString()).isEqualTo("ACCOUNT");
+    assertThat(membership.path("workspaceName").asString()).isEqualTo(name);
+    assertThat(membership.path("roles").toString()).isEqualTo("[\"" + role + "\"]");
+    assertThat(membership.path("permissions").toString()).contains(permission);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT type FROM organization.workspaces WHERE id = ?::uuid",
+                String.class,
+                membership.path("workspaceId").asString()))
+        .isEqualTo("ACCOUNT");
+    HttpResponse<String> authorization =
+        postAuthenticated(
+            "authorization-codes",
+            json.writeValueAsString(
+                Map.of(
+                    "portal",
+                    role,
+                    "redirectUri",
+                    "http://localhost:" + portalPort + "/auth/callback")),
+            data.path("accessToken").asString());
+    assertThat(authorization.statusCode()).isEqualTo(200);
+  }
+
+  @Test
   void registrationLoginAndMeUseHashedPasswordAndScopedToken() throws Exception {
     String email = "teacher-" + UUID.randomUUID() + "@example.test";
     String password = "long-test-password-123";
