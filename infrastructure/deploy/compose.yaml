@@ -1,4 +1,4 @@
-# Production stack for the single demo VPS. Copied to /opt/teachmate by CD; see
+# Production stack for the single demo VPS. Copied to ~teachmate/deploy by CD; see
 # docs/operations/deployment.md. Image versions mirror infrastructure/*/compose.yaml.
 name: teachmate
 

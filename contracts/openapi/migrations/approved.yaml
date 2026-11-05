@@ -1,5 +1,20 @@
 version: 1
 migrations:
+  - id: first-demo-release
+    fromVersion: 0.1.0
+    toVersion: 0.31.0
+    decision: "First deployment releases the implemented assessment creation API
+      from develop in place of main's unimplemented skeleton POST operation."
+    plan: docs/engineering/assessment-policies.md
+    changes:
+      - Breaking OpenAPI change removed POST /assessments
+    guards:
+      - pointer: /paths/~1assessments/post
+        beforeSha256: 39e2615384e11ac3c5dda342fd7758f7d19f4e45c8f317f3846220134b87f6b1
+        afterSha256: eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c
+      - pointer: /paths/~1assessments~1{assessmentId}/put
+        beforeSha256: eb045d78d273107348b0300c01d29b7552d622abbc6faf81b3ec55359aa9950c
+        afterSha256: 5dc9c4e30d47de3197d0d96255c74d18d5a42def6a2e08dac952a1bb7ba945b3
   - id: TM-54
     fromVersion: 0.17.0
     toVersion: 0.18.0

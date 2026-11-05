@@ -145,3 +145,9 @@ D11 trong decision register chưa được sửa trạng thái ở thay đổi n
 Kiểm thử bổ sung: RepetitionPolicyTests, QuestionRepetitionServiceTests, QuestionRepetitionApiTests và QuestionRepetitionMigrationTests kiểm tra lựa chọn, biên thời gian/giới hạn, bù MIXED, tenant/student isolation, audit, retry exposure, thứ tự outcome, migration snapshot cũ và immutability. Vitest kiểm tra điều kiện bật/tắt field, payload/null/0, lỗi lồng nhau, warning, preview và reviewer chỉ đọc.
 
 Kiểm tra UI thủ công: mở `/assessments` bằng tài khoản ASSESSMENT_MANAGE; chọn lần lượt bốn chế độ, kiểm tra các field, lưu MIXED 70%/14 ngày/3 lần và đọc lại; preview để xem cảnh báo coverage. Dùng ASSESSMENT_REVIEW để kiểm tra form chỉ đọc. Chụp phần form và preview trên desktop/mobile; thông báo thiếu hụt/thay đổi tỷ lệ thực tế cần kiểm tra sau khi tích hợp TM-56.
+
+## First demo release: skeleton 0.1.0 → 0.31.0
+
+`main` still contains the initial unimplemented `POST /assessments` skeleton. The first demo release replaces this placeholder with the implemented `PUT /assessments/{assessmentId}` creation/update contract described above. Clients create a UUID and send `expectedVersion=0` to create a draft; retries retain that UUID.
+
+The `first-demo-release` compatibility migration permits only removal of that exact skeleton operation for 0.1.0 → 0.31.0. Fingerprints pin both the removed placeholder and the replacement PUT operation. Other removals, required-field additions, and later version transitions retain the normal compatibility checks. The existing TM-54 approval remains restricted to 0.17.0 → 0.18.0.
