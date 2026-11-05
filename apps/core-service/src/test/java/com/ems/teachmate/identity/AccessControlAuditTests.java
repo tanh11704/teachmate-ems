@@ -128,7 +128,7 @@ class AccessControlAuditTests {
     assertThat(event.path("actorAccountId").asString()).isEqualTo(subject(admin).toString());
     assertThat(event.path("targetAccountId").asString()).isEqualTo(account);
     assertThat(event.path("workspaceId").asString()).isEqualTo(workspace);
-    assertThat(event.path("workspaceName").asString()).isEqualTo("Không gian cá nhân");
+    assertThat(event.path("workspaceName").asString()).isEqualTo("Hồ sơ phụ huynh");
     assertThat(event.path("targetEmail").asString())
         .isEqualTo(parent.path("user").path("email").asString());
     assertThat(values(event.path("previousValue").path("grants")))

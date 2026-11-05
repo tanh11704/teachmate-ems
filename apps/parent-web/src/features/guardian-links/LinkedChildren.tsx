@@ -1,3 +1,4 @@
+import { ParentOnboarding } from "../onboarding/ParentOnboarding";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuthSession } from "@teachmate/auth/react";
@@ -20,10 +21,14 @@ export function ChildrenList({ session }: { session: LoginSession }) {
   if (!state.allowed) return <p>Bạn không có quyền phụ huynh để xem học sinh liên kết.</p>;
   return (
     <section className="w-full max-w-3xl space-y-5">
-      <h1 className="text-3xl font-bold">Con đã liên kết</h1>
-      <Link className="action-link text-brand inline-block" to="/guardian-links/accept">
-        Liên kết con
-      </Link>
+      {(state.loading || state.error || state.data.length > 0) && (
+        <h1 className="text-3xl font-bold">Con đã liên kết</h1>
+      )}
+      {(state.error || state.data.length > 0) && (
+        <Link className="action-link text-brand inline-block" to="/guardian-links/accept">
+          Liên kết con
+        </Link>
+      )}
       {state.error && (
         <p role="alert" className="bg-danger-soft text-danger rounded-md p-3">
           {state.error}
@@ -33,8 +38,8 @@ export function ChildrenList({ session }: { session: LoginSession }) {
         <p aria-busy="true" role="status">
           Đang tải…
         </p>
-      ) : state.data.length === 0 ? (
-        <p>Chưa có học sinh nào được liên kết</p>
+      ) : state.error ? null : state.data.length === 0 ? (
+        <ParentOnboarding />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {state.data.map((child) => (

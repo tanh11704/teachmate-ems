@@ -27,6 +27,8 @@ const publicPaths = new Set([
   "GET /media/{mediaId}/content",
 ]);
 const idempotencyExceptions = new Set([
+  // expectedVersion is compare-and-set; retries return STALE without another release.
+  "POST /curriculum/platform/releases",
   // Guardian revocation retains history; a repeated transition returns 409.
   "POST /guardian-links/{linkId}/revoke",
   // Preview is read-only; join uses a unique student/class enrollment, without header-keyed replay.

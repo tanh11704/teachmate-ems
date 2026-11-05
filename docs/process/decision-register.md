@@ -29,7 +29,7 @@ Trạng thái:
 | D18 | Đã thanh toán nhưng cấp license lỗi | Ghi `CONFIRMED` + outbox + đối soát retry; cuối cùng `LICENSE_GRANTED`; xử lý trùng idempotent | PO + Backend | Đề xuất | TM-156, TM-157, TM-158 |
 | D19 | Hoàn tiền / thu hồi license với đề đã phát hành | Thu hồi quyền dùng về sau; giữ snapshot đề đã phát hành và audit; điều khoản license do PO chốt | PO + Legal | Đề xuất | TM-156, TM-157, TM-158 |
 | D20 | Vị trí và đồng ý công khai hồ sơ | Opt-in, làm mờ vị trí, liên hệ qua người giám hộ; PO chọn độ phân giải và thời gian lưu | PO + Security | Đề xuất | TM-165 – TM-169 |
-| D21 | Quyền người giám hộ học sinh chưa thành niên | Xác nhận quan hệ phụ huynh – học sinh và sự đồng ý trước khi xem dữ liệu / liên hệ | PO + Legal | Đề xuất | TM-102, TM-168 |
+| D21 | Quyền người giám hộ học sinh chưa thành niên | Xác nhận quan hệ phụ huynh – học sinh và sự đồng ý trước khi xem dữ liệu / liên hệ. [Ranh giới thiết kế TM-171](#d21-tm-171) đã được chốt; PO chấp thuận scope waiver AC3 cho TM-171; TM-185 tiếp nhận (relates to). AC3 DEFERRED TO TM-185, chưa đạt. TM-171 nghiệm thu AC1/AC2/AC4, còn chờ acceptance checks; chưa có phê duyệt pháp lý/kích hoạt consent. | PO + Legal | Đề xuất | TM-171, TM-185, TM-35, TM-102, TM-168 |
 | D22 | Hạng mục P2 có chặn release không | Không chặn; PO ghi hoãn hoặc giới hạn thời gian PoC; không cam kết hoàn thiện production | PO + Scrum Master | Đề xuất | TM-125, TM-130, TM-132, TM-137 |
 | D23 | Cách đếm học sinh hoạt động để tính phí | Đếm học sinh đang ghi danh khác nhau theo workspace / chu kỳ; chốt quy tắc vào / rời giữa chu kỳ | PO + Backend | Đề xuất | TM-107, TM-108 |
 | D24 | Thu hồi quyền khi JWT chưa hết hạn | Ứng dụng kiểm tra membership đang active ở mỗi request; không chỉ tin claim cũ | Tech Lead | Đã chấp nhận | TM-34, TM-41, TM-109 |
@@ -62,3 +62,33 @@ Bổ sung sau review TM-48 ngày 2026-10-19: bỏ AuthorizedAssessmentContext pu
 | TM35-DEFAULTS | Học sinh hoặc ORG_OWNER/ORG_MANAGER ở ORGANIZATION khởi tạo; một trong hai bên parent/student được hủy; lý do tùy chọn ≤500 ký tự; TTL 7 ngày; chỉ tên học sinh/ngày liên kết; không thêm event. | Theo kế hoạch triển khai; PO + Legal xem xét | Đề xuất |
 
 D21 giữ nguyên **Đề xuất**. Cơ chế SMTP xác minh sở hữu hộp thư, chưa phải phê duyệt pháp lý về quan hệ người giám hộ. Phối hợp onboarding với TM-171; TM-102/TM-168 phải dùng gate theo request. Xem [guardian links](../engineering/guardian-links.md).
+
+## D21-TM-171
+
+
+| Mục đích | Ranh giới thiết kế được chấp nhận |
+| --- | --- |
+| Assessments / Practice | Với học sinh cần consent người giám hộ, cấm bắt đầu assessment/practice có thu dữ liệu, thu câu trả lời, autosave, submission, scoring, tạo feedback và learner uploads nếu mục đích tương ứng không có consent hợp lệ đang hiệu lực hoặc căn cứ pháp lý riêng được duyệt. Kiểm tra eligibility phía server trước xử lý. Chính sách chuyển tiếp an toàn cho attempt đang diễn ra phải được duyệt trước rollout; không âm thầm bỏ dữ liệu lịch sử hoặc bài đã nộp. |
+| Analytics | Không thu hoặc xử lý telemetry học tập gắn học sinh, ước lượng mastery/ability, khuyến nghị thích ứng, behavioral profiling hoặc downstream analytics khi thiếu authorization hợp lệ theo mục đích. Bản ghi security/operations cần căn cứ pháp lý riêng được ghi nhận, trường dữ liệu tối thiểu, quyền truy cập hạn chế và retention được duyệt. Enrollment không tự tạo analytics profile. |
+| Sharing | Link phụ huynh–học sinh, invitation code hoặc email đã xác minh không tự cấp quyền tiết lộ dữ liệu học tập. Cần quan hệ phụ huynh–con đang active và được ủy quyền, permission phù hợp và căn cứ hợp lệ cho mục đích tiết lộ cụ thể. Kiểm tra lại khi truy cập; hỗ trợ thu hồi/tranh chấp, chặn cross-student và cross-tenant. |
+| Research / Model Training | Yêu cầu opt-in tường minh, riêng theo mục đích cho nghiên cứu, model training và optional telemetry khi consent là căn cứ áp dụng. Enrollment, tham gia assessment hoặc guardian consent cho học tập cốt lõi không suy ra quyền dùng thứ cấp. Withdrawal phải chặn xử lý phụ thuộc consent và downstream reuse trong tương lai, tuân theo nghĩa vụ retention riêng được duyệt. |
+
+Quy tắc xuyên suốt:
+
+- Giữ D25: classroom join tách khỏi guardian consent, không mặc định enrollment có căn cứ độc lập. Chỉ tạo enrollment tối thiểu (identity, class reference, status và audit cần thiết) khi có căn cứ riêng được duyệt. Nếu thiếu căn cứ cho học sinh cần consent, không tạo enrollment mới; trình PO/Legal giải quyết xung đột D25/AC3 thay vì âm thầm sửa join contract.
+- Consent thiếu, chưa rõ, hết hạn, đã thu hồi hoặc đang tranh chấp đều không đủ cho xử lý phụ thuộc consent. Thiếu tuổi, khu vực hoặc policy không suy ra miễn trừ.
+- Dùng eligibility hiện hành phía server ở ranh giới nhận dữ liệu và downstream processing; không chỉ tin JWT cũ. Không tạo attempts, analytics, mastery hoặc behavioral telemetry từ enrollment.
+- Policy phải có phiên bản theo khu vực, VN là khu vực đầu tiên; chọn khu vực bằng thông tin account/residency đã xác minh, không chỉ locale/IP. Không hardcode tuổi chưa duyệt; chưa thu nhóm tuổi hoặc kích hoạt enforcement trước khi policy và các workflow được phê duyệt, triển khai.
+- Guardian dùng tài khoản riêng, xác minh quyền kiểm soát email, xác nhận quan hệ và mục đích. Evidence phải xác định người đồng ý, học sinh, thời gian, mục đích và phiên bản policy; có xác minh bổ sung/xử lý thủ công khi tranh chấp. Email đã xác minh không tự chứng minh quan hệ.
+- Giữ dữ liệu lịch sử nguyên vẹn đến khi có policy retention/access/migration được duyệt. Legacy classification chỉ là nền thiết kế: giữ consent đã xác minh đúng phạm vi/policy gốc, xử lý căn cứ độc lập riêng; khi required consent thiếu/hết hạn/thu hồi/tranh chấp thì dừng xử lý mới và downstream reuse phụ thuộc consent, hạn chế truy cập chờ review. Các quy tắc này chưa được thực thi trong runtime. Không tự xóa, ẩn danh, backfill consent hoặc đổi kết quả lịch sử.
+
+Các điều kiện của story consent tiếp nhận và điểm chặn bàn giao TM-171 phải báo cáo riêng:
+
+1. **Policy/Legal của story tiếp nhận:** policy VN, nhóm tuổi, căn cứ áp dụng, verification requirements, retention, quyền xem lịch sử, in-flight attempts, withdrawal, deletion và audit evidence phải được duyệt/công bố trước kích hoạt hoặc migration.
+2. **TM-35/workflow của story tiếp nhận:** TM-35 Done; đã tích hợp guardian-links, route `/guardian-links/accept` và email verification.  guardian verification và consent workflow vẫn là phụ thuộc của TM-185. Không đồng nhất việc TM-35 Done với AC3 hoàn tất. Các điều kiện này được chuyển theo AC3, không tự mở rộng lại phạm vi triển khai TM-171.
+3. **Hạ tầng kiểm thử:** xác nhận Docker/OrbStack cho Testcontainers; ghi kết quả thực tế, không bỏ hoặc nới test khi hạ tầng thiếu.
+4. **Compatibility:** kiểm tra develop sau tích hợp do người phụ trách thực hiện; không bỏ qua lỗi compatibility hoặc tạo PR ready-to-merge khi required checks còn lỗi.
+
+Chi tiết kỹ thuật và phân biệt thiết kế đã duyệt với hành vi runtime: [Student and parent onboarding](../engineering/student-parent-onboarding.md).
+
+PO đã chấp thuận **scope waiver AC3 cho TM-171**, nghiệm thu theo AC1/AC2/AC4. **TM-185** tiếp nhận AC3, Backlog, `relates to` TM-171 theo task nguồn. [Đặc tả AC3 được bảo toàn](../product/guardian-consent-ac3-follow-up.md). AC3 **DEFERRED TO TM-185**, không passed; Student Consent V1 không thay thế Guardian Consent. Waiver không phê duyệt căn cứ pháp lý hoặc quyền rollout. Required checks và tích hợp develop vẫn phải đạt trước nghiệm thu TM-171; không thay đổi trạng thái D21/D25 hoặc báo đã sửa Jira.

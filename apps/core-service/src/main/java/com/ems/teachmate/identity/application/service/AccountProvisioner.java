@@ -7,7 +7,6 @@ import com.ems.teachmate.identity.domain.model.Membership;
 import com.ems.teachmate.identity.domain.model.MembershipStatus;
 import com.ems.teachmate.identity.domain.model.OnboardingIntent;
 import com.ems.teachmate.identity.domain.model.WorkspaceProfile;
-import com.ems.teachmate.identity.domain.model.WorkspaceType;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -26,7 +25,7 @@ class AccountProvisioner {
     WorkspaceProfile workspace =
         workspaces.create(
             new WorkspaceProfile(
-                UUID.randomUUID(), "Không gian cá nhân", WorkspaceType.PERSONAL, now));
+                UUID.randomUUID(), intent.workspaceName(), intent.workspaceType(), now));
     memberships.create(
         new Membership(
             UUID.randomUUID(),

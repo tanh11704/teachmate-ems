@@ -10,6 +10,7 @@ import { CurriculumPage } from "./CurriculumPage";
 const mocks = vi.hoisted(() => ({
   listSubjects: vi.fn(),
   createSubject: vi.fn(),
+  listPlatformSubjects: vi.fn(),
   session: null as LoginSession | null,
 }));
 vi.mock("@teachmate/auth/react", async (original) => ({
@@ -21,7 +22,11 @@ vi.mock("@teachmate/auth/react", async (original) => ({
 }));
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
-  curriculumApi: () => ({ listSubjects: mocks.listSubjects, createSubject: mocks.createSubject }),
+  curriculumApi: () => ({
+    listSubjects: mocks.listSubjects,
+    createSubject: mocks.createSubject,
+    listPlatformSubjects: mocks.listPlatformSubjects,
+  }),
 }));
 
 const subject: Subject = {
@@ -190,10 +195,43 @@ it("keeps readers in view-only mode", async () => {
 
   expect(container.textContent).toContain("Bạn không có quyền soạn chương trình");
   expect(container.querySelector('form[aria-label="Tạo môn học"]')).toBeNull();
-  expect([...container.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+  const panel = container.querySelector("#curriculum-panel-mine")!;
+  expect([...panel.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
     "Tìm kiếm",
     "Áp dụng bộ lọc",
     "Xóa bộ lọc",
     "Xem chương trình",
   ]);
+});
+
+it("switches between own and standard curriculum by keyboard without losing a draft", async () => {
+  signIn(["CONTENT_READ", "CONTENT_AUTHOR"]);
+  mocks.listPlatformSubjects.mockResolvedValue([]);
+  await render();
+  const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  const mine = container.querySelector<HTMLElement>("#curriculum-panel-mine")!;
+  expect(tabs.map((tab) => tab.textContent)).toEqual([
+    "Chương trình của tôi",
+    "Chương trình chuẩn",
+  ]);
+  expect(mocks.listPlatformSubjects).not.toHaveBeenCalled();
+  type(container.querySelector<HTMLInputElement>("#create-subject-name")!, "Vật lý");
+
+  await act(async () =>
+    tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
+  );
+  expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tabs[1]);
+  expect(mine.hidden).toBe(true);
+  expect(mocks.listPlatformSubjects).toHaveBeenCalledTimes(1);
+  expect(container.textContent).toContain("Chương trình chuẩn đang được chuẩn bị.");
+
+  const openOwn = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent === "Mở “Chương trình của tôi”",
+  )!;
+  await act(async () => openOwn.click());
+  expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tabs[0]);
+  expect(mine.hidden).toBe(false);
+  expect(container.querySelector<HTMLInputElement>("#create-subject-name")!.value).toBe("Vật lý");
 });

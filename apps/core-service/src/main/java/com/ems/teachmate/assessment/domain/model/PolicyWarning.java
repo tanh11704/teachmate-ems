@@ -7,6 +7,24 @@ import java.util.Arrays;
 import java.util.List;
 
 public enum PolicyWarning {
+  UNSEEN_ONLY_MAY_REDUCE_COVERAGE {
+    @Override
+    boolean appliesTo(AssessmentPolicy policy, Instant now) {
+      return policy.repetition().mode() == RepetitionPolicy.RepetitionMode.UNSEEN_ONLY;
+    }
+  },
+  PREVIOUSLY_INCORRECT_NEEDS_HISTORY {
+    @Override
+    boolean appliesTo(AssessmentPolicy policy, Instant now) {
+      return policy.repetition().mode() == RepetitionPolicy.RepetitionMode.PREVIOUSLY_INCORRECT;
+    }
+  },
+  MIXED_RATIO_MAY_REDUCE_COVERAGE {
+    @Override
+    boolean appliesTo(AssessmentPolicy policy, Instant now) {
+      return policy.repetition().mode() == RepetitionPolicy.RepetitionMode.MIXED;
+    }
+  },
   WINDOW_ALREADY_CLOSED {
     @Override
     boolean appliesTo(AssessmentPolicy policy, Instant now) {

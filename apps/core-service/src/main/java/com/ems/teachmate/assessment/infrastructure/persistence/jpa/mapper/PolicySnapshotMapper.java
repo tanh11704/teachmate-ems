@@ -24,6 +24,10 @@ public interface PolicySnapshotMapper {
   @Mapping(target = "policy.opensAt", source = "opensAt")
   @Mapping(target = "policy.closesAt", source = "closesAt")
   @Mapping(target = "policy.reconnectGraceSeconds", source = "reconnectGraceSeconds")
+  @Mapping(target = "policy.repetition.mode", source = "repetitionMode")
+  @Mapping(target = "policy.repetition.unseenPercent", source = "repetitionUnseenPercent")
+  @Mapping(target = "policy.repetition.minReuseIntervalDays", source = "minReuseIntervalDays")
+  @Mapping(target = "policy.repetition.maxExposuresPerStudent", source = "maxExposuresPerStudent")
   PolicySnapshot toDomain(PolicySnapshotEntity entity);
 
   @Mapping(target = "id", expression = "java(UUID.randomUUID())")
@@ -36,5 +40,9 @@ public interface PolicySnapshotMapper {
   @Mapping(target = "opensAt", source = "policy.opensAt")
   @Mapping(target = "closesAt", source = "policy.closesAt")
   @Mapping(target = "reconnectGraceSeconds", source = "policy.reconnectGraceSeconds")
+  @Mapping(target = "repetitionMode", source = "policy.repetition.mode")
+  @Mapping(target = "repetitionUnseenPercent", source = "policy.repetition.unseenPercent")
+  @Mapping(target = "minReuseIntervalDays", source = "policy.repetition.minReuseIntervalDays")
+  @Mapping(target = "maxExposuresPerStudent", source = "policy.repetition.maxExposuresPerStudent")
   PolicySnapshotEntity toEntity(PolicySnapshot snapshot);
 }

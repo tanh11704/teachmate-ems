@@ -47,6 +47,31 @@ export type SubjectTree = {
   }[];
 };
 
+/** Published platform curriculum shared by every workspace; teachers can only read it. */
+export type PlatformSubject = {
+  id: string;
+  name: string;
+  gradeLevel: string | null;
+  framework: string | null;
+  version: number;
+};
+
+export type PlatformTree = {
+  version: number;
+  subject: PlatformSubject;
+  chapters: {
+    id: string;
+    name: string;
+    sortOrder: number;
+    lessons: {
+      id: string;
+      name: string;
+      sortOrder: number;
+      concepts: { id: string; name: string; description: string | null; sortOrder: number }[];
+    }[];
+  }[];
+};
+
 export type SaveSubjectInput = { name: string; gradeLevel: string; framework: string };
 export type SubjectFilter = { q?: string; gradeLevel?: string; status?: SubjectStatus };
 
@@ -115,6 +140,10 @@ export function curriculumApi(baseUrl: string, session: LoginSession, tenantId: 
       write<Subject>("PATCH", `/subjects/${id}`, input),
     archiveSubject: (id: string) => write<Subject>("POST", `/subjects/${id}/archive`),
     getTree: (subjectId: string) => read<SubjectTree>(`/subjects/${subjectId}/tree`),
+    listPlatformSubjects: (signal?: AbortSignal) =>
+      read<PlatformSubject[]>("/platform/subjects", signal),
+    getPlatformTree: (subjectId: string, signal?: AbortSignal) =>
+      read<PlatformTree>(`/platform/subjects/${subjectId}/tree`, signal),
     listSubjectChanges: (id: string, page = 0, size = 20, signal?: AbortSignal) =>
       read<CurriculumChangePage>(`/subjects/${id}/changes?page=${page}&size=${size}`, signal),
     listConceptChanges: (id: string, page = 0, size = 20, signal?: AbortSignal) =>

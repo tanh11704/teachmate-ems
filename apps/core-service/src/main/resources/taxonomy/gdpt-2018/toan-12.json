@@ -1,0 +1,323 @@
+{
+  "seedVersion": 1,
+  "source": "Chương trình GDPT môn Toán 2018, ban hành kèm Thông tư 32/2018/TT-BGDĐT, phần Lớp 12",
+  "author": "TeachMate Content",
+  "subject": {
+    "key": "toan-12",
+    "name": "Toán",
+    "gradeLevel": "Lớp 12",
+    "framework": "GDPT 2018"
+  },
+  "chapters": [
+    {
+      "key": "toan-12/c1",
+      "name": "Ứng dụng đạo hàm để khảo sát và vẽ đồ thị của hàm số",
+      "lessons": [
+        {
+          "key": "toan-12/c1/b1",
+          "name": "Tính đơn điệu của hàm số",
+          "concepts": [
+            {
+              "key": "toan-12/c1/b1/k1",
+              "name": "Tính đồng biến, nghịch biến của hàm số"
+            },
+            {
+              "key": "toan-12/c1/b1/k2",
+              "name": "Bảng biến thiên của hàm số"
+            },
+            {
+              "key": "toan-12/c1/b1/k3",
+              "name": "Điểm cực trị và giá trị cực trị"
+            }
+          ]
+        },
+        {
+          "key": "toan-12/c1/b2",
+          "name": "Giá trị lớn nhất, giá trị nhỏ nhất của hàm số",
+          "concepts": [
+            {
+              "key": "toan-12/c1/b2/k1",
+              "name": "Khái niệm giá trị lớn nhất, giá trị nhỏ nhất"
+            },
+            {
+              "key": "toan-12/c1/b2/k2",
+              "name": "Tìm giá trị lớn nhất, giá trị nhỏ nhất bằng đạo hàm"
+            }
+          ]
+        },
+        {
+          "key": "toan-12/c1/b3",
+          "name": "Khảo sát và vẽ đồ thị của hàm số",
+          "concepts": [
+            {
+              "key": "toan-12/c1/b3/k1",
+              "name": "Đường tiệm cận của đồ thị hàm số"
+            },
+            {
+              "key": "toan-12/c1/b3/k2",
+              "name": "Sơ đồ tổng quát khảo sát hàm số"
+            },
+            {
+              "key": "toan-12/c1/b3/k3",
+              "name": "Hàm số bậc ba"
+            },
+            {
+              "key": "toan-12/c1/b3/k4",
+              "name": "Hàm phân thức bậc nhất trên bậc nhất"
+            },
+            {
+              "key": "toan-12/c1/b3/k5",
+              "name": "Hàm phân thức bậc hai trên bậc nhất"
+            },
+            {
+              "key": "toan-12/c1/b3/k6",
+              "name": "Tính đối xứng của đồ thị hàm số"
+            }
+          ]
+        },
+        {
+          "key": "toan-12/c1/b4",
+          "name": "Ứng dụng đạo hàm vào thực tiễn",
+          "concepts": [
+            {
+              "key": "toan-12/c1/b4/k1",
+              "name": "Vận dụng đạo hàm và khảo sát hàm số vào thực tiễn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "toan-12/c2",
+      "name": "Nguyên hàm. Tích phân",
+      "lessons": [
+        {
+          "key": "toan-12/c2/b1",
+          "name": "Nguyên hàm. Bảng nguyên hàm của một số hàm số sơ cấp",
+          "concepts": [
+            {
+              "key": "toan-12/c2/b1/k1",
+              "name": "Khái niệm nguyên hàm"
+            },
+            {
+              "key": "toan-12/c2/b1/k2",
+              "name": "Tính chất cơ bản của nguyên hàm"
+            },
+            {
+              "key": "toan-12/c2/b1/k3",
+              "name": "Nguyên hàm của một số hàm số sơ cấp"
+            }
+          ]
+        },
+        {
+          "key": "toan-12/c2/b2",
+          "name": "Tích phân. Ứng dụng hình học của tích phân",
+          "concepts": [
+            {
+              "key": "toan-12/c2/b2/k1",
+              "name": "Định nghĩa và tính chất của tích phân"
+            },
+            {
+              "key": "toan-12/c2/b2/k2",
+              "name": "Tính tích phân"
+            },
+            {
+              "key": "toan-12/c2/b2/k3",
+              "name": "Tính diện tích hình phẳng bằng tích phân"
+            },
+            {
+              "key": "toan-12/c2/b2/k4",
+              "name": "Tính thể tích hình khối bằng tích phân"
+            },
+            {
+              "key": "toan-12/c2/b2/k5",
+              "name": "Vận dụng tích phân vào thực tiễn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "toan-12/c3",
+      "name": "Phương pháp toạ độ trong không gian",
+      "lessons": [
+        {
+          "key": "toan-12/c3/b1",
+          "name": "Toạ độ của vectơ. Biểu thức toạ độ của các phép toán vectơ",
+          "concepts": [
+            {
+              "key": "toan-12/c3/b1/k1",
+              "name": "Vectơ và các phép toán vectơ trong không gian"
+            },
+            {
+              "key": "toan-12/c3/b1/k2",
+              "name": "Toạ độ của vectơ"
+            },
+            {
+              "key": "toan-12/c3/b1/k3",
+              "name": "Độ dài của vectơ"
+            },
+            {
+              "key": "toan-12/c3/b1/k4",
+              "name": "Biểu thức toạ độ của các phép toán vectơ"
+            },
+            {
+              "key": "toan-12/c3/b1/k5",
+              "name": "Vận dụng toạ độ của vectơ vào thực tiễn"
+            }
+          ]
+        },
+        {
+          "key": "toan-12/c3/b2",
+          "name": "Phương trình mặt phẳng",
+          "concepts": [
+            {
+              "key": "toan-12/c3/b2/k1",
+              "name": "Phương trình tổng quát của mặt phẳng"
+            },
+            {
+              "key": "toan-12/c3/b2/k2",
+              "name": "Thiết lập phương trình mặt phẳng"
+            },
+            {
+              "key": "toan-12/c3/b2/k3",
+              "name": "Điều kiện song song, vuông góc của hai mặt phẳng"
+            },
+            {
+              "key": "toan-12/c3/b2/k4",
+              "name": "Khoảng cách từ một điểm đến một mặt phẳng"
+            },
+            {
+              "key": "toan-12/c3/b2/k5",
+              "name": "Vận dụng phương trình mặt phẳng vào thực tiễn"
+            }
+          ]
+        },
+        {
+          "key": "toan-12/c3/b3",
+          "name": "Phương trình đường thẳng trong không gian",
+          "concepts": [
+            {
+              "key": "toan-12/c3/b3/k1",
+              "name": "Phương trình chính tắc, phương trình tham số của đường thẳng"
+            },
+            {
+              "key": "toan-12/c3/b3/k2",
+              "name": "Thiết lập phương trình đường thẳng"
+            },
+            {
+              "key": "toan-12/c3/b3/k3",
+              "name": "Vị trí tương đối của hai đường thẳng"
+            },
+            {
+              "key": "toan-12/c3/b3/k4",
+              "name": "Góc giữa hai đường thẳng, đường thẳng và mặt phẳng, hai mặt phẳng"
+            },
+            {
+              "key": "toan-12/c3/b3/k5",
+              "name": "Vận dụng phương trình đường thẳng vào thực tiễn"
+            }
+          ]
+        },
+        {
+          "key": "toan-12/c3/b4",
+          "name": "Phương trình mặt cầu",
+          "concepts": [
+            {
+              "key": "toan-12/c3/b4/k1",
+              "name": "Phương trình mặt cầu"
+            },
+            {
+              "key": "toan-12/c3/b4/k2",
+              "name": "Xác định tâm và bán kính mặt cầu"
+            },
+            {
+              "key": "toan-12/c3/b4/k3",
+              "name": "Thiết lập phương trình mặt cầu"
+            },
+            {
+              "key": "toan-12/c3/b4/k4",
+              "name": "Vận dụng phương trình mặt cầu vào thực tiễn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "toan-12/c4",
+      "name": "Phân tích và xử lí dữ liệu",
+      "lessons": [
+        {
+          "key": "toan-12/c4/b1",
+          "name": "Các số đặc trưng của mẫu số liệu ghép nhóm",
+          "concepts": [
+            {
+              "key": "toan-12/c4/b1/k1",
+              "name": "Khoảng biến thiên"
+            },
+            {
+              "key": "toan-12/c4/b1/k2",
+              "name": "Khoảng tứ phân vị"
+            },
+            {
+              "key": "toan-12/c4/b1/k3",
+              "name": "Phương sai"
+            },
+            {
+              "key": "toan-12/c4/b1/k4",
+              "name": "Độ lệch chuẩn"
+            },
+            {
+              "key": "toan-12/c4/b1/k5",
+              "name": "Ý nghĩa của các số đặc trưng đo độ phân tán"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "toan-12/c5",
+      "name": "Khái niệm về xác suất có điều kiện",
+      "lessons": [
+        {
+          "key": "toan-12/c5/b1",
+          "name": "Xác suất có điều kiện",
+          "concepts": [
+            {
+              "key": "toan-12/c5/b1/k1",
+              "name": "Khái niệm xác suất có điều kiện"
+            },
+            {
+              "key": "toan-12/c5/b1/k2",
+              "name": "Ý nghĩa của xác suất có điều kiện"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "toan-12/c6",
+      "name": "Các quy tắc tính xác suất",
+      "lessons": [
+        {
+          "key": "toan-12/c6/b1",
+          "name": "Các quy tắc tính xác suất",
+          "concepts": [
+            {
+              "key": "toan-12/c6/b1/k1",
+              "name": "Công thức xác suất toàn phần"
+            },
+            {
+              "key": "toan-12/c6/b1/k2",
+              "name": "Công thức Bayes"
+            },
+            {
+              "key": "toan-12/c6/b1/k3",
+              "name": "Sơ đồ hình cây tính xác suất có điều kiện"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

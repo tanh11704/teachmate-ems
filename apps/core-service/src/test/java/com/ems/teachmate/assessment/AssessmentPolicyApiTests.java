@@ -367,7 +367,8 @@ class AssessmentPolicyApiTests {
         false,
         Instant.parse("2026-10-17T01:00:00Z"),
         Instant.parse("2026-10-17T03:00:00Z"),
-        60);
+        60,
+        com.ems.teachmate.assessment.domain.model.RepetitionPolicy.allowRepeat());
   }
 
   private static void await(CountDownLatch latch) {

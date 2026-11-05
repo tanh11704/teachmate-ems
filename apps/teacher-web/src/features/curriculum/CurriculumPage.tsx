@@ -1,31 +1,110 @@
 import { SearchFilterForm } from "../../components/SearchFilterForm";
-import { useState, type SyntheticEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import { AnimatePresence } from "framer-motion";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
 import type { LoginSession } from "@teachmate/auth";
 import type { ApiFieldError } from "@teachmate/api-client";
-import { ConfirmDialog, Dialog } from "@teachmate/ui";
+import { ActiveIndicator, ConfirmDialog, Dialog } from "@teachmate/ui";
 import type { SaveSubjectInput, Subject, SubjectFilter, SubjectStatus } from "./api";
+import { PlatformCurriculum } from "./PlatformCurriculum";
 import { SubjectTree } from "./SubjectTree";
 import { useSubjects } from "./useSubjects";
+
+const TABS = [
+  ["mine", "Chương trình của tôi"],
+  ["standard", "Chương trình chuẩn"],
+] as const;
+type CurriculumTab = (typeof TABS)[number][0];
 
 export function CurriculumPage() {
   const session = useAuthSession()?.session;
   const workspace = useActiveWorkspace()?.activeWorkspace;
+  const [tab, setTab] = useState<CurriculumTab>("mine");
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   if (!session || !workspace) return null;
+  const scope = `${session.user.id}:${workspace.workspaceId}`;
+
+  function select(index: number) {
+    setTab(TABS[index][0]);
+    buttons.current[index]?.focus();
+  }
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const last = TABS.length - 1;
+    select(
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? last
+          : (index + (event.key === "ArrowRight" ? 1 : last)) % TABS.length,
+    );
+  }
+
   return (
-    <WorkspaceCurriculum
-      key={`${session.user.id}:${workspace.workspaceId}`}
-      session={session}
-      workspace={workspace}
-    />
+    <section>
+      <p className="text-brand text-sm font-semibold">{workspace.workspaceName}</p>
+      <h1 className="mt-2 text-3xl font-bold">Chương trình học</h1>
+      <p className="text-muted mt-3">
+        Mỗi môn học gồm các chương, mỗi chương gồm các bài học, mỗi bài học gồm các khái niệm.
+      </p>
+      <div
+        aria-label="Loại chương trình"
+        className="border-line mt-6 flex flex-wrap gap-2 border-b pb-3"
+        role="tablist"
+      >
+        {TABS.map(([value, label], index) => (
+          <button
+            aria-controls={`curriculum-panel-${value}`}
+            aria-selected={tab === value}
+            className={`relative isolate min-h-11 rounded-md px-4 font-semibold ${tab === value ? "text-brand" : "text-muted hover:bg-app hover:text-ink"}`}
+            id={`curriculum-tab-${value}`}
+            key={value}
+            onClick={() => setTab(value)}
+            onKeyDown={(event) => navigate(event, index)}
+            ref={(node) => {
+              buttons.current[index] = node;
+            }}
+            role="tab"
+            tabIndex={tab === value ? 0 : -1}
+            type="button"
+          >
+            {tab === value && <ActiveIndicator layoutId="curriculum-tab" />}
+            {label}
+          </button>
+        ))}
+      </div>
+      <WorkspaceCurriculum
+        hidden={tab !== "mine"}
+        key={scope}
+        session={session}
+        workspace={workspace}
+      />
+      <div
+        aria-labelledby="curriculum-tab-standard"
+        hidden={tab !== "standard"}
+        id="curriculum-panel-standard"
+        role="tabpanel"
+      >
+        {tab === "standard" && (
+          <PlatformCurriculum
+            key={scope}
+            onCreateOwn={() => select(0)}
+            session={session}
+            tenantId={workspace.workspaceId}
+          />
+        )}
+      </div>
+    </section>
   );
 }
 
 function WorkspaceCurriculum({
+  hidden,
   session,
   workspace,
 }: {
+  hidden: boolean;
   session: LoginSession;
   workspace: { workspaceId: string; workspaceName: string };
 }) {
@@ -76,13 +155,14 @@ function WorkspaceCurriculum({
     setEditing(subject);
   }
 
+  // Kept mounted while hidden so filters and an unsent form survive switching tabs.
   return (
-    <section>
-      <p className="text-brand text-sm font-semibold">{workspace.workspaceName}</p>
-      <h1 className="mt-2 text-3xl font-bold">Chương trình học</h1>
-      <p className="text-muted mt-3">
-        Mỗi môn học gồm các chương, mỗi chương gồm các bài học, mỗi bài học gồm các khái niệm.
-      </p>
+    <div
+      aria-labelledby="curriculum-tab-mine"
+      hidden={hidden}
+      id="curriculum-panel-mine"
+      role="tabpanel"
+    >
       {error && !editing && (
         <p className="bg-danger-soft text-danger mt-5 rounded-md p-3" role="alert">
           {error}
@@ -288,7 +368,7 @@ function WorkspaceCurriculum({
           />
         )}
       </AnimatePresence>
-    </section>
+    </div>
   );
 }
 

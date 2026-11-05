@@ -6,6 +6,7 @@ import {
   refreshSession,
   requestLogout,
   requestSession,
+  type LoginSession,
 } from "./index";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -76,6 +77,44 @@ describe("requestSession", () => {
         }),
       }),
     );
+  });
+
+  it("preserves a platform admin membership from the login response", async () => {
+    const session: LoginSession = {
+      accessToken: "test-token",
+      expiresAt: "2099-01-01T00:00:00Z",
+      user: {
+        id: "admin",
+        email: "admin@example.test",
+        avatarUrl: "",
+        memberships: [
+          {
+            workspaceId: "platform",
+            workspaceName: "Nền tảng TeachMate",
+            workspaceType: "PLATFORM",
+            roles: ["SYSTEM_ADMIN"],
+            permissions: ["CONTENT_READ"],
+          },
+        ],
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ success: true, data: session }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    const result = await requestSession("https://api.example.test", "login", {
+      email: "admin@example.test",
+      password: "test-password",
+      workspace: "ADMIN",
+    });
+    expect(result).toEqual(session);
+    expect(hasPortalAccess(result, "ADMIN")).toBe(true);
+    expect(hasPermission(result, "CONTENT_READ", "platform")).toBe(true);
   });
 
   it("uses a generic message for rejected credentials", async () => {
@@ -222,6 +261,7 @@ describe("RBAC helpers", () => {
     user: {
       id: "account",
       email: "owner@example.test",
+      avatarUrl: "",
       memberships: [
         {
           workspaceId: "school-a",
