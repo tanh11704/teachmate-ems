@@ -1,6 +1,7 @@
 package com.ems.teachmate.curriculum;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import com.ems.teachmate.curriculum.application.command.CreateConceptCommand;
@@ -9,6 +10,7 @@ import com.ems.teachmate.curriculum.application.command.ReorderConceptsCommand;
 import com.ems.teachmate.curriculum.application.command.ReorderTopicsCommand;
 import com.ems.teachmate.curriculum.application.command.UpdateConceptCommand;
 import com.ems.teachmate.curriculum.application.command.UpdateTopicCommand;
+import com.ems.teachmate.curriculum.application.port.in.ConceptReferenceUseCase;
 import com.ems.teachmate.curriculum.application.port.in.ConceptUseCase;
 import com.ems.teachmate.curriculum.application.port.in.SubjectUseCase;
 import com.ems.teachmate.curriculum.application.port.in.TopicUseCase;
@@ -16,6 +18,7 @@ import com.ems.teachmate.curriculum.application.port.out.ConceptStore;
 import com.ems.teachmate.curriculum.application.port.out.CurriculumChangeStore;
 import com.ems.teachmate.curriculum.application.port.out.SubjectStore;
 import com.ems.teachmate.curriculum.application.port.out.TopicStore;
+import com.ems.teachmate.curriculum.application.query.ConceptReference;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumConflictException;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumErrorCode;
 import com.ems.teachmate.curriculum.domain.model.Concept;
@@ -39,11 +42,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
   @Autowired ConceptUseCase service;
+  @Autowired ConceptReferenceUseCase references;
   @Autowired TopicUseCase topicService;
   @Autowired SubjectUseCase subjectService;
   @Autowired ConceptStore concepts;
@@ -77,6 +82,18 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
     secondId =
         service.create(new CreateConceptCommand(teacher, lesson.id(), "Phủ định", null)).id();
     transactions = new TransactionTemplate(transactionManager);
+  }
+
+  @Test
+  void selectableReferencesRequireTheCallersTransactionToHoldTheirLocks() {
+    when(rbac.hasEffectivePermission(teacher.accountId(), teacher.tenantId(), "CONTENT_READ"))
+        .thenReturn(true);
+
+    assertThatThrownBy(() -> references.selectable(teacher, List.of(firstId)))
+        .isInstanceOf(IllegalTransactionStateException.class);
+    List<ConceptReference> selected =
+        transactions.execute(status -> references.selectable(teacher, List.of(firstId)));
+    assertThat(selected).extracting(ConceptReference::conceptId).containsExactly(firstId);
   }
 
   @ParameterizedTest
