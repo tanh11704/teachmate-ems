@@ -21,7 +21,7 @@ export function AdminLayout() {
             href="/"
             className="font-display flex items-center gap-3 rounded-lg text-xl font-bold no-underline hover:opacity-80"
           >
-            <span className="twin-signal" aria-hidden="true" /> ExamTwin
+            <span className="twin-signal" aria-hidden="true" /> TeachMate
           </a>
           <AccountAvatarButton baseUrl={apiBaseUrl} />
         </div>

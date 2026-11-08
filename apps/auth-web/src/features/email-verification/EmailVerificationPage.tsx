@@ -74,6 +74,7 @@ export function EmailVerificationPage() {
           <form className="grid gap-3" onSubmit={confirm}>
             <label htmlFor="verification-password">Nhập mật khẩu bạn đã dùng khi đăng ký</label>
             <input
+              placeholder="Nhập mật khẩu đã dùng khi đăng ký"
               id="verification-password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
@@ -84,7 +85,7 @@ export function EmailVerificationPage() {
             />
             <button
               type="button"
-              className="text-brand hover:bg-brand-soft active:bg-brand/10 focus-visible:ring-brand-soft cursor-pointer justify-self-start rounded-md px-2 py-1 underline underline-offset-4 transition focus-visible:outline-none focus-visible:ring-4"
+              className="text-brand focus-visible:outline-brand inline-flex min-h-11 cursor-pointer items-center justify-self-start bg-transparent px-2 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
               aria-pressed={showPassword}
               onClick={() => setShowPassword((value) => !value)}
             >
@@ -114,6 +115,7 @@ export function EmailVerificationPage() {
             )}
             <label htmlFor="verification-email">Email</label>
             <input
+              placeholder="Nhập email đã đăng ký"
               id="verification-email"
               type="email"
               autoComplete="email"
@@ -126,7 +128,7 @@ export function EmailVerificationPage() {
             <button
               type="submit"
               disabled={busy || remaining > 0}
-              className="text-brand border-line hover:enabled:bg-brand-soft active:enabled:bg-brand/10 focus-visible:ring-brand-soft cursor-pointer rounded-md border px-4 py-3 font-semibold transition focus-visible:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-60"
+              className="bg-brand focus-visible:ring-brand-soft min-h-12 w-full cursor-pointer rounded-md px-4 py-3 font-semibold text-white transition focus-visible:outline-none focus-visible:ring-4 hover:enabled:brightness-95 active:enabled:brightness-90 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {busy
                 ? "Đang gửi…"
@@ -138,7 +140,7 @@ export function EmailVerificationPage() {
         )}
         <Link
           to="/login"
-          className="text-brand hover:bg-brand-soft active:bg-brand/10 focus-visible:ring-brand-soft cursor-pointer justify-self-start rounded-md px-2 py-1 underline underline-offset-4 transition focus-visible:outline-none focus-visible:ring-4"
+          className="text-brand focus-visible:outline-brand inline-flex min-h-11 cursor-pointer items-center justify-self-start bg-transparent px-2 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           Quay lại đăng nhập
         </Link>

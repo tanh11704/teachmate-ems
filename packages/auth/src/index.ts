@@ -127,12 +127,12 @@ export function availablePortals(session: LoginSession): Workspace[] {
 
 export function portalName(workspace: Workspace) {
   return workspace === "TEACHER"
-    ? "ExamTwin Educator"
+    ? "TeachMate Educator"
     : workspace === "STUDENT"
-      ? "ExamTwin Student"
+      ? "TeachMate Student"
       : workspace === "PARENT"
-        ? "ExamTwin Parent"
-        : "ExamTwin Admin";
+        ? "TeachMate Parent"
+        : "TeachMate Admin";
 }
 
 export async function requestPortalRedirect(

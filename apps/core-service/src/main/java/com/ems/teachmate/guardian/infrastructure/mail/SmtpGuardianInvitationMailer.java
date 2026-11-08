@@ -28,7 +28,7 @@ class SmtpGuardianInvitationMailer implements GuardianInvitationMailer {
           new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
       helper.setFrom(from);
       helper.setTo(email);
-      helper.setSubject("Xác nhận liên kết phụ huynh trên ExamTwin");
+      helper.setSubject("Xác nhận liên kết phụ huynh trên TeachMate");
       String student =
           name == null || name.isBlank()
               ? "học sinh"
