@@ -67,9 +67,12 @@ const batch = (): QuestionImport => ({
 });
 function Editor(props: ImportEditorProps) {
   return (
-    <button disabled={props.saveDisabled} onClick={() => void props.onSave(props.initial!)}>
-      Lưu từ editor
-    </button>
+    <>
+      <button disabled={props.saveDisabled} onClick={() => void props.onSave(props.initial!)}>
+        Lưu từ editor
+      </button>
+      {props.saveHint}
+    </>
   );
 }
 function setup(onClose?: () => void) {

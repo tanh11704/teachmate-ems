@@ -8,8 +8,12 @@ import {
   confidenceClass,
   processingLabel,
   duplicateLabel,
+  fieldProblem,
+  shortFieldNames,
+  unresolvedCounts,
+  unresolvedReasons,
 } from "./importProgress";
-import { useCallback, useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import type { LoginSession } from "@teachmate/auth";
 import { QuestionContent } from "./QuestionContent";
 import {
@@ -79,6 +83,9 @@ export type ImportEditorProps = {
   onSave: (input: SaveQuestionInput) => Promise<void>;
   importReview?: boolean;
   saveDisabled?: boolean;
+  saveHint?: ReactNode;
+  error?: string;
+  onInputChange?: (input: SaveQuestionInput) => void;
 };
 const secondaryButton =
   "border-brand text-brand enabled:hover:bg-brand-soft aria-pressed:bg-brand aria-pressed:text-white aria-pressed:enabled:hover:bg-brand rounded-md border px-3 py-2 font-semibold disabled:opacity-50";
@@ -113,6 +120,7 @@ export function QuestionImportReview({
   const [pageFilter, setPageFilter] = useState<number | null | "all">("all");
   const [active, setActive] = useState<number | null>(null);
   const [verified, setVerified] = useState<ImportField[]>([]);
+  const [draft, setDraft] = useState<SaveQuestionInput | null>(null);
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
@@ -248,8 +256,7 @@ export function QuestionImportReview({
   }
   async function save(question: SaveQuestionInput) {
     if (!batch || active === null || batch.candidates[active]?.status !== "PENDING") return;
-    if (verified.length !== importFields.length || (candidate?.duplicateOf && !allowDuplicate))
-      return;
+    if (blockers.length) return;
     await action(async () => {
       await verifyImportedQuestion(
         baseUrl,
@@ -258,7 +265,7 @@ export function QuestionImportReview({
         batch.id,
         active,
         question,
-        verified,
+        checked,
         allowDuplicate,
       );
       const updated = await getQuestionImport(baseUrl, session, workspaceId, batch.id);
@@ -289,6 +296,23 @@ export function QuestionImportReview({
         concepts: candidate.concepts,
       }
     : null;
+  // A field ticked earlier stops counting as checked once the draft breaks it again.
+  const problems = new Map(
+    importFields.flatMap((f) => {
+      const problem = fieldProblem(f, draft);
+      return problem ? [[f, problem] as const] : [];
+    }),
+  );
+  const checked = verified.filter((f) => !problems.has(f));
+  const blockers = [
+    ...[...problems.keys()].map((f) => `${shortFieldNames[f]}: ${problems.get(f)}`),
+    ...(checked.length < importFields.length
+      ? [`Còn ${importFields.length - checked.length} trường chưa xác minh`]
+      : []),
+    ...(candidate?.duplicateOf && !allowDuplicate
+      ? ["Cần xác nhận giữ bản trùng trước khi lưu."]
+      : []),
+  ];
   const ready = selected.filter((i) => {
     const q = batch?.candidates[i];
     return q?.status === "PENDING" && q.unresolved.length === 0 && q.duplicateOf === null;
@@ -310,6 +334,7 @@ export function QuestionImportReview({
   function review(index: number) {
     setActive(index);
     setVerified([]);
+    setDraft(null);
     setAllowDuplicate(false);
     setError("");
   }
@@ -595,6 +620,7 @@ export function QuestionImportReview({
                   </nav>
                 </div>
               </div>
+              <UnresolvedSummary candidates={batch.candidates} />
               <Button
                 className={`${secondaryButton} mt-3 text-sm`}
                 aria-label="Chọn tất cả câu đang lọc"
@@ -789,8 +815,11 @@ export function QuestionImportReview({
                                 Đã loại
                               </span>
                             ) : q.unresolved.length > 0 ? (
-                              <span className="bg-attention/20 text-ink rounded-full px-2 py-0.5">
-                                {q.unresolved.length} trường cần xử lý
+                              <span
+                                className="bg-attention/20 text-ink rounded-full px-2 py-0.5"
+                                title={q.unresolved.map((f) => unresolvedReasons[f]).join("\n")}
+                              >
+                                Cần xử lý: {q.unresolved.map((f) => shortFieldNames[f]).join(", ")}
                               </span>
                             ) : (
                               !q.duplicateOf && (
@@ -911,13 +940,13 @@ export function QuestionImportReview({
                 <>
                   <div className="flex items-center justify-between gap-3">
                     <h3 className={`${caption} mb-0`}>
-                      Kiểm tra {verified.length}/{importFields.length} trường
+                      Kiểm tra {checked.length}/{importFields.length} trường
                     </h3>
                     <Button
                       className="text-brand enabled:hover:bg-brand-soft rounded-md px-2 py-1 text-sm font-semibold disabled:opacity-50"
                       type="button"
                       disabled={busy}
-                      onClick={() => setVerified([...importFields])}
+                      onClick={() => setVerified(importFields.filter((f) => !problems.has(f)))}
                     >
                       Đã kiểm tra tất cả
                     </Button>
@@ -930,19 +959,23 @@ export function QuestionImportReview({
                           Number(candidate.unresolved.includes(a)),
                       )
                       .map((field) => {
-                        const done = verified.includes(field);
+                        const problem = problems.get(field);
+                        const done = checked.includes(field);
                         const unresolved = candidate.unresolved.includes(field);
+                        const hint =
+                          problem ?? (unresolved && !done ? unresolvedReasons[field] : null);
                         return (
                           <li
                             key={field}
-                            className={`flex items-center gap-3 rounded-lg border px-3 py-2 ${done ? "border-success/30 bg-success/10" : unresolved ? "border-danger/30 bg-danger-soft" : "border-line"}`}
+                            className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 ${done ? "border-success/30 bg-success/10" : unresolved || problem ? "border-danger/30 bg-danger-soft" : "border-line"}`}
                           >
                             <Button
                               type="button"
                               className="border-brand aria-pressed:bg-brand flex size-6 shrink-0 items-center justify-center rounded border text-sm font-bold disabled:opacity-50 aria-pressed:text-white"
                               aria-label={`${done ? "✓ Đã kiểm tra" : "Đánh dấu đã kiểm tra"}: ${fieldNames[field]}`}
                               aria-pressed={done}
-                              disabled={busy}
+                              aria-describedby={hint ? `field-hint-${field}` : undefined}
+                              disabled={busy || !!problem}
                               onClick={() =>
                                 setVerified((old) =>
                                   old.includes(field)
@@ -967,6 +1000,14 @@ export function QuestionImportReview({
                             >
                               {Math.round(candidate.confidence[field] * 100)}%
                             </span>
+                            {hint && (
+                              <p
+                                id={`field-hint-${field}`}
+                                className={`basis-full pl-9 text-xs ${problem ? "text-danger font-semibold" : "text-muted"}`}
+                              >
+                                {hint}
+                              </p>
+                            )}
                           </li>
                         );
                       })}
@@ -1010,27 +1051,27 @@ export function QuestionImportReview({
                     initial={initial}
                     importReview
                     saving={busy}
-                    saveDisabled={
-                      candidate.status !== "PENDING" ||
-                      verified.length !== importFields.length ||
-                      (!!candidate.duplicateOf && !allowDuplicate)
+                    saveDisabled={candidate.status !== "PENDING" || blockers.length > 0}
+                    error={error}
+                    onInputChange={setDraft}
+                    saveHint={
+                      blockers.length > 0 && (
+                        <ul
+                          role="status"
+                          aria-label="Lý do chưa lưu được"
+                          className="mt-3 space-y-1"
+                        >
+                          {blockers.map((b) => (
+                            <li key={b} className="text-danger text-sm">
+                              {b}
+                            </li>
+                          ))}
+                        </ul>
+                      )
                     }
                     onCancel={() => setActive(null)}
                     onSave={save}
                   />
-                  {verified.length !== importFields.length && (
-                    <p role="status" className="text-danger mt-2">
-                      Còn {importFields.length - verified.length} trường chưa xác minh
-                    </p>
-                  )}
-                  {candidate.duplicateOf && !allowDuplicate && (
-                    <p className="text-danger mt-2">Cần xác nhận giữ bản trùng trước khi lưu.</p>
-                  )}
-                  {error && (
-                    <p role="alert" className="bg-danger-soft text-danger mt-3 rounded p-3">
-                      {error}
-                    </p>
-                  )}
                 </>
               )}
             </div>
@@ -1069,4 +1110,35 @@ export function QuestionImportReview({
 }
 function messageOf(reason: unknown) {
   return reason instanceof Error ? reason.message : "Không thể xử lý tài liệu.";
+}
+function UnresolvedSummary({ candidates }: { candidates: QuestionImport["candidates"] }) {
+  const { pending, counts } = unresolvedCounts(candidates);
+  if (!counts.size) return null;
+  const answer = counts.get("answer") ?? 0;
+  const taxonomy = counts.get("taxonomy") ?? 0;
+  return (
+    <div
+      role="note"
+      className="bg-attention/10 border-attention/40 mt-3 rounded-xl border p-3 text-sm"
+    >
+      <p className="font-semibold">
+        Cần xử lý:{" "}
+        {[...counts].map(([field, count]) => `${shortFieldNames[field]} ${count} câu`).join(" · ")}
+      </p>
+      <ul className="text-muted mt-1 list-disc space-y-0.5 pl-5">
+        {answer > 1 && answer === pending && (
+          <li>
+            Tất cả {answer} câu đều chưa có đáp án. Có thể đây là bản đề không kèm đáp án: chọn đáp
+            án khi duyệt từng câu, hoặc tải lên bản có đáp án.
+          </li>
+        )}
+        {taxonomy > 0 && (
+          <li>
+            Mức nhận thức và khái niệm luôn cần giáo viên gán. Bấm "Chọn tất cả" rồi dùng "Phân loại
+            các câu đã chọn" để gán một lần.
+          </li>
+        )}
+      </ul>
+    </div>
+  );
 }
