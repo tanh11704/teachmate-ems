@@ -1,8 +1,8 @@
 package com.ems.teachmate.questionbank.domain.model;
 
 import java.util.*;
+import java.util.function.UnaryOperator;
 
-/** Parser evidence, with a separate teacher decision for each candidate. */
 public record ExtractedQuestion(
     String content,
     QuestionType type,
@@ -76,7 +76,7 @@ public record ExtractedQuestion(
         saved == null ? CandidateStatus.PENDING : CandidateStatus.VERIFIED);
   }
 
-  public ExtractedQuestion text(java.util.function.UnaryOperator<String> rewrite) {
+  public ExtractedQuestion text(UnaryOperator<String> rewrite) {
     return new ExtractedQuestion(
         rewrite.apply(content),
         type,
@@ -139,9 +139,9 @@ public record ExtractedQuestion(
   }
 
   public ExtractedQuestion taxonomy(String subject, CognitiveLevel level, List<String> concepts) {
-    var fields = new ArrayList<>(unresolved);
+    ArrayList<String> fields = new ArrayList<>(unresolved);
     fields.remove("taxonomy");
-    var scores = new HashMap<>(confidence);
+    HashMap<String, Double> scores = new HashMap<>(confidence);
     scores.put("taxonomy", 1.0);
     scores.put("subject", 1.0);
     return copy(subject, level, concepts, scores, fields, duplicateOf, savedQuestionId, status);

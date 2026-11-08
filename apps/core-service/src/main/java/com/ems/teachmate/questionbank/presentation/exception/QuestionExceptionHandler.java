@@ -18,6 +18,7 @@ import com.ems.teachmate.questionbank.presentation.controller.QuestionImportCont
 import com.ems.teachmate.questionbank.presentation.controller.QuestionMetadataController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import java.util.List;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -48,7 +49,7 @@ class QuestionExceptionHandler {
   @ExceptionHandler(QuestionImportException.class)
   ResponseEntity<ProblemDetail> invalidImport(
       QuestionImportException exception, HttpServletResponse response) {
-    var result =
+    ResponseEntity<ProblemDetail> result =
         problem(
             exception.code().equals("UNSUPPORTED_FORMAT")
                 ? HttpStatus.UNSUPPORTED_MEDIA_TYPE
@@ -63,8 +64,7 @@ class QuestionExceptionHandler {
         .getBody()
         .setProperty(
             "errors",
-            java.util.List.of(
-                new FieldViolation("/import", "INVALID_VALUE", exception.getMessage())));
+            List.of(new FieldViolation("/import", "INVALID_VALUE", exception.getMessage())));
     return result;
   }
 

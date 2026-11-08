@@ -1,5 +1,6 @@
 package com.ems.teachmate.questionbank.infrastructure.extraction.docx;
 
+import com.ems.teachmate.questionbank.domain.model.ExtractedQuestion;
 import java.util.*;
 
 public final class ConfidenceScorer {
@@ -29,11 +30,7 @@ public final class ConfidenceScorer {
 
   public static List<String> unresolved(Map<String, Double> scores) {
     return scores.entrySet().stream()
-        .filter(
-            e ->
-                com.ems.teachmate.questionbank.domain.model.ExtractedQuestion.FIELDS.contains(
-                        e.getKey())
-                    && e.getValue() < 0.9)
+        .filter(e -> ExtractedQuestion.FIELDS.contains(e.getKey()) && e.getValue() < 0.9)
         .map(Map.Entry::getKey)
         .sorted()
         .toList();

@@ -1,6 +1,9 @@
 package com.ems.teachmate.questionbank.application.port.out;
 
+import com.ems.teachmate.questionbank.domain.model.ImportStatus;
 import com.ems.teachmate.questionbank.domain.model.QuestionImport;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,17 +18,13 @@ public interface QuestionImportStore {
 
   long activeCount(UUID workspaceId, UUID ownerId);
 
-  java.util.List<QuestionImport> list(
-      UUID workspaceId,
-      UUID ownerId,
-      com.ems.teachmate.questionbank.domain.model.ImportStatus status,
-      int page);
+  List<QuestionImport> list(UUID workspaceId, UUID ownerId, ImportStatus status, int page);
 
-  java.util.List<UUID> queued(int limit);
+  List<UUID> queued(int limit);
 
-  java.util.List<UUID> expired(java.time.Instant now);
+  List<UUID> expired(Instant now);
 
   Optional<QuestionImport> lockInternal(UUID id);
 
-  Optional<QuestionImport> claim(UUID id, java.time.Instant now);
+  Optional<QuestionImport> claim(UUID id, Instant now);
 }

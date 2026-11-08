@@ -3,8 +3,12 @@ package com.ems.teachmate.questionbank.infrastructure.extraction;
 import com.ems.teachmate.questionbank.application.port.out.QuestionDocumentExtractor;
 import com.ems.teachmate.questionbank.domain.exception.QuestionImportException;
 import com.ems.teachmate.questionbank.infrastructure.extraction.docx.*;
+import com.ems.teachmate.questionbank.infrastructure.extraction.docx.DocxBlockReader.Block;
+import com.ems.teachmate.questionbank.infrastructure.extraction.docx.ThptQuestionSegmenter.Result;
 import java.io.*;
 import java.util.*;
+import java.util.function.BiConsumer;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.stereotype.Component;
@@ -22,12 +26,12 @@ public class DocxQuestionExtractor implements QuestionDocumentExtractor {
           "Hiện chỉ hỗ trợ Word (.docx). Hãy mở PDF bằng Word và lưu lại dạng .docx.");
     if (bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K' || bytes[2] != 3 || bytes[3] != 4)
       throw new QuestionImportException("FILE_INVALID", "Chữ ký DOCX không hợp lệ.");
-    try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+    try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
       int entries = 0;
       long expanded = 0;
-      var names = new HashSet<String>();
-      var buffer = new byte[8192];
-      for (var e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+      HashSet<String> names = new HashSet<String>();
+      byte[] buffer = new byte[8192];
+      for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
         if (++entries > 1000
             || !names.add(e.getName())
             || e.getName().contains("..")
@@ -52,15 +56,12 @@ public class DocxQuestionExtractor implements QuestionDocumentExtractor {
 
   @Override
   public Extraction extract(
-      byte[] bytes,
-      String name,
-      String type,
-      java.util.function.BiConsumer<String, Integer> progress) {
+      byte[] bytes, String name, String type, BiConsumer<String, Integer> progress) {
     validate(bytes, name, type);
-    try (var doc = new XWPFDocument(new ByteArrayInputStream(bytes))) {
-      var media = new DocxMediaExtractor(doc);
-      var reader = new DocxBlockReader(media);
-      var blocks =
+    try (XWPFDocument doc = new XWPFDocument(new ByteArrayInputStream(bytes))) {
+      DocxMediaExtractor media = new DocxMediaExtractor(doc);
+      DocxBlockReader reader = new DocxBlockReader(media);
+      List<Block> blocks =
           reader.read(
               doc,
               index -> {
@@ -70,7 +71,7 @@ public class DocxQuestionExtractor implements QuestionDocumentExtractor {
       if (length > 100000)
         throw new QuestionImportException("TEXT_TOO_LONG", "DOCX vượt quá 100.000 ký tự.");
       progress.accept("SEGMENTING", blocks.size());
-      var result = new ThptQuestionSegmenter().segment(blocks);
+      Result result = new ThptQuestionSegmenter().segment(blocks);
       return new Extraction(
           VERSION,
           result.candidates(),

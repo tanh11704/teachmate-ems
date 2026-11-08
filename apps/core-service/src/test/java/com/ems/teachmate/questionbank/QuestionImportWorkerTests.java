@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.ems.teachmate.media.application.port.out.ObjectStorage;
+import com.ems.teachmate.media.application.port.out.ObjectStorage.StoredObject;
 import com.ems.teachmate.questionbank.application.port.out.*;
+import com.ems.teachmate.questionbank.application.port.out.QuestionDocumentExtractor.Extraction;
 import com.ems.teachmate.questionbank.application.service.*;
 import com.ems.teachmate.questionbank.domain.exception.QuestionImportException;
 import com.ems.teachmate.questionbank.domain.model.*;
@@ -31,7 +33,7 @@ class QuestionImportWorkerTests {
 
   @BeforeEach
   void setup() {
-    var now = Instant.now();
+    Instant now = Instant.now();
     current.set(
         new QuestionImport(
             id,
@@ -58,9 +60,9 @@ class QuestionImportWorkerTests {
     when(imports.claim(eq(id), any()))
         .thenAnswer(
             a -> {
-              var b = current.get();
+              QuestionImport b = current.get();
               if (b.status() != ImportStatus.QUEUED) return Optional.empty();
-              var claimed =
+              QuestionImport claimed =
                   b.state(
                       ImportStatus.PROCESSING,
                       b.attempts() + 1,
@@ -85,7 +87,7 @@ class QuestionImportWorkerTests {
     when(storage.get("source"))
         .thenAnswer(
             a ->
-                new ObjectStorage.StoredObject(
+                new StoredObject(
                     new ByteArrayInputStream(new byte[] {1}), "application/octet-stream", 1));
   }
 
@@ -132,7 +134,7 @@ class QuestionImportWorkerTests {
     when(extractor.extract(any(), any(), any(), any()))
         .thenAnswer(
             a -> {
-              var b = current.get();
+              QuestionImport b = current.get();
               current.set(
                   b.state(
                       ImportStatus.PROCESSING,
@@ -144,8 +146,7 @@ class QuestionImportWorkerTests {
                       null,
                       null,
                       "{}"));
-              return new QuestionDocumentExtractor.Extraction(
-                  "test", List.of(QuestionImportServiceTests.candidate("stale")));
+              return new Extraction("test", List.of(QuestionImportServiceTests.candidate("stale")));
             });
     worker.process(id);
     assertThat(current.get().status()).isEqualTo(ImportStatus.PROCESSING);

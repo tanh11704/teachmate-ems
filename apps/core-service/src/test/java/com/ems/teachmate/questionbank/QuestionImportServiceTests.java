@@ -5,8 +5,12 @@ import static org.mockito.Mockito.*;
 
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.media.application.port.out.*;
+import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.*;
+import com.ems.teachmate.questionbank.application.port.in.QuestionImportUseCase.BulkResult;
 import com.ems.teachmate.questionbank.application.port.out.*;
+import com.ems.teachmate.questionbank.application.query.QuestionImportView;
+import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.application.service.*;
 import com.ems.teachmate.questionbank.domain.exception.*;
 import com.ems.teachmate.questionbank.domain.model.*;
@@ -15,6 +19,7 @@ import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.*;
 import tools.jackson.databind.ObjectMapper;
 
@@ -42,7 +47,7 @@ class QuestionImportServiceTests {
 
   @Test
   void uploadQueuesWithoutParsingAndOutboxInSameTransaction() throws Exception {
-    var view =
+    QuestionImportView view =
         service.extract(
             tenant,
             DocxQuestionExtractorTests.docx("Câu 1. Test"),
@@ -79,7 +84,7 @@ class QuestionImportServiceTests {
     UUID key = UUID.randomUUID();
     byte[] bytes = DocxQuestionExtractorTests.docx("Câu 1. Test");
     service.extract(tenant, bytes, "a.docx", DocxQuestionExtractor.DOCX, key);
-    var capture = org.mockito.ArgumentCaptor.forClass(QuestionImport.class);
+    ArgumentCaptor<QuestionImport> capture = ArgumentCaptor.forClass(QuestionImport.class);
     verify(imports).save(capture.capture());
     when(imports.findByRequestKey(tenant.tenantId(), tenant.accountId(), key))
         .thenReturn(Optional.of(capture.getValue()));
@@ -122,9 +127,9 @@ class QuestionImportServiceTests {
 
   @Test
   void taxonomyResolvesOnlyPendingCandidates() {
-    var b = batch(List.of(candidate("a"), candidate("b").discarded()));
+    QuestionImport b = batch(List.of(candidate("a"), candidate("b").discarded()));
     existing(b);
-    var result =
+    QuestionImportView result =
         service.taxonomy(
             tenant, id, List.of(0, 1), "toan-12", CognitiveLevel.NHAN_BIET, List.of("concept"));
     assertThat(result.candidates().getFirst().unresolved()).doesNotContain("taxonomy");
@@ -140,13 +145,13 @@ class QuestionImportServiceTests {
 
   @Test
   void bulkReturnsIndependentOutcomes() {
-    var verified = candidate("v").reviewed(UUID.randomUUID());
-    var unresolved = candidate("u");
-    var duplicate = ready("d").duplicate("candidate:0");
+    ExtractedQuestion verified = candidate("v").reviewed(UUID.randomUUID());
+    ExtractedQuestion unresolved = candidate("u");
+    ExtractedQuestion duplicate = ready("d").duplicate("candidate:0");
     existing(batch(List.of(verified, unresolved, duplicate)));
-    var result = service.verifyMany(tenant, id, List.of(0, 1, 2));
+    List<BulkResult> result = service.verifyMany(tenant, id, List.of(0, 1, 2));
     assertThat(result)
-        .extracting(QuestionImportUseCase.BulkResult::result)
+        .extracting(BulkResult::result)
         .containsExactly("ALREADY_VERIFIED", "SKIPPED_UNRESOLVED", "SKIPPED_DUPLICATE");
     verifyNoInteractions(metadata);
   }
@@ -154,9 +159,9 @@ class QuestionImportServiceTests {
   @Test
   void originalCanBeVerifiedBeforeItsMarkedCopyAndDiscardedCopiesAreIgnored() {
     for (boolean discarded : List.of(false, true)) {
-      var copy = ready("Original").duplicate("candidate:0");
+      ExtractedQuestion copy = ready("Original").duplicate("candidate:0");
       existing(batch(List.of(ready("Original"), discarded ? copy.discarded() : copy)));
-      var saved = mock(com.ems.teachmate.questionbank.application.query.QuestionView.class);
+      QuestionView saved = mock(QuestionView.class);
       when(saved.id()).thenReturn(UUID.randomUUID());
       when(metadata.create(any())).thenReturn(saved);
       assertThat(service.verifyMany(tenant, id, List.of(0)).getFirst().result())
@@ -166,13 +171,13 @@ class QuestionImportServiceTests {
 
   @Test
   void discardedUnmarkedDuplicateDoesNotBlockIndividualVerification() {
-    var original = ready("Original");
+    ExtractedQuestion original = ready("Original");
     existing(batch(List.of(original, ready("Original").discarded())));
-    var saved = mock(com.ems.teachmate.questionbank.application.query.QuestionView.class);
+    QuestionView saved = mock(QuestionView.class);
     when(saved.id()).thenReturn(UUID.randomUUID());
     when(metadata.create(any())).thenReturn(saved);
-    var command =
-        new com.ems.teachmate.questionbank.application.command.SaveQuestionCommand(
+    SaveQuestionCommand command =
+        new SaveQuestionCommand(
             tenant,
             null,
             original.content(),
@@ -208,7 +213,7 @@ class QuestionImportServiceTests {
 
   @Test
   void retryIsOnlyForFailedAndCapsManualAttempts() {
-    var b =
+    QuestionImport b =
         batch(List.of())
             .state(ImportStatus.FAILED, 3, 2, "TIMEOUT", null, List.of(), null, null, "{}");
     existing(b);

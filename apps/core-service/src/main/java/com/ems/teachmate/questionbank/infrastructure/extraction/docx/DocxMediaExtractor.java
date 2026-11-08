@@ -5,6 +5,7 @@ import com.ems.teachmate.questionbank.domain.exception.QuestionImportException;
 import java.security.*;
 import java.util.*;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.xwpf.usermodel.XWPFPictureData;
 
 public final class DocxMediaExtractor {
   private final XWPFDocument document;
@@ -21,7 +22,7 @@ public final class DocxMediaExtractor {
     visited.add(ref);
     if (visited.size() > 50)
       throw new QuestionImportException("TOO_MANY_IMAGES", "Tối đa 50 ảnh mỗi tệp.");
-    var picture = document.getPictureDataByID(ref);
+    XWPFPictureData picture = document.getPictureDataByID(ref);
     if (picture == null) return "[Hình không hỗ trợ]";
     byte[] bytes = picture.getData();
     String type = type(bytes);

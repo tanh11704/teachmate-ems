@@ -1,11 +1,14 @@
 package com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity;
 
+import com.ems.teachmate.questionbank.domain.model.ImportStatus;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "question_imports", schema = "questionbank")
@@ -44,14 +47,14 @@ public class QuestionImportEntity {
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false)
-  com.ems.teachmate.questionbank.domain.model.ImportStatus status;
+  ImportStatus status;
 
   int attempts;
 
   @Column(name = "manual_retries")
   int manualRetries;
 
-  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+  @JdbcTypeCode(SqlTypes.JSON)
   @Column(columnDefinition = "jsonb")
   String checkpoint;
 

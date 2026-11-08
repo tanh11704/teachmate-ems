@@ -4,6 +4,8 @@ import com.ems.teachmate.media.application.port.out.ObjectStorage;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.query.QuestionImportView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
+import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
+import com.ems.teachmate.questionbank.domain.model.ImportStatus;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.List;
 import java.util.UUID;
@@ -23,10 +25,7 @@ public interface QuestionImportUseCase {
       List<String> verifiedFields,
       boolean allowDuplicate);
 
-  java.util.List<QuestionImportView> list(
-      TenantContext tenant,
-      com.ems.teachmate.questionbank.domain.model.ImportStatus status,
-      int page);
+  List<QuestionImportView> list(TenantContext tenant, ImportStatus status, int page);
 
   ObjectStorage.StoredObject media(TenantContext tenant, UUID id, String hash);
 
@@ -39,10 +38,10 @@ public interface QuestionImportUseCase {
       UUID id,
       List<Integer> indexes,
       String subject,
-      com.ems.teachmate.questionbank.domain.model.CognitiveLevel level,
+      CognitiveLevel level,
       List<String> concepts);
 
-  java.util.List<BulkResult> verifyMany(TenantContext tenant, UUID id, List<Integer> indexes);
+  List<BulkResult> verifyMany(TenantContext tenant, UUID id, List<Integer> indexes);
 
   record BulkResult(int index, String result, UUID questionId) {}
 }

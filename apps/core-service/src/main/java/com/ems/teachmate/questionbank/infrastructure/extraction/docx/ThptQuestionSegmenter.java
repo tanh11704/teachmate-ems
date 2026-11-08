@@ -4,8 +4,15 @@ import static com.ems.teachmate.questionbank.infrastructure.extraction.docx.Docx
 
 import com.ems.teachmate.questionbank.domain.exception.QuestionImportException;
 import com.ems.teachmate.questionbank.domain.model.*;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.*;
+import java.util.Map.Entry;
 import java.util.regex.*;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 public final class ThptQuestionSegmenter {
   private static final Pattern QUESTION = Pattern.compile("(?iu)^\\s*Câu\\s+(\\d+)[.:]\\s*");
@@ -36,16 +43,16 @@ public final class ThptQuestionSegmenter {
 
   public Result segment(List<Block> blocks) {
     String subject = subject(blocks);
-    var drafts = new ArrayList<Draft>();
+    ArrayList<Draft> drafts = new ArrayList<Draft>();
     Draft current = null;
     String section = null;
     String passage = null;
     int from = 0, to = 0;
     boolean collectingPassage = false;
     boolean answerTable = false;
-    var keys = new HashMap<String, String>();
+    HashMap<String, String> keys = new HashMap<String, String>();
     String answerSection = "I";
-    for (var block : blocks) {
+    for (Block block : blocks) {
       if (block instanceof Table table && answerTable) {
         readAnswerTable(table, answerSection, keys);
         continue;
@@ -61,12 +68,12 @@ public final class ThptQuestionSegmenter {
                               new Style(false, false, null, false),
                               ((Table) block)
                                   .rows().stream()
-                                      .flatMap(java.util.Collection::stream)
+                                      .flatMap(Collection::stream)
                                       .flatMap(cell -> cell.inlines().stream())
                                       .allMatch(Inline::supported))),
                       block.pageIndex(),
                       block.pageEnd()));
-      for (var paragraph : paragraphs) {
+      for (Paragraph paragraph : paragraphs) {
         String text = paragraph.text().trim();
         if (text.isBlank()) continue;
         if (text.matches("(?iu)^(?:BẢNG\\s+)?ĐÁP ÁN\\s*[:：]?\\s*$")) {
@@ -75,7 +82,7 @@ public final class ThptQuestionSegmenter {
           continue;
         }
         if (answerTable) {
-          var sm = SECTION.matcher(text);
+          Matcher sm = SECTION.matcher(text);
           if (sm.matches()) {
             answerSection = roman(sm.group(1));
             continue;
@@ -83,7 +90,7 @@ public final class ThptQuestionSegmenter {
           readKeys(text, answerSection, keys);
           continue;
         }
-        var qm = QUESTION.matcher(text);
+        Matcher qm = QUESTION.matcher(text);
         int offset = paragraph.text().indexOf(text);
         if (qm.find()) {
           collectingPassage = false;
@@ -100,7 +107,7 @@ public final class ThptQuestionSegmenter {
           text = text.substring(qm.end()).trim();
           offset = paragraph.text().indexOf(text, offset);
         }
-        var sm = SECTION.matcher(text);
+        Matcher sm = SECTION.matcher(text);
         if (sm.matches()) {
           section = roman(sm.group(1));
           if (current != null && current.content.isEmpty()) {
@@ -108,7 +115,7 @@ public final class ThptQuestionSegmenter {
           }
           continue;
         }
-        var shared = SHARED.matcher(text);
+        Matcher shared = SHARED.matcher(text);
         if (shared.find()) {
           collectingPassage = true;
           current = null;
@@ -132,7 +139,7 @@ public final class ThptQuestionSegmenter {
         current.end = paragraph.pageEnd();
         current.media &= paragraph.inlines().stream().allMatch(Inline::supported);
         if (text.isBlank()) continue;
-        var am = ANSWER.matcher(text);
+        Matcher am = ANSWER.matcher(text);
         if (am.find()) {
           current.answer =
               (am.group(1) == null ? am.group(2) : am.group(1))
@@ -150,9 +157,9 @@ public final class ThptQuestionSegmenter {
           continue;
         }
         if (text.isBlank()) continue;
-        var matches = new ArrayList<int[]>();
-        var labels = new ArrayList<String>();
-        var om = OPTION.matcher(text);
+        ArrayList<int[]> matches = new ArrayList<int[]>();
+        ArrayList<String> labels = new ArrayList<String>();
+        Matcher om = OPTION.matcher(text);
         while (om.find()) {
           matches.add(new int[] {om.start(), om.end()});
           labels.add(om.group(1) == null ? om.group(2).toUpperCase(Locale.ROOT) : om.group(1));
@@ -174,9 +181,9 @@ public final class ThptQuestionSegmenter {
           if (!current.items.containsKey(label) || current.items.get(label).isEmpty())
             current.items.put(label, new StringBuilder(value));
           else current.items.get(label).append(' ').append(value);
-          var styles = current.styles.computeIfAbsent(label, k -> new HashSet<>());
+          Set<Style> styles = current.styles.computeIfAbsent(label, k -> new HashSet<>());
           int position = 0;
-          for (var inline : paragraph.inlines()) {
+          for (Inline inline : paragraph.inlines()) {
             int next = position + inline.text().length();
             if (next > offset + start && position < offset + end && !inline.text().isBlank())
               styles.add(inline.style());
@@ -186,8 +193,8 @@ public final class ThptQuestionSegmenter {
         }
       }
     }
-    var candidates = new ArrayList<ExtractedQuestion>();
-    for (var d : drafts) {
+    ArrayList<ExtractedQuestion> candidates = new ArrayList<ExtractedQuestion>();
+    for (Draft d : drafts) {
       if (d.answer == null) d.answer = keys.get(Objects.toString(d.section, "I") + ":" + d.number);
       QuestionType type =
           d.section == null
@@ -206,9 +213,9 @@ public final class ThptQuestionSegmenter {
       String answer = hasText ? d.answer : formatted;
       double answerScore = hasText ? 0.95 : formatted == null ? 0 : 0.6;
       if (hasText && formatted != null && !d.answer.equalsIgnoreCase(formatted)) answerScore = 0.5;
-      var items = new ArrayList<AnswerItem>();
+      ArrayList<AnswerItem> items = new ArrayList<AnswerItem>();
       int ai = 0;
-      for (var entry : d.items.entrySet()) {
+      for (Entry<String, StringBuilder> entry : d.items.entrySet()) {
         boolean correct =
             type == QuestionType.TRUE_FALSE
                 ? truth(answer, ai)
@@ -229,7 +236,7 @@ public final class ThptQuestionSegmenter {
           && (answer == null || !truthValues(answer).matches("(?iu)[ĐSDSTF01]{4}")))
         answerScore = 0;
       if (type == QuestionType.SHORT_ANSWER && answer != null) answer = answer.replace('.', ',');
-      var scores =
+      LinkedHashMap<String, Double> scores =
           new LinkedHashMap<>(
               ConfidenceScorer.scores(
                   !d.content.isEmpty() && !d.shared,
@@ -239,7 +246,7 @@ public final class ThptQuestionSegmenter {
                   d.media,
                   answerScore));
       scores.put("subject", subject == null ? 0.0 : 0.9);
-      var unresolved = ConfidenceScorer.unresolved(scores);
+      List<String> unresolved = ConfidenceScorer.unresolved(scores);
       candidates.add(
           new ExtractedQuestion(
               d.content.toString().trim(),
@@ -273,9 +280,9 @@ public final class ThptQuestionSegmenter {
     if ("II".equals(d.section) || d.tf || d.items.size() != 4) return null;
     // A mark is evidence only when one option differs and the other three agree.
     for (String label : d.items.keySet()) {
-      var own = d.styles.getOrDefault(label, Set.of());
+      Set<Style> own = d.styles.getOrDefault(label, Set.of());
       if (own.stream().noneMatch(Style::marked)) continue;
-      var others =
+      List<Set<Style>> others =
           d.items.keySet().stream()
               .filter(k -> !k.equals(label))
               .map(k -> d.styles.getOrDefault(k, Set.of()))
@@ -315,38 +322,39 @@ public final class ThptQuestionSegmenter {
   }
 
   private void readKeys(String text, String section, Map<String, String> keys) {
-    var m = KEY.matcher(text);
+    Matcher m = KEY.matcher(text);
     while (m.find()) keys.put(section + ":" + m.group(1), m.group(2));
   }
 
   private void readAnswerTable(Table t, String section, Map<String, String> keys) {
     if (t.rows().size() == 2) {
-      var a = t.rows().get(0);
-      var b = t.rows().get(1);
+      List<Paragraph> a = t.rows().get(0);
+      List<Paragraph> b = t.rows().get(1);
       for (int i = 0; i < Math.min(a.size(), b.size()); i++)
         if (a.get(i).text().trim().matches("\\d+"))
           keys.put(section + ":" + a.get(i).text().trim(), b.get(i).text().trim());
     }
-    for (var row : t.rows()) for (var cell : row) readKeys(cell.text(), section, keys);
+    for (List<Paragraph> row : t.rows())
+      for (Paragraph cell : row) readKeys(cell.text(), section, keys);
   }
 
   private String subject(List<Block> blocks) {
     String header = String.join(" ", blocks.stream().limit(3).map(Block::text).toList());
     if (!header.toLowerCase(Locale.ROOT).contains("tốt nghiệp thpt")) return null;
-    var m = Pattern.compile("(?iu)MÔN THI\\s*[:：]\\s*([^|\\n]+)").matcher(header);
+    Matcher m = Pattern.compile("(?iu)MÔN THI\\s*[:：]\\s*([^|\\n]+)").matcher(header);
     if (!m.find()) return null;
     String s = m.group(1).toLowerCase(Locale.ROOT);
     try {
-      var resolver = new org.springframework.core.io.support.PathMatchingResourcePatternResolver();
-      var json = new tools.jackson.databind.ObjectMapper();
-      for (var resource : resolver.getResources("classpath*:taxonomy/gdpt-2018/*.json")) {
-        try (var input = resource.getInputStream()) {
-          var entry = json.readTree(input).path("subject");
+      PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+      ObjectMapper json = new ObjectMapper();
+      for (Resource resource : resolver.getResources("classpath*:taxonomy/gdpt-2018/*.json")) {
+        try (InputStream input = resource.getInputStream()) {
+          JsonNode entry = json.readTree(input).path("subject");
           if (s.startsWith(entry.path("name").asString().toLowerCase(Locale.ROOT)))
             return entry.path("key").asString();
         }
       }
-    } catch (java.io.IOException ignored) {
+    } catch (IOException ignored) {
       /* Missing seed data never invents a subject. */
     }
     return null;

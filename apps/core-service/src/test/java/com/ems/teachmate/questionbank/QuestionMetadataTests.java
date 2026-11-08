@@ -35,15 +35,20 @@ import com.ems.teachmate.support.RecordingAccountMailer;
 import com.ems.teachmate.support.TestAccounts;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.persistence.EntityManager;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpRequest.Builder;
 import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -57,6 +62,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -83,7 +89,7 @@ class QuestionMetadataTests {
   @Autowired JpaQuestionRepository questions;
   @Autowired JpaAccountRepository accounts;
   @Autowired JpaMembershipRepository memberships;
-  @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+  @Autowired JdbcTemplate jdbc;
   @Autowired EntityManager entityManager;
   @Autowired TransactionTemplate transactions;
   @Autowired AssessmentAuthorizationFixture assessmentAccess;
@@ -931,15 +937,16 @@ class QuestionMetadataTests {
 
   @Test
   void importsRemainPrivateAndRequireTeacherVerificationBeforeBankInsertion() throws Exception {
-    var teacher = registerTeacher("import-owner-" + UUID.randomUUID() + "@example.test");
-    var outsiderEmail = "import-outsider-" + UUID.randomUUID() + "@example.test";
-    var outsider = registerTeacher(outsiderEmail);
-    var bytes = DocxQuestionExtractorTests.docx("Câu 1. 2+2?\nĐáp án: 4\nCâu 2. 2+2?\nĐáp án: 4");
-    var key = UUID.randomUUID();
-    var upload = uploadDocument(teacher, bytes, key);
+    Session teacher = registerTeacher("import-owner-" + UUID.randomUUID() + "@example.test");
+    String outsiderEmail = "import-outsider-" + UUID.randomUUID() + "@example.test";
+    Session outsider = registerTeacher(outsiderEmail);
+    byte[] bytes =
+        DocxQuestionExtractorTests.docx("Câu 1. 2+2?\nĐáp án: 4\nCâu 2. 2+2?\nĐáp án: 4");
+    UUID key = UUID.randomUUID();
+    HttpResponse<String> upload = uploadDocument(teacher, bytes, key);
     assertThat(upload.statusCode()).isEqualTo(202);
-    var batch = json.readTree(upload.body()).path("data");
-    var id = batch.path("id").asString();
+    JsonNode batch = json.readTree(upload.body()).path("data");
+    String id = batch.path("id").asString();
     assertThat(batch.path("status").asString()).isEqualTo("QUEUED");
     importJobs.process(UUID.fromString(id));
     batch =
@@ -979,7 +986,7 @@ class QuestionMetadataTests {
     assertThat(
             send("GET", "/api/v1/question-imports/" + id + "/source", null, outsider).statusCode())
         .isEqualTo(404);
-    var outsiderId =
+    UUID outsiderId =
         jdbc.queryForObject(
             "SELECT account_id FROM identity.memberships WHERE workspace_id = ? LIMIT 1",
             UUID.class,
@@ -989,14 +996,14 @@ class QuestionMetadataTests {
         UUID.randomUUID(),
         outsiderId,
         UUID.fromString(teacher.tenantId()));
-    var login =
+    HttpResponse<String> login =
         send(
             "POST",
             "/api/v1/auth/login",
             "{\"email\":\"" + outsiderEmail + "\",\"password\":\"long-test-password-123\"}",
             outsider);
     assertThat(login.statusCode()).isEqualTo(200);
-    var sharedTeacher =
+    Session sharedTeacher =
         new Session(
             json.readTree(login.body()).path("data").path("accessToken").asString(),
             teacher.tenantId());
@@ -1007,15 +1014,16 @@ class QuestionMetadataTests {
             send("GET", "/api/v1/question-imports/" + id + "/source", null, sharedTeacher)
                 .statusCode())
         .isEqualTo(404);
-    var source = send("GET", "/api/v1/question-imports/" + id + "/source", null, teacher);
+    HttpResponse<String> source =
+        send("GET", "/api/v1/question-imports/" + id + "/source", null, teacher);
     assertThat(source.statusCode()).isEqualTo(200);
     assertThat(source.headers().firstValue("Cache-Control")).contains("no-store");
-    var path = "/api/v1/question-imports/" + id + "/candidates/0/verification";
-    var corrected =
+    String path = "/api/v1/question-imports/" + id + "/candidates/0/verification";
+    String corrected =
         """
                 {"content":"2+2?","type":"SHORT_ANSWER","answerItems":[],"shortAnswer":"4",        "shortAnswerMaxLength":4,"gradingGuide":null,"subject":"Toán","expectedTimeSeconds":60,        "cognitiveLevel":"NHAN_BIET","lifecycle":"READY","concepts":["Số học"]}
                 """;
-    var review =
+    String review =
         "{\"question\":"
             + corrected
             + ",\"verifiedFields\":[\"content\",\"type\",\"options\",\"mediaFormula\",\"answer\",\"taxonomy\"],\"allowDuplicate\":true}";
@@ -1024,15 +1032,15 @@ class QuestionMetadataTests {
     assertThat(send("POST", path, review.replace("\"4\"", "null"), teacher).statusCode())
         .isEqualTo(422);
     assertThat(send("POST", path, review, outsider).statusCode()).isEqualTo(404);
-    var saved =
+    HttpResponse<String> saved =
         send(
             "POST",
             path,
             review.replace("\"allowDuplicate\":true", "\"allowDuplicate\":false"),
             teacher);
     assertThat(saved.statusCode()).isEqualTo(200);
-    var savedId = json.readTree(saved.body()).path("data").path("id").asString();
-    var duplicate =
+    String savedId = json.readTree(saved.body()).path("data").path("id").asString();
+    HttpResponse<String> duplicate =
         send(
             "POST",
             path.replace("/candidates/0/", "/candidates/1/"),
@@ -1047,7 +1055,7 @@ class QuestionMetadataTests {
                 .path("id")
                 .asString())
         .isEqualTo(savedId);
-    var resumed =
+    JsonNode resumed =
         json.readTree(send("GET", "/api/v1/question-imports/" + id, null, teacher).body())
             .path("data");
     assertThat(resumed.path("candidates").get(0).path("savedQuestionId").asString())
@@ -1071,24 +1079,24 @@ class QuestionMetadataTests {
 
   private HttpResponse<String> uploadDocument(Session session, byte[] bytes, UUID key)
       throws Exception {
-    var boundary = "test-boundary-" + UUID.randomUUID();
-    var body = new java.io.ByteArrayOutputStream();
+    String boundary = "test-boundary-" + UUID.randomUUID();
+    ByteArrayOutputStream body = new ByteArrayOutputStream();
     body.write(
         ("--"
                 + boundary
                 + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"questions.docx\"\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document\r\n\r\n")
-            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            .getBytes(StandardCharsets.UTF_8));
     body.write(bytes);
-    body.write(("\r\n--" + boundary + "--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-    var request =
+    body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+    HttpRequest request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/question-imports"))
             .header("Content-Type", "multipart/form-data; boundary=" + boundary)
             .header("Authorization", "Bearer " + session.token())
             .header("X-Tenant-Id", session.tenantId())
             .header("Idempotency-Key", key.toString())
-            .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
+            .POST(BodyPublishers.ofByteArray(body.toByteArray()))
             .build();
-    return client.send(request, HttpResponse.BodyHandlers.ofString());
+    return client.send(request, BodyHandlers.ofString());
   }
 
   private Session registerTeacher(String email) throws Exception {
@@ -1240,7 +1248,7 @@ class QuestionMetadataTests {
     CountDownLatch ready = new CountDownLatch(2);
     CountDownLatch start = new CountDownLatch(1);
     try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-      java.util.concurrent.Callable<HttpResponse<String>> action =
+      Callable<HttpResponse<String>> action =
           () -> {
             ready.countDown();
             start.await();
@@ -1406,10 +1414,10 @@ class QuestionMetadataTests {
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/login"))
             .header("Content-Type", "application/json")
             .POST(
-                HttpRequest.BodyPublishers.ofString(
+                BodyPublishers.ofString(
                     "{\"email\":\"" + email + "\",\"password\":\"long-test-password-123\"}"))
             .build();
-    HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    HttpResponse<String> response = client.send(request, BodyHandlers.ofString());
     assertThat(response.statusCode()).isEqualTo(200);
     return new Session(
         json.readTree(response.body()).path("data").path("accessToken").asString(), tenantId);
@@ -1423,12 +1431,8 @@ class QuestionMetadataTests {
             .header("X-Tenant-Id", session.tenantId());
     if (body != null) builder.header("Content-Type", "application/json");
     if (method.equals("POST")) builder.header("Idempotency-Key", UUID.randomUUID().toString());
-    builder.method(
-        method,
-        body == null
-            ? HttpRequest.BodyPublishers.noBody()
-            : HttpRequest.BodyPublishers.ofString(body));
-    return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    builder.method(method, body == null ? BodyPublishers.noBody() : BodyPublishers.ofString(body));
+    return client.send(builder.build(), BodyHandlers.ofString());
   }
 
   private record Session(String token, String tenantId) {}

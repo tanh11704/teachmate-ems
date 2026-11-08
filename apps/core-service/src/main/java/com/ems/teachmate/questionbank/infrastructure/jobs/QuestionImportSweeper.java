@@ -2,13 +2,15 @@ package com.ems.teachmate.questionbank.infrastructure.jobs;
 
 import com.ems.teachmate.questionbank.application.service.QuestionImportJobs;
 import jakarta.annotation.PreDestroy;
+import java.util.UUID;
 import java.util.concurrent.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-@org.springframework.scheduling.annotation.EnableScheduling
+@EnableScheduling
 public class QuestionImportSweeper {
   private final QuestionImportJobs jobs;
   private final boolean local;
@@ -36,7 +38,7 @@ public class QuestionImportSweeper {
   @Scheduled(fixedDelayString = "${teachmate.question.import.poll-delay:2000}")
   public void dispatch() {
     if (!local) return;
-    for (var id : jobs.queued(concurrent)) {
+    for (UUID id : jobs.queued(concurrent)) {
       if (!slots.tryAcquire()) break;
       executor.submit(
           () -> {

@@ -2,6 +2,7 @@ package com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository
 
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionImportEntity;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.*;
@@ -25,5 +26,5 @@ public interface JpaQuestionImportRepository extends JpaRepository<QuestionImpor
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(
       "update QuestionImportEntity i set i.status=com.ems.teachmate.questionbank.domain.model.ImportStatus.PROCESSING, i.leaseUntil=:lease, i.attempts=i.attempts+1, i.updatedAt=:now where i.id=:id and i.status=com.ems.teachmate.questionbank.domain.model.ImportStatus.QUEUED")
-  int claim(UUID id, java.time.Instant now, java.time.Instant lease);
+  int claim(UUID id, Instant now, Instant lease);
 }

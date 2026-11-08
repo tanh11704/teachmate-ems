@@ -10,7 +10,7 @@ public final class OmmlToLatex {
   public Result convert(Node node) {
     String n = node.getLocalName();
     if (n == null) return new Result("", true);
-    var children = children(node);
+    List<Node> children = children(node);
     boolean supported = children.stream().map(this::convert).allMatch(Result::supported);
     String value =
         switch (n) {
@@ -54,7 +54,7 @@ public final class OmmlToLatex {
                 + delimiter(end);
           }
           case "func" -> {
-            var arg = part(node, "e");
+            String arg = part(node, "e");
             yield function(part(node, "fName")) + (arg.startsWith("\\left") ? "" : " ") + arg;
           }
           case "acc" ->
@@ -116,8 +116,8 @@ public final class OmmlToLatex {
   }
 
   private String join(List<Node> nodes) {
-    var s = new StringBuilder();
-    for (var n : nodes) s.append(convert(n).latex());
+    StringBuilder s = new StringBuilder();
+    for (Node n : nodes) s.append(convert(n).latex());
     return s.toString();
   }
 
@@ -153,11 +153,11 @@ public final class OmmlToLatex {
   }
 
   private String property(Node n, String pr, String prop, String fallback) {
-    for (var p : children(n))
+    for (Node p : children(n))
       if (pr.equals(p.getLocalName()))
-        for (var c : children(p))
+        for (Node c : children(p))
           if (prop.equals(c.getLocalName())) {
-            var a =
+            Node a =
                 c.getAttributes()
                     .getNamedItemNS(
                         "http://schemas.openxmlformats.org/officeDocument/2006/math", "val");
@@ -171,12 +171,13 @@ public final class OmmlToLatex {
   }
 
   private boolean descendant(Node n, String name) {
-    for (var c : children(n)) if (name.equals(c.getLocalName()) || descendant(c, name)) return true;
+    for (Node c : children(n))
+      if (name.equals(c.getLocalName()) || descendant(c, name)) return true;
     return false;
   }
 
   public static String text(Node n) {
-    var out = new StringBuilder();
+    StringBuilder out = new StringBuilder();
     for (Node c = n.getFirstChild(); c != null; c = c.getNextSibling()) {
       if (c.getNodeType() == Node.TEXT_NODE || c.getNodeType() == Node.CDATA_SECTION_NODE)
         out.append(c.getNodeValue());
@@ -186,14 +187,14 @@ public final class OmmlToLatex {
   }
 
   public static List<Node> children(Node n) {
-    var out = new ArrayList<Node>();
+    ArrayList<Node> out = new ArrayList<Node>();
     for (Node c = n.getFirstChild(); c != null; c = c.getNextSibling())
       if (c.getNodeType() == Node.ELEMENT_NODE) out.add(c);
     return out;
   }
 
   static String escape(String s) {
-    var b = new StringBuilder();
+    StringBuilder b = new StringBuilder();
     for (char c : s.toCharArray())
       b.append(
           switch (c) {

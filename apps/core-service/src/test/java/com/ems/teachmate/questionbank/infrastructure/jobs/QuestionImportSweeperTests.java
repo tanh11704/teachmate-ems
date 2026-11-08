@@ -12,9 +12,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 class QuestionImportSweeperTests {
   @Test
   void localPollingIsIndependentOfLeaseReclamation() throws Exception {
-    var jobs = mock(QuestionImportJobs.class);
-    var id = UUID.randomUUID();
-    var processed = new CountDownLatch(1);
+    QuestionImportJobs jobs = mock(QuestionImportJobs.class);
+    UUID id = UUID.randomUUID();
+    CountDownLatch processed = new CountDownLatch(1);
     when(jobs.queued(2)).thenReturn(List.of(id));
     doAnswer(
             a -> {
@@ -23,7 +23,7 @@ class QuestionImportSweeperTests {
             })
         .when(jobs)
         .process(id);
-    var sweeper = new QuestionImportSweeper(jobs, "local", false, 2);
+    QuestionImportSweeper sweeper = new QuestionImportSweeper(jobs, "local", false, 2);
     try {
       sweeper.dispatch();
       assertThat(processed.await(2, TimeUnit.SECONDS)).isTrue();
@@ -49,8 +49,8 @@ class QuestionImportSweeperTests {
 
   @Test
   void kafkaDispatchDoesNotPollLocalJobs() {
-    var jobs = mock(QuestionImportJobs.class);
-    var sweeper = new QuestionImportSweeper(jobs, "kafka", true, 2);
+    QuestionImportJobs jobs = mock(QuestionImportJobs.class);
+    QuestionImportSweeper sweeper = new QuestionImportSweeper(jobs, "kafka", true, 2);
     try {
       sweeper.dispatch();
       verifyNoInteractions(jobs);

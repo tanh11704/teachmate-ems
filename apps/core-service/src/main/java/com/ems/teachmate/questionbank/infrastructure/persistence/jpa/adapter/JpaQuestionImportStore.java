@@ -5,6 +5,9 @@ import com.ems.teachmate.questionbank.domain.model.*;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.QuestionImportEntity;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.mapper.QuestionImportMapper;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionImportRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
+import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -16,7 +19,7 @@ class JpaQuestionImportStore implements QuestionImportStore {
   private final JpaQuestionImportRepository repository;
   private final QuestionImportMapper mapper;
   private final ObjectMapper json;
-  private final jakarta.persistence.EntityManager em;
+  private final EntityManager em;
 
   @Override
   public void lockOwner(UUID ownerId) {
@@ -39,7 +42,7 @@ class JpaQuestionImportStore implements QuestionImportStore {
   @Override
   public List<QuestionImport> list(UUID workspaceId, UUID ownerId, ImportStatus status, int page) {
     String filter = status == null ? "" : " and i.status=:status";
-    var query =
+    TypedQuery<QuestionImportEntity> query =
         em.createQuery(
                 "select i from QuestionImportEntity i where i.workspaceId=:workspace and i.ownerId=:owner"
                     + filter
@@ -63,7 +66,7 @@ class JpaQuestionImportStore implements QuestionImportStore {
   }
 
   @Override
-  public List<UUID> expired(java.time.Instant now) {
+  public List<UUID> expired(Instant now) {
     return em.createQuery(
             "select i.id from QuestionImportEntity i where i.status=com.ems.teachmate.questionbank.domain.model.ImportStatus.PROCESSING and i.leaseUntil<:now",
             UUID.class)
@@ -78,7 +81,7 @@ class JpaQuestionImportStore implements QuestionImportStore {
   }
 
   @Override
-  public Optional<QuestionImport> claim(UUID id, java.time.Instant now) {
+  public Optional<QuestionImport> claim(UUID id, Instant now) {
     return repository.claim(id, now, now.plusSeconds(120)) == 0
         ? Optional.empty()
         : repository.findById(id).map(this::domain);
@@ -86,7 +89,7 @@ class JpaQuestionImportStore implements QuestionImportStore {
 
   @Override
   public QuestionImport save(QuestionImport batch) {
-    var entity = mapper.toEntity(batch);
+    QuestionImportEntity entity = mapper.toEntity(batch);
     entity.setCandidates(json.writeValueAsString(batch.candidates()));
     repository.save(entity);
     return batch;

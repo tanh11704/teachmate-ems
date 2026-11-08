@@ -97,7 +97,7 @@ public record QuestionImport(
   }
 
   public QuestionImport candidates(List<ExtractedQuestion> candidates) {
-    var status =
+    ImportStatus status =
         candidates.stream().anyMatch(q -> q.status() == CandidateStatus.PENDING)
             ? ImportStatus.REVIEW_REQUIRED
             : ImportStatus.COMPLETED;

@@ -2,15 +2,19 @@ package com.ems.teachmate.questionbank.application.service;
 
 import com.ems.teachmate.media.application.port.out.ObjectStorage;
 import com.ems.teachmate.questionbank.application.port.out.*;
+import com.ems.teachmate.questionbank.application.port.out.QuestionDocumentExtractor.Extraction;
+import com.ems.teachmate.questionbank.application.port.out.QuestionDocumentExtractor.Media;
 import com.ems.teachmate.questionbank.domain.exception.QuestionImportException;
 import com.ems.teachmate.questionbank.domain.model.*;
 import java.io.*;
 import java.time.*;
 import java.util.*;
+import java.util.Map.Entry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -34,17 +38,17 @@ public class QuestionImportJobs {
           "UNSUPPORTED_FORMAT");
 
   public void process(UUID id) {
-    var tx = new TransactionTemplate(transactions);
-    var claimed = tx.execute(s -> imports.claim(id, Instant.now()).orElse(null));
+    TransactionTemplate tx = new TransactionTemplate(transactions);
+    QuestionImport claimed = tx.execute(s -> imports.claim(id, Instant.now()).orElse(null));
     if (claimed == null) return;
     try {
       byte[] bytes;
-      try (var source = storage.get(claimed.objectKey()).content()) {
+      try (InputStream source = storage.get(claimed.objectKey()).content()) {
         bytes = source.readNBytes(10 * 1024 * 1024 + 1);
       }
       if (bytes.length > 10 * 1024 * 1024)
         throw new QuestionImportException("FILE_INVALID", "Tệp vượt quá 10 MB.");
-      var result =
+      Extraction result =
           extractor.extract(
               bytes,
               claimed.fileName(),
@@ -52,12 +56,12 @@ public class QuestionImportJobs {
               (stage, index) ->
                   tx.executeWithoutResult(
                       s -> {
-                        var current = imports.lockInternal(id).orElseThrow();
+                        QuestionImport current = imports.lockInternal(id).orElseThrow();
                         if (!owns(current, claimed))
                           throw new QuestionImportException("TIMEOUT", "Job không còn lease.");
-                        var checkpoint = json.readTree(current.checkpoint());
-                        var manifest = checkpoint.path("media");
-                        var value = new LinkedHashMap<String, Object>();
+                        JsonNode checkpoint = json.readTree(current.checkpoint());
+                        JsonNode manifest = checkpoint.path("media");
+                        LinkedHashMap<String, Object> value = new LinkedHashMap<String, Object>();
                         value.put("stage", stage);
                         value.put("blockIndex", index);
                         if (!manifest.isMissingNode()) value.put("media", manifest);
@@ -73,9 +77,9 @@ public class QuestionImportJobs {
                                 current.subject(),
                                 json.writeValueAsString(value)));
                       }));
-      var media = new LinkedHashMap<String, String>();
-      for (var entry : result.media().entrySet()) {
-        var m = entry.getValue();
+      LinkedHashMap<String, String> media = new LinkedHashMap<String, String>();
+      for (Entry<String, Media> entry : result.media().entrySet()) {
+        Media m = entry.getValue();
         String key =
             "question-imports/"
                 + claimed.workspaceId()
@@ -90,13 +94,13 @@ public class QuestionImportJobs {
       }
       tx.executeWithoutResult(
           s -> {
-            var current = imports.lockInternal(id).orElseThrow();
+            QuestionImport current = imports.lockInternal(id).orElseThrow();
             if (!owns(current, claimed)) return;
-            var candidates = new ArrayList<ExtractedQuestion>();
-            var seen = new HashMap<String, Integer>();
-            for (var q : result.candidates()) {
+            ArrayList<ExtractedQuestion> candidates = new ArrayList<ExtractedQuestion>();
+            HashMap<String, Integer> seen = new HashMap<String, Integer>();
+            for (ExtractedQuestion q : result.candidates()) {
               String normalized = QuestionImportService.normalizedContent(q.content());
-              var duplicate = seen.putIfAbsent(normalized, candidates.size());
+              Integer duplicate = seen.putIfAbsent(normalized, candidates.size());
               String duplicateOf =
                   duplicate == null
                       ? questions
@@ -104,7 +108,7 @@ public class QuestionImportJobs {
                           .map(UUID::toString)
                           .orElse(null)
                       : "candidate:" + duplicate;
-              var previous =
+              Optional<ExtractedQuestion> previous =
                   current.candidates().stream()
                       .filter(
                           p ->
@@ -120,7 +124,7 @@ public class QuestionImportJobs {
             String checkpoint =
                 json.writeValueAsString(
                     Map.of("stage", "PARSED", "blockIndex", result.blockCount(), "media", media));
-            var status =
+            ImportStatus status =
                 candidates.stream().anyMatch(q -> q.status() == CandidateStatus.PENDING)
                     ? ImportStatus.REVIEW_REQUIRED
                     : ImportStatus.COMPLETED;
@@ -140,10 +144,10 @@ public class QuestionImportJobs {
       String error = e instanceof QuestionImportException q ? q.code() : "INTERNAL";
       tx.executeWithoutResult(
           s -> {
-            var current = imports.lockInternal(id).orElseThrow();
+            QuestionImport current = imports.lockInternal(id).orElseThrow();
             if (!owns(current, claimed)) return;
             boolean retry = !PERMANENT.contains(error) && current.attempts() < 3;
-            var next =
+            QuestionImport next =
                 current.state(
                     retry ? ImportStatus.QUEUED : ImportStatus.FAILED,
                     current.attempts(),
@@ -169,17 +173,17 @@ public class QuestionImportJobs {
   }
 
   public void reap() {
-    var tx = new TransactionTemplate(transactions);
-    var ids = tx.execute(s -> imports.expired(Instant.now()));
+    TransactionTemplate tx = new TransactionTemplate(transactions);
+    List<UUID> ids = tx.execute(s -> imports.expired(Instant.now()));
     for (UUID id : ids)
       tx.executeWithoutResult(
           s -> {
-            var b = imports.lockInternal(id).orElseThrow();
+            QuestionImport b = imports.lockInternal(id).orElseThrow();
             if (b.status() != ImportStatus.PROCESSING
                 || b.leaseUntil() == null
                 || b.leaseUntil().isAfter(Instant.now())) return;
             boolean retry = b.attempts() < 3;
-            var next =
+            QuestionImport next =
                 b.state(
                     retry ? ImportStatus.QUEUED : ImportStatus.FAILED,
                     b.attempts(),

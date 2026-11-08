@@ -2904,7 +2904,7 @@ cases:
     operationId: verifyImportedQuestions
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
-      symbol: List<QuestionImportUseCase.BulkResult> verifyMany(
+      symbol: List<BulkResult> verifyMany(
     request:
       mediaType: application/json
       body:

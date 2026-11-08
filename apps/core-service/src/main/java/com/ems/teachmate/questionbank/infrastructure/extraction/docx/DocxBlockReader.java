@@ -1,7 +1,10 @@
 package com.ems.teachmate.questionbank.infrastructure.extraction.docx;
 
+import com.ems.teachmate.questionbank.infrastructure.extraction.docx.OmmlToLatex.Result;
 import java.util.*;
+import java.util.function.IntConsumer;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.openxmlformats.schemas.officeDocument.x2006.extendedProperties.CTProperties;
 import org.w3c.dom.Node;
 
 public final class DocxBlockReader {
@@ -35,7 +38,7 @@ public final class DocxBlockReader {
   public record Table(List<List<Paragraph>> rows, Integer pageIndex) implements Block {
     public Integer pageEnd() {
       return rows.stream()
-          .flatMap(java.util.Collection::stream)
+          .flatMap(Collection::stream)
           .map(Paragraph::pageEnd)
           .filter(Objects::nonNull)
           .max(Integer::compareTo)
@@ -43,7 +46,7 @@ public final class DocxBlockReader {
     }
 
     public String text() {
-      var lines =
+      ArrayList<String> lines =
           new ArrayList<>(
               rows.stream()
                   .map(
@@ -81,14 +84,15 @@ public final class DocxBlockReader {
     return read(document, index -> {});
   }
 
-  public List<Block> read(XWPFDocument document, java.util.function.IntConsumer progress) {
+  public List<Block> read(XWPFDocument document, IntConsumer progress) {
     page = 1;
     hasPageBreak = false;
-    var properties = document.getProperties().getExtendedProperties().getUnderlyingProperties();
+    CTProperties properties =
+        document.getProperties().getExtendedProperties().getUnderlyingProperties();
     declaredPages =
         properties.isSetPages() && properties.getPages() > 0 ? properties.getPages() : null;
-    var out = new ArrayList<Block>();
-    for (var n : OmmlToLatex.children(document.getDocument().getBody().getDomNode())) {
+    ArrayList<Block> out = new ArrayList<Block>();
+    for (Node n : OmmlToLatex.children(document.getDocument().getBody().getDomNode())) {
       if ("p".equals(n.getLocalName())) out.add(paragraph(n, false));
       if ("tbl".equals(n.getLocalName())) out.add(table(n));
       progress.accept(out.size());
@@ -99,7 +103,7 @@ public final class DocxBlockReader {
 
   private Block withoutPageLocations(Block block) {
     if (block instanceof Paragraph p) return new Paragraph(p.inlines(), null, null);
-    var table = (Table) block;
+    Table table = (Table) block;
     return new Table(
         table.rows().stream()
             .map(row -> row.stream().map(p -> new Paragraph(p.inlines(), null, null)).toList())
@@ -118,7 +122,7 @@ public final class DocxBlockReader {
 
   private Paragraph paragraph(Node node, boolean inTable) {
     int start = page;
-    var out = new ArrayList<Inline>();
+    ArrayList<Inline> out = new ArrayList<Inline>();
     walk(node, normal, out);
     boolean standalone = out.stream().allMatch(i -> i.text().isBlank() || i.text().startsWith("$"));
     if (standalone && !inTable)
@@ -135,7 +139,7 @@ public final class DocxBlockReader {
     String ns = node.getNamespaceURI();
     if ("http://schemas.openxmlformats.org/officeDocument/2006/math".equals(ns)
         && ("oMath".equals(n) || "oMathPara".equals(n))) {
-      var result = math.convert(node);
+      Result result = math.convert(node);
       out.add(new Inline("$" + result.latex() + "$", style, result.supported()));
       return;
     }
@@ -169,15 +173,15 @@ public final class DocxBlockReader {
       hasPageBreak = true;
     }
     if (n != null && (n.endsWith("Pr") || "fallback".equalsIgnoreCase(n))) return;
-    for (var c : OmmlToLatex.children(node)) walk(c, style, out);
+    for (Node c : OmmlToLatex.children(node)) walk(c, style, out);
   }
 
   private Style style(Node run) {
     boolean bold = false, underline = false, highlight = false;
     String color = null;
-    for (var n : OmmlToLatex.children(run))
+    for (Node n : OmmlToLatex.children(run))
       if ("rPr".equals(n.getLocalName()))
-        for (var p : OmmlToLatex.children(n)) {
+        for (Node p : OmmlToLatex.children(n)) {
           String v = attribute(p, W, "val");
           boolean enabled = !Set.of("0", "false", "off", "none").contains(v);
           switch (p.getLocalName()) {
@@ -193,24 +197,24 @@ public final class DocxBlockReader {
 
   private Table table(Node node) {
     int start = page;
-    var rows = new ArrayList<List<Paragraph>>();
-    var prior = new HashMap<Integer, Paragraph>();
-    for (var r : OmmlToLatex.children(node))
+    ArrayList<List<Paragraph>> rows = new ArrayList<List<Paragraph>>();
+    HashMap<Integer, Paragraph> prior = new HashMap<Integer, Paragraph>();
+    for (Node r : OmmlToLatex.children(node))
       if ("tr".equals(r.getLocalName())) {
-        var row = new ArrayList<Paragraph>();
+        ArrayList<Paragraph> row = new ArrayList<Paragraph>();
         int column = 0;
-        for (var c : OmmlToLatex.children(r))
+        for (Node c : OmmlToLatex.children(r))
           if ("tc".equals(c.getLocalName())) {
-            var inlines = new ArrayList<Inline>();
+            ArrayList<Inline> inlines = new ArrayList<Inline>();
             int cellPage = page, span = 1;
             boolean continuation = false;
-            for (var x : OmmlToLatex.children(c)) {
+            for (Node x : OmmlToLatex.children(c)) {
               if ("p".equals(x.getLocalName())) {
                 if (!inlines.isEmpty()) inlines.add(new Inline("\n", normal, true));
                 inlines.addAll(paragraph(x, true).inlines());
               }
               if ("tcPr".equals(x.getLocalName()))
-                for (var prop : OmmlToLatex.children(x)) {
+                for (Node prop : OmmlToLatex.children(x)) {
                   if ("gridSpan".equals(prop.getLocalName()))
                     try {
                       span = Integer.parseInt(attribute(prop, W, "val"));
@@ -220,7 +224,7 @@ public final class DocxBlockReader {
                     continuation = !"restart".equals(attribute(prop, W, "val"));
                 }
             }
-            var cell = new Paragraph(inlines, cellPage, page);
+            Paragraph cell = new Paragraph(inlines, cellPage, page);
             if (continuation) cell = prior.getOrDefault(column, cell);
             for (int i = 0; i < Math.min(span, 100); i++) {
               row.add(cell);
@@ -233,7 +237,7 @@ public final class DocxBlockReader {
   }
 
   private static String attribute(Node n, String ns, String key) {
-    var a = n.getAttributes().getNamedItemNS(ns, key);
+    Node a = n.getAttributes().getNamedItemNS(ns, key);
     return a == null ? "" : a.getNodeValue();
   }
 }

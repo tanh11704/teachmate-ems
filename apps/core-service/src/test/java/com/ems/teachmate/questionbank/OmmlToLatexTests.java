@@ -3,13 +3,16 @@ package com.ems.teachmate.questionbank;
 import static org.assertj.core.api.Assertions.*;
 
 import com.ems.teachmate.questionbank.infrastructure.extraction.docx.OmmlToLatex;
+import com.ems.teachmate.questionbank.infrastructure.extraction.docx.OmmlToLatex.Result;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 import javax.xml.parsers.DocumentBuilderFactory;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.w3c.dom.Document;
 
 class OmmlToLatexTests {
   static String t(String text) {
@@ -96,22 +99,22 @@ class OmmlToLatexTests {
   @ParameterizedTest
   @MethodSource("cases")
   void convertsSupportedConstructs(String xml, String expected) throws Exception {
-    var result = convert(xml);
+    Result result = convert(xml);
     assertThat(result.latex()).isEqualTo(expected);
     assertThat(result.supported()).isTrue();
   }
 
-  @org.junit.jupiter.api.Test
+  @Test
   void groupCharactersRequireReviewUntilTheirLayoutIsSupported() throws Exception {
-    var result = convert("<m:groupChr>" + e("e", "x") + "</m:groupChr>");
+    Result result = convert("<m:groupChr>" + e("e", "x") + "</m:groupChr>");
     assertThat(result.latex()).isEqualTo("x");
     assertThat(result.supported()).isFalse();
   }
 
-  @org.junit.jupiter.api.Test
+  @Test
   void unknownNodesKeepLinearEvidence() {
     try {
-      var result = convert("<m:phant>" + e("e", "x") + "</m:phant>");
+      Result result = convert("<m:phant>" + e("e", "x") + "</m:phant>");
       assertThat(result.latex()).isEqualTo("x");
       assertThat(result.supported()).isFalse();
     } catch (Exception e) {
@@ -119,10 +122,10 @@ class OmmlToLatexTests {
     }
   }
 
-  static OmmlToLatex.Result convert(String xml) throws Exception {
-    var f = DocumentBuilderFactory.newInstance();
+  static Result convert(String xml) throws Exception {
+    DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
     f.setNamespaceAware(true);
-    var doc =
+    Document doc =
         f.newDocumentBuilder()
             .parse(
                 new ByteArrayInputStream(

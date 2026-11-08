@@ -5,19 +5,34 @@ import static org.mockito.Mockito.*;
 
 import com.ems.teachmate.TestcontainersConfiguration;
 import com.ems.teachmate.questionbank.application.port.in.*;
+import com.ems.teachmate.questionbank.application.port.in.QuestionImportUseCase.BulkResult;
 import com.ems.teachmate.questionbank.application.port.out.*;
+import com.ems.teachmate.questionbank.application.query.QuestionImportView;
 import com.ems.teachmate.questionbank.application.service.*;
 import com.ems.teachmate.questionbank.domain.exception.*;
 import com.ems.teachmate.questionbank.domain.model.*;
 import com.ems.teachmate.questionbank.infrastructure.extraction.DocxQuestionExtractor;
+import com.ems.teachmate.questionbank.infrastructure.extraction.docx.DocxMediaExtractor;
 import com.ems.teachmate.questionbank.infrastructure.jobs.QuestionImportSweeper;
 import com.ems.teachmate.questionbank.infrastructure.messaging.kafka.QuestionImportKafkaConsumer;
 import com.ems.teachmate.support.*;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.io.*;
+import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.apache.poi.xwpf.usermodel.Document;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -26,6 +41,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(
@@ -52,7 +68,7 @@ class QuestionImportJobsTests {
 
   @BeforeEach
   void teacher() throws Exception {
-    var response =
+    HttpResponse<String> response =
         TestAccounts.registerVerified(
             HttpClient.newHttpClient(),
             port,
@@ -61,7 +77,7 @@ class QuestionImportJobsTests {
             "long-password-123",
             "TEACHING");
     token = json.readTree(response.body()).path("data").path("accessToken").asString();
-    var user = json.readTree(response.body()).path("data").path("user");
+    JsonNode user = json.readTree(response.body()).path("data").path("user");
     teacher =
         new TenantContext(
             UUID.fromString(user.path("memberships").get(0).path("workspaceId").asString()),
@@ -78,18 +94,16 @@ class QuestionImportJobsTests {
             + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"test.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.7\r\n--"
             + boundary
             + "--\r\n";
-    var request =
-        java.net.http.HttpRequest.newBuilder(
-                java.net.URI.create("http://localhost:" + port + "/api/v1/question-imports"))
+    HttpRequest request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/question-imports"))
             .header("Authorization", "Bearer " + token)
             .header("X-Tenant-Id", teacher.tenantId().toString())
             .header("Idempotency-Key", UUID.randomUUID().toString())
             .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-            .POST(java.net.http.HttpRequest.BodyPublishers.ofString(body))
+            .POST(BodyPublishers.ofString(body))
             .build();
-    var response =
-        HttpClient.newHttpClient()
-            .send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+    HttpResponse<String> response =
+        HttpClient.newHttpClient().send(request, BodyHandlers.ofString());
     assertThat(response.statusCode()).isEqualTo(415);
     assertThat(json.readTree(response.body()).path("code").asString())
         .isEqualTo("UNSUPPORTED_FORMAT");
@@ -97,26 +111,27 @@ class QuestionImportJobsTests {
 
   @Test
   void importActionsDoNotRequireUnusedIdempotencyHeaders() throws Exception {
-    var failed = upload("No question labels");
+    QuestionImportView failed = upload("No question labels");
     jobs.process(failed.id());
-    var retried = postAction(failed.id(), "retry", null);
+    HttpResponse<String> retried = postAction(failed.id(), "retry", null);
     assertThat(retried.statusCode()).isEqualTo(200);
     jobs.process(failed.id());
-    var b =
+    QuestionImportView b =
         upload("PHẦN III\nCâu 1. Headerless " + UUID.randomUUID() + "\nĐáp án: 4\nCâu 2. Discard");
     jobs.process(b.id());
-    var taxonomy =
+    HttpResponse<String> taxonomy =
         postAction(
             b.id(),
             "taxonomy",
             "{\"candidateIndexes\":[0],\"subject\":\"toan-12\",\"cognitiveLevel\":\"NHAN_BIET\",\"concepts\":[\"Số học\"]}");
     assertThat(taxonomy.statusCode()).isEqualTo(200);
     assertThat(postAction(b.id(), "candidates/1/discard", null).statusCode()).isEqualTo(200);
-    var verified = postAction(b.id(), "verifications", "{\"candidateIndexes\":[0]}");
+    HttpResponse<String> verified =
+        postAction(b.id(), "verifications", "{\"candidateIndexes\":[0]}");
     assertThat(verified.statusCode()).isEqualTo(200);
     assertThat(json.readTree(verified.body()).path("data").get(0).path("result").asString())
         .isEqualTo("VERIFIED");
-    var replay = postAction(b.id(), "verifications", "{\"candidateIndexes\":[0]}");
+    HttpResponse<String> replay = postAction(b.id(), "verifications", "{\"candidateIndexes\":[0]}");
     assertThat(json.readTree(replay.body()).path("data").get(0).path("result").asString())
         .isEqualTo("ALREADY_VERIFIED");
   }
@@ -124,16 +139,16 @@ class QuestionImportJobsTests {
   @Test
   void bulkSavesTheOriginalOfADuplicatePairExactlyOnce() throws Exception {
     String content = "Pair " + UUID.randomUUID();
-    var b =
+    QuestionImportView b =
         upload("PHẦN III\nCâu 1. " + content + "\nĐáp án: 4\nCâu 2. " + content + "\nĐáp án: 4");
     jobs.process(b.id());
     assertThat(service.get(teacher, b.id()).candidates().get(1).duplicateOf())
         .isEqualTo("candidate:0");
     service.taxonomy(
         teacher, b.id(), List.of(0, 1), "toan-12", CognitiveLevel.NHAN_BIET, List.of("Số học"));
-    var result = service.verifyMany(teacher, b.id(), List.of(0, 1));
+    List<BulkResult> result = service.verifyMany(teacher, b.id(), List.of(0, 1));
     assertThat(result)
-        .extracting(QuestionImportUseCase.BulkResult::result)
+        .extracting(BulkResult::result)
         .containsExactly("VERIFIED", "SKIPPED_DUPLICATE");
     assertThat(
             jdbc.queryForObject(
@@ -146,12 +161,12 @@ class QuestionImportJobsTests {
 
   @Test
   void importQuotaLockDoesNotLockTheIdentityAccount() {
-    try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+    try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
       new TransactionTemplate(transactions)
           .executeWithoutResult(
               s -> {
                 store.lockOwner(teacher.accountId());
-                var other =
+                Future<UUID> other =
                     executor.submit(
                         () ->
                             new TransactionTemplate(transactions)
@@ -162,8 +177,7 @@ class QuestionImportJobsTests {
                                             UUID.class,
                                             teacher.accountId())));
                 try {
-                  assertThat(other.get(3, java.util.concurrent.TimeUnit.SECONDS))
-                      .isEqualTo(teacher.accountId());
+                  assertThat(other.get(3, TimeUnit.SECONDS)).isEqualTo(teacher.accountId());
                 } catch (Exception e) {
                   throw new AssertionError("Import quota lock must not lock identity.accounts", e);
                 }
@@ -171,38 +185,36 @@ class QuestionImportJobsTests {
     }
   }
 
-  private java.net.http.HttpResponse<String> postAction(UUID id, String action, String body)
-      throws Exception {
-    var request =
-        java.net.http.HttpRequest.newBuilder(
-                java.net.URI.create(
+  private HttpResponse<String> postAction(UUID id, String action, String body) throws Exception {
+    HttpRequest request =
+        HttpRequest.newBuilder(
+                URI.create(
                     "http://localhost:" + port + "/api/v1/question-imports/" + id + "/" + action))
             .header("Authorization", "Bearer " + token)
             .header("X-Tenant-Id", teacher.tenantId().toString())
             .header("Content-Type", "application/json")
-            .POST(java.net.http.HttpRequest.BodyPublishers.ofString(body == null ? "" : body))
+            .POST(BodyPublishers.ofString(body == null ? "" : body))
             .build();
-    return HttpClient.newHttpClient()
-        .send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+    return HttpClient.newHttpClient().send(request, BodyHandlers.ofString());
   }
 
   @Test
   void queuedToReviewToCompletedWithPerCandidatePartialSuccess() throws Exception {
-    var b =
+    QuestionImportView b =
         upload(
             "PHẦN III\nCâu 1. Unique one "
                 + UUID.randomUUID()
                 + "\nĐáp án: 4\nCâu 2. Missing answer\nCâu 3. Discard");
     assertThat(b.status()).isEqualTo(ImportStatus.QUEUED);
     jobs.process(b.id());
-    var reviewed = service.get(teacher, b.id());
+    QuestionImportView reviewed = service.get(teacher, b.id());
     assertThat(reviewed.status()).isEqualTo(ImportStatus.REVIEW_REQUIRED);
     assertThat(reviewed.attempts()).isEqualTo(1);
     service.taxonomy(
         teacher, b.id(), List.of(0, 1), "toan-12", CognitiveLevel.NHAN_BIET, List.of("Số học"));
-    var results = service.verifyMany(teacher, b.id(), List.of(0, 1));
+    List<BulkResult> results = service.verifyMany(teacher, b.id(), List.of(0, 1));
     assertThat(results)
-        .extracting(QuestionImportUseCase.BulkResult::result)
+        .extracting(BulkResult::result)
         .containsExactly("VERIFIED", "SKIPPED_UNRESOLVED");
     UUID saved = results.getFirst().questionId();
     assertThat(
@@ -217,12 +229,12 @@ class QuestionImportJobsTests {
 
   @Test
   void duplicateKafkaDeliveryDoesNotReparseAndLocalDispatchWorks() throws Exception {
-    var b = upload("Câu 1. Local dispatch");
-    try (var ignored =
+    QuestionImportView b = upload("Câu 1. Local dispatch");
+    try (AutoCloseable ignored =
         new AutoCloseable() {
           public void close() {}
         }) {
-      var sweep = new QuestionImportSweeper(jobs, "local", false, 2);
+      QuestionImportSweeper sweep = new QuestionImportSweeper(jobs, "local", false, 2);
       try {
         sweep.dispatch();
         for (int i = 0;
@@ -237,7 +249,7 @@ class QuestionImportJobsTests {
       }
     }
     assertThat(service.get(teacher, b.id()).status()).isEqualTo(ImportStatus.REVIEW_REQUIRED);
-    var consumer = new QuestionImportKafkaConsumer(json, jobs);
+    QuestionImportKafkaConsumer consumer = new QuestionImportKafkaConsumer(json, jobs);
     String envelope =
         json.writeValueAsString(
             Map.of(
@@ -252,11 +264,12 @@ class QuestionImportJobsTests {
 
   @Test
   void expiredLeaseRetriesThreeTimesThenFailsAndManualRetryPreservesVerified() throws Exception {
-    var b = upload("PHẦN III\nCâu 1. Retry keep " + UUID.randomUUID() + "\nĐáp án: 4");
+    QuestionImportView b =
+        upload("PHẦN III\nCâu 1. Retry keep " + UUID.randomUUID() + "\nĐáp án: 4");
     jobs.process(b.id());
     service.taxonomy(
         teacher, b.id(), List.of(0), "toan-12", CognitiveLevel.NHAN_BIET, List.of("Số học"));
-    var saved = service.verifyMany(teacher, b.id(), List.of(0)).getFirst().questionId();
+    UUID saved = service.verifyMany(teacher, b.id(), List.of(0)).getFirst().questionId();
     for (int attempt = 1; attempt <= 3; attempt++) {
       jdbc.update(
           "update questionbank.question_imports set status='PROCESSING',attempts=?,lease_until=now()-interval '3 minutes' where id=?",
@@ -275,7 +288,7 @@ class QuestionImportJobsTests {
 
   @Test
   void quotaAndOwnerIsolationAndBusinessFailure() throws Exception {
-    var b = upload("No question labels");
+    QuestionImportView b = upload("No question labels");
     jobs.process(b.id());
     assertThat(service.get(teacher, b.id()).status()).isEqualTo(ImportStatus.FAILED);
     assertThat(service.get(teacher, b.id()).attempts()).isEqualTo(1);
@@ -285,11 +298,11 @@ class QuestionImportJobsTests {
         .isInstanceOfSatisfying(
             QuestionImportException.class,
             e -> assertThat(e.code()).isEqualTo("IMPORT_QUOTA_EXCEEDED"));
-    var otherOwner =
+    Optional<QuestionImport> otherOwner =
         new TransactionTemplate(transactions)
             .execute(s -> store.find(teacher.tenantId(), UUID.randomUUID(), b.id(), false));
     assertThat(otherOwner).isEmpty();
-    var otherTenant =
+    Optional<QuestionImport> otherTenant =
         new TransactionTemplate(transactions)
             .execute(s -> store.find(UUID.randomUUID(), teacher.accountId(), b.id(), false));
     assertThat(otherTenant).isEmpty();
@@ -302,34 +315,28 @@ class QuestionImportJobsTests {
             .decode(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aC1cAAAAASUVORK5CYII=");
     byte[] bytes;
-    try (var doc = new org.apache.poi.xwpf.usermodel.XWPFDocument()) {
+    try (XWPFDocument doc = new XWPFDocument()) {
       DocxQuestionExtractorTests.paragraph(doc, "PHẦN III");
-      var p = doc.createParagraph();
+      XWPFParagraph p = doc.createParagraph();
       p.createRun().setText("Câu 1. Image " + UUID.randomUUID());
       p.createRun()
-          .addPicture(
-              new ByteArrayInputStream(png),
-              org.apache.poi.xwpf.usermodel.Document.PICTURE_TYPE_PNG,
-              "x.png",
-              100,
-              100);
+          .addPicture(new ByteArrayInputStream(png), Document.PICTURE_TYPE_PNG, "x.png", 100, 100);
       DocxQuestionExtractorTests.paragraph(doc, "Đáp án: 4");
       bytes = DocxQuestionExtractorTests.bytes(doc);
     }
-    var b =
+    QuestionImportView b =
         service.extract(
             teacher, bytes, "image.docx", DocxQuestionExtractor.DOCX, UUID.randomUUID());
     jobs.process(b.id());
-    var q = service.get(teacher, b.id()).candidates().getFirst();
+    ExtractedQuestion q = service.get(teacher, b.id()).candidates().getFirst();
     assertThat(q.content()).contains("/question-imports/" + b.id() + "/media/");
-    String hash =
-        com.ems.teachmate.questionbank.infrastructure.extraction.docx.DocxMediaExtractor.hash(png);
-    try (var content = service.media(teacher, b.id(), hash).content()) {
+    String hash = DocxMediaExtractor.hash(png);
+    try (InputStream content = service.media(teacher, b.id(), hash).content()) {
       assertThat(content.readAllBytes()).isEqualTo(png);
     }
     service.taxonomy(
         teacher, b.id(), List.of(0), "toan-12", CognitiveLevel.NHAN_BIET, List.of("Số học"));
-    var results = service.verifyMany(teacher, b.id(), List.of(0));
+    List<BulkResult> results = service.verifyMany(teacher, b.id(), List.of(0));
     assertThat(results.getFirst().result()).isEqualTo("VERIFIED");
     assertThat(
             jdbc.queryForObject(
@@ -340,8 +347,7 @@ class QuestionImportJobsTests {
         .doesNotContain("import-media://");
   }
 
-  com.ems.teachmate.questionbank.application.query.QuestionImportView upload(String text)
-      throws Exception {
+  QuestionImportView upload(String text) throws Exception {
     return service.extract(
         teacher,
         DocxQuestionExtractorTests.docx(text),

@@ -14,7 +14,7 @@ public class QuestionImportEvents {
   private final DomainEventPublisher events;
 
   public void requested(QuestionImport batch) {
-    var now = Instant.now();
+    Instant now = Instant.now();
     events.publish(
         new DomainEventEnvelope(
             UUID.randomUUID(),
