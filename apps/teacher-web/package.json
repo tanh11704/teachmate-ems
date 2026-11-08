@@ -16,7 +16,7 @@
     "@teachmate/shared-types": "workspace:*",
     "@teachmate/ui": "workspace:*",
     "framer-motion": "^13.4.0",
-    "katex": "^0.18.9",
+    "katex": "^0.16.47",
     "mathlive": "^0.110.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

@@ -807,6 +807,7 @@ it("keeps a real import editor private and submits explicit field acknowledgemen
     candidates: [
       {
         ...question,
+        concepts: ["Số học"],
         confidence: { content: 1, type: 1, options: 1, mediaFormula: 1, answer: 1, taxonomy: 1 },
         unresolved: [],
         duplicateOf: null,
@@ -842,6 +843,85 @@ it("keeps a real import editor private and submits explicit field acknowledgemen
       "import-review",
       0,
       expect.objectContaining({ visibility: "PRIVATE" }),
+      api.importFields,
+      false,
+    ),
+  );
+});
+
+it("explains unresolved answer and taxonomy fields and blocks saving until they are filled", async () => {
+  const imported: api.QuestionImport = {
+    id: "import-unresolved",
+    fileName: "de-thi.docx",
+    extractorVersion: "docx-parser-v1",
+    status: "REVIEW_REQUIRED",
+    errorCode: null,
+    attempts: 1,
+    manualRetries: 0,
+    pageCount: 1,
+    pageEstimated: true,
+    subject: "toan-12",
+    checkpoint: "{}",
+    createdAt: question.createdAt,
+    updatedAt: question.updatedAt,
+    candidates: [
+      {
+        ...question,
+        answerItems: question.answerItems.map((item) => ({ ...item, correct: false })),
+        concepts: [],
+        cognitiveLevel: null,
+        confidence: {
+          content: 1,
+          type: 1,
+          options: 1,
+          mediaFormula: 1,
+          answer: 0.4,
+          taxonomy: 0.4,
+        },
+        unresolved: ["answer", "taxonomy"],
+        duplicateOf: null,
+        savedQuestionId: null,
+        sourceRef: "I:1",
+        section: "I",
+        pageStart: 1,
+        pageEnd: 1,
+        pageEstimated: true,
+        status: "PENDING",
+      },
+    ],
+  };
+  vi.mocked(api.listQuestionImports).mockResolvedValue([imported]);
+  vi.spyOn(api, "getQuestionImport").mockResolvedValue(imported);
+  const verify = vi.spyOn(api, "verifyImportedQuestion").mockResolvedValue(question);
+  render(<QuestionBank />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nhập từ Word" }));
+  fireEvent.click(await screen.findByRole("button", { name: "de-thi.docx · Cần duyệt" }));
+  expect(await screen.findByText("Cần xử lý: Đáp án, Phân loại")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Duyệt câu 1" }));
+  const review = within(screen.getByRole("dialog", { name: "Duyệt câu 1" }));
+  const answerCheck = review.getByRole("button", { name: /Đáp án \/ hướng dẫn chấm/ });
+  await waitFor(() => expect((answerCheck as HTMLButtonElement).disabled).toBe(true));
+  expect(review.getAllByText(/Chưa có đáp án đúng/).length).toBeGreaterThan(0);
+  expect(review.getAllByText(/Chưa có ít nhất một khái niệm/).length).toBeGreaterThan(0);
+  fireEvent.click(review.getByRole("button", { name: "Đã kiểm tra tất cả" }));
+  const save = review.getByRole("button", { name: "Lưu câu hỏi" }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.click(review.getAllByRole("radio", { name: "Đúng" })[1]);
+  fireEvent.change(review.getByRole("textbox", { name: /Khái niệm/ }), {
+    target: { value: "Vectơ" },
+  });
+  await waitFor(() => expect((answerCheck as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(review.getByRole("button", { name: "Đã kiểm tra tất cả" }));
+  await waitFor(() => expect(save.disabled).toBe(false));
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(verify).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      "workspace-1",
+      "import-unresolved",
+      0,
+      expect.objectContaining({ concepts: ["Vectơ"] }),
       api.importFields,
       false,
     ),

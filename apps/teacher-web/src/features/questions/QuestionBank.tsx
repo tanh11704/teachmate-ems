@@ -1236,12 +1236,16 @@ function QuestionEditor({
   onSave,
   importReview = false,
   saveDisabled = false,
+  saveHint,
+  onInputChange,
 }: {
   initial: Question | SaveQuestionInput | null;
   draft?: SaveQuestionInput | null;
   onDirtyChange?: (dirty: boolean) => void;
   importReview?: boolean;
   saveDisabled?: boolean;
+  saveHint?: ReactNode;
+  onInputChange?: (input: SaveQuestionInput) => void;
   saving: boolean;
   error?: string;
   blocked?: boolean;
@@ -1319,7 +1323,8 @@ function QuestionEditor({
     const input = readInput(formRef.current);
     baseline.current ??= input;
     onDirtyChange?.(!sameQuestionInput(input, baseline.current));
-  }, [readInput, formChanges, onDirtyChange, blocked, saving, locked]);
+    onInputChange?.(input);
+  }, [readInput, formChanges, onDirtyChange, onInputChange, blocked, saving, locked]);
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
     void onSave(readInput(event.currentTarget));
@@ -1570,6 +1575,7 @@ function QuestionEditor({
           Hủy
         </Button>
       </div>
+      {saveHint}
     </motion.form>
   );
 }
