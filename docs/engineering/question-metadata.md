@@ -250,3 +250,92 @@ Rebase trước PR: migration lifecycle dùng `V202610280002` để tránh trùn
 
 
 Kiểm tra sau rebase lên develop `9baa1c6`: từ build sạch, `make check` PASS với **349 backend tests** và **210 Vitest tests**, không failure/error/skip; toàn bộ lint/typecheck, web builds, API/event validation, Spotless và Maven verify/package đều qua. `pnpm test:contracts` PASS 61 REST examples và 4 event contracts. Collision Flyway phát hiện ở lần chạy đầu đã được xử lý bằng số migration TM-49 mới như trên.
+
+## Nhập DOCX và giáo viên duyệt (TM-142)
+
+Các quyết định D1–D16 được chốt ngày 08/11/2026. Không có AI hoặc PDFBox trong pipeline này. `extractorVersion` là `docx-parser-v1`; AI gợi ý taxonomy thuộc TM-161, PDF/OCR thuộc TM-186 và dọn media thuộc TM-187.
+
+| Quyết định | Chủ đề | Quy tắc |
+| --- | --- | --- |
+| D1 | Định dạng | Chỉ nhận DOCX. PDF bị từ chối với UNSUPPORTED_FORMAT và thông báo "Hiện chỉ hỗ trợ Word (.docx). Hãy mở PDF bằng Word và lưu lại dạng .docx." Gỡ PDFBox. |
+| D2 | AI | Gỡ khỏi TM-142. Xóa AI endpoint/token, AiRequest/AiResponse, LimitedBodySubscriber, các biến env và phần docs liên quan. extractorVersion = "docx-parser-v1". Gợi ý taxonomy bằng AI để sang TM-161. |
+| D3 | Ảnh | Lưu tạm ở question-imports/{workspaceId}/{importId}/media/{sha256}.{png,jpg}. Khi giáo viên xác minh câu thì ảnh được promote thành question-image và URL tạm trong nội dung được thay bằng URL thật. Chỉ nhận PNG/JPEG, tối đa 5 MB/ảnh và 50 ảnh/file. EMF/WMF/ảnh khác thì chèn [Hình không hỗ trợ] và đánh dấu mediaFormula unresolved. |
+| D4 | Công thức | Chuyển OMML sang LaTeX inline đúng vị trí ($...$, công thức đứng riêng một đoạn thì dùng $$...$$). Gặp phần tử OMML chưa hỗ trợ thì chèn text tuyến tính và đánh dấu mediaFormula unresolved. |
+| D5 | Loại câu | Có tiêu đề PHẦN thì: Phần I → MULTIPLE_CHOICE, Phần II → TRUE_FALSE (ý a–d map sang A–D), Phần III → SHORT_ANSWER (maxLength 4). Không có tiêu đề PHẦN thì suy theo cấu trúc: 4 phương án A–D → MC; 4 ý a)–d) → TF; đáp án là số → SA; không khớp cái nào thì type để null và unresolved. |
+| D6 | Đáp án (hybrid) | Văn bản (Đáp án: B, Chọn B, bảng đáp án cuối file) → confidence 0.95. Định dạng (gạch chân, in đậm, màu khác đen hoặc highlight trên nhãn/phương án) → 0.6, luôn unresolved. Định dạng chỉ được tính khi đúng 1 phương án khác biệt so với 3 phương án còn lại, và không áp dụng cho TRUE_FALSE. Văn bản và định dạng mâu thuẫn nhau → giữ đáp án văn bản, confidence 0.5, unresolved. Không có đáp án → unresolved, không suy đoán. |
+| D7 | Taxonomy | Không có AI nên parser chỉ lấy môn từ header ("MÔN THI: Toán" kèm "Tốt nghiệp THPT" → toan-12; tra theo taxonomy/gdpt-2018), confidence 0.9. Không khớp thì để null. Mức nhận thức và concept luôn unresolved; giáo viên gán hàng loạt (D10). |
+| D8 | Phần dẫn chung | Đoạn kiểu "Dựa vào thông tin sau trả lời câu X–Y" được chép vào đầu nội dung từng câu X–Y, và content của các câu đó bị đánh dấu unresolved. |
+| D9 | Số trang | pageCount ước lượng từ docProps/app.xml Pages và các page break quan sát được. Không có page break thì pageStart/pageEnd của câu là null; không có cả Pages lẫn break thì pageCount cũng null. Luôn kèm pageEstimated: true. |
+| D10 | Review hàng loạt | (a) Gán taxonomy hàng loạt: gán môn, mức nhận thức và concept cho các câu được chọn; thao tác này của giáo viên coi như đã xác minh taxonomy. (b) Xác minh hàng loạt: chỉ nhận câu không còn trường unresolved, duplicateOf == null và đang PENDING. Kết quả trả về riêng cho từng câu (partial success), tối đa 100 câu/request. |
+| D11 | Trạng thái câu | PENDING, VERIFIED, DISCARDED. Thêm endpoint loại bỏ câu. Một import chuyển COMPLETED khi không còn câu nào PENDING. |
+| D12 | Trạng thái job | QUEUED → PROCESSING → REVIEW_REQUIRED → COMPLETED, hoặc FAILED. Không tách được câu nào → FAILED với NO_QUESTIONS_FOUND. |
+| D13 | Retry | Tự động: tối đa 3 lần, lease 2 phút. Thủ công: chỉ khi FAILED, tối đa 3 lần/import. Lỗi do chính file (FILE_INVALID, ARCHIVE_UNSAFE, NO_QUESTIONS_FOUND, TOO_MANY_QUESTIONS, TEXT_TOO_LONG) thì không retry tự động. TIMEOUT và INTERNAL thì có. |
+| D14 | Upload nhiều file | Tối đa 20 file/lần. Mỗi file là một import riêng với Idempotency-Key riêng. Tối đa 5 job đang chạy (QUEUED + PROCESSING) cho mỗi giáo viên; vượt mức thì file đó bị trả 429 IMPORT_QUOTA_EXCEEDED nhưng các file khác vẫn được nhận. |
+| D15 | Giới hạn file | Giữ như hiện tại: 10 MB, 1.000 ZIP entries, 20 MB sau giải nén, 100k ký tự, 100 câu. |
+| D16 | Dọn dẹp | Ảnh tạm và bản gốc được giữ tới khi import COMPLETED cộng 30 ngày. Job dọn dẹp tách thành follow-up ticket, không làm trong TM-142. |
+
+### Parser và nguồn bằng chứng
+
+`DocxBlockReader` đọc body theo thứ tự XML, gồm paragraph, run với định dạng, bảng và OMML. Bảng thành Markdown, ô gộp được lặp lại. `OmmlToLatex` giữ công thức tại chỗ: `$...$` inline, `$$...$$` cho paragraph chỉ có công thức. Cấu trúc chưa hiểu giữ text tuyến tính và bắt buộc giáo viên kiểm tra. `ThptQuestionSegmenter` nhận diện tiêu đề PHẦN ngay cả khi ở sau nhãn Câu 1 trong các đề mẫu. `sourceRef` gồm phần, số gốc và thứ tự trong tài liệu; chỉ số API luôn bắt đầu từ 0 theo thứ tự xuất hiện.
+
+Header trong ba block đầu được đối chiếu với chương trình `taxonomy/gdpt-2018` hiện có (Toán 12 và Sinh học 12). Subject có thể được nhận diện, nhưng taxonomy vẫn unresolved cho đến khi giáo viên gán đủ môn, mức nhận thức và concepts. Không suy đoán đáp án thiếu. Lời giải được giữ riêng như bằng chứng, không trộn vào câu hỏi hoặc cấu hình đáp án MC/TF.
+
+Ảnh tạm có object key `question-imports/{workspaceId}/{importId}/media/{sha256}.{png,jpg}`. Nội dung lưu `import-media://{sha256}`; view đổi sang `/api/v1/question-imports/{importId}/media/{sha256}`. Frontend tải bằng token/tenant header và object URL, không dùng URL public. Xác minh promote ảnh thành media `QUESTION_CONTENT`, thay link ở content/phương án/lời giải bằng `/api/v1/media/question-images/{id}/content`. ID media ổn định theo import + hash giúp retry không tạo lại media. Bản gốc và ảnh tạm được giữ cho TM-187; không tự xóa ở đây.
+
+### Job và retry
+
+Upload kiểm tra định dạng, dung lượng và ZIP bounds, khóa owner để kiểm tra quota và Idempotency-Key, lưu source, insert QUEUED và event `question-import.requested` vào outbox trong cùng transaction. Cùng key và cùng source trả cùng import; đổi source trả 409. Mỗi tệp có key riêng. PDF trả 415 `UNSUPPORTED_FORMAT` với hướng dẫn đổi sang Word; vượt quota trả 429 `IMPORT_QUOTA_EXCEEDED`.
+
+Worker dùng CAS chỉ chiếm QUEUED, tăng attempts và lease hai phút; chỉ worker còn lease và đúng attempt mới được ghi kết quả. `checkpoint` ghi stage/blockIndex và manifest media. Lỗi dữ liệu không retry tự động; INTERNAL/TIMEOUT tối đa ba attempts cho mỗi lượt chạy. Retry thủ công chỉ FAILED, tối đa ba lần và bắt đầu lại lượt attempts; kết quả VERIFIED được giữ theo sourceRef + nội dung chuẩn hóa. Không throw lỗi nghiệp vụ vào Kafka.
+
+`QuestionImportSweeper` thu hồi lease mỗi 30 giây, requeue PROCESSING hết lease hoặc FAILED/TIMEOUT khi hết lượt; polling job local chạy riêng mỗi 2 giây. `QUESTION_IMPORT_DISPATCH=local` dùng executor cục bộ; `kafka` chỉ xử lý message từ Kafka. Khi bỏ trống, mặc định local nếu `KAFKA_PUBLISHER_ENABLED=false`, kafka khi bật publisher. `QUESTION_IMPORT_MAX_CONCURRENT` mặc định 2. Cả hai đường dùng cùng CAS và fencing, chịu được message giao lại. Migration TM-142 chưa merge dùng một migration `V202611080000__create_question_import_reviews.sql`, tránh trùng ownership migration trên develop.
+
+### API và review
+
+Tất cả endpoint cần membership hiện hành, CONTENT_AUTHOR, đúng tenant và đúng owner. Upload và xác minh từng câu giữ Idempotency-Key theo contract hiện tại. Retry, discard, taxonomy và verifications không yêu cầu và không sử dụng header này: chúng áp dụng trạng thái dưới khóa, không replay theo key. Retry chỉ nhận FAILED (gửi lại khi job đã rời FAILED trả 409); taxonomy áp dụng payload hiện tại; bulk trả ALREADY_VERIFIED cho câu đã lưu. Các thao tác chỉ tạo câu PRIVATE/DRAFT thông qua chính sách metadata hiện có.
+
+| Method | Path (sau `/api/v1`) | Kết quả |
+| --- | --- | --- |
+| POST | `/question-imports` | Multipart DOCX, 202 và view QUEUED |
+| GET | `/question-imports?status=&page=` | Danh sách owner, 20 import mỗi trang |
+| GET | `/question-imports/{id}` | Job, lỗi, trang ước lượng, checkpoint, candidates |
+| GET | `/question-imports/{id}/source` | Bản gốc DOCX, no-store |
+| GET | `/question-imports/{id}/media/{sha256}` | PNG/JPEG tạm, no-store |
+| POST | `/question-imports/{id}/retry` | Retry FAILED, tối đa ba lần thủ công |
+| POST | `/question-imports/{id}/candidates/{i}/verification` | Sửa và xác minh đủ sáu nhóm trường, promote ảnh |
+| POST | `/question-imports/{id}/candidates/{i}/discard` | Loại PENDING; không xóa câu đã VERIFIED |
+| POST | `/question-imports/{id}/taxonomy` | `{candidateIndexes, subject, cognitiveLevel, concepts}` |
+| POST | `/question-imports/{id}/verifications` | `{candidateIndexes}`, tối đa 100; kết quả riêng từng câu |
+
+Bulk verification dùng transaction riêng từng câu. Chỉ PENDING, không unresolved, không duplicateOf mới được lưu. Kết quả: VERIFIED, SKIPPED_UNRESOLVED, SKIPPED_DUPLICATE, ALREADY_VERIFIED; DISCARDED trả SKIPPED_DISCARDED và lỗi ghi riêng trả FAILED. Chính sách đáp án và kiểm tra trùng hiện tại vẫn áp dụng ngay lúc lưu. Không có PENDING thì import COMPLETED.
+
+Teacher web hỗ trợ tối đa 20 file, hiển thị kết quả riêng cho từng upload; poll job đang chờ/chạy mỗi ba giây. Review có lọc unresolved/sẵn sàng/đã xác minh/đã loại, badge phần và trang ước lượng, gán taxonomy cho các câu được chọn, xác minh nhóm sẵn sàng và hiển thị kết quả riêng từng câu.
+
+### Kiểm thử
+
+Unit tests sinh DOCX bằng POI, phủ OMML, ba phần, phương án cùng dòng, nhãn trùng, đáp án bảng, định dạng mâu thuẫn, dẫn chung, ảnh không hỗ trợ và page breaks. Integration PostgreSQL kiểm tra state/lease, replay, quota, isolation, partial success, ảnh và local dispatch. Golden tests chỉ chạy khi đặt `TM_IMPORT_GOLDEN_DIR`; file đề thật không được đưa vào commit.
+
+```bash
+cd apps/core-service
+TM_IMPORT_GOLDEN_DIR=/path/to/local/exams ./mvnw test
+# Từ root:
+pnpm test:web
+pnpm lint:web
+pnpm typecheck:web
+pnpm validate:contracts
+```
+
+Kiểm tra local ngày 08/11/2026: bộ backend đầy đủ qua **733 tests**, không failure/error/skip (`/tmp/tm142-all-backend.log`). Sau các chỉnh sửa cuối, nhóm TM-142 qua **67 ca** (`/tmp/tm142-final-targeted.log`); lần xác nhận parser cuối qua **32 ca**, gồm 24 OMML và 8 parser/golden (`/tmp/tm142-confirmed-parser-final.log`). Golden của hai đề đạt đủ số câu/loại/ảnh/môn, 155/155 công thức Toán supported và công thức log trong đề thật xuất đúng LaTeX mong đợi. Group character chưa hỗ trợ layout được giữ tuyến tính và yêu cầu review.
+
+Toàn bộ frontend qua **405 tests / 56 files** (`/tmp/tm142-all-web-final.log`). Lint, typecheck và production build của cả năm web app đều qua. Spotless, Prettier và `git diff --check` qua. Contracts qua **110 REST examples**, **5 event contracts**, **39 payload schemas**; compatibility so với develop `3d6717b` qua. Đây là bằng chứng local; các file đề thật không được thêm vào source control.
+
+
+Sửa sau review ngày 08/11/2026: đáp án chỉ nhận dòng `Đáp án:` hoặc dòng `Chọn A–D` độc lập; chữ “chọn” trong nội dung/phương án được giữ nguyên. Golden tests kiểm tra nội dung Sinh câu 13/23 và Toán câu 14. Tổng số trang ưu tiên `docProps/app.xml` (không nhỏ hơn số quan sát từ page breaks); không có page breaks thì `pageStart`/`pageEnd` là null, UI ghi “Chưa xác định vị trí trang”. Công thức trong ô bảng luôn inline `$...$`.
+
+Kiểm tra trùng bỏ qua DISCARDED và bản sao `duplicateOf=candidate:{index}` của chính câu gốc. Trùng phát hiện khi lưu bulk trả SKIPPED_DUPLICATE. Quota dùng `pg_advisory_xact_lock(hashtextextended(ownerId,142))`, không khóa row `identity.accounts`. `TOO_MANY_IMAGES` là lỗi file không tự retry. Migration tạo bảng chưa phát hành đã gộp thành một, status bắt buộc do ứng dụng đặt và không có DEFAULT REVIEW_REQUIRED.
+
+Polling local mặc định 2000 ms (`QUESTION_IMPORT_POLL_DELAY_MS`) và thu hồi lease 30000 ms (`QUESTION_IMPORT_SWEEP_DELAY_MS`) độc lập. Các số liệu kiểm thử ở trên thuộc lần triển khai trước review; kết quả sau các sửa này được ghi riêng sau khi chạy lại.
+
+Kiểm tra sau 9 điểm review: **247 backend regression tests** (toàn bộ nhóm câu hỏi, OMML và migration) qua, không failure/error/skip; golden kiểm tra nội dung Sinh 13/23, Toán 14, tổng 2 trang và pageStart/pageEnd null trên cả hai đề. Integration xác nhận original của cặp trùng được lưu một lần, trùng thực trả SKIPPED_DUPLICATE, bốn endpoint không cần header, advisory lock không khóa identity.accounts và local polling hoạt động qua nhiều lượt. Log: `/tmp/tm142-review-verified-final.log`.
+
+Toàn bộ frontend qua **407 tests / 56 files**. Teacher-web lint, typecheck, build, Prettier/Spotless và diff check qua; 135 operation conventions, 110 REST examples, 5 event contracts và 39 payload schemas hợp lệ. Compatibility với baseline develop qua. Log frontend: `/tmp/tm142-review-web.log`; contracts: `/tmp/tm142-review-contracts.log`. Các import đã lưu kết quả trước khi sửa không tự được parse lại; cần upload lại để nhận dữ liệu parser mới.

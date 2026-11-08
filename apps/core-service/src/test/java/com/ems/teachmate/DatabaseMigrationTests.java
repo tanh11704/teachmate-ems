@@ -56,6 +56,25 @@ class DatabaseMigrationTests {
   }
 
   @Test
+  void importTableIsCreatedInOneMigrationWithoutAReviewDefault() {
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from public.flyway_schema_history where version in ('202611080000','202611080001') and success=true",
+                Integer.class))
+        .isEqualTo(1);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select column_default from information_schema.columns where table_schema='questionbank' and table_name='question_imports' and column_name='status'",
+                String.class))
+        .isNull();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select is_nullable from information_schema.columns where table_schema='questionbank' and table_name='question_imports' and column_name='candidates'",
+                String.class))
+        .isEqualTo("YES");
+  }
+
+  @Test
   void migrationCanRunAgainWithoutChangingSchema() {
     assertThat(flyway.migrate().migrationsExecuted).isZero();
   }

@@ -43,6 +43,7 @@ import {
   questionFieldChanged,
   type QuestionEditKey,
 } from "./questionForm";
+import { QuestionImportReview } from "./QuestionImportReview";
 import { QuestionTypePreview } from "./QuestionTypePreview";
 import { availableTransitions, canEditQuestion } from "./lifecycle";
 import { QuestionDeleteAction } from "./QuestionDeleteAction";
@@ -118,6 +119,8 @@ function filtersFromUrl(): QuestionFilters {
 
 function syncFiltersToUrl(filters: QuestionFilters) {
   const params = new URLSearchParams();
+  const importId = new URLSearchParams(window.location.search).get("importId");
+  if (importId) params.set("importId", importId);
   if (filters.query) params.set("q", filters.query);
   if (filters.subject) params.set("subject", filters.subject);
   if (filters.concept) params.set("concept", filters.concept);
@@ -355,6 +358,17 @@ export function QuestionBank() {
         <p className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
         </p>
+      )}
+
+      {canAuthor && (
+        <QuestionImportReview
+          key={`${workspace.workspaceId}:${session.user.id}`}
+          baseUrl={apiBaseUrl}
+          session={session}
+          workspaceId={workspace.workspaceId}
+          Editor={QuestionEditor}
+          onSaved={() => void load({ ...filters, page: 0 })}
+        />
       )}
 
       <QuestionFiltersForm
@@ -1156,21 +1170,28 @@ function QuestionEditor({
   conflict,
   onCancel,
   onSave,
+  importReview = false,
+  saveDisabled = false,
 }: {
-  initial: Question | null;
-  draft: SaveQuestionInput | null;
-  onDirtyChange: (dirty: boolean) => void;
+  initial: Question | SaveQuestionInput | null;
+  draft?: SaveQuestionInput | null;
+  onDirtyChange?: (dirty: boolean) => void;
+  importReview?: boolean;
+  saveDisabled?: boolean;
   saving: boolean;
-  error: string;
-  blocked: boolean;
-  locked: boolean;
-  conflict: ReactNode;
+  error?: string;
+  blocked?: boolean;
+  locked?: boolean;
+  conflict?: ReactNode;
   onCancel: () => void;
   onSave: (input: SaveQuestionInput) => Promise<void>;
 }) {
   const session = useAuthSession()!.session!;
   const workspace = useActiveWorkspace()!.activeWorkspace!;
-  const [draftInitial] = useState(draft ?? (initial ? questionInput(initial) : null));
+  const initialVersion = initial && "version" in initial ? initial.version : undefined;
+  const [draftInitial] = useState(
+    draft ?? (initial ? ("version" in initial ? questionInput(initial) : initial) : null),
+  );
   const [content, setContent] = useState(draftInitial?.content ?? "");
   const [type, setType] = useState<QuestionType>(draftInitial?.type ?? "MULTIPLE_CHOICE");
   const [answerItems, setAnswerItems] = useState<AnswerItem[]>(
@@ -1179,7 +1200,7 @@ function QuestionEditor({
       : (["A", "B", "C", "D"] as const).map((itemKey, index) => ({
           itemKey,
           content: "",
-          correct: index === 0,
+          correct: !importReview && index === 0,
         })),
   );
   const [shortAnswer, setShortAnswer] = useState(draftInitial?.shortAnswer ?? "");
@@ -1194,7 +1215,9 @@ function QuestionEditor({
   }, [error, blocked]);
 
   const formRef = useRef<HTMLFormElement>(null);
-  const baseline = useRef<SaveQuestionInput | null>(initial ? questionInput(initial) : null);
+  const baseline = useRef<SaveQuestionInput | null>(
+    initial ? ("version" in initial ? questionInput(initial) : initial) : null,
+  );
   const [formChanges, setFormChanges] = useState(0);
   const readInput = useCallback(
     (element: HTMLFormElement): SaveQuestionInput => {
@@ -1216,20 +1239,20 @@ function QuestionEditor({
         sourceExam: String(form.get("sourceExam") ?? ""),
         importBatch: String(form.get("importBatch") ?? ""),
         sourcePage: form.get("sourcePage") ? Number(form.get("sourcePage")) : null,
-        expectedVersion: initial?.version,
+        expectedVersion: initialVersion,
         concepts: String(form.get("concepts") ?? "")
           .split(",")
           .map((value) => value.trim())
           .filter(Boolean),
       };
     },
-    [content, type, answerItems, shortAnswer, gradingGuide, initial?.version],
+    [content, type, answerItems, shortAnswer, gradingGuide, initialVersion],
   );
   useEffect(() => {
     if (!formRef.current || blocked || saving || locked) return;
     const input = readInput(formRef.current);
     baseline.current ??= input;
-    onDirtyChange(!sameQuestionInput(input, baseline.current));
+    onDirtyChange?.(!sameQuestionInput(input, baseline.current));
   }, [readInput, formChanges, onDirtyChange, blocked, saving, locked]);
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
@@ -1261,7 +1284,7 @@ function QuestionEditor({
           </button>
         )}
       </div>
-      {initial && (
+      {initial && "version" in initial && (
         <p className="text-muted mt-3 text-sm">
           Lưu sẽ tạo v{initial.version + 1}. Đề đã phát hành vẫn dùng phiên bản cũ.
         </p>
@@ -1465,7 +1488,7 @@ function QuestionEditor({
       <div className="mt-7 flex flex-wrap gap-3">
         <button
           className="bg-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white disabled:cursor-wait disabled:opacity-60"
-          disabled={saving || blocked || locked || !content.trim()}
+          disabled={saving || blocked || locked || saveDisabled || !content.trim()}
           type="submit"
         >
           {saving ? "Đang lưu…" : "Lưu câu hỏi"}

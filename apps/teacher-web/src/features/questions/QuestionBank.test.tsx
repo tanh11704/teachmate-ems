@@ -33,6 +33,7 @@ vi.mock("@teachmate/auth/react", () => ({
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
+  listQuestionImports: vi.fn(),
   searchQuestions: vi.fn(),
   getQuestion: vi.fn(),
   createQuestion: vi.fn(),
@@ -89,6 +90,7 @@ const conflict = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(api.listQuestionImports).mockResolvedValue([]);
   HTMLElement.prototype.scrollIntoView = vi.fn();
   context.canAuthor = true;
   context.canReview = false;

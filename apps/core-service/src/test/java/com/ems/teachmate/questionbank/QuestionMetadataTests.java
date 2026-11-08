@@ -15,6 +15,7 @@ import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCas
 import com.ems.teachmate.questionbank.application.port.in.QuestionStatisticsUseCase;
 import com.ems.teachmate.questionbank.application.query.AttemptQuestionContent;
 import com.ems.teachmate.questionbank.application.query.QuestionUsagePage;
+import com.ems.teachmate.questionbank.application.service.QuestionImportJobs;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotReadyException;
@@ -71,6 +72,7 @@ class QuestionMetadataTests {
   @Value("${local.server.port}")
   int port;
 
+  @Autowired QuestionImportJobs importJobs;
   @Autowired RecordingAccountMailer accountMail;
 
   @Autowired ObjectMapper json;
@@ -81,6 +83,7 @@ class QuestionMetadataTests {
   @Autowired JpaQuestionRepository questions;
   @Autowired JpaAccountRepository accounts;
   @Autowired JpaMembershipRepository memberships;
+  @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
   @Autowired EntityManager entityManager;
   @Autowired TransactionTemplate transactions;
   @Autowired AssessmentAuthorizationFixture assessmentAccess;
@@ -108,14 +111,14 @@ class QuestionMetadataTests {
             "POST",
             "/api/v1/questions",
             """
-            {"content":"  Đạo hàm của x² là gì?  ","type":"MULTIPLE_CHOICE",\
-            "answerItems":[{"itemKey":"A","content":"2x","correct":true},{"itemKey":"B","content":"x","correct":false},{"itemKey":"C","content":"x²","correct":false},{"itemKey":"D","content":"2","correct":false}],\
-            "subject":"Toán","expectedTimeSeconds":45,"cognitiveLevel":"VAN_DUNG",\
-            "lifecycle":"READY","visibility":"PRIVATE","source":" Đề minh họa ",\
-            "sourceDocument":"Tài liệu Bộ GDĐT","sourceVersion":"2026.1","sourceExam":"Đề minh họa 2026",\
-            "importBatch":"batch-2026-01","sourcePage":12,\
-            "concepts":["Đạo hàm","đạo hàm"," Hàm số "]}
-            """,
+                        {"content":"  Đạo hàm của x² là gì?  ","type":"MULTIPLE_CHOICE",\
+                        "answerItems":[{"itemKey":"A","content":"2x","correct":true},{"itemKey":"B","content":"x","correct":false},{"itemKey":"C","content":"x²","correct":false},{"itemKey":"D","content":"2","correct":false}],\
+                        "subject":"Toán","expectedTimeSeconds":45,"cognitiveLevel":"VAN_DUNG",\
+                        "lifecycle":"READY","visibility":"PRIVATE","source":" Đề minh họa ",\
+                        "sourceDocument":"Tài liệu Bộ GDĐT","sourceVersion":"2026.1","sourceExam":"Đề minh họa 2026",\
+                        "importBatch":"batch-2026-01","sourcePage":12,\
+                        "concepts":["Đạo hàm","đạo hàm"," Hàm số "]}
+                        """,
             teacher);
 
     assertThat(created.statusCode()).isEqualTo(201);
@@ -219,12 +222,12 @@ class QuestionMetadataTests {
             "PATCH",
             "/api/v1/questions/" + questionId,
             """
-            {"content":"Đạo hàm của x² là gì?","type":"SHORT_ANSWER",\
-            "answerItems":[],"shortAnswer":"2","shortAnswerMaxLength":4,\
-            "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"VAN_DUNG_CAO",\
-            "source":"SGK Toán 12","expectedVersion":2,\
-            "concepts":["Đạo hàm"]}
-            """,
+                        {"content":"Đạo hàm của x² là gì?","type":"SHORT_ANSWER",\
+                        "answerItems":[],"shortAnswer":"2","shortAnswerMaxLength":4,\
+                        "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"VAN_DUNG_CAO",\
+                        "source":"SGK Toán 12","expectedVersion":2,\
+                        "concepts":["Đạo hàm"]}
+                        """,
             teacher);
     assertThat(updated.statusCode()).isEqualTo(200);
     assertThat(json.readTree(updated.body()).path("data").path("authorEmail").asString())
@@ -448,10 +451,10 @@ class QuestionMetadataTests {
             "POST",
             "/api/v1/questions",
             """
-            {"content":"Ready question","type":"ESSAY","gradingGuide":"Guide",\
-            "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
-            "concepts":["Concept"]}
-            """,
+                        {"content":"Ready question","type":"ESSAY","gradingGuide":"Guide",\
+                        "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
+                        "concepts":["Concept"]}
+                        """,
             teacher);
     assertThat(created.statusCode()).isEqualTo(201);
     JsonNode original = json.readTree(created.body()).path("data");
@@ -497,11 +500,11 @@ class QuestionMetadataTests {
             "POST",
             "/api/v1/questions",
             """
-            {"content":"Câu hỏi riêng tenant A","type":"ESSAY",\
-            "gradingGuide":"Chấm theo nội dung trình bày.",\
-            "subject":"Ngữ văn","expectedTimeSeconds":90,"cognitiveLevel":"VAN_DUNG_CAO",\
-            "lifecycle":"DRAFT","concepts":[]}
-            """,
+                        {"content":"Câu hỏi riêng tenant A","type":"ESSAY",\
+                        "gradingGuide":"Chấm theo nội dung trình bày.",\
+                        "subject":"Ngữ văn","expectedTimeSeconds":90,"cognitiveLevel":"VAN_DUNG_CAO",\
+                        "lifecycle":"DRAFT","concepts":[]}
+                        """,
             first);
     String questionId = json.readTree(created.body()).path("data").path("id").asString();
 
@@ -532,10 +535,10 @@ class QuestionMetadataTests {
     Session peer = loginTeacher(peerEmail, author.tenantId());
     String input =
         """
-        {"content":"Ownership test","type":"ESSAY","gradingGuide":"Guide",\
-        "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
-        "visibility":"PRIVATE","sourceDocument":"Document","sourcePage":7,"concepts":[]}
-        """;
+                {"content":"Ownership test","type":"ESSAY","gradingGuide":"Guide",\
+                "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
+                "visibility":"PRIVATE","sourceDocument":"Document","sourcePage":7,"concepts":[]}
+                """;
     HttpResponse<String> created = send("POST", "/api/v1/questions", input, author);
     assertThat(created.statusCode()).isEqualTo(201);
     String id = json.readTree(created.body()).path("data").path("id").asString();
@@ -615,10 +618,10 @@ class QuestionMetadataTests {
             "POST",
             "/api/v1/questions",
             """
-            {"content":"Licensed content","type":"ESSAY","gradingGuide":"Guide",\
-            "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
-            "visibility":"LICENSED","concepts":[]}
-            """,
+                        {"content":"Licensed content","type":"ESSAY","gradingGuide":"Guide",\
+                        "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
+                        "visibility":"LICENSED","concepts":[]}
+                        """,
             teacher);
     assertThat(response.statusCode()).isEqualTo(422);
     assertThat(json.readTree(response.body()).path("code").asString())
@@ -704,20 +707,20 @@ class QuestionMetadataTests {
     String questionId = createQuestionAtVersionFive(teacher);
     executeDatabaseDdl(
         """
-        CREATE OR REPLACE FUNCTION questionbank.fail_updated_question_audit()
-        RETURNS trigger LANGUAGE plpgsql AS $$
-        BEGIN
-          RAISE EXCEPTION 'intentional audit failure for integration test';
-        END;
-        $$
-        """);
+                        CREATE OR REPLACE FUNCTION questionbank.fail_updated_question_audit()
+                        RETURNS trigger LANGUAGE plpgsql AS $$
+                        BEGIN
+                          RAISE EXCEPTION 'intentional audit failure for integration test';
+                        END;
+                        $$
+                        """);
     executeDatabaseDdl(
         """
-        CREATE TRIGGER fail_updated_question_audit
-        BEFORE INSERT ON questionbank.question_audit
-        FOR EACH ROW WHEN (NEW.action = 'UPDATED')
-        EXECUTE FUNCTION questionbank.fail_updated_question_audit()
-        """);
+                        CREATE TRIGGER fail_updated_question_audit
+                        BEFORE INSERT ON questionbank.question_audit
+                        FOR EACH ROW WHEN (NEW.action = 'UPDATED')
+                        EXECUTE FUNCTION questionbank.fail_updated_question_audit()
+                        """);
 
     HttpResponse<String> failed;
     try {
@@ -906,10 +909,10 @@ class QuestionMetadataTests {
             "POST",
             "/api/v1/questions",
             """
-            {"content":" ","type":"SHORT_ANSWER","shortAnswer":"12345",\
-            "shortAnswerMaxLength":4,"subject":" ","expectedTimeSeconds":5,\
-            "cognitiveLevel":"NHAN_BIET","lifecycle":"DRAFT","concepts":[]}
-            """,
+                        {"content":" ","type":"SHORT_ANSWER","shortAnswer":"12345",\
+                        "shortAnswerMaxLength":4,"subject":" ","expectedTimeSeconds":5,\
+                        "cognitiveLevel":"NHAN_BIET","lifecycle":"DRAFT","concepts":[]}
+                        """,
             teacher);
 
     assertThat(response.statusCode()).isEqualTo(422);
@@ -919,10 +922,173 @@ class QuestionMetadataTests {
         .contains("/content", "/subject", "/expectedTimeSeconds", "không hợp lệ");
   }
 
-  // DDL is needed only to inject a real database failure and verify transaction rollback.
+  // DDL is needed only to inject a real database failure and verify transaction
+  // rollback.
   private void executeDatabaseDdl(String sql) {
     transactions.executeWithoutResult(
         status -> entityManager.createNativeQuery(sql).executeUpdate());
+  }
+
+  @Test
+  void importsRemainPrivateAndRequireTeacherVerificationBeforeBankInsertion() throws Exception {
+    var teacher = registerTeacher("import-owner-" + UUID.randomUUID() + "@example.test");
+    var outsiderEmail = "import-outsider-" + UUID.randomUUID() + "@example.test";
+    var outsider = registerTeacher(outsiderEmail);
+    var bytes = DocxQuestionExtractorTests.docx("Câu 1. 2+2?\nĐáp án: 4\nCâu 2. 2+2?\nĐáp án: 4");
+    var key = UUID.randomUUID();
+    var upload = uploadDocument(teacher, bytes, key);
+    assertThat(upload.statusCode()).isEqualTo(202);
+    var batch = json.readTree(upload.body()).path("data");
+    var id = batch.path("id").asString();
+    assertThat(batch.path("status").asString()).isEqualTo("QUEUED");
+    importJobs.process(UUID.fromString(id));
+    batch =
+        json.readTree(send("GET", "/api/v1/question-imports/" + id, null, teacher).body())
+            .path("data");
+    for (int wait = 0;
+        wait < 100
+            && (batch.path("status").asString().equals("QUEUED")
+                || batch.path("status").asString().equals("PROCESSING"));
+        wait++) {
+      Thread.sleep(50);
+      batch =
+          json.readTree(send("GET", "/api/v1/question-imports/" + id, null, teacher).body())
+              .path("data");
+    }
+    assertThat(batch.path("candidates").size()).isEqualTo(2);
+    assertThat(batch.path("candidates").get(1).path("duplicateOf").asString())
+        .isEqualTo("candidate:0");
+    assertThat(
+            json.readTree(send("GET", "/api/v1/questions", null, teacher).body())
+                .path("data")
+                .path("totalItems")
+                .asInt())
+        .isZero();
+    assertThat(
+            json.readTree(uploadDocument(teacher, bytes, key).body())
+                .path("data")
+                .path("id")
+                .asString())
+        .isEqualTo(id);
+    assertThat(
+            uploadDocument(teacher, DocxQuestionExtractorTests.docx("Changed source"), key)
+                .statusCode())
+        .isEqualTo(409);
+    assertThat(send("GET", "/api/v1/question-imports/" + id, null, outsider).statusCode())
+        .isEqualTo(404);
+    assertThat(
+            send("GET", "/api/v1/question-imports/" + id + "/source", null, outsider).statusCode())
+        .isEqualTo(404);
+    var outsiderId =
+        jdbc.queryForObject(
+            "SELECT account_id FROM identity.memberships WHERE workspace_id = ? LIMIT 1",
+            UUID.class,
+            UUID.fromString(outsider.tenantId()));
+    jdbc.update(
+        "INSERT INTO identity.memberships (id, account_id, workspace_id, role, status, created_at) VALUES (?, ?, ?, 'TEACHER', 'ACTIVE', now())",
+        UUID.randomUUID(),
+        outsiderId,
+        UUID.fromString(teacher.tenantId()));
+    var login =
+        send(
+            "POST",
+            "/api/v1/auth/login",
+            "{\"email\":\"" + outsiderEmail + "\",\"password\":\"long-test-password-123\"}",
+            outsider);
+    assertThat(login.statusCode()).isEqualTo(200);
+    var sharedTeacher =
+        new Session(
+            json.readTree(login.body()).path("data").path("accessToken").asString(),
+            teacher.tenantId());
+    assertThat(send("GET", "/api/v1/questions", null, sharedTeacher).statusCode()).isEqualTo(200);
+    assertThat(send("GET", "/api/v1/question-imports/" + id, null, sharedTeacher).statusCode())
+        .isEqualTo(404);
+    assertThat(
+            send("GET", "/api/v1/question-imports/" + id + "/source", null, sharedTeacher)
+                .statusCode())
+        .isEqualTo(404);
+    var source = send("GET", "/api/v1/question-imports/" + id + "/source", null, teacher);
+    assertThat(source.statusCode()).isEqualTo(200);
+    assertThat(source.headers().firstValue("Cache-Control")).contains("no-store");
+    var path = "/api/v1/question-imports/" + id + "/candidates/0/verification";
+    var corrected =
+        """
+                {"content":"2+2?","type":"SHORT_ANSWER","answerItems":[],"shortAnswer":"4",        "shortAnswerMaxLength":4,"gradingGuide":null,"subject":"Toán","expectedTimeSeconds":60,        "cognitiveLevel":"NHAN_BIET","lifecycle":"READY","concepts":["Số học"]}
+                """;
+    var review =
+        "{\"question\":"
+            + corrected
+            + ",\"verifiedFields\":[\"content\",\"type\",\"options\",\"mediaFormula\",\"answer\",\"taxonomy\"],\"allowDuplicate\":true}";
+    assertThat(send("POST", path, review.replace(",\"mediaFormula\"", ""), teacher).statusCode())
+        .isEqualTo(422);
+    assertThat(send("POST", path, review.replace("\"4\"", "null"), teacher).statusCode())
+        .isEqualTo(422);
+    assertThat(send("POST", path, review, outsider).statusCode()).isEqualTo(404);
+    var saved =
+        send(
+            "POST",
+            path,
+            review.replace("\"allowDuplicate\":true", "\"allowDuplicate\":false"),
+            teacher);
+    assertThat(saved.statusCode()).isEqualTo(200);
+    var savedId = json.readTree(saved.body()).path("data").path("id").asString();
+    var duplicate =
+        send(
+            "POST",
+            path.replace("/candidates/0/", "/candidates/1/"),
+            review.replace("\"allowDuplicate\":true", "\"allowDuplicate\":false"),
+            teacher);
+    assertThat(duplicate.statusCode()).isEqualTo(422);
+    assertThat(json.readTree(duplicate.body()).path("code").asString())
+        .isEqualTo("QUESTION_IMPORT_DUPLICATE");
+    assertThat(
+            json.readTree(send("POST", path, review, teacher).body())
+                .path("data")
+                .path("id")
+                .asString())
+        .isEqualTo(savedId);
+    var resumed =
+        json.readTree(send("GET", "/api/v1/question-imports/" + id, null, teacher).body())
+            .path("data");
+    assertThat(resumed.path("candidates").get(0).path("savedQuestionId").asString())
+        .isEqualTo(savedId);
+    assertThat(
+            json.readTree(send("GET", "/api/v1/questions", null, teacher).body())
+                .path("data")
+                .path("totalItems")
+                .asInt())
+        .isEqualTo(1);
+    jdbc.update(
+        "UPDATE identity.memberships SET status = 'SUSPENDED' WHERE workspace_id = ?",
+        UUID.fromString(teacher.tenantId()));
+    assertThat(send("GET", "/api/v1/question-imports/" + id, null, teacher).statusCode())
+        .isEqualTo(403);
+    assertThat(
+            send("GET", "/api/v1/question-imports/" + id + "/source", null, teacher).statusCode())
+        .isEqualTo(403);
+    assertThat(send("POST", path, review, teacher).statusCode()).isEqualTo(403);
+  }
+
+  private HttpResponse<String> uploadDocument(Session session, byte[] bytes, UUID key)
+      throws Exception {
+    var boundary = "test-boundary-" + UUID.randomUUID();
+    var body = new java.io.ByteArrayOutputStream();
+    body.write(
+        ("--"
+                + boundary
+                + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"questions.docx\"\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document\r\n\r\n")
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    body.write(bytes);
+    body.write(("\r\n--" + boundary + "--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    var request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/question-imports"))
+            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+            .header("Authorization", "Bearer " + session.token())
+            .header("X-Tenant-Id", session.tenantId())
+            .header("Idempotency-Key", key.toString())
+            .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
+            .build();
+    return client.send(request, HttpResponse.BodyHandlers.ofString());
   }
 
   private Session registerTeacher(String email) throws Exception {
@@ -963,10 +1129,10 @@ class QuestionMetadataTests {
   private String essayPayload(String content, String sourceDocument, Integer expectedVersion) {
     String versionField = expectedVersion == null ? "" : ",\"expectedVersion\":" + expectedVersion;
     return """
-        {"content":"%s","type":"ESSAY","gradingGuide":"Guide",\
-        "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
-        "visibility":"PRIVATE","sourceDocument":"%s"%s,"concepts":[]}
-        """
+                {"content":"%s","type":"ESSAY","gradingGuide":"Guide",\
+                "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
+                "visibility":"PRIVATE","sourceDocument":"%s"%s,"concepts":[]}
+                """
         .formatted(content, sourceDocument, versionField);
   }
 

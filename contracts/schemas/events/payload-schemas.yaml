@@ -1,4 +1,4 @@
-version: 5
+version: 6
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
@@ -165,3 +165,10 @@ schemas:
       status: { type: string, enum: [ACTIVE, REMOVED, WITHDRAWN] }
       changedBy: *id
       changedAt: { type: string, format: date-time }
+
+  question-import.requested:
+    required: [importId, workspaceId, attempt]
+    properties:
+      importId: { type: string, format: uuid }
+      workspaceId: { type: string, format: uuid }
+      attempt: { type: integer, minimum: 1 }

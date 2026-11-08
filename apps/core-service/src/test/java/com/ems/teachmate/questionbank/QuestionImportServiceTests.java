@@ -1,0 +1,262 @@
+package com.ems.teachmate.questionbank;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.ems.teachmate.identity.application.port.out.RbacStore;
+import com.ems.teachmate.media.application.port.out.*;
+import com.ems.teachmate.questionbank.application.port.in.*;
+import com.ems.teachmate.questionbank.application.port.out.*;
+import com.ems.teachmate.questionbank.application.service.*;
+import com.ems.teachmate.questionbank.domain.exception.*;
+import com.ems.teachmate.questionbank.domain.model.*;
+import com.ems.teachmate.questionbank.infrastructure.extraction.DocxQuestionExtractor;
+import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.transaction.*;
+import tools.jackson.databind.ObjectMapper;
+
+class QuestionImportServiceTests {
+  final RbacStore rbac = mock(RbacStore.class);
+  final QuestionImportStore imports = mock(QuestionImportStore.class);
+  final QuestionStore questions = mock(QuestionStore.class);
+  final QuestionMetadataUseCase metadata = mock(QuestionMetadataUseCase.class);
+  final ObjectStorage storage = mock(ObjectStorage.class);
+  final MediaStore media = mock(MediaStore.class);
+  final QuestionImportEvents events = mock(QuestionImportEvents.class);
+  final PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
+  final TenantContext tenant = new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test");
+  final UUID id = UUID.randomUUID();
+  final QuestionImportService service =
+      new QuestionImportService(
+          rbac, imports, questions, metadata, storage, media, events, new ObjectMapper(), tx);
+
+  @BeforeEach
+  void setup() {
+    when(rbac.hasEffectivePermission(any(), any(), any())).thenReturn(true);
+    when(imports.save(any())).thenAnswer(a -> a.getArgument(0));
+    when(tx.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+  }
+
+  @Test
+  void uploadQueuesWithoutParsingAndOutboxInSameTransaction() throws Exception {
+    var view =
+        service.extract(
+            tenant,
+            DocxQuestionExtractorTests.docx("Câu 1. Test"),
+            "a.docx",
+            DocxQuestionExtractor.DOCX,
+            UUID.randomUUID());
+    assertThat(view.status()).isEqualTo(ImportStatus.QUEUED);
+    assertThat(view.candidates()).isEmpty();
+    verify(events).requested(any());
+    verifyNoInteractions(metadata);
+    verify(storage).put(anyString(), any(), anyLong(), eq(DocxQuestionExtractor.DOCX));
+  }
+
+  @Test
+  void quotaAndReplayAreSerializedPerOwner() throws Exception {
+    when(imports.activeCount(any(), any())).thenReturn(5L);
+    assertThatThrownBy(
+            () ->
+                service.extract(
+                    tenant,
+                    DocxQuestionExtractorTests.docx("Câu 1. Test"),
+                    "a.docx",
+                    DocxQuestionExtractor.DOCX,
+                    UUID.randomUUID()))
+        .isInstanceOfSatisfying(
+            QuestionImportException.class,
+            e -> assertThat(e.code()).isEqualTo("IMPORT_QUOTA_EXCEEDED"));
+    verify(imports).lockOwner(tenant.accountId());
+    verifyNoInteractions(storage);
+  }
+
+  @Test
+  void replayReturnsSameImportAndChangedSourceConflicts() throws Exception {
+    UUID key = UUID.randomUUID();
+    byte[] bytes = DocxQuestionExtractorTests.docx("Câu 1. Test");
+    service.extract(tenant, bytes, "a.docx", DocxQuestionExtractor.DOCX, key);
+    var capture = org.mockito.ArgumentCaptor.forClass(QuestionImport.class);
+    verify(imports).save(capture.capture());
+    when(imports.findByRequestKey(tenant.tenantId(), tenant.accountId(), key))
+        .thenReturn(Optional.of(capture.getValue()));
+    assertThat(service.extract(tenant, bytes, "a.docx", DocxQuestionExtractor.DOCX, key).id())
+        .isEqualTo(capture.getValue().id());
+    assertThatThrownBy(
+            () ->
+                service.extract(
+                    tenant,
+                    DocxQuestionExtractorTests.docx("Câu 1. Changed"),
+                    "a.docx",
+                    DocxQuestionExtractor.DOCX,
+                    key))
+        .isInstanceOf(QuestionImportConflictException.class);
+  }
+
+  @Test
+  void pdfIsRejectedBeforeStorage() {
+    assertThatThrownBy(
+            () ->
+                service.extract(
+                    tenant, "%PDF-".getBytes(), "x.pdf", "application/pdf", UUID.randomUUID()))
+        .isInstanceOfSatisfying(
+            QuestionImportException.class,
+            e -> assertThat(e.code()).isEqualTo("UNSUPPORTED_FORMAT"));
+    verifyNoInteractions(storage);
+  }
+
+  @Test
+  void authorizationAndOwnerIsolationApplyToEveryLookup() {
+    when(rbac.hasEffectivePermission(any(), any(), any())).thenReturn(false);
+    assertThatThrownBy(() -> service.get(tenant, id))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    assertThatThrownBy(() -> service.source(tenant, id))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    assertThatThrownBy(() -> service.media(tenant, id, "a".repeat(64)))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    verifyNoInteractions(imports, storage);
+  }
+
+  @Test
+  void taxonomyResolvesOnlyPendingCandidates() {
+    var b = batch(List.of(candidate("a"), candidate("b").discarded()));
+    existing(b);
+    var result =
+        service.taxonomy(
+            tenant, id, List.of(0, 1), "toan-12", CognitiveLevel.NHAN_BIET, List.of("concept"));
+    assertThat(result.candidates().getFirst().unresolved()).doesNotContain("taxonomy");
+    assertThat(result.candidates().get(1).status()).isEqualTo(CandidateStatus.DISCARDED);
+  }
+
+  @Test
+  void discardingLastPendingCandidateCompletesTheImport() {
+    existing(batch(List.of(candidate("a"))));
+    assertThat(service.discard(tenant, id, 0).status()).isEqualTo(ImportStatus.COMPLETED);
+    verifyNoInteractions(metadata);
+  }
+
+  @Test
+  void bulkReturnsIndependentOutcomes() {
+    var verified = candidate("v").reviewed(UUID.randomUUID());
+    var unresolved = candidate("u");
+    var duplicate = ready("d").duplicate("candidate:0");
+    existing(batch(List.of(verified, unresolved, duplicate)));
+    var result = service.verifyMany(tenant, id, List.of(0, 1, 2));
+    assertThat(result)
+        .extracting(QuestionImportUseCase.BulkResult::result)
+        .containsExactly("ALREADY_VERIFIED", "SKIPPED_UNRESOLVED", "SKIPPED_DUPLICATE");
+    verifyNoInteractions(metadata);
+  }
+
+  @Test
+  void originalCanBeVerifiedBeforeItsMarkedCopyAndDiscardedCopiesAreIgnored() {
+    for (boolean discarded : List.of(false, true)) {
+      var copy = ready("Original").duplicate("candidate:0");
+      existing(batch(List.of(ready("Original"), discarded ? copy.discarded() : copy)));
+      var saved = mock(com.ems.teachmate.questionbank.application.query.QuestionView.class);
+      when(saved.id()).thenReturn(UUID.randomUUID());
+      when(metadata.create(any())).thenReturn(saved);
+      assertThat(service.verifyMany(tenant, id, List.of(0)).getFirst().result())
+          .isEqualTo("VERIFIED");
+    }
+  }
+
+  @Test
+  void discardedUnmarkedDuplicateDoesNotBlockIndividualVerification() {
+    var original = ready("Original");
+    existing(batch(List.of(original, ready("Original").discarded())));
+    var saved = mock(com.ems.teachmate.questionbank.application.query.QuestionView.class);
+    when(saved.id()).thenReturn(UUID.randomUUID());
+    when(metadata.create(any())).thenReturn(saved);
+    var command =
+        new com.ems.teachmate.questionbank.application.command.SaveQuestionCommand(
+            tenant,
+            null,
+            original.content(),
+            original.type(),
+            original.answerItems(),
+            original.shortAnswer(),
+            original.shortAnswerMaxLength(),
+            null,
+            original.subject(),
+            60,
+            original.cognitiveLevel(),
+            QuestionVisibility.PRIVATE,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            original.concepts());
+    assertThat(service.verify(id, 0, command, ExtractedQuestion.FIELDS, false)).isSameAs(saved);
+  }
+
+  @Test
+  void realtimeDuplicatesReturnSkippedDuplicateInBulk() {
+    existing(batch(List.of(ready("Original"))));
+    when(questions.findDuplicate(tenant.tenantId(), "original"))
+        .thenReturn(Optional.of(UUID.randomUUID()));
+    assertThat(service.verifyMany(tenant, id, List.of(0)).getFirst().result())
+        .isEqualTo("SKIPPED_DUPLICATE");
+    verifyNoInteractions(metadata);
+  }
+
+  @Test
+  void retryIsOnlyForFailedAndCapsManualAttempts() {
+    var b =
+        batch(List.of())
+            .state(ImportStatus.FAILED, 3, 2, "TIMEOUT", null, List.of(), null, null, "{}");
+    existing(b);
+    assertThat(service.retry(tenant, id).status()).isEqualTo(ImportStatus.QUEUED);
+    verify(events).requested(any());
+    existing(b.state(ImportStatus.FAILED, 3, 3, "TIMEOUT", null, List.of(), null, null, "{}"));
+    assertThatThrownBy(() -> service.retry(tenant, id))
+        .isInstanceOf(QuestionImportConflictException.class);
+  }
+
+  void existing(QuestionImport b) {
+    when(imports.find(tenant.tenantId(), tenant.accountId(), id, true)).thenReturn(Optional.of(b));
+  }
+
+  QuestionImport batch(List<ExtractedQuestion> candidates) {
+    return new QuestionImport(
+        id,
+        tenant.tenantId(),
+        tenant.accountId(),
+        "a.docx",
+        DocxQuestionExtractor.DOCX,
+        "source",
+        UUID.randomUUID(),
+        "hash",
+        "docx-parser-v1",
+        candidates,
+        Instant.now());
+  }
+
+  static ExtractedQuestion candidate(String content) {
+    return new ExtractedQuestion(
+        content,
+        QuestionType.SHORT_ANSWER,
+        List.of(),
+        "4",
+        4,
+        null,
+        null,
+        60,
+        null,
+        List.of(),
+        Map.of(),
+        List.of("taxonomy"),
+        null,
+        null);
+  }
+
+  static ExtractedQuestion ready(String content) {
+    return candidate(content).taxonomy("toan-12", CognitiveLevel.NHAN_BIET, List.of("concept"));
+  }
+}

@@ -13,5 +13,7 @@ public interface QuestionStore {
 
   Optional<Question> findForUpdate(UUID workspaceId, UUID questionId);
 
+  Optional<UUID> findDuplicate(UUID workspaceId, String normalizedContent);
+
   QuestionPage search(QuestionSearchCriteria criteria);
 }

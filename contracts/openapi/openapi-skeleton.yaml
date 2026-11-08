@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.31.0
+  version: 0.32.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -35,11 +35,12 @@ paths:
       operationId: register
       summary: Register a teacher, student or parent account
       description: >-
-        ADMIN cannot self-register. Since TM-170, registration always returns 202 with
-        VERIFY_EMAIL and no session or Set-Cookie for any valid request, including an
-        existing email. Password confirmation plus an emailed single-use link is required.
-        Legacy 201/409 responses are retained only for contract compatibility and are no
-        longer returned by registration. No Idempotency-Key is required.
+        ADMIN cannot self-register. Since TM-170, registration always returns
+        202 with VERIFY_EMAIL and no session or Set-Cookie for any valid
+        request, including an existing email. Password confirmation plus an
+        emailed single-use link is required. Legacy 201/409 responses are
+        retained only for contract compatibility and are no longer returned by
+        registration. No Idempotency-Key is required.
       security: []
       requestBody:
         required: true
@@ -94,11 +95,12 @@ paths:
       operationId: loginWithGoogle
       summary: Sign in or register with a verified Google identity
       description: >-
-        Google takes over a pending password account, clearing its old password and revoking
-        sessions and verification attempts. Legacy ACTIVE password accounts without verified
-        email must verify first (422 EMAIL_VERIFICATION_REQUIRED); request a verification
-        email via resend and confirm with the existing password. Verified accounts retain
-        their password when linking Google.
+        Google takes over a pending password account, clearing its old password
+        and revoking sessions and verification attempts. Legacy ACTIVE password
+        accounts without verified email must verify first (422
+        EMAIL_VERIFICATION_REQUIRED); request a verification email via resend
+        and confirm with the existing password. Verified accounts retain their
+        password when linking Google.
       security: []
       requestBody:
         required: true
@@ -190,11 +192,12 @@ paths:
       operationId: refreshSession
       summary: Rotate the refresh token and issue a new access token
       description: >-
-        The opaque refresh token is read from an HttpOnly cookie. Replaying a rotated token within the
-        configured grace window returns 409 without clearing the cookie so the client can retry with the
-        replacement cookie; replay after the window, a revoked family or an inactive account revokes the
-        entire token family and returns 401. Access tokens carry a `sid` claim and are rejected once
-        their session is revoked.
+        The opaque refresh token is read from an HttpOnly cookie. Replaying a
+        rotated token within the configured grace window returns 409 without
+        clearing the cookie so the client can retry with the replacement cookie;
+        replay after the window, a revoked family or an inactive account revokes
+        the entire token family and returns 401. Access tokens carry a `sid`
+        claim and are rejected once their session is revoked.
       security: []
       responses:
         "200": { $ref: "#/components/responses/AuthSession" }
@@ -223,7 +226,8 @@ paths:
     post:
       operationId: uploadProfileImage
       summary: Securely upload an account avatar or organization logo
-      description: Organization logos include X-Tenant-Id when updating an existing organization.
+      description: Organization logos include X-Tenant-Id when updating an existing
+        organization.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
         - name: X-Tenant-Id
@@ -364,7 +368,8 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createClassroom
-      description: Invalid academicYear returns 422 CLASSROOM_ACADEMIC_YEAR_INVALID or field validation.
+      description: Invalid academicYear returns 422 CLASSROOM_ACADEMIC_YEAR_INVALID or
+        field validation.
       summary: Create the teacher's first or subsequent class without organization setup
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -387,7 +392,11 @@ paths:
     post:
       operationId: previewClassroomJoin
       summary: Preview a classroom using a join code without creating enrollment
-      description: X-Tenant-Id identifies the learner's existing active student workspace. The server derives the target workspace exclusively from the code. Invitation links use the same code and confirmation flow. No workspace membership or assignment access is granted. Read-only preview; no Idempotency-Key is required.
+      description: X-Tenant-Id identifies the learner's existing active student
+        workspace. The server derives the target workspace exclusively from the
+        code. Invitation links use the same code and confirmation flow. No
+        workspace membership or assignment access is granted. Read-only preview;
+        no Idempotency-Key is required.
       requestBody:
         required: true
         content:
@@ -410,7 +419,15 @@ paths:
     post:
       operationId: joinClassroom
       summary: Confirm enrollment without Diagnostic or historical assignment access
-      description: X-Tenant-Id identifies the learner's existing active student workspace. The server derives the target workspace exclusively from the code. Invitation links use the same code and confirmation flow. No workspace membership or assignment access is granted. No Idempotency-Key is required. Enrollment is unique per student/classroom and retries while eligible return the original enrollment and joinedAt; there is no header-keyed response replay. WITHDRAWN students may reactivate the same enrollment after capacity checks; REMOVED students require teacher restoration.
+      description: X-Tenant-Id identifies the learner's existing active student
+        workspace. The server derives the target workspace exclusively from the
+        code. Invitation links use the same code and confirmation flow. No
+        workspace membership or assignment access is granted. No Idempotency-Key
+        is required. Enrollment is unique per student/classroom and retries
+        while eligible return the original enrollment and joinedAt; there is no
+        header-keyed response replay. WITHDRAWN students may reactivate the same
+        enrollment after capacity checks; REMOVED students require teacher
+        restoration.
       requestBody:
         required: true
         content:
@@ -470,7 +487,12 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
-      description: Includes all enrollment periods, including inactive students and archived classes. Bounded roster ordered by joinedAt and enrollment ID; identity lookup is batched per page. Display names are returned to roster readers; emails require CLASSROOM_ROSTER_EMAIL_READ. Unreleased TM-37 response changed from an array to a page object in API contract 0.9.0; teacher-web is updated together.
+      description: Includes all enrollment periods, including inactive students and
+        archived classes. Bounded roster ordered by joinedAt and enrollment ID;
+        identity lookup is batched per page. Display names are returned to
+        roster readers; emails require CLASSROOM_ROSTER_EMAIL_READ. Unreleased
+        TM-37 response changed from an array to a page object in API contract
+        0.9.0; teacher-web is updated together.
   /classrooms/{classroomId}:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -493,7 +515,8 @@ paths:
     post:
       operationId: createClassroomLegacy
       summary: Legacy create-classroom route retained for contract compatibility
-      description: The classroomId path value is ignored. Use POST /classrooms for all new clients.
+      description: The classroomId path value is ignored. Use POST /classrooms for all
+        new clients.
       deprecated: true
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -511,7 +534,9 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     patch:
       operationId: updateClassroom
-      description: Full metadata replacement; omitted or null academicYear clears the label. Invalid consecutive-year labels return 422 CLASSROOM_ACADEMIC_YEAR_INVALID or field validation.
+      description: Full metadata replacement; omitted or null academicYear clears the
+        label. Invalid consecutive-year labels return 422
+        CLASSROOM_ACADEMIC_YEAR_INVALID or field validation.
       summary: Update an active classroom within the tenant context
       requestBody:
         required: true
@@ -580,8 +605,13 @@ paths:
       - { $ref: "#/components/parameters/TenantId" }
     post:
       operationId: publishPlatformTaxonomy
-      summary: Publish the platform draft. Requires platform workspace and CONTENT_PUBLISH.
-      description: No Idempotency-Key is used. expectedVersion provides compare-and-set; safe retries return 409 CURRICULUM_TAXONOMY_RELEASE_STALE without creating another version. Missing, null or negative expectedVersion returns 422 CURRICULUM_TAXONOMY_EXPECTED_VERSION_INVALID at /expectedVersion.
+      summary: Publish the platform draft. Requires platform workspace and
+        CONTENT_PUBLISH.
+      description: No Idempotency-Key is used. expectedVersion provides
+        compare-and-set; safe retries return 409
+        CURRICULUM_TAXONOMY_RELEASE_STALE without creating another version.
+        Missing, null or negative expectedVersion returns 422
+        CURRICULUM_TAXONOMY_EXPECTED_VERSION_INVALID at /expectedVersion.
       requestBody:
         required: true
         content:
@@ -613,7 +643,8 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     get:
       operationId: listPlatformTaxonomyReleases
-      summary: Release history, newest first. Requires platform workspace and CONTENT_PUBLISH.
+      summary: Release history, newest first. Requires platform workspace and
+        CONTENT_PUBLISH.
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
         - {
@@ -658,10 +689,14 @@ paths:
       - { $ref: "#/components/parameters/TenantId" }
     get:
       operationId: getPlatformTaxonomyChanges
-      summary: Preview draft changes. Requires platform workspace and effective CONTENT_PUBLISH.
+      summary: Preview draft changes. Requires platform workspace and effective
+        CONTENT_PUBLISH.
       responses:
         "200":
-          description: Ordered by Vietnamese collation of subject name, node type (SUBJECT, CHAPTER, LESSON, CONCEPT), name (after, or before when removed), nodeId, then change type; baseVersion is zero before first publication.
+          description: Ordered by Vietnamese collation of subject name, node type
+            (SUBJECT, CHAPTER, LESSON, CONCEPT), name (after, or before when
+            removed), nodeId, then change type; baseVersion is zero before first
+            publication.
           headers:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
@@ -690,7 +725,8 @@ paths:
       - { $ref: "#/components/parameters/TenantId" }
     get:
       operationId: listPlatformTaxonomySubjects
-      summary: Latest published subjects; empty before first publication. Requires CONTENT_READ in the active workspace.
+      summary: Latest published subjects; empty before first publication. Requires
+        CONTENT_READ in the active workspace.
       responses:
         "200":
           description: Published snapshot shared across workspaces.
@@ -718,7 +754,8 @@ paths:
       - { name: subjectId, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       operationId: getPlatformTaxonomyTree
-      summary: Latest published subject tree ordered by sortOrder and id; excludes archived concepts. Requires CONTENT_READ.
+      summary: Latest published subject tree ordered by sortOrder and id; excludes
+        archived concepts. Requires CONTENT_READ.
       responses:
         "200":
           description: Published snapshot shared across workspaces.
@@ -873,7 +910,8 @@ paths:
         schema: { type: string, format: uuid }
     put:
       operationId: reorderCurriculumTopics
-      summary: Reorder chapters of a subject or lessons of a chapter; every sibling must be listed once
+      summary: Reorder chapters of a subject or lessons of a chapter; every sibling
+        must be listed once
       requestBody:
         required: true
         content:
@@ -938,7 +976,8 @@ paths:
         schema: { type: string, format: uuid }
     get:
       operationId: getCurriculumSubjectTree
-      summary: Read a whole subject hierarchy (chapters, lessons, concepts) in display order
+      summary: Read a whole subject hierarchy (chapters, lessons, concepts) in display
+        order
       responses:
         "200": { $ref: "#/components/responses/CurriculumSubjectTree" }
         "400": { $ref: "#/components/responses/Problem" }
@@ -964,7 +1003,8 @@ paths:
     get:
       operationId: listCurriculumSubjectChanges
       summary: Read subject history, including archived subjects and deleted nodes
-      description: Requires CONTENT_READ. Ordered by occurredAt DESC, id DESC. Invalid page or size returns 422 CURRICULUM_PAGE_INVALID.
+      description: Requires CONTENT_READ. Ordered by occurredAt DESC, id DESC. Invalid
+        page or size returns 422 CURRICULUM_PAGE_INVALID.
       responses:
         "200": { $ref: "#/components/responses/CurriculumChangePage" }
         "400": { $ref: "#/components/responses/Problem" }
@@ -990,7 +1030,9 @@ paths:
     get:
       operationId: listCurriculumConceptChanges
       summary: Read the history of an active or archived concept
-      description: Requires CONTENT_READ. Ordered by occurredAt DESC, id DESC. Deleted concepts return 404; their history remains in subject history. Invalid page or size returns 422 CURRICULUM_PAGE_INVALID.
+      description: Requires CONTENT_READ. Ordered by occurredAt DESC, id DESC. Deleted
+        concepts return 404; their history remains in subject history. Invalid
+        page or size returns 422 CURRICULUM_PAGE_INVALID.
       responses:
         "200": { $ref: "#/components/responses/CurriculumChangePage" }
         "400": { $ref: "#/components/responses/Problem" }
@@ -1104,11 +1146,11 @@ paths:
     post:
       operationId: archiveCurriculumConcept
       summary: Hide a concept from the curriculum idempotently
-      description: Archiving an already archived concept is a no-op that returns
-        it unchanged. Archived concepts stay in the subject tree and in sibling
-        reorder lists, reject edits with 409 CURRICULUM_CONCEPT_ARCHIVED, and are
-        hidden from new selections. A concept of an archived subject returns 409
-        CURRICULUM_SUBJECT_ARCHIVED.
+      description: Archiving an already archived concept is a no-op that returns it
+        unchanged. Archived concepts stay in the subject tree and in sibling
+        reorder lists, reject edits with 409 CURRICULUM_CONCEPT_ARCHIVED, and
+        are hidden from new selections. A concept of an archived subject returns
+        409 CURRICULUM_SUBJECT_ARCHIVED.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       responses:
@@ -1133,8 +1175,8 @@ paths:
       summary: Show an archived concept in the curriculum again idempotently
       description: Restoring an active concept is a no-op. Restoring fails with 422
         CURRICULUM_NAME_DUPLICATE when an ACTIVE concept with the same name
-        (case-insensitive) already exists in the lesson. A concept of an archived
-        subject returns 409 CURRICULUM_SUBJECT_ARCHIVED.
+        (case-insensitive) already exists in the lesson. A concept of an
+        archived subject returns 409 CURRICULUM_SUBJECT_ARCHIVED.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       responses:
@@ -1355,8 +1397,8 @@ paths:
     get:
       operationId: listAccessControlAuditEvents
       summary: List identity access control audit events
-      description: Requires SYSTEM_MANAGE. Newest first (changedAt then id descending).
-        Records are append-only; no update/delete operation exists.
+      description: Requires SYSTEM_MANAGE. Newest first (changedAt then id
+        descending). Records are append-only; no update/delete operation exists.
       parameters:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
@@ -1628,6 +1670,201 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /question-imports:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    post:
+      operationId: startQuestionImport
+      summary: Queue a private DOCX question import
+      description: DOCX only; maximum 10 MB, 1000 ZIP entries and 20 MB expanded. One
+        import and Idempotency-Key per file. At most five QUEUED/PROCESSING jobs
+        per teacher. Parsing runs asynchronously through the transactional
+        outbox and local or Kafka dispatch.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+            encoding:
+              file:
+                contentType: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+      responses:
+        "202":
+          $ref: "#/components/responses/QuestionImport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    get:
+      operationId: listQuestionImports
+      summary: List the current teacher imports
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - QUEUED
+              - PROCESSING
+              - REVIEW_REQUIRED
+              - COMPLETED
+              - FAILED
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Owner-scoped import review result.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        maxItems: 20
+                        items:
+                          $ref: "#/components/schemas/QuestionImport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /question-imports/{importId}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: importId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getQuestionImport
+      summary: Resume the owning teacher's import review
+      description: Requires current CONTENT_AUTHOR permission. Other tenants and
+        owners receive 404.
+      responses:
+        "200": { $ref: "#/components/responses/QuestionImport" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /question-imports/{importId}/source:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: importId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: downloadImportSource
+      summary: Download the private original DOCX
+      description: Requires current CONTENT_AUTHOR permission and owning teacher.
+        Response uses Cache-Control no-store.
+      responses:
+        "200":
+          description: Original DOCX, Cache-Control no-store.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /question-imports/{importId}/candidates/{candidateIndex}/verification:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: importId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: candidateIndex
+        in: path
+        required: true
+        description: Zero-based candidate index.
+        schema: { type: integer, minimum: 0, maximum: 99 }
+    post:
+      operationId: verifyImportedQuestion
+      summary: Verify all extracted fields and save one corrected question
+      description: Requires CONTENT_AUTHOR and owning teacher. All six fields must be
+        explicitly verified, including missing answers and taxonomy. Answer
+        policy is enforced even for drafts. Duplicates require allowDuplicate;
+        duplicate detection is repeated against corrected content. Repeated
+        verification of the same candidate returns its saved question without
+        another insertion, regardless of Idempotency-Key.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyImportedQuestionRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Question" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /questions:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -1729,7 +1966,13 @@ paths:
     delete:
       operationId: deleteQuestion
       summary: Delete an authored question only if it has never been published
-      description: Requires current CONTENT_AUTHOR, original authorship and expectedVersion. Published questions return QUESTION_ALREADY_PUBLISHED (409) and must be archived. Legacy attempt contributions also block deletion with QUESTION_HAS_ATTEMPT_HISTORY (409). ARCHIVED questions and shared questions in REVIEW/APPROVED return QUESTION_LIFECYCLE_CONFLICT (409). Only unpublished, editable questions without attempt history can be deleted; their revisions are removed atomically.
+      description: Requires current CONTENT_AUTHOR, original authorship and
+        expectedVersion. Published questions return QUESTION_ALREADY_PUBLISHED
+        (409) and must be archived. Legacy attempt contributions also block
+        deletion with QUESTION_HAS_ATTEMPT_HISTORY (409). ARCHIVED questions and
+        shared questions in REVIEW/APPROVED return QUESTION_LIFECYCLE_CONFLICT
+        (409). Only unpublished, editable questions without attempt history can
+        be deleted; their revisions are removed atomically.
       parameters:
         - name: expectedVersion
           in: query
@@ -1755,7 +1998,16 @@ paths:
     post:
       operationId: transitionQuestionLifecycle
       summary: Transition question lifecycle with ownership checks and audit
-      description: Requires active membership and CONTENT_READ. PRIVATE transitions and review submission require the author with CONTENT_AUTHOR; PLATFORM submission additionally requires CONTENT_PUBLISH. Review approval/return requires CONTENT_REVIEW; PLATFORM approval requires a different reviewer from the author. Archiving approved ORGANIZATION content requires CONTENT_REVIEW; archiving approved PLATFORM content requires CONTENT_PUBLISH. ORGANIZATION authors may approve their own content with CONTENT_REVIEW. READY/REVIEW requires a classified subject and at least one concept. Every transition increments version and retains an immutable revision.
+      description: Requires active membership and CONTENT_READ. PRIVATE transitions
+        and review submission require the author with CONTENT_AUTHOR; PLATFORM
+        submission additionally requires CONTENT_PUBLISH. Review approval/return
+        requires CONTENT_REVIEW; PLATFORM approval requires a different reviewer
+        from the author. Archiving approved ORGANIZATION content requires
+        CONTENT_REVIEW; archiving approved PLATFORM content requires
+        CONTENT_PUBLISH. ORGANIZATION authors may approve their own content with
+        CONTENT_REVIEW. READY/REVIEW requires a classified subject and at least
+        one concept. Every transition increments version and retains an
+        immutable revision.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -1800,7 +2052,8 @@ paths:
     get:
       operationId: getQuestionRevision
       summary: Read immutable question content and grading revision
-      description: Requires CONTENT_READ and current and historical visibility access. Pre-migration historical revisions may return 404.
+      description: Requires CONTENT_READ and current and historical visibility access.
+        Pre-migration historical revisions may return 404.
       responses:
         "200":
           description: Immutable question revision
@@ -1818,17 +2071,6 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
-        "422": { $ref: "#/components/responses/Problem" }
-        default: { $ref: "#/components/responses/Problem" }
-  /question-imports:
-    parameters: *correlationParams
-    post:
-      operationId: startQuestionImport
-      summary: Start AI-assisted question import
-      parameters: *idempotency
-      responses: &acceptedResponses
-        "202": { $ref: "#/components/responses/Accepted" }
-        "400": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /attempts/{attemptId}/submit:
@@ -1850,7 +2092,11 @@ paths:
       operationId: ingestTelemetryBatch
       summary: Ingest telemetry batch
       description: Each event is deduplicated by eventId; no request-level Idempotency-Key.
-      responses: *acceptedResponses
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /analytics/students/{studentId}:
     parameters: *correlationParams
     get:
@@ -2053,7 +2299,9 @@ paths:
         "422": *a1
         "429": *a1
         default: *a1
-      description: Teacher role, current permission and tenant are checked in the service. State changes lock the classroom. Removed students cannot rejoin by code. Rotation invalidates the old code.
+      description: Teacher role, current permission and tenant are checked in the
+        service. State changes lock the classroom. Removed students cannot
+        rejoin by code. Rotation invalidates the old code.
   /classrooms/my-enrollments:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -2087,7 +2335,9 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
-      description: Account scope comes from the verified JWT and current student membership. Teacher workspace is derived from the owned enrollment; no teacher workspace membership or historical assignment access is granted.
+      description: Account scope comes from the verified JWT and current student
+        membership. Teacher workspace is derived from the owned enrollment; no
+        teacher workspace membership or historical assignment access is granted.
   /classrooms/my-enrollments/{enrollmentId}/withdraw:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -2189,9 +2439,9 @@ paths:
     get:
       operationId: listAssessments
       summary: List assessment drafts in the active workspace
-      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW; ASSESSMENT_READ alone
-        (granted to learners) is not enough to read configuration. Ordered by title,
-        then id; nextCursor continues after the last item.
+      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW; ASSESSMENT_READ
+        alone (granted to learners) is not enough to read configuration. Ordered
+        by title, then id; nextCursor continues after the last item.
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
@@ -2292,10 +2542,11 @@ paths:
         "422": *assessmentProblem
         default: *assessmentProblem
       description: expectedVersion=0 creates a draft (201). Existing drafts require
-        their current version (200). An identical immediate PUT replay, including
-        one racing the creating request, returns the same version (200). Stale or
-        conflicting requests return 409; IDs of other workspaces return 404 and are
-        never overwritten. Warnings never block saving a draft.
+        their current version (200). An identical immediate PUT replay,
+        including one racing the creating request, returns the same version
+        (200). Stale or conflicting requests return 409; IDs of other workspaces
+        return 404 and are never overwritten. Warnings never block saving a
+        draft.
   /assessments/policy-previews:
     parameters:
       - *assessmentCorrelation
@@ -2377,9 +2628,9 @@ paths:
     post:
       operationId: createStudentGuardianInvitation
       summary: create Student Guardian Invitation
-      description: Account-scoped guardian access. Current role, permission and active accounts are
-        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
-        rolls back creation.
+      description: Account-scoped guardian access. Current role, permission and active
+        accounts are rechecked. Invitation secrets are delivered exclusively by
+        SMTP; send failure returns 503 and rolls back creation.
       responses:
         "201":
           $ref: "#/components/responses/IssuedGuardianInvitation"
@@ -2416,9 +2667,9 @@ paths:
     get:
       operationId: listStudentGuardianLinks
       summary: list Student Guardian Links
-      description: Account-scoped guardian access. Current role, permission and active accounts are
-        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
-        rolls back creation.
+      description: Account-scoped guardian access. Current role, permission and active
+        accounts are rechecked. Invitation secrets are delivered exclusively by
+        SMTP; send failure returns 503 and rolls back creation.
       responses:
         "200":
           $ref: "#/components/responses/StudentGuardianLinks"
@@ -2453,9 +2704,9 @@ paths:
     delete:
       operationId: revokeStudentGuardianInvitation
       summary: revoke Student Guardian Invitation
-      description: Account-scoped guardian access. Current role, permission and active accounts are
-        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
-        rolls back creation.
+      description: Account-scoped guardian access. Current role, permission and active
+        accounts are rechecked. Invitation secrets are delivered exclusively by
+        SMTP; send failure returns 503 and rolls back creation.
       responses:
         "200":
           $ref: "#/components/responses/GuardianInvitation"
@@ -2484,9 +2735,9 @@ paths:
     post:
       operationId: createSchoolGuardianInvitation
       summary: create School Guardian Invitation
-      description: Account-scoped guardian access. Current role, permission and active accounts are
-        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
-        rolls back creation.
+      description: Account-scoped guardian access. Current role, permission and active
+        accounts are rechecked. Invitation secrets are delivered exclusively by
+        SMTP; send failure returns 503 and rolls back creation.
       responses:
         "201":
           $ref: "#/components/responses/IssuedGuardianInvitation"
@@ -2519,9 +2770,9 @@ paths:
     get:
       operationId: listSchoolGuardianInvitations
       summary: list School Guardian Invitations
-      description: Account-scoped guardian access. Current role, permission and active accounts are
-        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
-        rolls back creation.
+      description: Account-scoped guardian access. Current role, permission and active
+        accounts are rechecked. Invitation secrets are delivered exclusively by
+        SMTP; send failure returns 503 and rolls back creation.
       responses:
         "200":
           $ref: "#/components/responses/GuardianInvitationList"
@@ -2554,9 +2805,9 @@ paths:
     delete:
       operationId: revokeSchoolGuardianInvitation
       summary: revoke School Guardian Invitation
-      description: Account-scoped guardian access. Current role, permission and active accounts are
-        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
-        rolls back creation.
+      description: Account-scoped guardian access. Current role, permission and active
+        accounts are rechecked. Invitation secrets are delivered exclusively by
+        SMTP; send failure returns 503 and rolls back creation.
       responses:
         "200":
           $ref: "#/components/responses/GuardianInvitation"
@@ -2585,9 +2836,9 @@ paths:
     post:
       operationId: acceptGuardianInvitation
       summary: accept Guardian Invitation
-      description: Account-scoped guardian access. Current role, permission and active accounts are
-        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
-        rolls back creation.
+      description: Account-scoped guardian access. Current role, permission and active
+        accounts are rechecked. Invitation secrets are delivered exclusively by
+        SMTP; send failure returns 503 and rolls back creation.
       responses:
         "200":
           $ref: "#/components/responses/LinkedChild"
@@ -2624,9 +2875,9 @@ paths:
     get:
       operationId: listLinkedChildren
       summary: list Linked Children
-      description: Account-scoped guardian access. Current role, permission and active accounts are
-        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
-        rolls back creation.
+      description: Account-scoped guardian access. Current role, permission and active
+        accounts are rechecked. Invitation secrets are delivered exclusively by
+        SMTP; send failure returns 503 and rolls back creation.
       responses:
         "200":
           $ref: "#/components/responses/LinkedChildList"
@@ -2659,9 +2910,9 @@ paths:
     get:
       operationId: getLinkedChild
       summary: get Linked Child
-      description: Account-scoped guardian access. Current role, permission and active accounts are
-        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
-        rolls back creation.
+      description: Account-scoped guardian access. Current role, permission and active
+        accounts are rechecked. Invitation secrets are delivered exclusively by
+        SMTP; send failure returns 503 and rolls back creation.
       responses:
         "200":
           $ref: "#/components/responses/LinkedChild"
@@ -2690,9 +2941,9 @@ paths:
     get:
       operationId: listGuardianLinkHistory
       summary: list Guardian Link History
-      description: Account-scoped guardian access. Current role, permission and active accounts are
-        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
-        rolls back creation.
+      description: Account-scoped guardian access. Current role, permission and active
+        accounts are rechecked. Invitation secrets are delivered exclusively by
+        SMTP; send failure returns 503 and rolls back creation.
       responses:
         "200":
           $ref: "#/components/responses/GuardianLinkHistoryList"
@@ -2725,9 +2976,9 @@ paths:
     post:
       operationId: revokeGuardianLink
       summary: revoke Guardian Link
-      description: Account-scoped guardian access. Current role, permission and active accounts are
-        rechecked. Invitation secrets are delivered exclusively by SMTP; send failure returns 503 and
-        rolls back creation.
+      description: Account-scoped guardian access. Current role, permission and active
+        accounts are rechecked. Invitation secrets are delivered exclusively by
+        SMTP; send failure returns 503 and rolls back creation.
       responses:
         "200":
           $ref: "#/components/responses/GuardianLinkHistoryItem"
@@ -2765,8 +3016,14 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: previewClassroomRosterImport
-      summary: Preview a CSV and map its email column before creating classroom invitations
-      description: Requires current CLASSROOM_MANAGE and management access to this tenant-owned classroom. Stateless UTF-8 CSV preview; default limits 1 MiB and 500 data rows, configurable server-side. Email column only; CSV names are never copied. Unsafe rows fail explicitly. Full identity email requires CLASSROOM_ROSTER_EMAIL_READ. No Idempotency-Key is needed for this read-only preview.
+      summary: Preview a CSV and map its email column before creating classroom
+        invitations
+      description: Requires current CLASSROOM_MANAGE and management access to this
+        tenant-owned classroom. Stateless UTF-8 CSV preview; default limits 1
+        MiB and 500 data rows, configurable server-side. Email column only; CSV
+        names are never copied. Unsafe rows fail explicitly. Full identity email
+        requires CLASSROOM_ROSTER_EMAIL_READ. No Idempotency-Key is needed for
+        this read-only preview.
       requestBody:
         required: true
         content:
@@ -2800,7 +3057,16 @@ paths:
     post:
       operationId: importClassroomRoster
       summary: Create account-bound pending classroom invitations from confirmed rows
-      description: Requires current CLASSROOM_MANAGE and management access. Revalidates rows under the classroom lock. Creates invitations, never ACTIVE enrollments or membership; pending invitations reserve no seats. created counts invitations, skipped and failed include per-row reasons. Valid pending invitations and existing ACTIVE enrollments are skipped on retry. Expired invitations may be reissued with a new ID and UTC expiresAt equal to createdAt plus PT168H. Admission may be closed during import; students cannot accept until reopened. No Idempotency-Key replay; uniqueness is serialized by the class lock. CSV content is not stored or logged. SMTP delivery is out of scope.
+      description: Requires current CLASSROOM_MANAGE and management access.
+        Revalidates rows under the classroom lock. Creates invitations, never
+        ACTIVE enrollments or membership; pending invitations reserve no seats.
+        created counts invitations, skipped and failed include per-row reasons.
+        Valid pending invitations and existing ACTIVE enrollments are skipped on
+        retry. Expired invitations may be reissued with a new ID and UTC
+        expiresAt equal to createdAt plus PT168H. Admission may be closed during
+        import; students cannot accept until reopened. No Idempotency-Key
+        replay; uniqueness is serialized by the class lock. CSV content is not
+        stored or logged. SMTP delivery is out of scope.
       requestBody:
         required: true
         content:
@@ -2823,7 +3089,12 @@ paths:
     get:
       operationId: listMyClassroomInvitations
       summary: List the authenticated student's unexpired pending classroom invitations
-      description: Account-scoped across teacher workspaces. X-Tenant-Id is the student's existing active STUDENT workspace; current CLASSROOM_JOIN is required. Server derives classroom ownership. No teacher-workspace membership or classroom content access is granted. Archived classes and expired invitations are excluded; temporarily closed classes remain listed.
+      description: Account-scoped across teacher workspaces. X-Tenant-Id is the
+        student's existing active STUDENT workspace; current CLASSROOM_JOIN is
+        required. Server derives classroom ownership. No teacher-workspace
+        membership or classroom content access is granted. Archived classes and
+        expired invitations are excluded; temporarily closed classes remain
+        listed.
       parameters:
         - name: page
           in: query
@@ -2851,8 +3122,19 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: acceptClassroomInvitation
-      summary: Explicitly accept a classroom invitation addressed to the authenticated student
-      description: Requires current CLASSROOM_JOIN and active STUDENT membership in the student's existing workspace. Other accounts' invitations return 404. Server derives the teacher workspace. Under the class lock rechecks eligibility, suspension, archive, capacity and expiry. Invalid at now >= expiresAt; temporary admission closure blocks acceptance without extending TTL. Code rotation does not invalidate invitations. First acceptance creates enrollment, opens a period with the student actor, and publishes created v1 through outbox atomically. Retries never duplicate enrollment, periods or events; no Idempotency-Key response replay. Never grants historical assignment access or creates workspace membership.
+      summary: Explicitly accept a classroom invitation addressed to the authenticated
+        student
+      description: Requires current CLASSROOM_JOIN and active STUDENT membership in
+        the student's existing workspace. Other accounts' invitations return
+        404. Server derives the teacher workspace. Under the class lock rechecks
+        eligibility, suspension, archive, capacity and expiry. Invalid at now >=
+        expiresAt; temporary admission closure blocks acceptance without
+        extending TTL. Code rotation does not invalidate invitations. First
+        acceptance creates enrollment, opens a period with the student actor,
+        and publishes created v1 through outbox atomically. Retries never
+        duplicate enrollment, periods or events; no Idempotency-Key response
+        replay. Never grants historical assignment access or creates workspace
+        membership.
       responses:
         "200": { $ref: "#/components/responses/Enrollment" }
         "400": { $ref: "#/components/responses/Problem" }
@@ -2871,7 +3153,8 @@ paths:
     get:
       operationId: getAssessmentItems
       summary: Read the ordered draft items without answer keys
-      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW. Unreadable questions have null preview; item counts and points remain visible.
+      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW. Unreadable
+        questions have null preview; item counts and points remain visible.
       responses:
         "200":
           description: Danh sách câu hỏi hiện tại
@@ -2896,7 +3179,14 @@ paths:
     put:
       operationId: replaceAssessmentItems
       summary: Atomically replace the ordered draft items
-      description: Requires ASSESSMENT_MANAGE and CONTENT_READ on a DRAFT assessment; PUBLISHED returns 409 ASSESSMENT_NOT_EDITABLE. Maximum 200 items, one questionId per draft, exact distributable revisions (PRIVATE READY or ORGANIZATION/PLATFORM APPROVED). Newly added references must be current. LICENSED and unreadable questions are rejected. Identical immediate replay returns 200 without incrementing itemsVersion; stale writes return 409. Eligibility and duplicate errors return 422 with indexed JSON Pointer fields.
+      description: Requires ASSESSMENT_MANAGE and CONTENT_READ on a DRAFT assessment;
+        PUBLISHED returns 409 ASSESSMENT_NOT_EDITABLE. Maximum 200 items, one
+        questionId per draft, exact distributable revisions (PRIVATE READY or
+        ORGANIZATION/PLATFORM APPROVED). Newly added references must be current.
+        LICENSED and unreadable questions are rejected. Identical immediate
+        replay returns 200 without incrementing itemsVersion; stale writes
+        return 409. Eligibility and duplicate errors return 422 with indexed
+        JSON Pointer fields.
       requestBody:
         required: true
         content:
@@ -2924,6 +3214,269 @@ paths:
         "409": *assessmentProblem
         "422": *assessmentProblem
         default: *assessmentProblem
+  /question-imports/{importId}/retry:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: retryQuestionImport
+      summary: Retry a failed import, at most three manual retries
+      description: "Requires current CONTENT_AUTHOR membership, tenant and owner
+        isolation. Maximum 100 selected candidates. No Idempotency-Key is
+        required or used: requests are serialized by job/candidate state,
+        without key-based replay. Only FAILED jobs can be retried; a repeat
+        after leaving FAILED returns 409."
+      responses:
+        "200":
+          description: Owner-scoped import review result.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QuestionImport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /question-imports/{importId}/taxonomy:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: assignImportTaxonomy
+      summary: Confirm taxonomy for selected pending candidates
+      description: "Requires current CONTENT_AUTHOR membership, tenant and owner
+        isolation. Maximum 100 selected candidates. No Idempotency-Key is
+        required or used: requests are serialized by job/candidate state,
+        without key-based replay. Assignments apply to currently PENDING
+        candidates; a changed payload applies the new assignment."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignImportTaxonomyRequest"
+      responses:
+        "200":
+          description: Owner-scoped import review result.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QuestionImport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /question-imports/{importId}/verifications:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: verifyImportedQuestions
+      summary: Verify ready candidates with separate results and transactions
+      description: "Requires current CONTENT_AUTHOR membership, tenant and owner
+        isolation. Maximum 100 selected candidates. No Idempotency-Key is
+        required or used: requests are serialized by job/candidate state,
+        without key-based replay. Previously verified candidates return
+        ALREADY_VERIFIED; each candidate has its own transaction and outcome."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportCandidateIndexes"
+      responses:
+        "200":
+          description: Owner-scoped import review result.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        maxItems: 100
+                        items:
+                          $ref: "#/components/schemas/BulkImportResult"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /question-imports/{importId}/candidates/{candidateIndex}/discard:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: candidateIndex
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+    post:
+      operationId: discardImportedQuestion
+      summary: Discard a pending import candidate
+      description: "Requires current CONTENT_AUTHOR membership, tenant and owner
+        isolation. Maximum 100 selected candidates. No Idempotency-Key is
+        required or used: requests are serialized by job/candidate state,
+        without key-based replay. Repeating discard preserves DISCARDED;
+        VERIFIED candidates cannot be discarded."
+      responses:
+        "200":
+          description: Owner-scoped import review result.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QuestionImport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /question-imports/{importId}/media/{sha256}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sha256
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+    get:
+      operationId: getQuestionImportMedia
+      summary: Read private temporary import media
+      description: Current owner and CONTENT_AUTHOR only. PNG/JPEG only, Cache-Control
+        no-store.
+      responses:
+        "200":
+          description: Temporary original image; no-store.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -2931,7 +3484,8 @@ components:
     CorrelationId:
       name: X-Correlation-Id
       in: header
-      description: Optional client request ID; server validates or generates it and echoes the accepted value.
+      description: Optional client request ID; server validates or generates it and
+        echoes the accepted value.
       schema: { type: string, minLength: 1, maxLength: 128 }
     Limit:
       name: limit
@@ -2959,7 +3513,8 @@ components:
       name: X-Tenant-Id
       in: header
       required: true
-      description: Active workspace boundary; must match a membership embedded in the access token.
+      description: Active workspace boundary; must match a membership embedded in the
+        access token.
       schema: { type: string, format: uuid }
     AttemptId: { name: attemptId, in: path, required: true, schema: { type: string, minLength: 1 } }
     StudentId: { name: studentId, in: path, required: true, schema: { type: string, minLength: 1 } }
@@ -2975,7 +3530,8 @@ components:
       description: Validated request ID or server-generated ID; returned on every response.
       schema: { type: string, minLength: 1 }
     RefreshTokenCookie:
-      description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite cookie; never exposed in the response body.
+      description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite
+        cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
     PlatformTaxonomyRelease:
@@ -3088,7 +3644,8 @@ components:
         email:
           {
             type: [string, "null"],
-            description: "Normalized submitted value for resubmission; never use as identity-directory email disclosure.",
+            description: "Normalized submitted value for resubmission; never use as
+              identity-directory email disclosure.",
           }
         maskedEmail: { type: [string, "null"] }
         studentDisplayName: { type: [string, "null"] }
@@ -3123,7 +3680,9 @@ components:
         rows:
           type: array
           minItems: 1
-          description: Default limit 500 rows, configurable server-side. Preview failures are not submitted; client merges them into its report. Outcomes supplied by the client have no authority.
+          description: Default limit 500 rows, configurable server-side. Preview failures
+            are not submitted; client merges them into its report. Outcomes
+            supplied by the client have no authority.
           items:
             type: object
             required: [rowNumber, email]
@@ -3149,7 +3708,8 @@ components:
           {
             type: integer,
             minimum: 0,
-            description: "Pending invitations created, not ACTIVE enrollments or email deliveries.",
+            description: "Pending invitations created, not ACTIVE enrollments or email
+              deliveries.",
           }
         skipped: { type: integer, minimum: 0 }
         failed: { type: integer, minimum: 0 }
@@ -3428,7 +3988,8 @@ components:
         items:
           type: array
           maxItems: 200
-          description: Array order is the saved position. Each questionId may occur at most once, across all versions.
+          description: Array order is the saved position. Each questionId may occur at
+            most once, across all versions.
           items:
             $ref: "#/components/schemas/AssessmentItemRequest"
     AssessmentItems:
@@ -3477,7 +4038,8 @@ components:
     AssessmentItemQuestion:
       type: object
       additionalProperties: false
-      description: Student preview of an eligible revision. Never contains correct flags, shortAnswer or gradingGuide.
+      description: Student preview of an eligible revision. Never contains correct
+        flags, shortAnswer or gradingGuide.
       required:
         [
           content,
@@ -3516,18 +4078,23 @@ components:
       type: object
       required: [mode]
       description: >-
-        Per-student, per-workspace history of submitted attempts across classes and assessments,
-        using canonical question identity. Omitted repetition defaults to ALLOW_REPEAT without limits,
-        including legacy snapshots. UNSEEN_ONLY never selects a seen question.
-        PREVIOUSLY_INCORRECT uses the latest graded outcome, with no fallback for students without history.
-        MIXED targets (requestedCount * unseenPercent + 50) / 100 unseen questions (integer division),
-        with the remainder previously incorrect. Eligible items from the other bucket may fill a gap;
-        the selection decision records ratioAdjusted and the teacher must be informed (D11, human decision).
-        Ineligible items are never substituted; remaining shortfall is reported explicitly.
-        Repeat constraints use rolling UTC 24-hour periods from the latest submitted exposure.
-        Null interval or limit means no explicit constraint, not a bypass of other rules.
-        UNSEEN_ONLY requires interval and limit to be null; unseenPercent is required only for MIXED
-        and must be null otherwise. Internal selection is not an HTTP endpoint; TM-56 owns generator integration and teacher-facing results.
+        Per-student, per-workspace history of submitted attempts across classes
+        and assessments, using canonical question identity. Omitted repetition
+        defaults to ALLOW_REPEAT without limits, including legacy snapshots.
+        UNSEEN_ONLY never selects a seen question. PREVIOUSLY_INCORRECT uses the
+        latest graded outcome, with no fallback for students without history.
+        MIXED targets (requestedCount * unseenPercent + 50) / 100 unseen
+        questions (integer division), with the remainder previously incorrect.
+        Eligible items from the other bucket may fill a gap; the selection
+        decision records ratioAdjusted and the teacher must be informed (D11,
+        human decision). Ineligible items are never substituted; remaining
+        shortfall is reported explicitly. Repeat constraints use rolling UTC
+        24-hour periods from the latest submitted exposure. Null interval or
+        limit means no explicit constraint, not a bypass of other rules.
+        UNSEEN_ONLY requires interval and limit to be null; unseenPercent is
+        required only for MIXED and must be null otherwise. Internal selection
+        is not an HTTP endpoint; TM-56 owns generator integration and
+        teacher-facing results.
       properties:
         mode:
           type: string
@@ -3540,12 +4107,14 @@ components:
           type: [integer, "null"]
           minimum: 0
           maximum: 365
-          description: Null means no minimum; zero permits immediate reuse subject to other rules.
+          description: Null means no minimum; zero permits immediate reuse subject to
+            other rules.
         maxExposuresPerStudent:
           type: [integer, "null"]
           minimum: 1
           maximum: 100
-          description: Null means no explicit cap; counts persist across class changes within a workspace.
+          description: Null means no explicit cap; counts persist across class changes
+            within a workspace.
     AssessmentPolicy:
       type: object
       required:
@@ -3562,7 +4131,8 @@ components:
         repetition:
           $ref: "#/components/schemas/AssessmentRepetitionPolicy"
         durationSeconds:
-          description: Zero means no per-attempt time limit; closesAt still bounds the deadline.
+          description: Zero means no per-attempt time limit; closesAt still bounds the
+            deadline.
           type: integer
           minimum: 0
           maximum: 604800
@@ -3595,16 +4165,17 @@ components:
           minimum: 0
           maximum: 604800
       description: UTC instants; closesAt must be later than opensAt. Deadline is
-        min(start + duration, closesAt), or closesAt when durationSeconds is zero;
-        reconnect cannot extend it or pause the clock. Submission is
+        min(start + duration, closesAt), or closesAt when durationSeconds is
+        zero; reconnect cannot extend it or pause the clock. Submission is
         accepted when the server receivedAt <= deadline (D01). Feedback requires
-        a final submission and completed grading; the release mode decides when and
-        the detail level decides how much is shown (D07).
+        a final submission and completed grading; the release mode decides when
+        and the detail level decides how much is shown (D07).
     ConfigureAssessmentPolicyRequest:
       type: object
-      description: Type and policy may change while DRAFT. Changing type preserves the submitted
-        policy; presets only prefill a new draft. PUBLISHED assessments reject all edits with
-        409 ASSESSMENT_NOT_EDITABLE, including identical retries.
+      description: Type and policy may change while DRAFT. Changing type preserves the
+        submitted policy; presets only prefill a new draft. PUBLISHED
+        assessments reject all edits with 409 ASSESSMENT_NOT_EDITABLE, including
+        identical retries.
       required:
         - type
         - title
@@ -3770,7 +4341,9 @@ components:
       enum: [MULTIPLE_CHOICE, TRUE_FALSE, SHORT_ANSWER, ESSAY]
     QuestionLifecycle:
       type: string
-      description: "PRIVATE: DRAFT → READY → ARCHIVED. ORGANIZATION/PLATFORM: DRAFT → REVIEW → APPROVED → ARCHIVED; REVIEW có thể trả về DRAFT. Chỉ PRIVATE READY và ORGANIZATION/PLATFORM APPROVED được phân phối."
+      description: "PRIVATE: DRAFT → READY → ARCHIVED. ORGANIZATION/PLATFORM: DRAFT →
+        REVIEW → APPROVED → ARCHIVED; REVIEW có thể trả về DRAFT. Chỉ PRIVATE
+        READY và ORGANIZATION/PLATFORM APPROVED được phân phối."
       enum: [DRAFT, READY, REVIEW, APPROVED, ARCHIVED]
     QuestionQuality:
       type: string
@@ -3782,7 +4355,9 @@ components:
       enum: [UNUSED, USED]
     QuestionVisibility:
       type: string
-      description: PLATFORM requires CONTENT_PUBLISH. Ownership and reuse boundary. LICENSED is reserved for marketplace-managed content and cannot be self-assigned; access requires a server-side entitlement check.
+      description: PLATFORM requires CONTENT_PUBLISH. Ownership and reuse boundary.
+        LICENSED is reserved for marketplace-managed content and cannot be
+        self-assigned; access requires a server-side entitlement check.
       enum: [PRIVATE, ORGANIZATION, PLATFORM, LICENSED]
     AnswerItem:
       type: object
@@ -3868,8 +4443,263 @@ components:
       properties:
         targetLifecycle: { $ref: "#/components/schemas/QuestionLifecycle" }
         expectedVersion: { type: integer, minimum: 1 }
+    ImportField:
+      type: string
+      enum: [content, type, options, mediaFormula, answer, taxonomy]
+    ExtractedQuestion:
+      type: object
+      additionalProperties: false
+      required:
+        - content
+        - type
+        - answerItems
+        - shortAnswer
+        - shortAnswerMaxLength
+        - gradingGuide
+        - subject
+        - expectedTimeSeconds
+        - cognitiveLevel
+        - concepts
+        - confidence
+        - unresolved
+        - duplicateOf
+        - savedQuestionId
+        - sourceRef
+        - section
+        - pageStart
+        - pageEnd
+        - pageEstimated
+        - status
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        type:
+          anyOf:
+            - $ref: "#/components/schemas/QuestionType"
+            - type: "null"
+        answerItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnswerItem"
+        shortAnswer:
+          type:
+            - string
+            - "null"
+        shortAnswerMaxLength:
+          type:
+            - integer
+            - "null"
+        gradingGuide:
+          type:
+            - string
+            - "null"
+        subject:
+          type:
+            - string
+            - "null"
+        expectedTimeSeconds:
+          type:
+            - integer
+            - "null"
+        cognitiveLevel:
+          anyOf:
+            - $ref: "#/components/schemas/CognitiveLevel"
+            - type: "null"
+        concepts:
+          type: array
+          items:
+            type: string
+        confidence:
+          type: object
+          additionalProperties: false
+          required:
+            - content
+            - type
+            - options
+            - mediaFormula
+            - answer
+            - taxonomy
+          properties:
+            content:
+              type: number
+              minimum: 0
+              maximum: 1
+            type:
+              type: number
+              minimum: 0
+              maximum: 1
+            options:
+              type: number
+              minimum: 0
+              maximum: 1
+            mediaFormula:
+              type: number
+              minimum: 0
+              maximum: 1
+            answer:
+              type: number
+              minimum: 0
+              maximum: 1
+            taxonomy:
+              type: number
+              minimum: 0
+              maximum: 1
+            subject:
+              type: number
+              minimum: 0
+              maximum: 1
+              description: "Header subject confidence: 0.9 when matched to GDPT 2018; 1 after
+                teacher taxonomy assignment. The taxonomy group remains
+                unresolved until assigned."
+        unresolved:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/ImportField"
+        duplicateOf:
+          type:
+            - string
+            - "null"
+          description: Existing question UUID or candidate followed by a colon and
+            zero-based index in this import.
+        savedQuestionId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        sourceRef:
+          type:
+            - string
+            - "null"
+        section:
+          type:
+            - string
+            - "null"
+          enum:
+            - I
+            - II
+            - III
+            - null
+        pageStart:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+          description: Estimated start page from explicit or rendered page breaks; null
+            when no page-break locations exist in the DOCX.
+        pageEnd:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+          description: Estimated end page from explicit or rendered page breaks; null when
+            no page-break locations exist in the DOCX.
+        pageEstimated:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - PENDING
+            - VERIFIED
+            - DISCARDED
+    QuestionImport:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - fileName
+        - extractorVersion
+        - candidates
+        - createdAt
+        - status
+        - errorCode
+        - attempts
+        - manualRetries
+        - pageCount
+        - pageEstimated
+        - subject
+        - updatedAt
+        - checkpoint
+      properties:
+        id:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+          maxLength: 255
+        extractorVersion:
+          type: string
+          maxLength: 120
+        candidates:
+          type: array
+          minItems: 0
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ExtractedQuestion"
+        createdAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            - QUEUED
+            - PROCESSING
+            - REVIEW_REQUIRED
+            - COMPLETED
+            - FAILED
+        errorCode:
+          type:
+            - string
+            - "null"
+          description: Job failure code, including TOO_MANY_IMAGES for more than 50
+            embedded image references. File errors, including TOO_MANY_IMAGES,
+            do not retry automatically.
+        attempts:
+          type: integer
+          minimum: 0
+        manualRetries:
+          type: integer
+          minimum: 0
+          maximum: 3
+        pageCount:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+          description: Estimated total from docProps/app.xml Pages, at least the count
+            observed from page breaks; null when neither source is available.
+            Total pages do not imply known candidate locations.
+        pageEstimated:
+          type: boolean
+        subject:
+          type:
+            - string
+            - "null"
+        updatedAt:
+          type: string
+          format: date-time
+        checkpoint:
+          type: string
+    VerifyImportedQuestionRequest:
+      type: object
+      additionalProperties: false
+      required: [question, verifiedFields]
+      properties:
+        question: { $ref: "#/components/schemas/SaveQuestionRequest" }
+        verifiedFields:
+          type: array
+          minItems: 6
+          maxItems: 6
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ImportField" }
+        allowDuplicate: { type: boolean, default: false }
     SaveQuestionRequest:
-      description: Content saves preserve lifecycle; create always starts DRAFT. Use the lifecycle-transitions endpoint to change state. The deprecated lifecycle field is accepted but ignored; other unknown fields are rejected.
+      description: Content saves preserve lifecycle; create always starts DRAFT. Use
+        the lifecycle-transitions endpoint to change state. The deprecated
+        lifecycle field is accepted but ignored; other unknown fields are
+        rejected.
       type: object
       additionalProperties: false
       required:
@@ -3901,8 +4731,9 @@ components:
           $ref: "#/components/schemas/QuestionLifecycle"
           deprecated: true
           description: Optional and accepted only for compatibility with older clients;
-            ignored on create and update. Create always starts in DRAFT. Update keeps the
-            current lifecycle when this field is omitted. Use lifecycle-transitions to change state.
+            ignored on create and update. Create always starts in DRAFT. Update
+            keeps the current lifecycle when this field is omitted. Use
+            lifecycle-transitions to change state.
         visibility: { $ref: "#/components/schemas/QuestionVisibility" }
         source: { type: [string, "null"], maxLength: 500 }
         sourceDocument: { type: [string, "null"], maxLength: 500 }
@@ -3923,7 +4754,9 @@ components:
     QuestionRevision:
       type: object
       additionalProperties: false
-      description: Stable immutable question revision API view including answers, grading guide and provenance; separate from domain and versioned storage documents, excludes mutable aggregate statistics.
+      description: Stable immutable question revision API view including answers,
+        grading guide and provenance; separate from domain and versioned storage
+        documents, excludes mutable aggregate statistics.
       required:
         [id, workspaceId, authorId, content, type, version, lifecycle, answerItems, concepts]
       properties:
@@ -3988,13 +4821,15 @@ components:
         academicYear:
           type: [string, "null"]
           pattern: "^[0-9]{4}-[0-9]{4}$"
-          description: Optional teacher-declared school year label with consecutive years; null or omission on metadata replacement clears it.
+          description: Optional teacher-declared school year label with consecutive years;
+            null or omission on metadata replacement clears it.
         capacity: { type: [integer, "null"], minimum: 1 }
         joinCodeExpiresAt: { type: [string, "null"], format: date-time }
         activeEnrollmentCount:
           type: integer
           minimum: 0
-          description: Count of ACTIVE enrollments, aggregated per classroom in one tenant-scoped batch query.
+          description: Count of ACTIVE enrollments, aggregated per classroom in one
+            tenant-scoped batch query.
         id: { type: string, format: uuid }
         workspaceId: { type: string, format: uuid }
         name: { type: string, minLength: 1, maxLength: 160 }
@@ -4039,7 +4874,8 @@ components:
         periods:
           type: array
           items: { $ref: "#/components/schemas/EnrollmentPeriod" }
-          description: Roster-only append-only history for audit/display; never an access grant.
+          description: Roster-only append-only history for audit/display; never an access
+            grant.
         id: { type: string, format: uuid }
         classroomId: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
@@ -4047,16 +4883,22 @@ components:
         statusChangedAt:
           type: [string, "null"]
           format: date-time
-          description: Server time of the latest lifecycle transition; ACTIVE with non-null value denotes reactivation. Audit/display metadata only, never assignment authorization.
+          description: Server time of the latest lifecycle transition; ACTIVE with
+            non-null value denotes reactivation. Audit/display metadata only,
+            never assignment authorization.
         joinedAt:
           {
             type: string,
             format: date-time,
-            description: "Server UTC first-enrollment timestamp, preserved on retries and reactivation. Never use this timestamp to authorize assignment access.",
+            description: "Server UTC first-enrollment timestamp, preserved on retries and
+              reactivation. Never use this timestamp to authorize assignment
+              access.",
           }
         studentMaskedEmail:
           type: [string, "null"]
-          description: Server-masked email for authorized roster readers; retains up to two local-part characters and the domain, always hides at least one character. Not unique or identity verification.
+          description: Server-masked email for authorized roster readers; retains up to
+            two local-part characters and the domain, always hides at least one
+            character. Not unique or identity verification.
         studentEmail:
           { type: [string, "null"], description: Included only in the authorized teacher roster. }
         studentDisplayName:
@@ -4073,7 +4915,8 @@ components:
         academicYear:
           type: [string, "null"]
           pattern: "^[0-9]{4}-[0-9]{4}$"
-          description: Optional teacher-declared school year label with consecutive years; null or omission on metadata replacement clears it.
+          description: Optional teacher-declared school year label with consecutive years;
+            null or omission on metadata replacement clears it.
         name: { type: string, minLength: 1, maxLength: 160 }
         subject: { type: string, minLength: 1, maxLength: 120 }
         gradeLevel: { type: [string, "null"], maxLength: 80 }
@@ -4257,7 +5100,8 @@ components:
         subject: { $ref: "#/components/schemas/CurriculumSubject" }
         chapters:
           type: array
-          description: Chapters in display order; empty branches are returned as empty arrays.
+          description: Chapters in display order; empty branches are returned as empty
+            arrays.
           items: { $ref: "#/components/schemas/CurriculumTreeChapter" }
     CurriculumTreeChapter:
       type: object
@@ -4564,7 +5408,8 @@ components:
         workspaceType:
           type: string
           enum: [PERSONAL, ORGANIZATION, PLATFORM, ACCOUNT]
-          description: ACCOUNT is the student/parent account-scoped role context; class access uses enrollment (ADR-007).
+          description: ACCOUNT is the student/parent account-scoped role context; class
+            access uses enrollment (ADR-007).
 
         roles:
           type: array
@@ -4802,7 +5647,9 @@ components:
         statusChangedAt:
           type: [string, "null"]
           format: date-time
-          description: Server time of the latest lifecycle transition; ACTIVE with non-null value denotes reactivation. Audit/display metadata only, never assignment authorization.
+          description: Server time of the latest lifecycle transition; ACTIVE with
+            non-null value denotes reactivation. Audit/display metadata only,
+            never assignment authorization.
         joinedAt:
           type: string
           format: date-time
@@ -4847,6 +5694,75 @@ components:
           maxLength: 100
           pattern: \S
           description: Nonblank self-declared name; surrounding whitespace is trimmed.
+    ImportCandidateIndexes:
+      type: object
+      additionalProperties: false
+      required:
+        - candidateIndexes
+      properties:
+        candidateIndexes:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 0
+    AssignImportTaxonomyRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - candidateIndexes
+        - subject
+        - cognitiveLevel
+        - concepts
+      properties:
+        candidateIndexes:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: integer
+            minimum: 0
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 120
+        cognitiveLevel:
+          $ref: "#/components/schemas/CognitiveLevel"
+        concepts:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+    BulkImportResult:
+      type: object
+      additionalProperties: false
+      required:
+        - index
+        - result
+        - questionId
+      properties:
+        index:
+          type: integer
+          minimum: 0
+        result:
+          type: string
+          enum:
+            - VERIFIED
+            - SKIPPED_UNRESOLVED
+            - SKIPPED_DUPLICATE
+            - ALREADY_VERIFIED
+            - SKIPPED_DISCARDED
+            - FAILED
+        questionId:
+          type:
+            - string
+            - "null"
+          format: uuid
   responses:
     RosterImportPreview:
       description: RosterImportPreview result.
@@ -5330,6 +6246,19 @@ components:
               - type: object
                 properties:
                   data: { $ref: "#/components/schemas/Question" }
+    QuestionImport:
+      description: Untrusted extracted candidates with field confidence and unresolved
+        states; no questions are automatically saved.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/QuestionImport" }
     QuestionList:
       description: Paginated questions and metadata in the selected workspace.
       headers:
@@ -5390,7 +6319,8 @@ components:
       description: Resource created; replace placeholder with feature payload.
       headers: *correlationHeader
     Accepted:
-      description: Asynchronous operation accepted; replace placeholder with feature payload.
+      description: Asynchronous operation accepted; replace placeholder with feature
+        payload.
       headers: *correlationHeader
     Page:
       description: Cursor-paginated collection.
