@@ -1,3 +1,6 @@
+import { QuestionModal } from "./QuestionModal";
+import { SubjectInput } from "./SubjectInput";
+import { Button } from "@teachmate/ui";
 import { SearchFilterForm } from "../../components/SearchFilterForm";
 import {
   useCallback,
@@ -121,6 +124,8 @@ function syncFiltersToUrl(filters: QuestionFilters) {
   const params = new URLSearchParams();
   const importId = new URLSearchParams(window.location.search).get("importId");
   if (importId) params.set("importId", importId);
+  const questionId = new URLSearchParams(window.location.search).get("questionId");
+  if (questionId) params.set("questionId", questionId);
   if (filters.query) params.set("q", filters.query);
   if (filters.subject) params.set("subject", filters.subject);
   if (filters.concept) params.set("concept", filters.concept);
@@ -158,6 +163,8 @@ export function QuestionBank() {
     hasNext: false,
   });
   const [selected, setSelected] = useState<Question | null>(null);
+  const deepLinkedId = useRef<string | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
   const [editing, setEditing] = useState<Question | "new" | null>(null);
   const [filters, setFilters] = useState<QuestionFilters>(filtersFromUrl);
   const [loading, setLoading] = useState(true);
@@ -165,6 +172,9 @@ export function QuestionBank() {
   const [error, setError] = useState("");
 
   const [editorError, setEditorError] = useState("");
+  const [importOpen, setImportOpen] = useState(() =>
+    new URLSearchParams(window.location.search).has("importId"),
+  );
   const [notice, setNotice] = useState("");
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -256,7 +266,11 @@ export function QuestionBank() {
           nextFilters,
         );
         setQuestionPage(result);
-        setSelected((current) => result.items.find((item) => item.id === current?.id) ?? null);
+        setSelected(
+          (current) =>
+            result.items.find((item) => item.id === current?.id) ??
+            (current?.id === deepLinkedId.current ? current : null),
+        );
         syncFiltersToUrl(nextFilters);
       } catch (reason) {
         setError(messageOf(reason));
@@ -284,6 +298,23 @@ export function QuestionBank() {
     const timeout = window.setTimeout(() => setNotice(""), 6000);
     return () => window.clearTimeout(timeout);
   }, [notice]);
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("questionId");
+    deepLinkedId.current = id;
+    if (!id || !session || !workspace) return;
+    let current = true;
+    void getQuestion(apiBaseUrl, session, workspace.workspaceId, id)
+      .then((q) => {
+        if (current) setSelected(q);
+      })
+      .catch(() => {
+        if (current) setError("Không thể mở câu hỏi. Bạn có thể không có quyền xem câu này.");
+      });
+    return () => {
+      current = false;
+    };
+  }, [session, workspace]);
 
   if (!session || !workspace) return null;
 
@@ -339,13 +370,22 @@ export function QuestionBank() {
           </p>
         </div>
         {canAuthor && (
-          <button
-            className="bg-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white shadow-sm transition hover:opacity-90"
-            onClick={() => startEditing("new")}
-            type="button"
-          >
-            Tạo câu hỏi
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="button"
+              className="border-brand text-brand enabled:hover:bg-brand-soft rounded-xl border px-5 py-3 font-semibold"
+              onClick={() => setImportOpen(true)}
+            >
+              Nhập từ Word
+            </Button>
+            <Button
+              className="bg-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white shadow-sm transition hover:opacity-90"
+              onClick={() => startEditing("new")}
+              type="button"
+            >
+              Tạo câu hỏi
+            </Button>
+          </div>
         )}
       </div>
 
@@ -360,15 +400,31 @@ export function QuestionBank() {
         </p>
       )}
 
-      {canAuthor && (
-        <QuestionImportReview
-          key={`${workspace.workspaceId}:${session.user.id}`}
-          baseUrl={apiBaseUrl}
-          session={session}
-          workspaceId={workspace.workspaceId}
-          Editor={QuestionEditor}
-          onSaved={() => void load({ ...filters, page: 0 })}
-        />
+      {canAuthor && importOpen && (
+        <QuestionModal
+          label="Nhập từ Word"
+          busy={importBusy}
+          onClose={() => {
+            setImportOpen(false);
+            const params = new URLSearchParams(window.location.search);
+            params.delete("importId");
+            window.history.replaceState(
+              null,
+              "",
+              `${window.location.pathname}${params.size ? `?${params}` : ""}`,
+            );
+          }}
+        >
+          <QuestionImportReview
+            key={`${workspace.workspaceId}:${session.user.id}`}
+            baseUrl={apiBaseUrl}
+            session={session}
+            workspaceId={workspace.workspaceId}
+            onBusyChange={setImportBusy}
+            Editor={QuestionEditor}
+            onSaved={() => void load({ ...filters, page: 0 })}
+          />
+        </QuestionModal>
       )}
 
       <QuestionFiltersForm
@@ -558,6 +614,14 @@ export function QuestionBank() {
         <QuestionModal
           label="Chi tiết câu hỏi"
           onClose={() => {
+            deepLinkedId.current = null;
+            const params = new URLSearchParams(window.location.search);
+            params.delete("questionId");
+            window.history.replaceState(
+              null,
+              "",
+              `${window.location.pathname}${params.size ? `?${params}` : ""}`,
+            );
             setSelected(null);
             setNotice("");
           }}
@@ -1232,7 +1296,9 @@ function QuestionEditor({
         subject: String(form.get("subject") ?? ""),
         expectedTimeSeconds: Number(form.get("expectedTimeSeconds")),
         cognitiveLevel: String(form.get("cognitiveLevel")) as CognitiveLevel,
-        visibility: String(form.get("visibility")) as QuestionVisibility,
+        visibility: (importReview
+          ? "PRIVATE"
+          : String(form.get("visibility"))) as QuestionVisibility,
         source: String(form.get("source") ?? ""),
         sourceDocument: String(form.get("sourceDocument") ?? ""),
         sourceVersion: String(form.get("sourceVersion") ?? ""),
@@ -1269,19 +1335,21 @@ function QuestionEditor({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">Editor</p>
+          <p className="text-brand text-xs font-bold uppercase tracking-[.14em]">
+            {importReview ? "Duyệt câu hỏi" : "Editor"}
+          </p>
           <h2 className="mt-2 text-2xl font-bold">
-            {initial ? "Chỉnh sửa metadata" : "Câu hỏi mới"}
+            {importReview ? "Chỉnh sửa câu hỏi" : initial ? "Chỉnh sửa metadata" : "Câu hỏi mới"}
           </h2>
         </div>
         {type !== "ESSAY" && (
-          <button
+          <Button
             className="border-brand text-brand hover:bg-brand-soft cursor-pointer rounded-xl border px-4 py-2 text-sm font-semibold transition"
             onClick={() => setPreviewing((current) => !current)}
             type="button"
           >
             {previewing ? "Ẩn xem trước" : "Xem trước như học sinh"}
-          </button>
+          </Button>
         )}
       </div>
       {initial && "version" in initial && (
@@ -1353,7 +1421,7 @@ function QuestionEditor({
           </Field>
         )}
         {type === "ESSAY" && (
-          <Field label="Hướng dẫn chấm / rubric" required>
+          <Field label={importReview ? "Hướng dẫn chấm" : "Hướng dẫn chấm / rubric"} required>
             <textarea
               className="border-line focus:border-brand mt-2 min-h-36 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
               maxLength={10000}
@@ -1365,8 +1433,7 @@ function QuestionEditor({
           </Field>
         )}
         <Field label="Môn học" required>
-          <input
-            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+          <SubjectInput
             defaultValue={draftInitial?.subject ?? ""}
             maxLength={120}
             name="subject"
@@ -1414,13 +1481,15 @@ function QuestionEditor({
             className="border-line focus:border-brand mt-2 w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
             defaultValue={draftInitial?.visibility ?? "PRIVATE"}
             name="visibility"
+            disabled={importReview}
           >
             {userManagedVisibilities
-              .filter(
-                (value) =>
-                  value !== "PLATFORM" ||
-                  draftInitial?.visibility === "PLATFORM" ||
-                  hasPermission(session, "CONTENT_PUBLISH", workspace.workspaceId),
+              .filter((value) =>
+                importReview
+                  ? value === "PRIVATE"
+                  : value !== "PLATFORM" ||
+                    draftInitial?.visibility === "PLATFORM" ||
+                    hasPermission(session, "CONTENT_PUBLISH", workspace.workspaceId),
               )
               .map((value) => (
                 <option key={value} value={value}>
@@ -1486,20 +1555,20 @@ function QuestionEditor({
         </Field>
       </fieldset>
       <div className="mt-7 flex flex-wrap gap-3">
-        <button
+        <Button
           className="bg-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white disabled:cursor-wait disabled:opacity-60"
           disabled={saving || blocked || locked || saveDisabled || !content.trim()}
           type="submit"
         >
           {saving ? "Đang lưu…" : "Lưu câu hỏi"}
-        </button>
-        <button
+        </Button>
+        <Button
           className="border-line cursor-pointer rounded-xl border px-5 py-3 font-semibold"
           onClick={onCancel}
           type="button"
         >
           Hủy
-        </button>
+        </Button>
       </div>
     </motion.form>
   );
@@ -1669,99 +1738,6 @@ function Field({
       {children}
       {hint && <span className="text-muted mt-2 block text-xs font-normal">{hint}</span>}
     </label>
-  );
-}
-
-function QuestionModal({
-  label,
-  children,
-  onClose,
-}: {
-  label: string;
-  children: ReactNode;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDivElement>(null);
-  const returnFocus = useRef(document.activeElement);
-  const close = useRef(onClose);
-  useEffect(() => {
-    close.current = onClose;
-  }, [onClose]);
-  useEffect(() => {
-    dialog.current?.querySelector<HTMLElement>("button")?.focus();
-  }, [label]);
-  useEffect(() => {
-    const previousFocus = returnFocus.current;
-    const activeDialog = () =>
-      dialog.current?.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]') ??
-      dialog.current;
-    const focusable = () =>
-      Array.from(
-        activeDialog()?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, a[href], math-field, [tabindex="0"]',
-        ) ?? [],
-      ).filter(
-        (element) => !element.closest("details:not([open])") || element.tagName === "SUMMARY",
-      );
-    focusable()[0]?.focus();
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape" && activeDialog() === dialog.current) close.current();
-      if (event.key === "Tab") {
-        const elements = focusable();
-        const first = elements[0];
-        const last = elements.at(-1);
-        if (
-          event.shiftKey &&
-          (document.activeElement === first || !activeDialog()?.contains(document.activeElement))
-        ) {
-          event.preventDefault();
-          last?.focus();
-        } else if (
-          !event.shiftKey &&
-          (document.activeElement === last || !activeDialog()?.contains(document.activeElement))
-        ) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }
-    }
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, []);
-
-  return (
-    <div
-      ref={dialog}
-      aria-label={label}
-      aria-modal="true"
-      className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-3 backdrop-blur-sm sm:p-6"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      role="dialog"
-    >
-      <div className="bg-paper relative max-h-[calc(100dvh-1.5rem)] w-full max-w-4xl overflow-y-auto overscroll-contain rounded-2xl shadow-2xl sm:max-h-[calc(100dvh-3rem)]">
-        <div className="border-line bg-paper sticky top-0 z-30 flex min-h-16 items-center justify-between border-b px-5 py-3 sm:px-7">
-          <span className="text-muted text-sm font-bold">{label}</span>
-          <button
-            aria-label={`Đóng ${label.toLocaleLowerCase("vi")}`}
-            className="border-line hover:bg-brand-soft grid size-10 cursor-pointer place-items-center rounded-xl border bg-transparent text-2xl font-medium leading-none transition"
-            onClick={onClose}
-            type="button"
-          >
-            <span aria-hidden="true">×</span>
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
   );
 }
 

@@ -1,3 +1,14 @@
+import { Button, ConfirmDialog } from "@teachmate/ui";
+import { AnimatePresence } from "framer-motion";
+import { QuestionModal } from "./QuestionModal";
+import { SubjectInput } from "./SubjectInput";
+import {
+  pageGroups,
+  matchesFilter,
+  confidenceClass,
+  processingLabel,
+  duplicateLabel,
+} from "./importProgress";
 import { useCallback, useEffect, useState, type ComponentType } from "react";
 import type { LoginSession } from "@teachmate/auth";
 import { QuestionContent } from "./QuestionContent";
@@ -34,6 +45,13 @@ const statuses: Record<ImportStatus, string> = {
   COMPLETED: "Hoàn tất",
   FAILED: "Thất bại",
 };
+const statusClasses: Record<ImportStatus, string> = {
+  QUEUED: "bg-app text-muted rounded px-2",
+  PROCESSING: "bg-info/20 text-ink rounded px-2",
+  REVIEW_REQUIRED: "bg-attention/20 text-ink rounded px-2",
+  COMPLETED: "bg-success/10 text-success rounded px-2",
+  FAILED: "bg-danger-soft text-danger rounded px-2",
+};
 const errors: Record<string, string> = {
   UNSUPPORTED_FORMAT: "Hiện chỉ hỗ trợ Word (.docx). Hãy mở PDF bằng Word và lưu lại dạng .docx.",
   FILE_INVALID: "Tệp Word không hợp lệ hoặc bị hỏng.",
@@ -62,6 +80,15 @@ export type ImportEditorProps = {
   importReview?: boolean;
   saveDisabled?: boolean;
 };
+const secondaryButton =
+  "border-brand text-brand enabled:hover:bg-brand-soft aria-pressed:bg-brand aria-pressed:text-white aria-pressed:enabled:hover:bg-brand rounded-md border px-3 py-2 font-semibold disabled:opacity-50";
+const primaryButton =
+  "bg-brand text-white enabled:hover:brightness-95 rounded-md px-4 py-2 font-semibold disabled:opacity-50";
+const caption = "text-muted mb-2 text-xs font-semibold uppercase tracking-wide";
+const countPill = "bg-brand-soft text-brand ml-1.5 rounded-full px-1.5 text-xs font-bold";
+const fieldInput =
+  "border-line focus:border-brand mt-1 block w-full rounded-xl border bg-transparent px-3 py-2";
+type UploadOutcome = { fileName: string; ok: boolean; message: string };
 type Filter = "all" | "unresolved" | "ready" | "VERIFIED" | "DISCARDED";
 export function QuestionImportReview({
   baseUrl,
@@ -69,25 +96,36 @@ export function QuestionImportReview({
   workspaceId,
   Editor,
   onSaved,
+  onBusyChange,
 }: {
   baseUrl: string;
   session: LoginSession;
   workspaceId: string;
   Editor: ComponentType<ImportEditorProps>;
   onSaved: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const [batches, setBatches] = useState<QuestionImport[]>([]);
   const [batchId, setBatchId] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get("importId"),
   );
+  const [discardIndex, setDiscardIndex] = useState<number | null>(null);
+  const [pageFilter, setPageFilter] = useState<number | null | "all">("all");
   const [active, setActive] = useState<number | null>(null);
   const [verified, setVerified] = useState<ImportField[]>([]);
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
+  const [dragOver, setDragOver] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingBatches, setLoadingBatches] = useState(false);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+  const [pendingAction, setPendingAction] = useState<"taxonomy" | "verification" | null>(null);
   const [error, setError] = useState("");
-  const [uploads, setUploads] = useState<string[]>([]);
+  const [uploads, setUploads] = useState<UploadOutcome[]>([]);
   const [results, setResults] = useState<BulkImportResult[]>([]);
   const [subject, setSubject] = useState("");
   const [level, setLevel] = useState<CognitiveLevel>("NHAN_BIET");
@@ -104,8 +142,17 @@ export function QuestionImportReview({
     [],
   );
   const refresh = useCallback(async () => {
-    const items = await listQuestionImports(baseUrl, session, workspaceId, undefined, page);
-    setBatches((old) => [...items, ...old.filter((item) => !items.some((b) => b.id === item.id))]);
+    setLoadingBatches(true);
+    try {
+      const items = await listQuestionImports(baseUrl, session, workspaceId, undefined, page);
+      setHasMore(items.length === 20);
+      setBatches((old) => [
+        ...items,
+        ...old.filter((item) => !items.some((b) => b.id === item.id)),
+      ]);
+    } finally {
+      setLoadingBatches(false);
+    }
   }, [baseUrl, session, workspaceId, page]);
   useEffect(() => {
     let current = true;
@@ -144,6 +191,8 @@ export function QuestionImportReview({
   }, [running, refresh, baseUrl, session, workspaceId, batchId, put]);
   function selectBatch(id: string) {
     setBatchId(id);
+    setPageFilter("all");
+    setFilter("all");
     setActive(null);
     setSelected([]);
     setResults([]);
@@ -152,7 +201,11 @@ export function QuestionImportReview({
     params.set("importId", id);
     window.history.replaceState(null, "", `${window.location.pathname}?${params}`);
   }
-  async function action(task: () => Promise<void>) {
+  async function action(
+    task: () => Promise<void>,
+    kind: "taxonomy" | "verification" | null = null,
+  ) {
+    setPendingAction(kind);
     setBusy(true);
     setError("");
     try {
@@ -161,6 +214,7 @@ export function QuestionImportReview({
       setError(messageOf(e));
     } finally {
       setBusy(false);
+      setPendingAction(null);
     }
   }
   async function upload(files: File[]) {
@@ -182,16 +236,20 @@ export function QuestionImportReview({
       }),
     );
     setUploads(
-      outcomes.map(
-        (r, i) => `${files[i].name}: ${r.status === "fulfilled" ? "Đã nhận" : messageOf(r.reason)}`,
-      ),
+      outcomes.map((r, i) => ({
+        fileName: files[i].name,
+        ok: r.status === "fulfilled",
+        message: r.status === "fulfilled" ? "Đã nhận" : messageOf(r.reason),
+      })),
     );
     const first = outcomes.find((r) => r.status === "fulfilled");
     if (first?.status === "fulfilled") selectBatch(first.value.id);
     setBusy(false);
   }
   async function save(question: SaveQuestionInput) {
-    if (!batch || active === null) return;
+    if (!batch || active === null || batch.candidates[active]?.status !== "PENDING") return;
+    if (verified.length !== importFields.length || (candidate?.duplicateOf && !allowDuplicate))
+      return;
     await action(async () => {
       await verifyImportedQuestion(
         baseUrl,
@@ -203,8 +261,14 @@ export function QuestionImportReview({
         verified,
         allowDuplicate,
       );
-      put(await getQuestionImport(baseUrl, session, workspaceId, batch.id));
-      setActive(null);
+      const updated = await getQuestionImport(baseUrl, session, workspaceId, batch.id);
+      put(updated);
+      const position = reviewable.indexOf(active);
+      const next = reviewable
+        .slice(position + 1)
+        .find((i) => updated.candidates[i]?.status === "PENDING");
+      if (next !== undefined) review(next);
+      else setActive(null);
       onSaved();
     });
   }
@@ -229,92 +293,229 @@ export function QuestionImportReview({
     const q = batch?.candidates[i];
     return q?.status === "PENDING" && q.unresolved.length === 0 && q.duplicateOf === null;
   });
+  const visibleIndexes =
+    batch?.candidates.flatMap((q, i) =>
+      matchesFilter(q, filter) && (pageFilter === "all" || q.pageStart === pageFilter) ? [i] : [],
+    ) ?? [];
+  visibleIndexes.sort((a, b) => {
+    const qa = batch!.candidates[a],
+      qb = batch!.candidates[b];
+    return (
+      (qa.pageStart ?? Infinity) - (qb.pageStart ?? Infinity) ||
+      (qa.section ?? "").localeCompare(qb.section ?? "") ||
+      a - b
+    );
+  });
+  const reviewable = visibleIndexes.filter((i) => batch?.candidates[i].status === "PENDING");
+  function review(index: number) {
+    setActive(index);
+    setVerified([]);
+    setAllowDuplicate(false);
+    setError("");
+  }
+  const isReview = batch?.status === "REVIEW_REQUIRED" || batch?.status === "COMPLETED";
+  const reviewed = batch?.candidates.filter((q) => q.status !== "PENDING").length ?? 0;
   return (
     <section
-      className="border-line mt-6 rounded-2xl border p-5"
+      className="border-line bg-paper min-w-0 rounded-2xl border p-5 shadow-sm"
       aria-label="Nhập câu hỏi từ tài liệu"
     >
       <h2 className="text-xl font-bold">Nhập câu hỏi từ Word</h2>
-      <p className="text-muted mt-2">
-        Tải tối đa 20 tệp DOCX, mỗi tệp 10 MB và 100 câu. Mọi câu hỏi được giữ riêng để giáo viên
-        duyệt trước khi lưu nháp.
-      </p>
-      <label className="mt-4 block">
-        Tài liệu Word
-        <input
-          type="file"
-          accept=".docx"
-          multiple
-          disabled={busy}
-          className="mt-2 block w-full"
-          onChange={(e) => {
-            const files = Array.from(e.target.files ?? []);
-            e.target.value = "";
-            if (files.length) void upload(files);
-          }}
-        />
-      </label>
-      {busy && <p role="status">Đang xử lý…</p>}
-      {error && (
-        <p role="alert" className="mt-3 text-red-700">
+      <div
+        role="group"
+        aria-label="Khu vực tải tệp Word"
+        aria-disabled={busy}
+        className={`mt-4 rounded-xl border-2 border-dashed p-4 ${busy ? "border-line bg-app opacity-60" : dragOver ? "border-brand bg-brand/10 ring-brand ring-2" : "border-brand bg-brand-soft"}`}
+        onDragEnter={(e) => {
+          e.preventDefault();
+          if (!busy) setDragOver(true);
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!busy) setDragOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          if (busy) setError("Đang xử lý tệp, vui lòng đợi.");
+          else void upload(Array.from(e.dataTransfer.files));
+        }}
+      >
+        <p>
+          {busy
+            ? "Đang xử lý tệp, vui lòng đợi."
+            : dragOver
+              ? "Thả tệp Word để tải lên."
+              : "Kéo thả tệp .docx vào đây"}
+        </p>
+        <label className="bg-brand focus-within:outline-brand mt-4 inline-block cursor-pointer rounded-md px-4 py-2 font-semibold text-white focus-within:outline-2 hover:brightness-95">
+          <span aria-hidden="true">Chọn tệp Word</span>
+          <span className="sr-only">Tài liệu Word</span>
+          <input
+            aria-label="Tài liệu Word"
+            type="file"
+            accept=".docx"
+            multiple
+            disabled={busy}
+            className="sr-only"
+            aria-describedby="import-help"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = "";
+              if (files.length) void upload(files);
+            }}
+          />
+        </label>
+        <p id="import-help" className="text-muted mt-3 text-sm">
+          Tối đa 20 tệp · 10 MB/tệp · 100 câu/tệp
+        </p>
+      </div>
+      <details className="mt-3 text-sm">
+        <summary className="text-brand cursor-pointer font-semibold">Hướng dẫn định dạng</summary>
+        <p className="text-muted mt-2">
+          Dùng nhãn Câu N.; PHẦN I (trắc nghiệm), PHẦN II (đúng/sai), PHẦN III (trả lời ngắn). Ghi
+          phương án A/B/C/D và dòng Đáp án: B hoặc Đáp án: 4. Chèn ngắt trang trong Word để xác định
+          trang.
+        </p>
+        <a
+          className="text-brand mt-1 inline-block underline"
+          href="/question-import-template.docx"
+          download
+        >
+          Tải file mẫu
+        </a>
+      </details>
+      {busy && (
+        <p
+          role="status"
+          className="bg-brand-soft text-brand mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold"
+        >
+          Đang xử lý…
+        </p>
+      )}
+      {error && !candidate && (
+        <p role="alert" className="bg-danger-soft text-danger mt-3 rounded-md p-3">
           {error}
         </p>
       )}
       {uploads.length > 0 && (
         <ul aria-label="Kết quả tải tệp">
-          {uploads.map((s, i) => (
-            <li key={i}>{s}</li>
+          {uploads.map((outcome, i) => (
+            <li className="border-line mt-2 rounded-md border p-3" key={i}>
+              <span className="break-words font-semibold">{outcome.fileName}</span>
+              <span
+                className={`${outcome.ok ? "bg-success/10 text-success" : "bg-danger-soft text-danger"} ml-2 rounded px-2 py-1 text-sm`}
+              >
+                {outcome.ok ? "Đã nhận" : "Lỗi"}
+              </span>
+              {!outcome.ok && <p className="text-danger mt-2">{outcome.message}</p>}
+            </li>
           ))}
         </ul>
       )}
       <ul aria-label="Danh sách bản nhập" className="mt-4 space-y-2">
         {batches.map((b) => (
           <li key={b.id}>
-            <button
+            <Button
+              className={secondaryButton}
               type="button"
               disabled={busy}
               aria-pressed={b.id === batchId}
-              className="text-brand cursor-pointer underline"
               onClick={() => selectBatch(b.id)}
             >
-              {b.fileName} · {statuses[b.status]}
-            </button>
+              {b.fileName} ·{" "}
+              <span className="bg-paper inline-flex rounded">
+                <span className={statusClasses[b.status]}>{statuses[b.status]}</span>
+              </span>
+            </Button>
+            <p className="text-muted mt-1 text-sm">
+              {(b.status === "REVIEW_REQUIRED" || b.status === "COMPLETED") && (
+                <>{b.candidates.length} câu · </>
+              )}
+              {new Date(b.createdAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
+            </p>
           </li>
         ))}
       </ul>
-      {batches.length >= 20 && (
-        <button type="button" disabled={busy} onClick={() => setPage((p) => p + 1)}>
+      {hasMore && (
+        <Button
+          className={`${secondaryButton} mt-3`}
+          type="button"
+          disabled={busy || loadingBatches}
+          onClick={() => {
+            setLoadingBatches(true);
+            setPage((p) => p + 1);
+          }}
+        >
           Xem thêm bản nhập
-        </button>
+        </Button>
       )}
       {batch && (
         <>
-          <p className="text-muted mt-4">
-            {batch.fileName} · {statuses[batch.status]} · {batch.candidates.length} câu ·{" "}
-            {batch.pageCount ?? "?"} trang (ước lượng)
-          </p>
-          <button
-            type="button"
-            disabled={busy}
-            className="text-brand mt-3 cursor-pointer underline"
-            onClick={() =>
-              void action(async () => {
-                const blob = await downloadImportSource(baseUrl, session, workspaceId, batch.id);
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement("a");
-                link.href = url;
-                link.download = batch.fileName;
-                link.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
-              })
+          <p
+            role="status"
+            aria-live="polite"
+            className={
+              batch.status === "QUEUED" || batch.status === "PROCESSING"
+                ? "bg-brand-soft text-brand mt-4 flex items-center gap-3 rounded-xl p-3 font-semibold"
+                : "sr-only"
             }
           >
-            Tải tài liệu gốc để đối chiếu
-          </button>
+            {(batch.status === "QUEUED" || batch.status === "PROCESSING") && (
+              <span
+                aria-hidden="true"
+                className="border-brand inline-block size-5 shrink-0 rounded-full border-2 border-t-transparent motion-safe:animate-spin"
+              />
+            )}
+            {processingLabel(batch)}
+          </p>
+          {isReview && (
+            <>
+              <div className="mt-5 flex flex-wrap items-end gap-x-4 gap-y-2">
+                <label className="min-w-48 flex-1 text-sm font-semibold">
+                  Đã duyệt {reviewed}/{batch.candidates.length}
+                  <progress
+                    className="[&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:bg-app [&::-webkit-progress-value]:bg-brand mt-2 block h-2 w-full overflow-hidden rounded-full"
+                    aria-label="Tiến độ duyệt"
+                    value={reviewed}
+                    max={batch.candidates.length || 1}
+                  />
+                </label>
+                <Button
+                  className={`${secondaryButton} text-sm`}
+                  aria-label="Tải tài liệu gốc để đối chiếu"
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void action(async () => {
+                      const blob = await downloadImportSource(
+                        baseUrl,
+                        session,
+                        workspaceId,
+                        batch.id,
+                      );
+                      const url = URL.createObjectURL(blob);
+                      const link = document.createElement("a");
+                      link.href = url;
+                      link.download = batch.fileName;
+                      link.click();
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    })
+                  }
+                >
+                  Tải tài liệu gốc
+                </Button>
+              </div>
+            </>
+          )}
           {batch.status === "FAILED" && (
-            <div role="alert">
+            <div role="alert" className="mt-3 space-y-3">
               <p>{errors[batch.errorCode ?? "INTERNAL"] ?? errors.INTERNAL}</p>
-              <button
+              <Button
+                className={secondaryButton}
                 type="button"
                 disabled={busy || batch.manualRetries >= 3}
                 onClick={() =>
@@ -324,131 +525,238 @@ export function QuestionImportReview({
                 }
               >
                 Thử lại ({batch.manualRetries}/3)
-              </button>
+              </Button>
             </div>
           )}
           {batch.candidates.length > 0 && (
             <>
-              <label className="mt-4 block">
-                Lọc câu
-                <select
-                  aria-label="Lọc câu"
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value as Filter)}
-                >
-                  <option value="all">Tất cả</option>
-                  <option value="unresolved">Còn unresolved</option>
-                  <option value="ready">Sẵn sàng</option>
-                  <option value="VERIFIED">Đã xác minh</option>
-                  <option value="DISCARDED">Đã loại</option>
-                </select>
-              </label>
-              <fieldset
-                disabled={busy}
-                className="border-line mt-4 space-y-3 rounded-xl border p-3"
+              <div className="border-line divide-line mt-5 divide-y rounded-xl border">
+                <div className="min-w-0 p-3">
+                  <p aria-hidden="true" className={caption}>
+                    Trang (ước lượng)
+                  </p>
+                  <nav
+                    aria-label="Trang tài liệu"
+                    className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+                  >
+                    <Button
+                      className={`${secondaryButton} shrink-0 whitespace-nowrap`}
+                      type="button"
+                      aria-pressed={pageFilter === "all"}
+                      aria-label="Tất cả trang"
+                      onClick={() => setPageFilter("all")}
+                    >
+                      Tất cả
+                    </Button>
+                    {pageGroups(batch.candidates).map((group) => (
+                      <Button
+                        key={group.page ?? "unknown"}
+                        className={`${secondaryButton} shrink-0 whitespace-nowrap`}
+                        type="button"
+                        aria-pressed={pageFilter === group.page}
+                        aria-label={`${group.page === null ? "Chưa xác định trang" : `Trang ${group.page} (ước lượng)`} (${group.indexes.length} câu)`}
+                        onClick={() => setPageFilter(group.page)}
+                      >
+                        {group.page === null ? "Chưa rõ trang" : `Trang ${group.page}`}
+                        <span className={countPill}>{group.indexes.length}</span>
+                      </Button>
+                    ))}
+                  </nav>
+                </div>
+                <div className="p-3">
+                  <p aria-hidden="true" className={caption}>
+                    Trạng thái
+                  </p>
+                  <nav aria-label="Lọc câu" className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        ["all", "Tất cả"],
+                        ["unresolved", "Cần xử lý"],
+                        ["ready", "Sẵn sàng"],
+                        ["VERIFIED", "Đã xác minh"],
+                        ["DISCARDED", "Đã loại"],
+                      ] as const
+                    ).map(([value, label]) => {
+                      const count = batch.candidates.filter((q) => matchesFilter(q, value)).length;
+                      return (
+                        <Button
+                          className={secondaryButton}
+                          type="button"
+                          key={value}
+                          aria-pressed={filter === value}
+                          aria-label={`${label} (${count})`}
+                          onClick={() => setFilter(value)}
+                        >
+                          {label}
+                          <span className={countPill}>{count}</span>
+                        </Button>
+                      );
+                    })}
+                  </nav>
+                </div>
+              </div>
+              <Button
+                className={`${secondaryButton} mt-3 text-sm`}
+                aria-label="Chọn tất cả câu đang lọc"
+                type="button"
+                disabled={
+                  busy || !visibleIndexes.some((i) => batch.candidates[i].status === "PENDING")
+                }
+                onClick={() =>
+                  setSelected((old) => [
+                    ...new Set([
+                      ...old,
+                      ...visibleIndexes.filter((i) => batch.candidates[i].status === "PENDING"),
+                    ]),
+                  ])
+                }
               >
-                <legend>Gán phân loại cho {selected.length} câu được chọn</legend>
-                <label>
-                  Môn học
-                  <select
-                    aria-label="Môn học hàng loạt"
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                  >
-                    <option value="">Chọn môn</option>
-                    <option value="toan-12">Toán 12</option>
-                    <option value="sinh-12">Sinh học 12</option>
-                  </select>
-                </label>
-                <label>
-                  Mức nhận thức
-                  <select
-                    aria-label="Mức nhận thức hàng loạt"
-                    value={level}
-                    onChange={(e) => setLevel(e.target.value as CognitiveLevel)}
-                  >
-                    <option value="NHAN_BIET">Nhận biết</option>
-                    <option value="THONG_HIEU">Thông hiểu</option>
-                    <option value="VAN_DUNG">Vận dụng</option>
-                    <option value="VAN_DUNG_CAO">Vận dụng cao</option>
-                  </select>
-                </label>
-                <label>
-                  Concept (phân cách bằng dấu phẩy)
-                  <input
-                    aria-label="Concept hàng loạt"
-                    value={concepts}
-                    onChange={(e) => setConcepts(e.target.value)}
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={!selected.length || !subject || !concepts.trim()}
-                  onClick={() =>
-                    void action(async () => {
-                      put(
-                        await assignImportTaxonomy(baseUrl, session, workspaceId, batch.id, {
-                          candidateIndexes: selected,
-                          subject,
-                          cognitiveLevel: level,
-                          concepts: concepts
-                            .split(",")
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        }),
-                      );
-                      setActive(null);
-                    })
-                  }
+                Chọn tất cả
+              </Button>
+              {selected.length > 0 && (
+                <fieldset
+                  disabled={busy}
+                  aria-label="Thao tác hàng loạt"
+                  className="border-line bg-paper sticky top-16 z-20 mt-4 max-h-[calc(100dvh-6rem)] min-w-0 space-y-3 overflow-y-auto rounded-xl border p-3 shadow-sm"
                 >
-                  Gán taxonomy
-                </button>
-                <button
-                  type="button"
-                  disabled={!ready.length}
-                  onClick={() =>
-                    void action(async () => {
-                      const r = await verifyImportedQuestions(
-                        baseUrl,
-                        session,
-                        workspaceId,
-                        batch.id,
-                        selected,
-                      );
-                      setResults(r);
-                      put(await getQuestionImport(baseUrl, session, workspaceId, batch.id));
-                      onSaved();
-                    })
-                  }
-                >
-                  Xác minh {ready.length} câu sẵn sàng
-                </button>
-              </fieldset>
-              <ul aria-label="Kết quả xác minh hàng loạt">
+                  <legend className="float-left w-full text-sm font-semibold">
+                    Đã chọn {selected.length} câu
+                  </legend>
+                  <div className="clear-both flex flex-wrap gap-2">
+                    <Button
+                      className={primaryButton}
+                      type="button"
+                      disabled={!ready.length}
+                      onClick={() =>
+                        void action(async () => {
+                          const r = await verifyImportedQuestions(
+                            baseUrl,
+                            session,
+                            workspaceId,
+                            batch.id,
+                            selected,
+                          );
+                          setResults(r);
+                          setSelected([]);
+                          put(await getQuestionImport(baseUrl, session, workspaceId, batch.id));
+                          onSaved();
+                        }, "verification")
+                      }
+                    >
+                      {pendingAction === "verification"
+                        ? "Đang xác minh…"
+                        : `Xác minh ${ready.length} câu sẵn sàng`}
+                    </Button>
+                    <Button
+                      className={secondaryButton}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setSelected([])}
+                    >
+                      Bỏ chọn
+                    </Button>
+                  </div>
+                  <details>
+                    <summary className="text-brand cursor-pointer rounded-md py-1 font-semibold">
+                      Phân loại các câu đã chọn
+                    </summary>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                      <label className="block text-sm font-medium">
+                        Môn học
+                        <SubjectInput
+                          aria-label="Môn học hàng loạt"
+                          className={fieldInput}
+                          value={subject}
+                          onChange={(e) => setSubject(e.target.value)}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium">
+                        Mức nhận thức
+                        <select
+                          className={fieldInput}
+                          aria-label="Mức nhận thức hàng loạt"
+                          value={level}
+                          onChange={(e) => setLevel(e.target.value as CognitiveLevel)}
+                        >
+                          <option value="NHAN_BIET">Nhận biết</option>
+                          <option value="THONG_HIEU">Thông hiểu</option>
+                          <option value="VAN_DUNG">Vận dụng</option>
+                          <option value="VAN_DUNG_CAO">Vận dụng cao</option>
+                        </select>
+                      </label>
+                      <label className="block text-sm font-medium">
+                        Khái niệm
+                        <input
+                          className={fieldInput}
+                          placeholder="Cách nhau bằng dấu phẩy"
+                          aria-label="Khái niệm hàng loạt"
+                          value={concepts}
+                          onChange={(e) => setConcepts(e.target.value)}
+                        />
+                      </label>
+                      <Button
+                        className={`${primaryButton} justify-self-start sm:col-span-3`}
+                        type="button"
+                        disabled={!selected.length || !subject || !concepts.trim()}
+                        onClick={() =>
+                          void action(async () => {
+                            put(
+                              await assignImportTaxonomy(baseUrl, session, workspaceId, batch.id, {
+                                candidateIndexes: selected,
+                                subject,
+                                cognitiveLevel: level,
+                                concepts: concepts
+                                  .split(",")
+                                  .map((s) => s.trim())
+                                  .filter(Boolean),
+                              }),
+                            );
+                            setActive(null);
+                          }, "taxonomy")
+                        }
+                      >
+                        {pendingAction === "taxonomy" ? "Đang gán…" : "Gán phân loại"}
+                      </Button>
+                    </div>
+                  </details>
+                </fieldset>
+              )}
+              <ul aria-label="Kết quả xác minh hàng loạt" className="mt-4 space-y-2 empty:hidden">
                 {results.map((r) => (
-                  <li key={r.index}>
+                  <li
+                    className={
+                      r.result === "VERIFIED" || r.result === "ALREADY_VERIFIED"
+                        ? "bg-success/10 text-success rounded p-2"
+                        : "bg-danger-soft text-danger rounded p-2"
+                    }
+                    key={r.index}
+                  >
                     Câu {r.index + 1}: {resultNames[r.result]}
                   </li>
                 ))}
               </ul>
-              <ol className="mt-4 space-y-2">
-                {batch.candidates.map((q, index) => {
-                  const show =
-                    filter === "all" ||
-                    (filter === "unresolved" &&
-                      q.status === "PENDING" &&
-                      q.unresolved.length > 0) ||
-                    (filter === "ready" &&
-                      q.status === "PENDING" &&
-                      q.unresolved.length === 0 &&
-                      !q.duplicateOf) ||
-                    filter === q.status;
-                  if (!show) return null;
+              <ol className="mt-2 space-y-2">
+                {visibleIndexes.map((index, position) => {
+                  const q = batch.candidates[index];
+                  const previous = batch.candidates[visibleIndexes[position - 1]];
+                  const startsGroup =
+                    !previous ||
+                    previous.pageStart !== q.pageStart ||
+                    previous.section !== q.section;
                   return (
-                    <li key={index} className="border-line rounded-xl border p-3">
-                      <label>
+                    <li key={index}>
+                      {startsGroup && (
+                        <h3 className={`${caption} mt-4`}>
+                          {q.pageStart === null
+                            ? "Chưa xác định trang"
+                            : `Trang ${q.pageStart} (ước lượng)`}
+                          {q.section ? ` · Phần ${q.section}` : ""}
+                        </h3>
+                      )}
+                      <div className="border-line flex flex-wrap items-start gap-3 rounded-xl border p-3">
                         <input
                           type="checkbox"
+                          className="mt-1 size-4 shrink-0"
                           aria-label={`Chọn câu ${index + 1}`}
                           disabled={busy || q.status !== "PENDING"}
                           checked={selected.includes(index)}
@@ -457,64 +765,70 @@ export function QuestionImportReview({
                               e.target.checked ? [...old, index] : old.filter((i) => i !== index),
                             )
                           }
-                        />{" "}
-                        Câu {index + 1} {q.section && <span>· Phần {q.section}</span>} ·{" "}
-                        {q.pageStart == null || q.pageEnd == null
-                          ? "Chưa xác định vị trí trang"
-                          : `Trang ${q.pageStart}–${q.pageEnd} (ước lượng)`}
-                      </label>
-                      <QuestionContent
-                        value={q.content}
-                        session={session}
-                        workspaceId={workspaceId}
-                      />
-                      <p className="text-muted text-sm">
-                        {q.status === "VERIFIED"
-                          ? "Đã xác minh và lưu"
-                          : q.status === "DISCARDED"
-                            ? "Đã loại"
-                            : `${q.unresolved.length} trường cần xử lý`}
-                        {q.duplicateOf ? " · Có nội dung trùng" : ""}
-                      </p>
-                      {q.status === "PENDING" && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            className="text-brand mt-2 cursor-pointer underline"
-                            onClick={() => {
-                              setActive(index);
-                              setVerified([]);
-                              setAllowDuplicate(false);
-                              setError("");
-                            }}
-                          >
-                            Duyệt câu {index + 1}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            className="ml-4 cursor-pointer underline"
-                            onClick={() =>
-                              void action(async () => {
-                                put(
-                                  await discardImportedQuestion(
-                                    baseUrl,
-                                    session,
-                                    workspaceId,
-                                    batch.id,
-                                    index,
-                                  ),
-                                );
-                                if (active === index) setActive(null);
-                                setSelected((old) => old.filter((i) => i !== index));
-                              })
-                            }
-                          >
-                            Loại câu {index + 1}
-                          </button>
-                        </>
-                      )}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <QuestionContent
+                            value={q.content}
+                            session={session}
+                            workspaceId={workspaceId}
+                          />
+                          <p className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
+                            {q.pageStart != null &&
+                              q.pageEnd != null &&
+                              q.pageEnd !== q.pageStart && (
+                                <span className="bg-app text-muted rounded-full px-2 py-0.5">
+                                  Trang {q.pageStart}–{q.pageEnd}
+                                </span>
+                              )}
+                            {q.status === "VERIFIED" ? (
+                              <span className="bg-success/10 text-success rounded-full px-2 py-0.5">
+                                Đã lưu
+                              </span>
+                            ) : q.status === "DISCARDED" ? (
+                              <span className="bg-app text-muted rounded-full px-2 py-0.5">
+                                Đã loại
+                              </span>
+                            ) : q.unresolved.length > 0 ? (
+                              <span className="bg-attention/20 text-ink rounded-full px-2 py-0.5">
+                                {q.unresolved.length} trường cần xử lý
+                              </span>
+                            ) : (
+                              !q.duplicateOf && (
+                                <span className="bg-success/10 text-success rounded-full px-2 py-0.5">
+                                  Sẵn sàng
+                                </span>
+                              )
+                            )}
+                            {q.duplicateOf && (
+                              <span className="bg-danger-soft text-danger rounded-full px-2 py-0.5">
+                                {duplicateLabel(q.duplicateOf)}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        {q.status === "PENDING" && (
+                          <div className="flex shrink-0 basis-full gap-2 pl-7 sm:basis-auto sm:pl-0">
+                            <Button
+                              className={`${secondaryButton} text-sm`}
+                              aria-label={`Duyệt câu ${index + 1}`}
+                              type="button"
+                              disabled={busy}
+                              onClick={() => review(index)}
+                            >
+                              Duyệt
+                            </Button>
+                            <Button
+                              className="text-muted enabled:hover:bg-danger-soft enabled:hover:text-danger rounded-md px-3 py-2 text-sm font-semibold disabled:opacity-50"
+                              aria-label={`Loại câu ${index + 1}`}
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setDiscardIndex(index)}
+                            >
+                              Loại
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     </li>
                   );
                 })}
@@ -524,56 +838,232 @@ export function QuestionImportReview({
         </>
       )}
       {candidate && (
-        <div className="border-line mt-5 border-t pt-4">
-          <h3 className="font-bold">Xác minh từng trường sau khi chỉnh sửa</h3>
-          {importFields.map((field) => (
-            <label key={field} className="mt-3 flex items-center gap-3">
-              <input
-                type="checkbox"
-                disabled={busy}
-                checked={verified.includes(field)}
-                onChange={(e) =>
-                  setVerified((old) =>
-                    e.target.checked ? [...old, field] : old.filter((f) => f !== field),
-                  )
-                }
-              />
-              <span>
-                {fieldNames[field]} · {Math.round(candidate.confidence[field] * 100)}% ·{" "}
-                {candidate.unresolved.includes(field) ? "Cần xử lý" : "Đề xuất, chưa xác minh"}
-              </span>
-            </label>
-          ))}
-          {candidate.gradingGuide && (
-            <details>
-              <summary>Lời giải trong tài liệu</summary>
+        <QuestionModal
+          label={`Duyệt câu ${(active ?? 0) + 1}`}
+          preserveFocusOnLabelChange
+          busy={busy}
+          onClose={() => {
+            if (!busy) setActive(null);
+          }}
+        >
+          <div className="flex flex-wrap gap-3 p-4">
+            <Button
+              className={secondaryButton}
+              type="button"
+              disabled={busy || reviewable.indexOf(active!) <= 0}
+              onClick={() => review(reviewable[reviewable.indexOf(active!) - 1])}
+            >
+              Câu trước
+            </Button>
+            <Button
+              className={secondaryButton}
+              type="button"
+              disabled={
+                busy ||
+                reviewable.indexOf(active!) < 0 ||
+                reviewable.indexOf(active!) >= reviewable.length - 1
+              }
+              onClick={() => review(reviewable[reviewable.indexOf(active!) + 1])}
+            >
+              Câu sau
+            </Button>
+          </div>
+          <div className="grid min-w-0 gap-5 p-4 lg:grid-cols-2">
+            <div className="min-w-0 break-words lg:sticky lg:top-20 lg:self-start">
+              <h3 className={caption}>Bản gốc</h3>
+              <p className="text-muted mb-2 text-sm">
+                {batch?.fileName}
+                {candidate.pageStart !== null && ` · Trang ${candidate.pageStart}`}
+              </p>
               <QuestionContent
-                value={candidate.gradingGuide}
+                value={candidate.content}
                 session={session}
                 workspaceId={workspaceId}
               />
-            </details>
-          )}
-          <label className="mt-4 flex items-center gap-3">
-            <input
-              type="checkbox"
-              disabled={busy}
-              checked={allowDuplicate}
-              onChange={(e) => setAllowDuplicate(e.target.checked)}
-            />
-            Tôi xác nhận giữ bản trùng nếu được phát hiện
-          </label>
-          <Editor
-            key={`${batch?.id}:${active}`}
-            initial={initial}
-            importReview
-            saving={busy}
-            saveDisabled={verified.length !== importFields.length}
-            onCancel={() => setActive(null)}
-            onSave={save}
-          />
-        </div>
+              {candidate.answerItems.map((item, i) => (
+                <QuestionContent
+                  key={i}
+                  value={`${item.itemKey}. ${item.content}`}
+                  session={session}
+                  workspaceId={workspaceId}
+                />
+              ))}
+              {candidate.shortAnswer && <p>Đáp án: {candidate.shortAnswer}</p>}
+              {candidate.gradingGuide && (
+                <>
+                  <h4 className={`${caption} mt-4`}>Lời giải</h4>
+                  <QuestionContent
+                    value={candidate.gradingGuide}
+                    session={session}
+                    workspaceId={workspaceId}
+                  />
+                </>
+              )}
+            </div>
+            <div className="min-w-0">
+              {candidate.status !== "PENDING" ? (
+                <p role="status" className="bg-app rounded p-3">
+                  {candidate.status === "VERIFIED"
+                    ? "Câu này đã xác minh và lưu. Chỉ xem lại."
+                    : "Câu này đã loại. Chỉ xem lại."}
+                </p>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className={`${caption} mb-0`}>
+                      Kiểm tra {verified.length}/{importFields.length} trường
+                    </h3>
+                    <Button
+                      className="text-brand enabled:hover:bg-brand-soft rounded-md px-2 py-1 text-sm font-semibold disabled:opacity-50"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setVerified([...importFields])}
+                    >
+                      Đã kiểm tra tất cả
+                    </Button>
+                  </div>
+                  <ul className="mt-2 space-y-1.5">
+                    {[...importFields]
+                      .sort(
+                        (a, b) =>
+                          Number(candidate.unresolved.includes(b)) -
+                          Number(candidate.unresolved.includes(a)),
+                      )
+                      .map((field) => {
+                        const done = verified.includes(field);
+                        const unresolved = candidate.unresolved.includes(field);
+                        return (
+                          <li
+                            key={field}
+                            className={`flex items-center gap-3 rounded-lg border px-3 py-2 ${done ? "border-success/30 bg-success/10" : unresolved ? "border-danger/30 bg-danger-soft" : "border-line"}`}
+                          >
+                            <Button
+                              type="button"
+                              className="border-brand aria-pressed:bg-brand flex size-6 shrink-0 items-center justify-center rounded border text-sm font-bold disabled:opacity-50 aria-pressed:text-white"
+                              aria-label={`${done ? "✓ Đã kiểm tra" : "Đánh dấu đã kiểm tra"}: ${fieldNames[field]}`}
+                              aria-pressed={done}
+                              disabled={busy}
+                              onClick={() =>
+                                setVerified((old) =>
+                                  old.includes(field)
+                                    ? old.filter((f) => f !== field)
+                                    : [...old, field],
+                                )
+                              }
+                            >
+                              {done ? "✓" : ""}
+                            </Button>
+                            <span className="min-w-0 flex-1">
+                              {fieldNames[field]}
+                              {unresolved && !done && (
+                                <span className="text-danger ml-2 text-xs font-semibold">
+                                  Cần xử lý
+                                </span>
+                              )}
+                            </span>
+                            <span
+                              title="Độ tin cậy khi trích xuất"
+                              className={`${confidenceClass(candidate.confidence[field])} rounded px-2 py-0.5 text-xs font-semibold`}
+                            >
+                              {Math.round(candidate.confidence[field] * 100)}%
+                            </span>
+                          </li>
+                        );
+                      })}
+                  </ul>
+                  {candidate.duplicateOf && (
+                    <label className="mt-4 flex flex-wrap items-center gap-3">
+                      <input
+                        type="checkbox"
+                        disabled={busy}
+                        aria-label="Tôi xác nhận giữ bản trùng nếu được phát hiện"
+                        checked={allowDuplicate}
+                        onChange={(e) => setAllowDuplicate(e.target.checked)}
+                      />
+                      Tôi xác nhận giữ bản trùng nếu được phát hiện
+                      {candidate.duplicateOf.startsWith("candidate:") ? (
+                        <Button
+                          className={secondaryButton}
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            const index = Number(candidate.duplicateOf!.split(":")[1]);
+                            if (batch?.candidates[index]) review(index);
+                          }}
+                        >
+                          Xem câu trùng trong bản nhập
+                        </Button>
+                      ) : (
+                        <a
+                          className="text-brand underline"
+                          href={`/questions?questionId=${encodeURIComponent(candidate.duplicateOf)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Xem câu bị trùng
+                        </a>
+                      )}
+                    </label>
+                  )}
+                  <Editor
+                    key={`${batch?.id}:${active}`}
+                    initial={initial}
+                    importReview
+                    saving={busy}
+                    saveDisabled={
+                      candidate.status !== "PENDING" ||
+                      verified.length !== importFields.length ||
+                      (!!candidate.duplicateOf && !allowDuplicate)
+                    }
+                    onCancel={() => setActive(null)}
+                    onSave={save}
+                  />
+                  {verified.length !== importFields.length && (
+                    <p role="status" className="text-danger mt-2">
+                      Còn {importFields.length - verified.length} trường chưa xác minh
+                    </p>
+                  )}
+                  {candidate.duplicateOf && !allowDuplicate && (
+                    <p className="text-danger mt-2">Cần xác nhận giữ bản trùng trước khi lưu.</p>
+                  )}
+                  {error && (
+                    <p role="alert" className="bg-danger-soft text-danger mt-3 rounded p-3">
+                      {error}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </QuestionModal>
       )}
+      <AnimatePresence>
+        {discardIndex !== null && (
+          <ConfirmDialog
+            title={`Loại câu ${discardIndex + 1}?`}
+            description="Câu này sẽ không được lưu vào ngân hàng. Các câu khác không bị ảnh hưởng."
+            confirmLabel="Xác nhận loại câu"
+            busy={busy}
+            onCancel={() => setDiscardIndex(null)}
+            onConfirm={() =>
+              void action(async () => {
+                if (!batch) return;
+                put(
+                  await discardImportedQuestion(
+                    baseUrl,
+                    session,
+                    workspaceId,
+                    batch.id,
+                    discardIndex,
+                  ),
+                );
+                setSelected((old) => old.filter((i) => i !== discardIndex));
+                setDiscardIndex(null);
+              })
+            }
+          />
+        )}
+      </AnimatePresence>
     </section>
   );
 }

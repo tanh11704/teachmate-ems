@@ -777,3 +777,132 @@ describe("teacher question version flows", () => {
     expect(screen.queryByRole("button", { name: "Tạo câu hỏi" })).toBeNull();
   });
 });
+
+it("keeps import closed until the author opens the dedicated dialog", async () => {
+  render(<QuestionBank />);
+  await screen.findByRole("button", { name: "Nhập từ Word" });
+  expect(screen.queryByLabelText("Nhập câu hỏi từ tài liệu")).toBeNull();
+  expect(api.listQuestionImports).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Nhập từ Word" }));
+  expect(screen.getByRole("dialog", { name: "Nhập từ Word" })).toBeTruthy();
+  expect(screen.getByLabelText("Tài liệu Word")).toBeTruthy();
+  await waitFor(() => expect(api.listQuestionImports).toHaveBeenCalled());
+});
+
+it("keeps a real import editor private and submits explicit field acknowledgement", async () => {
+  const imported: api.QuestionImport = {
+    id: "import-review",
+    fileName: "sample.docx",
+    extractorVersion: "docx-parser-v1",
+    status: "REVIEW_REQUIRED",
+    errorCode: null,
+    attempts: 1,
+    manualRetries: 0,
+    pageCount: 1,
+    pageEstimated: true,
+    subject: "Toán",
+    checkpoint: "{}",
+    createdAt: question.createdAt,
+    updatedAt: question.updatedAt,
+    candidates: [
+      {
+        ...question,
+        confidence: { content: 1, type: 1, options: 1, mediaFormula: 1, answer: 1, taxonomy: 1 },
+        unresolved: [],
+        duplicateOf: null,
+        savedQuestionId: null,
+        sourceRef: "I:1",
+        section: "I",
+        pageStart: 1,
+        pageEnd: 1,
+        pageEstimated: true,
+        status: "PENDING",
+      },
+    ],
+  };
+  vi.mocked(api.listQuestionImports).mockResolvedValue([imported]);
+  vi.spyOn(api, "getQuestionImport").mockResolvedValue(imported);
+  const verify = vi.spyOn(api, "verifyImportedQuestion").mockResolvedValue(question);
+  render(<QuestionBank />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nhập từ Word" }));
+  fireEvent.click(await screen.findByRole("button", { name: "sample.docx · Cần duyệt" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt câu 1" }));
+  const review = within(screen.getByRole("dialog", { name: "Duyệt câu 1" }));
+  const visibility = review.getByRole("combobox", { name: /Phạm vi sở hữu/ }) as HTMLSelectElement;
+  expect(visibility.disabled).toBe(true);
+  expect(visibility.options).toHaveLength(1);
+  expect(visibility.value).toBe("PRIVATE");
+  fireEvent.click(review.getByRole("button", { name: "Đã kiểm tra tất cả" }));
+  fireEvent.click(review.getByRole("button", { name: "Lưu câu hỏi" }));
+  await waitFor(() =>
+    expect(verify).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      "workspace-1",
+      "import-review",
+      0,
+      expect.objectContaining({ visibility: "PRIVATE" }),
+      api.importFields,
+      false,
+    ),
+  );
+});
+
+describe("duplicate question deep links", () => {
+  it("keeps an off-page detail open when the slower list finishes and preserves its URL", async () => {
+    let finish!: (page: api.QuestionPage) => void;
+    vi.mocked(api.searchQuestions).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    window.history.replaceState(null, "", "/questions?questionId=question-1");
+    render(<QuestionBank />);
+    await screen.findByRole("dialog", { name: "Chi tiết câu hỏi" });
+    await act(async () =>
+      finish({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0, hasNext: false }),
+    );
+    expect(screen.getByRole("dialog", { name: "Chi tiết câu hỏi" })).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get("questionId")).toBe("question-1");
+    fireEvent.click(screen.getByRole("button", { name: "Đóng chi tiết câu hỏi" }));
+    expect(new URLSearchParams(window.location.search).has("questionId")).toBe(false);
+  });
+  it.each([403, 404])(
+    "shows a safe Vietnamese error for inaccessible detail (%s)",
+    async (status) => {
+      vi.mocked(api.getQuestion).mockRejectedValue(
+        new ApiError(status, { code: "QUESTION_NOT_FOUND", detail: "fixture error" }),
+      );
+      window.history.replaceState(null, "", "/questions?questionId=hidden");
+      render(<QuestionBank />);
+      await screen.findByText("Không thể mở câu hỏi. Bạn có thể không có quyền xem câu này.");
+      expect(screen.queryByRole("dialog", { name: "Chi tiết câu hỏi" })).toBeNull();
+    },
+  );
+});
+
+it("keeps upload outcomes mounted on Escape/backdrop while busy and clears importId on close", async () => {
+  let rejectUpload!: (reason: Error) => void;
+  vi.spyOn(api, "extractQuestions").mockReturnValue(
+    new Promise((_, reject) => {
+      rejectUpload = reject;
+    }),
+  );
+  render(<QuestionBank />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nhập từ Word" }));
+  window.history.replaceState(null, "", "/questions?importId=upload-workspace");
+  fireEvent.change(screen.getByLabelText("Tài liệu Word"), {
+    target: { files: [new File(["word"], "upload.docx")] },
+  });
+  const close = screen.getByRole("button", { name: "Đóng nhập từ word" }) as HTMLButtonElement;
+  await waitFor(() => expect(close.disabled).toBe(true));
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByRole("dialog", { name: "Nhập từ Word" }));
+  expect(screen.getByRole("dialog", { name: "Nhập từ Word" })).toBeTruthy();
+  rejectUpload(new Error("Không thể nhận tệp thử nghiệm."));
+  await screen.findByText("Không thể nhận tệp thử nghiệm.");
+  expect(screen.getByText("upload.docx")).toBeTruthy();
+  await waitFor(() => expect(close.disabled).toBe(false));
+  fireEvent.click(close);
+  expect(new URLSearchParams(window.location.search).has("importId")).toBe(false);
+});
