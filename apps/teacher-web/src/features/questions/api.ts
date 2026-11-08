@@ -292,3 +292,191 @@ export function transitionQuestionLifecycle(
     body: JSON.stringify(input),
   });
 }
+
+export const importFields = [
+  "content",
+  "type",
+  "options",
+  "mediaFormula",
+  "answer",
+  "taxonomy",
+] as const;
+export type ImportField = (typeof importFields)[number];
+export type ExtractedQuestion = {
+  content: string;
+  type: QuestionType | null;
+  answerItems: AnswerItem[];
+  shortAnswer: string | null;
+  shortAnswerMaxLength: number | null;
+  gradingGuide: string | null;
+  subject: string | null;
+  expectedTimeSeconds: number | null;
+  cognitiveLevel: CognitiveLevel | null;
+  concepts: string[];
+  confidence: Record<ImportField, number> & { subject?: number };
+  unresolved: ImportField[];
+  duplicateOf: string | null;
+  savedQuestionId: string | null;
+  sourceRef: string;
+  section: "I" | "II" | "III" | null;
+  pageStart: number | null;
+  pageEnd: number | null;
+  pageEstimated: boolean;
+  status: "PENDING" | "VERIFIED" | "DISCARDED";
+};
+export type ImportStatus = "QUEUED" | "PROCESSING" | "REVIEW_REQUIRED" | "COMPLETED" | "FAILED";
+export type BulkImportResult = {
+  index: number;
+  result:
+    | "VERIFIED"
+    | "SKIPPED_UNRESOLVED"
+    | "SKIPPED_DUPLICATE"
+    | "ALREADY_VERIFIED"
+    | "SKIPPED_DISCARDED"
+    | "FAILED";
+  questionId: string | null;
+};
+export type QuestionImport = {
+  id: string;
+  fileName: string;
+  extractorVersion: string;
+  status: ImportStatus;
+  errorCode: string | null;
+  attempts: number;
+  manualRetries: number;
+  pageCount: number | null;
+  pageEstimated: boolean;
+  subject: string | null;
+  updatedAt: string;
+  checkpoint: string;
+  candidates: ExtractedQuestion[];
+  createdAt: string;
+};
+export function extractQuestions(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  file: File,
+): Promise<QuestionImport> {
+  const body = new FormData();
+  body.set("file", file);
+  return requestApi(baseUrl, "/api/v1/question-imports", {
+    method: "POST",
+    headers: { ...headers(session, workspaceId), "Idempotency-Key": crypto.randomUUID() },
+    body,
+  });
+}
+export function getQuestionImport(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  id: string,
+): Promise<QuestionImport> {
+  return requestApi(baseUrl, `/api/v1/question-imports/${id}`, {
+    headers: headers(session, workspaceId),
+  });
+}
+export function verifyImportedQuestion(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  id: string,
+  index: number,
+  question: SaveQuestionInput,
+  verifiedFields: ImportField[],
+  allowDuplicate: boolean,
+): Promise<Question> {
+  return requestApi(baseUrl, `/api/v1/question-imports/${id}/candidates/${index}/verification`, {
+    method: "POST",
+    headers: {
+      ...headers(session, workspaceId),
+      "Content-Type": "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+    body: JSON.stringify({ question, verifiedFields, allowDuplicate }),
+  });
+}
+export async function downloadImportSource(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  id: string,
+): Promise<Blob> {
+  const response = await fetch(`${baseUrl}/api/v1/question-imports/${id}/source`, {
+    headers: headers(session, workspaceId),
+  });
+  if (!response.ok)
+    throw new Error("Không thể tải tài liệu gốc. Vui lòng kiểm tra quyền truy cập.");
+  return response.blob();
+}
+
+export function listQuestionImports(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  status?: ImportStatus,
+  page = 0,
+): Promise<QuestionImport[]> {
+  return requestApi(
+    baseUrl,
+    `/api/v1/question-imports?page=${page}${status ? `&status=${status}` : ""}`,
+    { headers: headers(session, workspaceId) },
+  );
+}
+function importAction<T>(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  id: string,
+  action: string,
+  body?: unknown,
+): Promise<T> {
+  return requestApi(baseUrl, `/api/v1/question-imports/${id}/${action}`, {
+    method: "POST",
+    headers: {
+      ...headers(session, workspaceId),
+      "Content-Type": "application/json",
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+export function retryQuestionImport(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  id: string,
+): Promise<QuestionImport> {
+  return importAction(baseUrl, session, workspaceId, id, "retry");
+}
+export function discardImportedQuestion(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  id: string,
+  index: number,
+): Promise<QuestionImport> {
+  return importAction(baseUrl, session, workspaceId, id, `candidates/${index}/discard`);
+}
+export function assignImportTaxonomy(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  id: string,
+  input: {
+    candidateIndexes: number[];
+    subject: string;
+    cognitiveLevel: CognitiveLevel;
+    concepts: string[];
+  },
+): Promise<QuestionImport> {
+  return importAction(baseUrl, session, workspaceId, id, "taxonomy", input);
+}
+export function verifyImportedQuestions(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  id: string,
+  candidateIndexes: number[],
+): Promise<BulkImportResult[]> {
+  return importAction(baseUrl, session, workspaceId, id, "verifications", { candidateIndexes });
+}

@@ -27,6 +27,11 @@ const publicPaths = new Set([
   "GET /media/{mediaId}/content",
 ]);
 const idempotencyExceptions = new Set([
+  // Import actions use locked candidate/job state, without header-keyed replay.
+  "POST /question-imports/{importId}/retry",
+  "POST /question-imports/{importId}/candidates/{candidateIndex}/discard",
+  "POST /question-imports/{importId}/taxonomy",
+  "POST /question-imports/{importId}/verifications",
   // expectedVersion is compare-and-set; retries return STALE without another release.
   "POST /curriculum/platform/releases",
   // Guardian revocation retains history; a repeated transition returns 409.

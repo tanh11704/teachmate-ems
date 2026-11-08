@@ -55,6 +55,11 @@ class JpaQuestionStore implements QuestionStore {
   }
 
   @Override
+  public Optional<UUID> findDuplicate(UUID workspaceId, String normalizedContent) {
+    return repository.findDuplicate(workspaceId, normalizedContent);
+  }
+
+  @Override
   public QuestionPage search(QuestionSearchCriteria criteria) {
     Specification<QuestionEntity> specification =
         (root, ignored, builder) ->

@@ -118,7 +118,8 @@ cases:
         type: https://teachmate.example/problems/invalid_email_verification
         title: Liên kết xác minh không hợp lệ
         status: 422
-        detail: Liên kết đã hết hạn, đã được sử dụng hoặc mật khẩu không khớp với lần đăng ký này. Hãy yêu cầu gửi lại email xác minh.
+        detail: Liên kết đã hết hạn, đã được sử dụng hoặc mật khẩu không khớp với lần
+          đăng ký này. Hãy yêu cầu gửi lại email xác minh.
         code: INVALID_EMAIL_VERIFICATION
         correlationId: contract-verification-1
 
@@ -1754,7 +1755,8 @@ cases:
           timestamp: "2026-10-18T08:00:00Z"
           correlationId: contract-curriculum-concept-1
 
-  - name: updating an archived curriculum concept is rejected even with an empty patch
+  - name: updating an archived curriculum concept is rejected even with an empty
+      patch
     operationId: updateCurriculumConcept
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/application/service/ConceptService.java
@@ -1769,7 +1771,8 @@ cases:
         type: https://teachmate.example/problems/curriculum_concept_archived
         title: Xung đột dữ liệu khung chương trình
         status: 409
-        detail: Kiến thức đã được ẩn khỏi chương trình, hãy hiện lại trước khi chỉnh sửa.
+        detail: Kiến thức đã được ẩn khỏi chương trình, hãy hiện lại trước khi chỉnh
+          sửa.
         code: CURRICULUM_CONCEPT_ARCHIVED
         correlationId: contract-curriculum-concept-archived
 
@@ -1825,7 +1828,8 @@ cases:
           timestamp: "2026-10-20T09:00:00Z"
           correlationId: contract-curriculum-concept-4
 
-  - name: restoring a curriculum concept whose name is taken by an active concept is rejected
+  - name: restoring a curriculum concept whose name is taken by an active concept is
+      rejected
     operationId: restoreCurriculumConcept
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/infrastructure/persistence/jpa/adapter/JpaConceptStore.java
@@ -2595,3 +2599,352 @@ cases:
         detail: Yêu cầu không hợp lệ.
         correlationId: taxonomy-contract
         errors: [{ field: /note, code: CURRICULUM_TAXONOMY_NOTE_INVALID, message: "Sai." }]
+  - name: queue a DOCX without synchronous parsing
+    operationId: startQuestionImport
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: QuestionImportView extract(
+    request:
+      mediaType: multipart/form-data
+      body:
+        file: binary-docx-fixture
+    response:
+      status: 202
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 33333333-3333-4333-8333-333333333333
+          fileName: questions.docx
+          extractorVersion: docx-parser-v1
+          candidates: []
+          createdAt: 2026-11-08T01:00:00Z
+          status: QUEUED
+          errorCode: null
+          attempts: 0
+          manualRetries: 0
+          pageCount: null
+          pageEstimated: true
+          subject: toan-12
+          updatedAt: 2026-11-08T01:00:00Z
+          checkpoint: '{"stage":"PARSED","blockIndex":3}'
+        meta:
+          timestamp: 2026-11-08T01:00:00Z
+          correlationId: contract-import
+  - name: resume private DOCX review
+    operationId: getQuestionImport
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: QuestionImportView get(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 33333333-3333-4333-8333-333333333333
+          fileName: questions.docx
+          extractorVersion: docx-parser-v1
+          candidates:
+            - content: 2+2?
+              type: SHORT_ANSWER
+              answerItems: []
+              shortAnswer: "4"
+              shortAnswerMaxLength: 4
+              gradingGuide: null
+              subject: toan-12
+              expectedTimeSeconds: 60
+              cognitiveLevel: null
+              concepts: []
+              confidence:
+                content: 0.95
+                type: 0.95
+                options: 0.95
+                mediaFormula: 0.95
+                answer: 0.95
+                taxonomy: 0.5
+              unresolved:
+                - taxonomy
+              duplicateOf: null
+              savedQuestionId: null
+              sourceRef: III:1:0
+              section: III
+              pageStart: 1
+              pageEnd: 1
+              pageEstimated: true
+              status: PENDING
+          createdAt: 2026-11-08T01:00:00Z
+          status: REVIEW_REQUIRED
+          errorCode: null
+          attempts: 1
+          manualRetries: 0
+          pageCount: 1
+          pageEstimated: true
+          subject: toan-12
+          updatedAt: 2026-11-08T01:00:00Z
+          checkpoint: '{"stage":"PARSED","blockIndex":3}'
+        meta:
+          timestamp: 2026-11-08T01:00:00Z
+          correlationId: contract-import
+  - name: list current teacher imports
+    operationId: listQuestionImports
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: List<QuestionImportView> list(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - id: 33333333-3333-4333-8333-333333333333
+            fileName: questions.docx
+            extractorVersion: docx-parser-v1
+            candidates:
+              - content: 2+2?
+                type: SHORT_ANSWER
+                answerItems: []
+                shortAnswer: "4"
+                shortAnswerMaxLength: 4
+                gradingGuide: null
+                subject: toan-12
+                expectedTimeSeconds: 60
+                cognitiveLevel: null
+                concepts: []
+                confidence:
+                  content: 0.95
+                  type: 0.95
+                  options: 0.95
+                  mediaFormula: 0.95
+                  answer: 0.95
+                  taxonomy: 0.5
+                unresolved:
+                  - taxonomy
+                duplicateOf: null
+                savedQuestionId: null
+                sourceRef: III:1:0
+                section: III
+                pageStart: 1
+                pageEnd: 1
+                pageEstimated: true
+                status: PENDING
+            createdAt: 2026-11-08T01:00:00Z
+            status: REVIEW_REQUIRED
+            errorCode: null
+            attempts: 1
+            manualRetries: 0
+            pageCount: 1
+            pageEstimated: true
+            subject: toan-12
+            updatedAt: 2026-11-08T01:00:00Z
+            checkpoint: '{"stage":"PARSED","blockIndex":3}'
+        meta:
+          timestamp: 2026-11-08T01:00:00Z
+          correlationId: contract-import
+  - name: retry a failed DOCX job
+    operationId: retryQuestionImport
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: QuestionImportView retry(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 33333333-3333-4333-8333-333333333333
+          fileName: questions.docx
+          extractorVersion: docx-parser-v1
+          candidates: []
+          createdAt: 2026-11-08T01:00:00Z
+          status: QUEUED
+          errorCode: null
+          attempts: 1
+          manualRetries: 1
+          pageCount: 1
+          pageEstimated: true
+          subject: toan-12
+          updatedAt: 2026-11-08T01:00:00Z
+          checkpoint: '{"stage":"PARSED","blockIndex":3}'
+        meta:
+          timestamp: 2026-11-08T01:00:00Z
+          correlationId: contract-import
+  - name: discard final pending candidate
+    operationId: discardImportedQuestion
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: QuestionImportView discard(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 33333333-3333-4333-8333-333333333333
+          fileName: questions.docx
+          extractorVersion: docx-parser-v1
+          candidates:
+            - content: 2+2?
+              type: SHORT_ANSWER
+              answerItems: []
+              shortAnswer: "4"
+              shortAnswerMaxLength: 4
+              gradingGuide: null
+              subject: toan-12
+              expectedTimeSeconds: 60
+              cognitiveLevel: null
+              concepts: []
+              confidence:
+                content: 0.95
+                type: 0.95
+                options: 0.95
+                mediaFormula: 0.95
+                answer: 0.95
+                taxonomy: 0.5
+              unresolved:
+                - taxonomy
+              duplicateOf: null
+              savedQuestionId: null
+              sourceRef: III:1:0
+              section: III
+              pageStart: 1
+              pageEnd: 1
+              pageEstimated: true
+              status: DISCARDED
+          createdAt: 2026-11-08T01:00:00Z
+          status: COMPLETED
+          errorCode: null
+          attempts: 1
+          manualRetries: 0
+          pageCount: 1
+          pageEstimated: true
+          subject: toan-12
+          updatedAt: 2026-11-08T01:00:00Z
+          checkpoint: '{"stage":"PARSED","blockIndex":3}'
+        meta:
+          timestamp: 2026-11-08T01:00:00Z
+          correlationId: contract-import
+  - name: assign taxonomy in bulk
+    operationId: assignImportTaxonomy
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: QuestionImportView taxonomy(
+    request:
+      mediaType: application/json
+      body:
+        candidateIndexes:
+          - 0
+        subject: toan-12
+        cognitiveLevel: NHAN_BIET
+        concepts:
+          - Số học
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 33333333-3333-4333-8333-333333333333
+          fileName: questions.docx
+          extractorVersion: docx-parser-v1
+          candidates:
+            - content: 2+2?
+              type: SHORT_ANSWER
+              answerItems: []
+              shortAnswer: "4"
+              shortAnswerMaxLength: 4
+              gradingGuide: null
+              subject: toan-12
+              expectedTimeSeconds: 60
+              cognitiveLevel: NHAN_BIET
+              concepts:
+                - Số học
+              confidence:
+                content: 0.95
+                type: 0.95
+                options: 0.95
+                mediaFormula: 0.95
+                answer: 0.95
+                taxonomy: 0.5
+              unresolved: []
+              duplicateOf: null
+              savedQuestionId: null
+              sourceRef: III:1:0
+              section: III
+              pageStart: 1
+              pageEnd: 1
+              pageEstimated: true
+              status: PENDING
+          createdAt: 2026-11-08T01:00:00Z
+          status: REVIEW_REQUIRED
+          errorCode: null
+          attempts: 1
+          manualRetries: 0
+          pageCount: 1
+          pageEstimated: true
+          subject: toan-12
+          updatedAt: 2026-11-08T01:00:00Z
+          checkpoint: '{"stage":"PARSED","blockIndex":3}'
+        meta:
+          timestamp: 2026-11-08T01:00:00Z
+          correlationId: contract-import
+  - name: partial verification outcomes
+    operationId: verifyImportedQuestions
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: List<BulkResult> verifyMany(
+    request:
+      mediaType: application/json
+      body:
+        candidateIndexes:
+          - 0
+          - 1
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - index: 0
+            result: VERIFIED
+            questionId: 33333333-3333-4333-8333-333333333333
+          - index: 1
+            result: SKIPPED_UNRESOLVED
+            questionId: null
+        meta:
+          timestamp: 2026-11-08T01:00:00Z
+          correlationId: contract-import
+  - name: reject PDF with conversion guidance
+    operationId: startQuestionImport
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: QuestionImportView extract(
+    request:
+      mediaType: multipart/form-data
+      body:
+        file: binary-pdf-fixture
+    response:
+      status: 415
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/unsupported_format
+        title: Không thể nhập tài liệu
+        status: 415
+        detail: Hiện chỉ hỗ trợ Word (.docx). Hãy mở PDF bằng Word và lưu lại dạng
+          .docx.
+        code: UNSUPPORTED_FORMAT
+        correlationId: contract-import

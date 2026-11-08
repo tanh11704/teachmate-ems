@@ -118,6 +118,11 @@ teachmate:
       max-attempts: ${KAFKA_OUTBOX_MAX_ATTEMPTS:10}
       fixed-delay: ${KAFKA_OUTBOX_FIXED_DELAY:PT2S}
   question:
+    import:
+      dispatch: ${QUESTION_IMPORT_DISPATCH:}
+      max-concurrent: ${QUESTION_IMPORT_MAX_CONCURRENT:2}
+      poll-delay: ${QUESTION_IMPORT_POLL_DELAY_MS:2000}
+      sweep-delay: ${QUESTION_IMPORT_SWEEP_DELAY_MS:30000}
     statistics:
       min-sample-size: ${QUESTION_STATISTICS_MIN_SAMPLE_SIZE:30}
       hard-upper-bound: ${QUESTION_STATISTICS_HARD_UPPER_BOUND:0.40}
