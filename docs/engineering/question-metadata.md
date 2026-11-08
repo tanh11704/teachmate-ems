@@ -339,3 +339,57 @@ Polling local mặc định 2000 ms (`QUESTION_IMPORT_POLL_DELAY_MS`) và thu h�
 Kiểm tra sau 9 điểm review: **247 backend regression tests** (toàn bộ nhóm câu hỏi, OMML và migration) qua, không failure/error/skip; golden kiểm tra nội dung Sinh 13/23, Toán 14, tổng 2 trang và pageStart/pageEnd null trên cả hai đề. Integration xác nhận original của cặp trùng được lưu một lần, trùng thực trả SKIPPED_DUPLICATE, bốn endpoint không cần header, advisory lock không khóa identity.accounts và local polling hoạt động qua nhiều lượt. Log: `/tmp/tm142-review-verified-final.log`.
 
 Toàn bộ frontend qua **407 tests / 56 files**. Teacher-web lint, typecheck, build, Prettier/Spotless và diff check qua; 135 operation conventions, 110 REST examples, 5 event contracts và 39 payload schemas hợp lệ. Compatibility với baseline develop qua. Log frontend: `/tmp/tm142-review-web.log`; contracts: `/tmp/tm142-review-contracts.log`. Các import đã lưu kết quả trước khi sửa không tự được parse lại; cần upload lại để nhận dữ liệu parser mới.
+
+## Import có xem lại (TM-53)
+
+TM-53 hoàn thiện UI giáo viên trên API của TM-142: nút **Nhập từ Word** mở hộp thoại riêng, không đẩy danh sách ngân hàng xuống mặc định. Upload hỗ trợ kéo thả nhiều DOCX, kết quả riêng từng tệp, hướng dẫn định dạng và tệp mẫu hai trang. Bản nhập có trạng thái, số câu, thời gian Asia/Ho_Chi_Minh, checkpoint đang xử lý và tiến độ đã duyệt.
+
+| AC | Triển khai / bằng chứng tự động |
+| --- | --- |
+| AC1 | `QuestionBank`, `QuestionImportReview`, `public/question-import-template.docx`; tests điểm vào, upload nhiều tệp, giới hạn 20 tệp và kéo thả |
+| AC2 | Badge trạng thái, thời gian, progress và retry; tests lỗi file, retry và checkpoint READING |
+| AC3 | Nhóm/sắp xếp trang ước lượng và phần, lọc trang giữ index API; `QuestionModal` dùng chung, nguồn trích xuất cạnh editor, điều hướng trước/sau; tests modal, điều hướng và lọc kết hợp |
+| AC4 | Badge confidence UI 80%/50%, trường cần xử lý lên đầu, xác nhận chủ động từng trường hoặc tất cả, lý do chặn lưu, lựa chọn giữ trùng chỉ khi có trùng |
+| AC5 | Chip đếm, chọn tất cả câu PENDING đang lọc, toolbar sticky chỉ khi có lựa chọn, kết quả riêng từng câu; tests chọn tất cả, gán phân loại và kết quả bulk |
+| AC6 | `Button` chung cho action mới, `ConfirmDialog` trước loại câu; test hủy/xác nhận loại |
+| AC7 | Backend/API, parser, provenance, bảo vệ upload và ngưỡng unresolved của TM-142 giữ nguyên; tests API và bộ review tiếp tục chạy |
+
+Khác biệt với kế hoạch cũ: mô tả và quyết định con người mới nhất giới hạn TM-53 ở UI. Không thêm `previousImportId`, migration, thay đổi duplicate lookup hoặc cấu hình ngưỡng backend. Form tạo câu hỏi thực tế dùng môn học dạng văn bản tự do, không có danh sách môn từ API; `SubjectInput` dùng chung cho authoring và bulk import để bỏ hardcode Toán/Sinh. Không tạo danh sách môn mới không có nguồn chuẩn.
+
+D09 dùng enum TM-142: QUEUED → PROCESSING → REVIEW_REQUIRED → COMPLETED hoặc FAILED; UPLOADED≈QUEUED, COMMITTED≈COMPLETED chỉ là cách gọi trong đề xuất cũ. Confidence màu là bằng chứng UI, không thay cutoff backend 0.9. Lưu từng câu vẫn cần giáo viên chủ động xác minh đủ sáu nhóm trường; bulk vẫn do API kiểm tra unresolved/trùng trước khi lưu PRIVATE/DRAFT.
+
+PDF/OCR thuộc TM-186, AI taxonomy thuộc TM-161, dọn media thuộc TM-187. Theo quyết định con người mới nhất, malware scanner thuộc ticket riêng gắn D10: phương án mặc định clamd INSTREAM nội bộ, quét đồng bộ trước lưu nguồn, fail-closed và không giữ file khi độc hại/scanner lỗi. TM-53 giữ nguyên upload TM-142; không tuyên bố đã quét mã độc. Người phụ trách cần tạo/link ticket scanner; lần triển khai này không ghi Jira qua API.
+
+Lỗi đã biết từ kế hoạch cũ: duplicate lookup backend hiện theo workspace có thể trả ID PRIVATE của giáo viên khác. Chưa sửa trong phạm vi UI-only; cần xử lý bảo mật riêng. Link xem câu trùng đi qua endpoint chi tiết có kiểm tra quyền, lỗi/404 không được bỏ qua.
+
+Kiểm tra lại ngày 08/11/2026: `VITEST_MAX_THREADS=2 VITEST_MIN_THREADS=1 VITEST_MAX_FORKS=2 VITEST_MIN_FORKS=1 make check` (JAVA_HOME trỏ JDK 21, DOCKER_HOST trỏ socket OrbStack) qua toàn bộ gate: format, event/OpenAPI validation, lint/typecheck và build năm portal, 418 frontend tests tại thời điểm chạy, Spotless và Maven verify **752 tests, 0 failure, 0 error, 1 skipped**. Test bị skip là golden DOCX cần thư mục đề thật bên ngoài repository. Docker/JVM cần chạy ngoài sandbox; các lỗi môi trường trước đó đã được giải quyết. Lần chạy worker mặc định gặp timeout khi tải máy nặng; dùng giới hạn worker có sẵn, không đổi timeout/assertions.
+
+`pnpm validate:contracts` trước đó qua 135 operation conventions, 110 REST examples, 5 event contracts và 39 payload schemas; không thay đổi API/database/event trong TM-53. Sau chỉnh UI cuối, `QuestionBank.test.tsx --maxWorkers=1 --minWorkers=1` qua 41 ca, gồm form import thật chỉ gửi PRIVATE và yêu cầu giáo viên xác minh. Các test review phủ upload/drop, lọc kết hợp, chọn tất cả, modal trước/sau, hủy/xác nhận loại, trùng và kết quả bulk. Lượt cuối `pnpm vitest run apps/teacher-web/src/features/questions --maxWorkers=1 --minWorkers=1` qua **84 ca / 6 file**; `git diff --check` qua.
+
+
+Kiểm tra trực quan đã chạy lại bằng Chrome headless ngoài sandbox: ảnh trước/sau ở `.ui-evidence/tm53-{before,after}-*.png`, 360×900 và 1280×900, reduced motion. Fixture `.ui-evidence/capture-tm53.cjs` dùng build thật với dữ liệu tổng hợp; baseline là HEAD `8cf6a0c` build riêng trong `/tmp/tm53-baseline`. Các trạng thái danh sách, review, editor, bulk và PROCESSING/READING đều được kiểm tra không tràn ngang. Đã sửa chip trang mobile thành hàng cuộn ngang và giữ cột nguồn sticky cạnh form desktop sau khi xem ảnh. Form import khóa phạm vi PRIVATE và dùng nhãn tiếng Việt; không thay chính sách backend.
+
+Tệp DOCX mẫu đã được Quick Look render để kiểm tra nội dung/đáp án đọc được; thumbnail không chứng minh phân trang Word. Kiểm tra độc lập bằng `DocxQuestionExtractor` thật xác nhận đúng hai câu trên hai trang ước lượng: MULTIPLE_CHOICE đáp án B và SHORT_ANSWER đáp án 7. Không cần mở Word qua công cụ tương tác để có bằng chứng parser này. Ảnh và script capture là bằng chứng local không commit; người duyệt đính kèm PR.
+
+### Chỉnh sửa sau code review TM-53
+
+- Toggle bản nhập/trang/bộ lọc và xác minh có trạng thái chọn nhìn thấy được; trường đã kiểm tra có dấu ✓ và nền thành công. Dùng class nút chung có hover, nút xác minh chính nổi bật và nhãn đang gán/đang xác minh khi chờ API.
+- QuestionModal nhận diện native `dialog[open]` ở lớp trên, không đóng workspace khi Escape hủy xác nhận loại câu. Khi đang upload/xử lý, Escape, backdrop và nút đóng không làm mất kết quả. Đóng workspace xóa `importId` khỏi URL; điều hướng câu giữ focus.
+- Deep link `questionId` được giữ khi đồng bộ bộ lọc và câu ngoài trang danh sách không bị kết quả search tải chậm xóa mất. Tests phủ thứ tự detail-trước/list-sau và lỗi 403/404 an toàn.
+- Điều hướng dùng danh sách PENDING đang lọc, theo đúng thứ tự trang/phần; lưu thành công chuyển câu kế tiếp còn phù hợp. Câu trùng đã xác minh/đã loại mở chỉ xem; nhãn trùng chỉ rõ số câu trong cùng bản nhập, không giả định câu trong ngân hàng thuộc riêng giáo viên.
+- Kết quả upload là hàng có badge thành công/lỗi, progress dùng token, tiêu đề trang/phần chỉ xuất hiện đầu nhóm, lời giải không lặp và lỗi chỉ thông báo ở một vùng phù hợp.
+
+Sau review: 93 tests feature qua; teacher-web lint/typecheck/build và format qua. Các test mới phủ native Escape, giữ workspace khi upload, deep link race/lỗi, pending bulk, thứ tự/focus/tự chuyển câu và xem trùng chỉ đọc. Backend/API/migration không đổi; kết quả full gate 752 backend tests ở trên vẫn là bằng chứng của phần backend giữ nguyên, không phải lần chạy Maven mới sau chỉnh UI.
+
+Hai ticket tiếp nối cần người phụ trách tạo/link trước merge (không tạo qua API vì ràng buộc bàn giao local):
+
+1. **Security: duplicate lookup theo quyền người xem**, liên kết TM-53/TM-141. Lọc workspace và viewer: câu của chính tác giả hoặc ORGANIZATION/PLATFORM được phép đọc; không trả ID PRIVATE của người khác, không để câu PRIVATE đó chặn lưu; LICENSED không tự được đưa vào phạm vi. Regression tests cần own/shared/private-peer/cross-tenant cho cả job và save-time verification.
+2. **D10: quét DOCX trước lưu nguồn**, liên kết TM-53 và D10. Phương án đã chốt cho việc tiếp nối: clamd nội bộ qua INSTREAM, đồng bộ trước lưu file gốc, từ chối khi độc hại/scanner lỗi (fail-closed), không giữ file và không phát job; có lỗi tiếng Việt và kiểm thử clean/infected/unavailable/timeout. Không có scanner hoặc thay đổi upload backend trong TM-53.
+
+### Hoàn thiện sticky bulk sau review AC5
+
+Thanh bulk đứng trước danh sách nên dùng `sticky top-16` dưới header modal, thay cho `bottom-0`. Khi có lựa chọn, số câu/nút xác minh/nút bỏ chọn luôn hiện; các input phân loại nằm trong disclosure đóng mặc định. Legend có nền paper để không lẫn nội dung cuộn phía sau. Capture Chrome dùng 40 câu, cuộn tới câu 40 và đo panel nằm dưới header, không cao quá 300 px khi thu gọn, nút xác minh có thể dùng và nằm trong panel/viewport ở cả 360×900 và 1280×900. Ảnh bulk thu gọn và mở rộng lưu riêng.
+
+Các polish cùng vòng: QUEUED/PROCESSING dùng panel trạng thái có spinner tôn trọng reduced motion, không hiện tiến độ 0/0, số trang/câu hay tải nguồn sớm; badge có nền paper opaque trên toggle đã chọn; dropzone phản hồi kéo qua và báo khi đang bận; cả hai nút điều hướng đều khóa khi câu chỉ xem không nằm trong PENDING đang lọc; Xem thêm ẩn khi trang cuối trả ít hơn 20 bản nhập. Nút xác minh trường dùng nhãn nhìn thấy ngắn và aria-label đầy đủ.
+
+Kiểm tra sau vòng này: 97 tests feature qua; teacher-web lint/typecheck/build qua. Các test phân loại đã thao tác mở disclosure như người dùng; bổ sung hồi quy trạng thái xử lý, phân trang cuối, drag/busy-drop và điều hướng câu chỉ xem. Không đổi backend/API/migration hoặc tests backend.
