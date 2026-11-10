@@ -110,6 +110,7 @@ class QuestionLifecyclePolicyTests {
         null,
         1,
         concepts,
+        List.of(),
         now,
         now);
   }

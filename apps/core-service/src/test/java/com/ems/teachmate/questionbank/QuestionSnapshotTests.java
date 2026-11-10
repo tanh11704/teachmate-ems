@@ -60,6 +60,7 @@ class QuestionSnapshotTests {
         null,
         1,
         List.of(),
+        List.of(),
         Instant.now(),
         Instant.now());
   }
@@ -232,6 +233,7 @@ class QuestionSnapshotTests {
             null,
             null,
             1,
+            List.of(),
             List.of(),
             Instant.now(),
             Instant.now());

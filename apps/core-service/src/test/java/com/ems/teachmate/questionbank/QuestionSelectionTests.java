@@ -55,6 +55,7 @@ class QuestionSelectionTests {
         null,
         1,
         List.of(),
+        List.of(),
         Instant.now(),
         Instant.now());
   }

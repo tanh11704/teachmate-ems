@@ -436,6 +436,7 @@ class QuestionOwnershipTests {
         q.sourcePage(),
         q.version(),
         List.of("Concept"),
+        q.conceptMappings(),
         q.createdAt(),
         q.updatedAt());
   }
@@ -486,6 +487,7 @@ class QuestionOwnershipTests {
         "Batch",
         7,
         1,
+        List.of(),
         List.of(),
         now,
         now);

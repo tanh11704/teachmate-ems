@@ -16,7 +16,9 @@ public final class QuestionReadinessPolicy {
         || question.subject().isBlank()
         || UNCLASSIFIED_SUBJECT.equalsIgnoreCase(question.subject().trim()))
       missing.add("/subject");
-    if (question.concepts().isEmpty()) missing.add("/concepts");
+    // Legacy tags still satisfy the gate until the save API accepts concept mappings.
+    if (question.concepts().isEmpty() && question.conceptMappings().isEmpty())
+      missing.add("/concepts");
     return List.copyOf(missing);
   }
 }

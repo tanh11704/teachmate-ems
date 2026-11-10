@@ -126,6 +126,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
             command.sourcePage(),
             1,
             normalizeConcepts(command.concepts()),
+            List.of(),
             now,
             now);
     Question saved = questions.save(question);
