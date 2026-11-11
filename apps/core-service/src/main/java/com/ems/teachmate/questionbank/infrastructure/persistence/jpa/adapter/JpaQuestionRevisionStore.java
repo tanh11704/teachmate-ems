@@ -1,6 +1,8 @@
 package com.ems.teachmate.questionbank.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.questionbank.application.port.out.QuestionRevisionStore;
+import com.ems.teachmate.questionbank.application.query.QuestionConceptLabel;
+import com.ems.teachmate.questionbank.application.query.QuestionRevisionConcept;
 import com.ems.teachmate.questionbank.application.query.QuestionUsagePage;
 import com.ems.teachmate.questionbank.application.query.QuestionUsageView;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
@@ -8,6 +10,8 @@ import com.ems.teachmate.questionbank.domain.model.Question;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.*;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.*;
 import com.ems.teachmate.questionbank.infrastructure.persistence.snapshot.QuestionSnapshotCodec;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -81,12 +85,12 @@ class JpaQuestionRevisionStore implements QuestionRevisionStore {
   }
 
   @Override
-  public void append(Question question) {
+  public void append(Question question, Map<UUID, QuestionConceptLabel> labels) {
     QuestionRevisionEntity revision = new QuestionRevisionEntity();
     revision.setWorkspaceId(question.workspaceId());
     revision.setQuestionId(question.id());
     revision.setVersion(question.version());
-    revision.setSnapshot(snapshots.encode(question));
+    revision.setSnapshot(snapshots.encode(question, labels));
     revisions.saveAndFlush(revision);
   }
 
@@ -94,6 +98,14 @@ class JpaQuestionRevisionStore implements QuestionRevisionStore {
     return revisions
         .findById(new QuestionRevisionEntity.Key(workspaceId, questionId, version))
         .map(entity -> snapshots.decode(entity.getSnapshot()));
+  }
+
+  @Override
+  public List<QuestionRevisionConcept> concepts(UUID workspaceId, UUID questionId, int version) {
+    return revisions
+        .findById(new QuestionRevisionEntity.Key(workspaceId, questionId, version))
+        .map(entity -> snapshots.decodeConceptMappings(entity.getSnapshot()))
+        .orElse(List.of());
   }
 
   public Optional<Question> published(UUID workspaceId, UUID assessmentId, UUID questionId) {

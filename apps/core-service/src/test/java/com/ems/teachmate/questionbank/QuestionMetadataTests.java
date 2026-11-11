@@ -1771,6 +1771,146 @@ class QuestionMetadataTests {
     }
   }
 
+  @Test
+  void revisionLabelsAreCapturedAtEachSaveAndTransitionAndRevisionFailuresRollBack()
+      throws Exception {
+    Session teacher = registerTeacher("revision-labels-" + UUID.randomUUID() + "@example.test");
+    UUID main = concept(teacher, "Z main", "ACTIVE");
+    UUID secondary = concept(teacher, "A secondary", "ACTIVE");
+    HttpResponse<String> created =
+        send(
+            "POST",
+            "/api/v1/questions",
+            conceptPayload(null, "[]", List.of(secondary, main), main),
+            teacher);
+    assertThat(created.statusCode()).isEqualTo(201);
+    String id = json.readTree(created.body()).path("data").path("id").asString();
+    String path = "/api/v1/questions/" + id;
+    JsonNode first =
+        saved(send("GET", path + "/versions/1", null, teacher)).path("conceptMappings");
+    assertThat(first.size()).isEqualTo(2);
+    assertThat(first.get(0).path("conceptId").asString()).isEqualTo(main.toString());
+    assertThat(first.get(0).path("primary").asBoolean()).isTrue();
+    assertThat(first.get(0).path("name").asString()).isEqualTo("Z main");
+    assertThat(first.get(0).path("subjectName").asString()).startsWith("Toán ");
+    assertThat(first.get(0).path("chapterName").asString()).isEqualTo("Chương");
+    assertThat(first.get(0).path("lessonName").asString()).isEqualTo("Bài");
+    assertThat(first.get(0).path("source").asString()).isEqualTo("WORKSPACE");
+    assertThat(first.get(0).has("selectable")).isFalse();
+    assertThat(first.get(1).path("name").asString()).isEqualTo("A secondary");
+    jdbc.update("UPDATE curriculum.concepts SET name = 'Renamed main' WHERE id = ?", main);
+    saved(send("PATCH", path, conceptPayload(1, "[]", List.of(main, secondary), main), teacher));
+    assertThat(saved(send("GET", path + "/versions/1", null, teacher)).path("conceptMappings"))
+        .isEqualTo(first);
+    assertThat(
+            saved(send("GET", path + "/versions/2", null, teacher))
+                .path("conceptMappings")
+                .get(0)
+                .path("name")
+                .asString())
+        .isEqualTo("Renamed main");
+    jdbc.update("UPDATE curriculum.concepts SET status = 'ARCHIVED' WHERE id = ?", main);
+    assertThat(transition(teacher, id, "READY", 2).statusCode()).isEqualTo(200);
+    JsonNode third = saved(send("GET", path + "/versions/3", null, teacher));
+    assertThat(third.path("conceptMappings").size()).isEqualTo(2);
+    assertThat(third.path("conceptMappings").get(0).path("name").asString())
+        .isEqualTo("Renamed main");
+    assertThat(third.path("conceptMappings").get(0).path("conceptId").asString())
+        .isEqualTo(main.toString());
+    int auditCount = saved(send("GET", path + "/audit", null, teacher)).size();
+    executeDatabaseDdl(
+        "CREATE FUNCTION questionbank.fail_concept_revision() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected revision failure'; END; $$");
+    executeDatabaseDdl(
+        "CREATE TRIGGER fail_concept_revision BEFORE INSERT ON questionbank.question_revisions FOR EACH ROW WHEN (NEW.question_id = '"
+            + id
+            + "'::uuid) EXECUTE FUNCTION questionbank.fail_concept_revision()");
+    HttpResponse<String> failed;
+    try {
+      failed = send("PATCH", path, conceptPayload(3, "[]", null, null), teacher);
+    } finally {
+      executeDatabaseDdl("DROP TRIGGER fail_concept_revision ON questionbank.question_revisions");
+      executeDatabaseDdl("DROP FUNCTION questionbank.fail_concept_revision()");
+    }
+    assertThat(failed.statusCode()).isEqualTo(500);
+    assertThat(saved(send("GET", path, null, teacher)).path("version").asInt()).isEqualTo(3);
+    assertThat(saved(send("GET", path + "/audit", null, teacher)).size()).isEqualTo(auditCount);
+    assertThat(send("GET", path + "/versions/4", null, teacher).statusCode()).isEqualTo(404);
+    assertThat(
+            revisions.countByWorkspaceIdAndQuestionId(
+                UUID.fromString(teacher.tenantId()), UUID.fromString(id)))
+        .isEqualTo(3);
+    HttpResponse<String> legacy =
+        send(
+            "POST",
+            "/api/v1/questions",
+            conceptPayload(null, "[\"Legacy tag\"]", null, null),
+            teacher);
+    assertThat(legacy.statusCode()).isEqualTo(201);
+    String legacyId = json.readTree(legacy.body()).path("data").path("id").asString();
+    JsonNode legacyRevision =
+        saved(send("GET", "/api/v1/questions/" + legacyId + "/versions/1", null, teacher));
+    assertThat(legacyRevision.path("conceptMappings").size()).isZero();
+    assertThat(legacyRevision.path("concepts").get(0).asString()).isEqualTo("Legacy tag");
+  }
+
+  @Test
+  void revisionConceptLabelsStayHiddenBehindWorkspaceHistoricalVisibilityAndReadPermission()
+      throws Exception {
+    Session author = registerTeacher("revision-owner-" + UUID.randomUUID() + "@example.test");
+    String email = "revision-peer-" + UUID.randomUUID() + "@example.test";
+    Session foreign = registerTeacher(email);
+    UUID peerId = accounts.findByEmail(email).orElseThrow().getId();
+    MembershipEntity membership = new MembershipEntity();
+    membership.setId(UUID.randomUUID());
+    membership.setAccountId(peerId);
+    membership.setWorkspaceId(UUID.fromString(author.tenantId()));
+    membership.setRole("TEACHER");
+    membership.setStatus(MembershipStatus.ACTIVE);
+    membership.setCreatedAt(Instant.now());
+    memberships.saveAndFlush(membership);
+    Session peer = loginTeacher(email, author.tenantId());
+    UUID conceptId = concept(author, "Secret revision label", "ACTIVE");
+    HttpResponse<String> created =
+        send(
+            "POST",
+            "/api/v1/questions",
+            conceptPayload(null, "[]", List.of(conceptId), null),
+            author);
+    assertThat(created.statusCode()).isEqualTo(201);
+    String id = json.readTree(created.body()).path("data").path("id").asString();
+    String path = "/api/v1/questions/" + id;
+    for (Session denied : List.of(foreign, peer)) {
+      HttpResponse<String> hidden = send("GET", path + "/versions/1", null, denied);
+      assertThat(hidden.statusCode()).isEqualTo(404);
+      assertThat(json.readTree(hidden.body()).path("code").asString())
+          .isEqualTo("QUESTION_NOT_FOUND");
+      assertThat(hidden.body()).doesNotContain("Secret revision label", conceptId.toString());
+    }
+    saved(
+        send(
+            "PATCH",
+            path,
+            conceptPayload(1, "[]", null, null).replace("PRIVATE", "ORGANIZATION"),
+            author));
+    HttpResponse<String> historic = send("GET", path + "/versions/1", null, peer);
+    assertThat(historic.statusCode()).isEqualTo(404);
+    assertThat(historic.body()).doesNotContain("Secret revision label", conceptId.toString());
+    assertThat(
+            saved(send("GET", path + "/versions/2", null, peer))
+                .path("conceptMappings")
+                .get(0)
+                .path("name")
+                .asString())
+        .isEqualTo("Secret revision label");
+    jdbc.update(
+        "INSERT INTO identity.account_permission_overrides(account_id, workspace_id, permission_code, effect) VALUES (?, ?, 'CONTENT_READ', 'DENY')",
+        peerId,
+        UUID.fromString(author.tenantId()));
+    HttpResponse<String> forbidden = send("GET", path + "/versions/2", null, peer);
+    assertThat(forbidden.statusCode()).isEqualTo(403);
+    assertThat(forbidden.body()).doesNotContain("Secret revision label", conceptId.toString());
+  }
+
   private JsonNode saved(HttpResponse<String> response) {
     assertThat(response.statusCode()).isEqualTo(200);
     return json.readTree(response.body()).path("data");

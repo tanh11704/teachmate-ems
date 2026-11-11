@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.ems.teachmate.questionbank.application.query.AttemptQuestionContent;
 import com.ems.teachmate.questionbank.application.query.QuestionGradingKey;
+import com.ems.teachmate.questionbank.application.query.QuestionRevisionConcept;
 import com.ems.teachmate.questionbank.application.query.QuestionRevisionView;
 import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionSnapshotSchemaException;
 import com.ems.teachmate.questionbank.domain.model.Question;
@@ -19,6 +20,8 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -26,6 +29,8 @@ import org.mapstruct.factory.Mappers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 class QuestionSnapshotCompatibilityTests {
   private final ObjectMapper json = JsonMapper.builder().findAndAddModules().build();
@@ -40,11 +45,16 @@ class QuestionSnapshotCompatibilityTests {
     }
     Question question = codec.decode(stored);
     assertGrading(question);
-    assertThat(codec.decode(codec.encode(question))).isEqualTo(question);
-    assertThat(json.readTree(codec.encode(question))).isEqualTo(json.readTree(stored));
-    assertThat(json.readTree(codec.encode(question)).path("schemaVersion").asInt()).isEqualTo(1);
+    String encoded = codec.encode(question, Map.of());
+    assertThat(codec.decode(encoded)).isEqualTo(question);
+    ObjectNode expected = (ObjectNode) json.readTree(stored);
+    expected.put("schemaVersion", 2);
+    expected.putArray("conceptMappings");
+    assertThat(json.readTree(encoded)).isEqualTo(expected);
+    assertThat(json.readTree(encoded).path("schemaVersion").asInt()).isEqualTo(2);
     assertThat(
-            json.valueToTree(Mappers.getMapper(QuestionRevisionViewMapper.class).toView(question))
+            json.valueToTree(
+                    Mappers.getMapper(QuestionRevisionViewMapper.class).toView(question, List.of()))
                 .has("schemaVersion"))
         .isFalse();
   }
@@ -69,6 +79,53 @@ class QuestionSnapshotCompatibilityTests {
         })
       assertThatThrownBy(() -> codec.decode(invalid))
           .isInstanceOf(UnsupportedQuestionSnapshotSchemaException.class);
+  }
+
+  @Test
+  void malformedV2MappingsFailClosedOnBothReadPaths() throws Exception {
+    String stored;
+    try (InputStream stream = getClass().getResourceAsStream("/question-snapshots/v2-mcq.json")) {
+      stored = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+    }
+    for (int invalidCase = 0; invalidCase < 4; invalidCase++) {
+      ObjectNode document = (ObjectNode) json.readTree(stored);
+      ArrayNode mappings = (ArrayNode) document.path("conceptMappings");
+      if (invalidCase == 0) ((ObjectNode) mappings.get(0)).putNull("conceptId");
+      if (invalidCase == 1)
+        ((ObjectNode) mappings.get(1))
+            .put("conceptId", mappings.get(0).path("conceptId").asString());
+      if (invalidCase == 2) ((ObjectNode) mappings.get(1)).put("primary", true);
+      if (invalidCase == 3)
+        for (int index = 0; index < 10; index++) mappings.add(mappings.get(0).deepCopy());
+      String invalid = json.writeValueAsString(document);
+      assertThatThrownBy(() -> codec.decode(invalid))
+          .isInstanceOf(UnsupportedQuestionSnapshotSchemaException.class);
+      assertThatThrownBy(() -> codec.decodeConceptMappings(invalid))
+          .isInstanceOf(UnsupportedQuestionSnapshotSchemaException.class);
+    }
+  }
+
+  @Test
+  void revisionConceptOrderUsesPrimaryNameNullsLastAndId() throws Exception {
+    String stored;
+    try (InputStream stream = getClass().getResourceAsStream("/question-snapshots/v1-mcq.json")) {
+      stored = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+    }
+    UUID first = new UUID(0, 1);
+    UUID second = new UUID(0, 2);
+    QuestionRevisionConcept main =
+        new QuestionRevisionConcept(second, true, "Z", null, null, null, null);
+    QuestionRevisionConcept namedFirst =
+        new QuestionRevisionConcept(first, false, "A", null, null, null, null);
+    QuestionRevisionConcept namedSecond =
+        new QuestionRevisionConcept(second, false, "A", null, null, null, null);
+    QuestionRevisionConcept unnamed =
+        new QuestionRevisionConcept(first, false, null, null, null, null, null);
+    assertThat(
+            Mappers.getMapper(QuestionRevisionViewMapper.class)
+                .toView(codec.decode(stored), List.of(unnamed, namedSecond, main, namedFirst))
+                .conceptMappings())
+        .containsExactly(main, namedFirst, namedSecond, unnamed);
   }
 
   @Test
@@ -117,8 +174,8 @@ class QuestionSnapshotCompatibilityTests {
         assertThat(question.sourceVersion()).isEqualTo("source-v3");
         assertThat(question.sourcePage()).isEqualTo(2);
         assertThat(question.concepts()).containsExactly("Đại số");
-        assertThat(json.readTree(codec.encode(question)).path("schemaVersion").asInt())
-            .isEqualTo(1);
+        assertThat(json.readTree(codec.encode(question, Map.of())).path("schemaVersion").asInt())
+            .isEqualTo(2);
       }
     }
   }

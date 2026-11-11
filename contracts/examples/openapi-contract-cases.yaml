@@ -2145,6 +2145,14 @@ cases:
           answerItems: []
           concepts: []
           gradingGuide: Chấm theo lập luận.
+          conceptMappings:
+            - conceptId: 77777777-7777-4777-8777-777777777771
+              primary: true
+              name: Đạo hàm
+              subjectName: Toán
+              chapterName: Hàm số
+              lessonName: Đạo hàm cơ bản
+              source: WORKSPACE
         meta: *questionMeta
 
   - name: delete an unpublished question and its revisions

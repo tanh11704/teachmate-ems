@@ -114,7 +114,9 @@ public class QuestionMetadataController {
       @RequestAttribute("tenantContext") TenantContext tenant,
       @PathVariable UUID questionId,
       @PathVariable @Min(1) int version) {
-    return revisionMapper.toView(snapshots.revision(tenant, questionId, version));
+    return revisionMapper.toView(
+        snapshots.revision(tenant, questionId, version),
+        snapshots.revisionConcepts(tenant, questionId, version));
   }
 
   @PostMapping

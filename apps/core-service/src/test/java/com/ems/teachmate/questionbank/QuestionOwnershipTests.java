@@ -28,6 +28,7 @@ import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +55,7 @@ class QuestionOwnershipTests {
           new QuestionDifficultyPolicyV1(30, 0.4, 0.7),
           audit,
           revisions,
-          new QuestionHistoryRecorder(revisions, audit, deletions),
+          new QuestionHistoryRecorder(revisions, audit, deletions, mock(ConceptCatalog.class)),
           new QuestionConceptSelector(mock(ConceptCatalog.class)),
           mock(ConceptCatalog.class));
 
@@ -150,7 +151,7 @@ class QuestionOwnershipTests {
     ArgumentCaptor<Question> snapshot = ArgumentCaptor.forClass(Question.class);
     verify(audit).append(snapshot.capture(), eq(owner.accountId()), eq("CREATED"));
     Question existing = snapshot.getValue();
-    verify(revisions).append(existing);
+    verify(revisions).append(existing, Map.of());
     when(questions.findForUpdate(owner.tenantId(), existing.id()))
         .thenReturn(Optional.of(existing));
     QuestionView updated =
@@ -164,7 +165,7 @@ class QuestionOwnershipTests {
     verify(audit).append(snapshot.capture(), eq(owner.accountId()), eq("UPDATED"));
     assertThat(snapshot.getValue().version()).isEqualTo(2);
     assertThat(existing.version()).isEqualTo(1);
-    verify(revisions).append(snapshot.getValue());
+    verify(revisions).append(snapshot.getValue(), Map.of());
   }
 
   @Test
@@ -262,7 +263,7 @@ class QuestionOwnershipTests {
     ArgumentCaptor<Question> saved = ArgumentCaptor.forClass(Question.class);
     verify(audit)
         .appendTransition(saved.capture(), eq(owner.accountId()), eq(QuestionLifecycle.DRAFT));
-    verify(revisions).append(saved.getValue());
+    verify(revisions).append(saved.getValue(), Map.of());
     assertThat(draft.lifecycle()).isEqualTo(QuestionLifecycle.DRAFT);
     assertThat(draft.version()).isEqualTo(1);
   }
@@ -477,7 +478,7 @@ class QuestionOwnershipTests {
     verify(questions).save(snapshot.capture());
     assertThat(snapshot.getValue().lifecycle()).isEqualTo(lifecycle);
     verify(audit).append(snapshot.getValue(), owner.accountId(), "UPDATED");
-    verify(revisions).append(snapshot.getValue());
+    verify(revisions).append(snapshot.getValue(), Map.of());
   }
 
   private Question question(QuestionVisibility visibility) {

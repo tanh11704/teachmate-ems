@@ -4841,8 +4841,26 @@ components:
           maxItems: 12
           uniqueItems: true
           items: { type: string, minLength: 1, maxLength: 120 }
+          deprecated: true
+        conceptMappings:
+          type: array
+          maxItems: 12
+          description: Captured revision labels; primary first, then name (null last), then conceptId. Empty for legacy snapshots.
+          items: { $ref: "#/components/schemas/QuestionRevisionConcept" }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    QuestionRevisionConcept:
+      type: object
+      additionalProperties: false
+      required: [conceptId, primary, name, subjectName, chapterName, lessonName, source]
+      properties:
+        conceptId: { type: string, format: uuid }
+        primary: { type: boolean }
+        name: { type: [string, "null"] }
+        subjectName: { type: [string, "null"] }
+        chapterName: { type: [string, "null"] }
+        lessonName: { type: [string, "null"] }
+        source: { type: [string, "null"], enum: [WORKSPACE, PLATFORM, null] }
     QuestionAuditEntry:
       type: object
       additionalProperties: false

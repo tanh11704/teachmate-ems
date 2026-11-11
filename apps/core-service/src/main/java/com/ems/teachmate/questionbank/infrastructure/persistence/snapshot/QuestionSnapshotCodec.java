@@ -4,8 +4,10 @@ import com.ems.teachmate.questionbank.application.query.QuestionConceptLabel;
 import com.ems.teachmate.questionbank.application.query.QuestionRevisionConcept;
 import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionSnapshotSchemaException;
 import com.ems.teachmate.questionbank.domain.model.Question;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -20,10 +22,6 @@ public class QuestionSnapshotCodec {
   // Storage wire format must not inherit web ObjectMapper naming/date configuration.
   private final ObjectMapper json = JsonMapper.builder().build();
   private final QuestionSnapshotMapper mapper;
-
-  public String encode(Question question) {
-    return json.writeValueAsString(mapper.toDocument(question));
-  }
 
   public Question decode(String stored) {
     ObjectNode document = document(stored);
@@ -56,9 +54,27 @@ public class QuestionSnapshotCodec {
         || !version.canConvertToInt()
         || (version.intValue() != 1 && version.intValue() != 2))
       throw new UnsupportedQuestionSnapshotSchemaException();
-    if (document.path("schemaVersion").intValue() == 2
-        && !document.path("conceptMappings").isArray())
-      throw new UnsupportedQuestionSnapshotSchemaException();
+    if (document.path("schemaVersion").intValue() == 2)
+      validateMappings(document.path("conceptMappings"));
     return document;
+  }
+
+  private void validateMappings(JsonNode mappings) {
+    if (!mappings.isArray() || mappings.size() > Question.MAX_CONCEPT_MAPPINGS)
+      throw new UnsupportedQuestionSnapshotSchemaException();
+    Set<UUID> ids = new HashSet<>();
+    int primaryCount = 0;
+    for (JsonNode mapping : mappings) {
+      if (!mapping.path("conceptId").isTextual() || !mapping.path("primary").isBoolean())
+        throw new UnsupportedQuestionSnapshotSchemaException();
+      UUID id;
+      try {
+        id = UUID.fromString(mapping.path("conceptId").asString());
+      } catch (IllegalArgumentException exception) {
+        throw new UnsupportedQuestionSnapshotSchemaException();
+      }
+      if (!ids.add(id) || (mapping.path("primary").asBoolean() && ++primaryCount > 1))
+        throw new UnsupportedQuestionSnapshotSchemaException();
+    }
   }
 }

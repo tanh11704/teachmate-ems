@@ -20,11 +20,6 @@ import org.mapstruct.ReportingPolicy;
     unmappedTargetPolicy = ReportingPolicy.ERROR,
     unmappedSourcePolicy = ReportingPolicy.ERROR)
 public interface QuestionSnapshotMapper {
-  // Keep the V1 writer until the history recorder switches to V2 in TM-45 slice 3B.2.
-  @Mapping(target = "schemaVersion", constant = "1")
-  @BeanMapping(ignoreUnmappedSourceProperties = "conceptMappings")
-  QuestionSnapshotDocument toDocument(Question question);
-
   @BeanMapping(ignoreUnmappedSourceProperties = "schemaVersion")
   @Mapping(target = "conceptMappings", expression = "java(java.util.List.of())")
   Question toDomain(QuestionSnapshotDocument document);
