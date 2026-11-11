@@ -36,6 +36,7 @@ const answerKeys = [
   "shortAnswerMaxLength",
   "gradingGuide",
 ] as const;
+// Mapping is excluded until form integration in 4B replaces it with one atomic group.
 export type QuestionEditKey =
   | Exclude<
       keyof SaveQuestionInput,

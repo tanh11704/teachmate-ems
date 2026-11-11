@@ -28,77 +28,78 @@ export function useConceptOptions(
 ) {
   const api = useMemo(() => curriculumApi(baseUrl, session, tenantId), [session, tenantId]);
   const [attempt, setAttempt] = useState(0);
-  const query = useMemo(
-    () => ({ api, source, subjectId, attempt }),
-    [api, source, subjectId, attempt],
-  );
+  const scope = useMemo(() => ({ api, source, attempt }), [api, source, attempt]);
+  const [list, setList] = useState<{
+    scope: typeof scope;
+    subjects: OptionsData["subjects"];
+    error?: unknown;
+  }>();
+  const currentList = list?.scope === scope ? list : undefined;
+  const subjects = currentList?.subjects ?? emptyData.subjects;
+  const selectedSubjectId =
+    (subjects.find((item) => item.id === subjectId) ?? subjects[0])?.id ?? null;
+  const query = useMemo(() => ({ scope, selectedSubjectId }), [scope, selectedSubjectId]);
   const [result, setResult] = useState<{
     query: typeof query;
-    data: OptionsData;
-    loading: boolean;
+    options: ConceptOption[];
     error?: { message: string; canRetry: boolean };
   }>();
 
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    let data = emptyData;
+    const read =
+      scope.source === "WORKSPACE"
+        ? scope.api
+            .listSubjects({ status: "ACTIVE" })
+            .then((items) => items.filter((item) => item.status === "ACTIVE"))
+        : scope.api.listPlatformSubjects(controller.signal);
+    void read
+      .then((items) => {
+        if (active) setList({ scope, subjects: items.map(({ id, name }) => ({ id, name })) });
+      })
+      .catch((error: unknown) => {
+        if (active) setList({ scope, subjects: [], error });
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [scope]);
+
+  useEffect(() => {
+    const selectedId = query.selectedSubjectId;
+    if (!selectedId) return;
+    let active = true;
+    const controller = new AbortController();
     async function load() {
       try {
-        const subjects =
-          query.source === "WORKSPACE"
-            ? (await query.api.listSubjects({ status: "ACTIVE" })).filter(
-                (item) => item.status === "ACTIVE",
-              )
-            : await query.api.listPlatformSubjects(controller.signal);
-        if (!active) return;
-        const selected = subjects.find((item) => item.id === query.subjectId) ?? subjects[0];
-        data = {
-          subjects: subjects.map(({ id, name }) => ({ id, name })),
-          selectedSubjectId: selected?.id ?? null,
-          options: [],
-        };
-        setResult({ query, data, loading: Boolean(selected) });
-        if (!selected) return;
         const tree =
-          query.source === "WORKSPACE"
-            ? await query.api.getTree(selected.id)
-            : await query.api.getPlatformTree(selected.id, controller.signal);
+          query.scope.source === "WORKSPACE"
+            ? await query.scope.api.getTree(selectedId)
+            : await query.scope.api.getPlatformTree(selectedId, controller.signal);
         if (!active) return;
-        data = {
-          ...data,
-          options: tree.chapters.flatMap((chapter) =>
-            chapter.lessons.flatMap((lesson) =>
-              lesson.concepts
-                .filter((concept) => !("status" in concept) || concept.status === "ACTIVE")
-                .map((concept) => ({
-                  conceptId: concept.id,
-                  name: concept.name,
-                  subjectName: tree.subject.name,
-                  chapterName: chapter.name,
-                  lessonName: lesson.name,
-                  source: query.source,
-                })),
-            ),
+        const options = tree.chapters.flatMap((chapter) =>
+          chapter.lessons.flatMap((lesson) =>
+            lesson.concepts
+              .filter((concept) => !("status" in concept) || concept.status === "ACTIVE")
+              .map((concept) => ({
+                conceptId: concept.id,
+                name: concept.name,
+                subjectName: tree.subject.name,
+                chapterName: chapter.name,
+                lessonName: lesson.name,
+                source: query.scope.source,
+              })),
           ),
-        };
-        setResult({ query, data, loading: false });
+        );
+        setResult({ query, options });
       } catch (reason: unknown) {
         if (!active) return;
-        const status = reason instanceof ApiError ? reason.status : 0;
-        const message =
-          status === 401
-            ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
-            : status === 403
-              ? "Bạn chưa có quyền xem chương trình trong không gian làm việc này."
-              : status === 404
-                ? "Môn này vừa được cập nhật. Bấm “Thử lại” để tải bản mới nhất."
-                : "Không tải được chương trình. Vui lòng thử lại.";
         setResult({
           query,
-          data,
-          loading: false,
-          error: { message, canRetry: status !== 401 && status !== 403 },
+          options: [],
+          error: problemOf(reason),
         });
       }
     }
@@ -111,14 +112,30 @@ export function useConceptOptions(
 
   // Bind data to the full request identity, including session, before effects run.
   const current = result?.query === query ? result : undefined;
-  const loading = current?.loading ?? true;
-  const error = current?.error ?? null;
-  const data = current?.data ?? emptyData;
+  const loading = !currentList || (selectedSubjectId !== null && !current);
+  const error =
+    currentList && "error" in currentList ? problemOf(currentList.error) : (current?.error ?? null);
+  const options = current?.options ?? emptyData.options;
   return {
-    ...data,
+    subjects,
+    selectedSubjectId,
+    options,
     loading,
     error,
-    empty: !loading && !error && data.options.length === 0,
+    empty: !loading && !error && options.length === 0,
     retry: () => setAttempt((value) => value + 1),
   };
+}
+
+function problemOf(reason: unknown) {
+  const status = reason instanceof ApiError ? reason.status : 0;
+  const message =
+    status === 401
+      ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+      : status === 403
+        ? "Bạn chưa có quyền xem chương trình trong không gian làm việc này."
+        : status === 404
+          ? "Môn này vừa được cập nhật. Bấm “Thử lại” để tải bản mới nhất."
+          : "Không tải được chương trình. Vui lòng thử lại.";
+  return { message, canRetry: status !== 401 && status !== 403 };
 }

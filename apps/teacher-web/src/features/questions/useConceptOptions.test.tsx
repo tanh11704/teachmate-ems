@@ -113,7 +113,7 @@ it.each([401, 403, 404, 500])("handles %i on both list and tree, and retries", a
   await waitFor(() => expect(result.current.options).toHaveLength(1));
   expect(result.current.error).toBeNull();
 });
-it.each(["source", "subject", "workspace", "account"])(
+it.each(["source", "workspace", "account"])(
   "clears data on %s changes and ignores late lists and trees",
   async (change) => {
     const { result, rerender } = mount();
@@ -129,7 +129,6 @@ it.each(["source", "subject", "workspace", "account"])(
     await waitFor(() => expect(api.getTree).toHaveBeenCalledTimes(2));
     const next: Props = { ...initial };
     if (change === "source") next.source = "PLATFORM";
-    if (change === "subject") next.subjectId = "other";
     if (change === "workspace") next.tenant = "w2";
     if (change === "account") next.session = { ...session, user: { ...session.user, id: "other" } };
     api.listSubjects.mockResolvedValue([{ ...subject, id: "other" }]);
@@ -152,5 +151,38 @@ it.each(["source", "subject", "workspace", "account"])(
     await act(async () => resolveList([]));
     expect(result.current.subjects).toHaveLength(1);
     expect(result.current.options).toHaveLength(1);
+  },
+);
+
+it.each<ConceptSource>(["WORKSPACE", "PLATFORM"])(
+  "keeps %s subjects while changing only the tree",
+  async (source) => {
+    const subjects = [subject, { ...subject, id: "other", name: "Sinh học" }];
+    api.listSubjects.mockResolvedValue(subjects);
+    api.listPlatformSubjects.mockResolvedValue(subjects);
+    const readTree = source === "WORKSPACE" ? api.getTree : api.getPlatformTree;
+    const { result, rerender } = mount();
+    rerender({ ...initial, source });
+    await waitFor(() => expect(result.current.options).toHaveLength(1));
+    const previousSubjects = result.current.subjects;
+    const calls = api.listSubjects.mock.calls.length + api.listPlatformSubjects.mock.calls.length;
+    let resolveLate!: (value: typeof tree) => void;
+    readTree.mockReturnValueOnce(
+      new Promise<typeof tree>((resolve) => {
+        resolveLate = resolve;
+      }),
+    );
+    rerender({ ...initial, source, subjectId: "other" });
+    expect(result.current.subjects).toBe(previousSubjects);
+    expect(result.current.options).toEqual([]);
+    expect(result.current.loading).toBe(true);
+    rerender({ ...initial, source, subjectId: "math" });
+    await waitFor(() => expect(result.current.options).toHaveLength(1));
+    await act(async () => resolveLate({ ...tree, chapters: [] }));
+    expect(result.current.options).toHaveLength(1);
+    expect(api.listSubjects.mock.calls.length + api.listPlatformSubjects.mock.calls.length).toBe(
+      calls,
+    );
+    expect(readTree.mock.calls.map(([id]) => id)).toEqual(["math", "other", "math"]);
   },
 );
