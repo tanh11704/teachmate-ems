@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 2,
+  "id": "10000000-0000-4000-8000-000000000001",
+  "workspaceId": "10000000-0000-4000-8000-000000000002",
+  "authorId": "10000000-0000-4000-8000-000000000003",
+  "content": "Which value is correct?",
+  "type": "MULTIPLE_CHOICE",
+  "answerItems": [
+    { "itemKey": "A", "content": "1", "correct": true },
+    { "itemKey": "B", "content": "2", "correct": false },
+    { "itemKey": "C", "content": "3", "correct": false },
+    { "itemKey": "D", "content": "4", "correct": false }
+  ],
+  "shortAnswer": null,
+  "shortAnswerMaxLength": null,
+  "gradingGuide": null,
+  "subject": "Math",
+  "expectedTimeSeconds": 60,
+  "cognitiveLevel": "VAN_DUNG",
+  "lifecycle": "READY",
+  "visibility": "PRIVATE",
+  "source": "Legacy source",
+  "sourceDocument": "Legacy document",
+  "sourceVersion": "source-v3",
+  "sourceExam": null,
+  "importBatch": null,
+  "sourcePage": 2,
+  "version": 7,
+  "concepts": ["Legacy tag"],
+  "conceptMappings": [
+    {
+      "conceptId": "20000000-0000-4000-8000-000000000001",
+      "primary": true,
+      "name": "Derivative",
+      "subjectName": "Math",
+      "chapterName": "Functions",
+      "lessonName": "Differentiation",
+      "source": "WORKSPACE"
+    },
+    {
+      "conceptId": "20000000-0000-4000-8000-000000000002",
+      "primary": false,
+      "name": "Limit",
+      "subjectName": "Math",
+      "chapterName": "Functions",
+      "lessonName": "Limits",
+      "source": "PLATFORM"
+    },
+    {
+      "conceptId": "20000000-0000-4000-8000-000000000003",
+      "primary": false,
+      "name": null,
+      "subjectName": null,
+      "chapterName": null,
+      "lessonName": null,
+      "source": null
+    }
+  ],
+  "createdAt": "2026-10-01T00:00:00Z",
+  "updatedAt": "2026-10-02T00:00:00Z"
+}

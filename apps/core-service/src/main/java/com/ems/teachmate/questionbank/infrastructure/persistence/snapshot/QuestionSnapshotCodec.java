@@ -1,7 +1,12 @@
 package com.ems.teachmate.questionbank.infrastructure.persistence.snapshot;
 
+import com.ems.teachmate.questionbank.application.query.QuestionConceptLabel;
+import com.ems.teachmate.questionbank.application.query.QuestionRevisionConcept;
 import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionSnapshotSchemaException;
 import com.ems.teachmate.questionbank.domain.model.Question;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -21,14 +26,39 @@ public class QuestionSnapshotCodec {
   }
 
   public Question decode(String stored) {
+    ObjectNode document = document(stored);
+    return document.path("schemaVersion").intValue() == 1
+        ? mapper.toDomain(json.treeToValue(document, QuestionSnapshotDocument.class))
+        : mapper.toDomain(json.treeToValue(document, QuestionSnapshotDocumentV2.class));
+  }
+
+  public String encode(Question question, Map<UUID, QuestionConceptLabel> labels) {
+    return json.writeValueAsString(mapper.toDocumentV2(question, labels));
+  }
+
+  public List<QuestionRevisionConcept> decodeConceptMappings(String stored) {
+    ObjectNode document = document(stored);
+    return document.path("schemaVersion").intValue() == 1
+        ? List.of()
+        : List.copyOf(
+            mapper.toRevisionConcepts(
+                json.treeToValue(document, QuestionSnapshotDocumentV2.class).conceptMappings()));
+  }
+
+  private ObjectNode document(String stored) {
     JsonNode tree = json.readTree(stored);
     // Legacy V0 is the exact pre-schemaVersion/backfill wire format, not the current domain class.
     if (!(tree instanceof ObjectNode document))
       throw new UnsupportedQuestionSnapshotSchemaException();
     JsonNode version = document.get("schemaVersion");
     if (version == null) document.put("schemaVersion", 1);
-    else if (!version.isIntegralNumber() || !version.canConvertToInt() || version.intValue() != 1)
+    else if (!version.isIntegralNumber()
+        || !version.canConvertToInt()
+        || (version.intValue() != 1 && version.intValue() != 2))
       throw new UnsupportedQuestionSnapshotSchemaException();
-    return mapper.toDomain(json.treeToValue(document, QuestionSnapshotDocument.class));
+    if (document.path("schemaVersion").intValue() == 2
+        && !document.path("conceptMappings").isArray())
+      throw new UnsupportedQuestionSnapshotSchemaException();
+    return document;
   }
 }
