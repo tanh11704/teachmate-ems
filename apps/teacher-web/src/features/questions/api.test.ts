@@ -75,6 +75,35 @@ const question: Question = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("question metadata API", () => {
+  it.each([undefined, [], ["concept-1"]])(
+    "sends mappings only when supplied: %j",
+    async (conceptIds) => {
+      const fetchMock = successfulFetch(question);
+      const primaryConceptId = conceptIds?.[0] ?? null;
+      const mapped = { ...input, conceptIds, primaryConceptId };
+      await createQuestion("http://localhost:8080", session, "workspace-1", mapped);
+      await updateQuestion("http://localhost:8080", session, "workspace-1", "question-1", mapped);
+      const body = JSON.stringify(
+        conceptIds === undefined
+          ? input
+          : {
+              ...input,
+              conceptIds,
+              primaryConceptId,
+              concepts: [],
+            },
+      );
+      for (const call of [1, 2]) {
+        expect(fetchMock).toHaveBeenNthCalledWith(
+          call,
+          expect.any(String),
+          expect.objectContaining({ body }),
+        );
+      }
+      expect(mapped.concepts).toEqual(input.concepts);
+    },
+  );
+
   it("transitions separately with expected version and an idempotency key", async () => {
     const fetchMock = successfulFetch(question);
     const input = { targetLifecycle: "READY" as const, expectedVersion: 1 };

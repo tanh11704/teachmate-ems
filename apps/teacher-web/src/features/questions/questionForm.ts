@@ -37,7 +37,10 @@ const answerKeys = [
   "gradingGuide",
 ] as const;
 export type QuestionEditKey =
-  | Exclude<keyof SaveQuestionInput, (typeof answerKeys)[number] | "expectedVersion">
+  | Exclude<
+      keyof SaveQuestionInput,
+      (typeof answerKeys)[number] | "expectedVersion" | "conceptIds" | "primaryConceptId"
+    >
   | "answerConfiguration";
 
 export function questionEditKeys(input: SaveQuestionInput): QuestionEditKey[] {
@@ -45,7 +48,10 @@ export function questionEditKeys(input: SaveQuestionInput): QuestionEditKey[] {
     "answerConfiguration",
     ...(Object.keys(input) as (keyof SaveQuestionInput)[]).filter(
       (key): key is Exclude<QuestionEditKey, "answerConfiguration"> =>
-        key !== "expectedVersion" && !answerKeys.some((answerKey) => answerKey === key),
+        key !== "expectedVersion" &&
+        key !== "conceptIds" &&
+        key !== "primaryConceptId" &&
+        !answerKeys.some((answerKey) => answerKey === key),
     ),
   ];
 }
