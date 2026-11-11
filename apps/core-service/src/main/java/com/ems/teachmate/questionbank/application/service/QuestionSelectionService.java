@@ -63,6 +63,7 @@ public class QuestionSelectionService implements QuestionSelectionUseCase {
       return SelectableQuestion.unavailable(ref, latest, Eligibility.VERSION_OUTDATED);
     if (requireCurrent && !current.distributable())
       return SelectableQuestion.unavailable(ref, latest, Eligibility.NOT_READY);
-    return SelectableQuestion.eligible(revision, latest);
+    return SelectableQuestion.eligible(
+        revision, latest, revisions.concepts(tenant.tenantId(), ref.questionId(), ref.version()));
   }
 }

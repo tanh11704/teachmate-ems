@@ -136,6 +136,84 @@ class AssessmentItemsApiTests {
   }
 
   @Test
+  void previewKeepsCapturedConceptNameAfterCurriculumRename() throws Exception {
+    Session teacher = register("TEACHING");
+    UUID workspace = UUID.fromString(teacher.tenant());
+    UUID author =
+        jdbc.queryForObject(
+            "SELECT account_id FROM identity.memberships WHERE workspace_id = ? LIMIT 1",
+            UUID.class,
+            workspace);
+    UUID subject = UUID.randomUUID();
+    UUID chapter = UUID.randomUUID();
+    UUID lesson = UUID.randomUUID();
+    UUID concept = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO curriculum.subjects(id, workspace_id, name, grade_level, status, created_by) VALUES (?, ?, 'Math', '12', 'ACTIVE', ?)",
+        subject,
+        workspace,
+        author);
+    jdbc.update(
+        """
+        INSERT INTO curriculum.topics(id, workspace_id, subject_id, parent_id, kind, name, sort_order, created_by)
+        VALUES (?, ?, ?, NULL, 'CHAPTER', 'Chapter', 0, ?), (?, ?, ?, ?, 'LESSON', 'Lesson', 0, ?)
+        """,
+        chapter,
+        workspace,
+        subject,
+        author,
+        lesson,
+        workspace,
+        subject,
+        chapter,
+        author);
+    jdbc.update(
+        "INSERT INTO curriculum.concepts(id, workspace_id, subject_id, topic_id, name, sort_order, status, created_by) VALUES (?, ?, ?, ?, 'Captured addition', 0, 'ACTIVE', ?)",
+        concept,
+        workspace,
+        subject,
+        lesson,
+        author);
+    HttpResponse<String> created =
+        request(
+            "POST",
+            "/api/v1/questions",
+            """
+        {"content":"Calculate 1+1","type":"SHORT_ANSWER","answerItems":[],"shortAnswer":"2",\
+        "shortAnswerMaxLength":4,"subject":"Math","expectedTimeSeconds":60,\
+        "cognitiveLevel":"NHAN_BIET","visibility":"PRIVATE","conceptIds":["%s"],"primaryConceptId":"%s"}
+        """
+                .formatted(concept, concept),
+            teacher);
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    assertThat(data(created).path("concepts")).isEmpty();
+    String id = data(created).path("id").asString();
+    HttpResponse<String> ready =
+        request(
+            "POST",
+            "/api/v1/questions/" + id + "/lifecycle-transitions",
+            "{\"targetLifecycle\":\"READY\",\"expectedVersion\":1}",
+            teacher);
+    assertThat(ready.statusCode()).as(ready.body()).isEqualTo(200);
+    questionVersions.put(id, 2);
+    String path = assessment(teacher);
+    HttpResponse<String> saved = request("PUT", path, body(0, item(id, "1")), teacher);
+    assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+    assertThat(
+            jdbc.update(
+                "UPDATE curriculum.concepts SET name = 'Renamed addition' WHERE id = ?", concept))
+        .isEqualTo(1);
+    HttpResponse<String> preview = request("GET", path, null, teacher);
+    assertThat(preview.statusCode()).as(preview.body()).isEqualTo(200);
+    JsonNode selected = data(preview).path("items").get(0);
+    assertThat(selected.path("questionId").asString()).isEqualTo(id);
+    assertThat(selected.path("questionVersion").asInt()).isEqualTo(2);
+    assertThat(selected.path("question").path("concepts").valueStream().map(JsonNode::asString))
+        .containsExactly("Captured addition");
+    assertThat(preview.body()).doesNotContain("Renamed addition");
+  }
+
+  @Test
   void rejectsInvalidQuestionsDuplicateAndTenantCrossing() throws Exception {
     Session teacher = register("TEACHING"), other = register("TEACHING");
     String path = assessment(teacher),
