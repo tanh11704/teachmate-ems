@@ -111,6 +111,15 @@ class JpaQuestionStore implements QuestionStore {
                     criteria.concept().toLowerCase(Locale.ROOT));
               });
     }
+    if (criteria.conceptId() != null) {
+      specification =
+          specification.and(
+              (root, query, builder) -> {
+                query.distinct(true);
+                return builder.equal(
+                    root.join("conceptMappings").get("conceptId"), criteria.conceptId());
+              });
+    }
     if (criteria.cognitiveLevel() != null) {
       specification =
           specification.and(

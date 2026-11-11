@@ -120,7 +120,19 @@ class QuestionOwnershipTests {
   void searchCarriesAccountAndWorkspaceBoundariesBeforePagination() {
     when(questions.search(any())).thenReturn(new QuestionPage(List.of(), 0, 20, 0, 0, false));
     service.search(
-        peer, null, null, null, null, null, null, null, null, QuestionVisibility.PRIVATE, 0, 20);
+        peer,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        QuestionVisibility.PRIVATE,
+        0,
+        20);
     ArgumentCaptor<QuestionSearchCriteria> criteria =
         ArgumentCaptor.forClass(QuestionSearchCriteria.class);
     verify(questions).search(criteria.capture());

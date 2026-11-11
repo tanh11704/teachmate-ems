@@ -1879,7 +1879,14 @@ paths:
           schema: { type: string, minLength: 1, maxLength: 120 }
         - name: concept
           in: query
+          deprecated: true
+          description: Filters legacy free-form tags (lọc trên tag cũ).
           schema: { type: string, minLength: 1, maxLength: 120 }
+        - name: conceptId
+          in: query
+          description: Filters primary or secondary concept mappings, including archived concepts.
+            Combined with other filters using AND; unknown or foreign ids return an empty page.
+          schema: { type: string, format: uuid }
         - name: difficulty
           in: query
           schema: { $ref: "#/components/schemas/EmpiricalQuestionDifficulty" }
@@ -4454,8 +4461,7 @@ components:
     QuestionConceptMapping:
       type: object
       additionalProperties: false
-      required:
-        [conceptId, primary, name, subjectName, chapterName, lessonName, source, selectable]
+      required: [conceptId, primary, name, subjectName, chapterName, lessonName, source, selectable]
       description: Labels come from the workspace curriculum or, for PLATFORM, from the latest
         release containing the concept. They are null when the concept is no longer visible.
       properties:

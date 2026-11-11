@@ -1582,6 +1582,195 @@ class QuestionMetadataTests {
         .containsExactly("/conceptIds/0");
   }
 
+  @Test
+  void conceptSearchMatchesPrimaryAndSecondaryMappingsWithoutDuplicates() throws Exception {
+    Session teacher = registerTeacher("concept-search-" + UUID.randomUUID() + "@example.test");
+    UUID first = concept(teacher, "First", "ACTIVE");
+    UUID second = concept(teacher, "Second", "ACTIVE");
+    HttpResponse<String> created =
+        send(
+            "POST",
+            "/api/v1/questions",
+            conceptPayload(null, "[]", List.of(first, second), first),
+            teacher);
+    assertThat(created.statusCode()).isEqualTo(201);
+    String id = json.readTree(created.body()).path("data").path("id").asString();
+    HttpResponse<String> other =
+        send(
+            "POST",
+            "/api/v1/questions",
+            conceptPayload(null, "[]", List.of(second), second).replace("NHAN_BIET", "VAN_DUNG"),
+            teacher);
+    assertThat(other.statusCode()).isEqualTo(201);
+    String otherId = json.readTree(other.body()).path("data").path("id").asString();
+
+    JsonNode primary =
+        saved(send("GET", "/api/v1/questions?conceptId=" + first + "&size=1", null, teacher));
+    assertThat(primary.path("items").size()).isEqualTo(1);
+    assertThat(primary.path("items").get(0).path("id").asString()).isEqualTo(id);
+    assertThat(primary.path("totalItems").asLong()).isEqualTo(1);
+    assertThat(primary.path("totalPages").asInt()).isEqualTo(1);
+    JsonNode secondary = saved(send("GET", "/api/v1/questions?conceptId=" + second, null, teacher));
+    assertThat(secondary.path("items").valueStream().map(item -> item.path("id").asString()))
+        .containsExactlyInAnyOrder(id, otherId);
+    assertThat(secondary.path("totalItems").asLong()).isEqualTo(2);
+    JsonNode paged =
+        saved(send("GET", "/api/v1/questions?conceptId=" + second + "&size=1", null, teacher));
+    JsonNode next =
+        saved(
+            send("GET", "/api/v1/questions?conceptId=" + second + "&size=1&page=1", null, teacher));
+    assertThat(paged.path("totalItems").asLong()).isEqualTo(2);
+    assertThat(paged.path("totalPages").asInt()).isEqualTo(2);
+    assertThat(paged.path("hasNext").asBoolean()).isTrue();
+    assertThat(next.path("items").size()).isEqualTo(1);
+    assertThat(next.path("totalItems").asLong()).isEqualTo(2);
+    assertThat(next.path("items").get(0).path("id"))
+        .isNotEqualTo(paged.path("items").get(0).path("id"));
+    JsonNode combined =
+        saved(
+            send(
+                "GET",
+                "/api/v1/questions?conceptId=" + second + "&cognitiveLevel=NHAN_BIET",
+                null,
+                teacher));
+    assertThat(combined.path("items").size()).isEqualTo(1);
+    assertThat(combined.path("items").get(0).path("id").asString()).isEqualTo(id);
+
+    saved(
+        send(
+            "PATCH",
+            "/api/v1/questions/" + id,
+            conceptPayload(1, "[\"Legacy\"]", null, null),
+            teacher));
+    JsonNode tagged =
+        saved(
+            send(
+                "GET", "/api/v1/questions?conceptId=" + second + "&concept=Legacy", null, teacher));
+    assertThat(tagged.path("items").size()).isEqualTo(1);
+    assertThat(tagged.path("items").get(0).path("id").asString()).isEqualTo(id);
+    assertThat(
+            saved(
+                    send(
+                        "GET",
+                        "/api/v1/questions?conceptId=" + second + "&concept=Missing",
+                        null,
+                        teacher))
+                .path("totalItems")
+                .asLong())
+        .isZero();
+  }
+
+  @Test
+  void conceptSearchIsTenantScopedAndPreservesArchivedMappings() throws Exception {
+    Session teacher = registerTeacher("concept-scope-" + UUID.randomUUID() + "@example.test");
+    Session other = registerTeacher("concept-foreign-" + UUID.randomUUID() + "@example.test");
+    UUID conceptId = concept(teacher, "Scoped", "ACTIVE");
+    HttpResponse<String> created =
+        send(
+            "POST",
+            "/api/v1/questions",
+            conceptPayload(null, "[]", List.of(conceptId), null),
+            teacher);
+    assertThat(created.statusCode()).isEqualTo(201);
+    JsonNode question = json.readTree(created.body()).path("data");
+    String path = "/api/v1/questions?conceptId=" + conceptId;
+    for (String filter : List.of(path, "/api/v1/questions?conceptId=" + UUID.randomUUID())) {
+      HttpResponse<String> response = send("GET", filter, null, other);
+      JsonNode empty = saved(response);
+      assertThat(empty.path("items").size()).isZero();
+      assertThat(empty.path("totalItems").asLong()).isZero();
+      assertThat(empty.path("totalPages").asInt()).isZero();
+      assertThat(response.body())
+          .doesNotContain(question.path("id").asString(), question.path("content").asString());
+    }
+    assertThat(
+            saved(send("GET", "/api/v1/questions?conceptId=" + UUID.randomUUID(), null, teacher))
+                .path("items")
+                .size())
+        .isZero();
+    jdbc.update("UPDATE curriculum.concepts SET status = 'ARCHIVED' WHERE id = ?", conceptId);
+    JsonNode archived = saved(send("GET", path, null, teacher));
+    assertThat(archived.path("items").size()).isEqualTo(1);
+    assertThat(archived.path("items").get(0).path("id")).isEqualTo(question.path("id"));
+    assertThat(
+            archived
+                .path("items")
+                .get(0)
+                .path("conceptMappings")
+                .get(0)
+                .path("selectable")
+                .asBoolean())
+        .isFalse();
+  }
+
+  @Test
+  void conceptSearchKeepsVisibilityAndCurrentReadPermission() throws Exception {
+    Session author = registerTeacher("concept-owner-" + UUID.randomUUID() + "@example.test");
+    String peerEmail = "concept-peer-" + UUID.randomUUID() + "@example.test";
+    registerTeacher(peerEmail);
+    UUID peerId = accounts.findByEmail(peerEmail).orElseThrow().getId();
+    MembershipEntity membership = new MembershipEntity();
+    membership.setId(UUID.randomUUID());
+    membership.setAccountId(peerId);
+    membership.setWorkspaceId(UUID.fromString(author.tenantId()));
+    membership.setRole("TEACHER");
+    membership.setStatus(MembershipStatus.ACTIVE);
+    membership.setCreatedAt(Instant.now());
+    memberships.saveAndFlush(membership);
+    Session peer = loginTeacher(peerEmail, author.tenantId());
+    UUID conceptId = concept(author, "Visibility", "ACTIVE");
+    HttpResponse<String> created =
+        send(
+            "POST",
+            "/api/v1/questions",
+            conceptPayload(null, "[]", List.of(conceptId), null),
+            author);
+    assertThat(created.statusCode()).isEqualTo(201);
+    String id = json.readTree(created.body()).path("data").path("id").asString();
+    String path = "/api/v1/questions?conceptId=" + conceptId;
+    HttpResponse<String> hidden = send("GET", path, null, peer);
+    assertThat(saved(hidden).path("items").size()).isZero();
+    assertThat(hidden.body()).doesNotContain(id);
+    saved(
+        send(
+            "PATCH",
+            "/api/v1/questions/" + id,
+            conceptPayload(1, "[]", null, null).replace("PRIVATE", "ORGANIZATION"),
+            author));
+    assertThat(saved(send("GET", path, null, peer)).path("totalItems").asLong()).isEqualTo(1);
+    jdbc.update(
+        "UPDATE questionbank.questions SET visibility = 'LICENSED' WHERE id = ?",
+        UUID.fromString(id));
+    assertThat(saved(send("GET", path, null, author)).path("items").size()).isZero();
+    assertThat(saved(send("GET", path, null, peer)).path("items").size()).isZero();
+    jdbc.update(
+        "UPDATE questionbank.questions SET visibility = 'ORGANIZATION' WHERE id = ?",
+        UUID.fromString(id));
+    jdbc.update(
+        "INSERT INTO identity.account_permission_overrides(account_id, workspace_id, permission_code, effect) VALUES (?, ?, 'CONTENT_READ', 'DENY')",
+        peerId,
+        UUID.fromString(author.tenantId()));
+    HttpResponse<String> denied = send("GET", path, null, peer);
+    assertThat(denied.statusCode()).isEqualTo(403);
+    assertThat(denied.body()).doesNotContain(id);
+  }
+
+  @Test
+  void malformedConceptFilterUsesTheExistingSearchTypeError() throws Exception {
+    Session teacher = registerTeacher("concept-type-" + UUID.randomUUID() + "@example.test");
+    for (String parameter : List.of("conceptId", "lifecycle", "difficulty")) {
+      HttpResponse<String> response =
+          send("GET", "/api/v1/questions?" + parameter + "=invalid", null, teacher);
+      assertThat(response.statusCode()).isEqualTo(400);
+      assertThat(response.headers().firstValue("Content-Type").orElse(""))
+          .contains("application/problem+json");
+      JsonNode problem = json.readTree(response.body());
+      assertThat(problem.path("code").asString()).isEqualTo("INVALID_REQUEST");
+      assertThat(problem.path("correlationId").asString()).isNotBlank();
+      assertThat(response.body()).doesNotContain("java.lang", "Exception", "stackTrace");
+    }
+  }
+
   private JsonNode saved(HttpResponse<String> response) {
     assertThat(response.statusCode()).isEqualTo(200);
     return json.readTree(response.body()).path("data");
