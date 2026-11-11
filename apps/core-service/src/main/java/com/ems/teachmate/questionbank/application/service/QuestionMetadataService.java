@@ -5,6 +5,7 @@ import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.command.TransitionQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
+import com.ems.teachmate.questionbank.application.port.out.ConceptCatalog;
 import com.ems.teachmate.questionbank.application.port.out.QuestionAuditStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionPage;
 import com.ems.teachmate.questionbank.application.port.out.QuestionRevisionStore;
@@ -12,6 +13,7 @@ import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteri
 import com.ems.teachmate.questionbank.application.port.out.QuestionStatisticsStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
 import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
+import com.ems.teachmate.questionbank.application.query.QuestionConceptLabel;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionTransitionException;
@@ -27,6 +29,7 @@ import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibi
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
 import com.ems.teachmate.questionbank.domain.model.EmpiricalDifficulty;
 import com.ems.teachmate.questionbank.domain.model.Question;
+import com.ems.teachmate.questionbank.domain.model.QuestionConceptMapping;
 import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
 import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
@@ -38,9 +41,8 @@ import com.ems.teachmate.questionbank.domain.service.QuestionReadinessPolicy;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +57,8 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   private final QuestionAuditStore audit;
   private final QuestionRevisionStore revisions;
   private final QuestionHistoryRecorder history;
+  private final QuestionConceptSelector conceptSelector;
+  private final ConceptCatalog conceptCatalog;
 
   public QuestionMetadataService(
       QuestionStore questions,
@@ -64,7 +68,9 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
       QuestionDifficultyPolicyV1 difficultyPolicy,
       QuestionAuditStore audit,
       QuestionRevisionStore revisions,
-      QuestionHistoryRecorder history) {
+      QuestionHistoryRecorder history,
+      QuestionConceptSelector conceptSelector,
+      ConceptCatalog conceptCatalog) {
     this.questions = questions;
     this.accounts = accounts;
     this.rbac = rbac;
@@ -73,6 +79,8 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     this.audit = audit;
     this.revisions = revisions;
     this.history = history;
+    this.conceptSelector = conceptSelector;
+    this.conceptCatalog = conceptCatalog;
   }
 
   @Override
@@ -101,6 +109,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     requirePermission(command.tenant(), "CONTENT_AUTHOR");
     validateAnswer(command);
     rejectUnauthorizedVisibility(command.tenant(), command.visibility());
+    QuestionConceptSelector.Selection concepts = conceptSelector.select(command, null);
     Instant now = Clock.systemUTC().instant();
     Question question =
         new Question(
@@ -125,13 +134,13 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
             normalizeOptional(command.importBatch()),
             command.sourcePage(),
             1,
-            normalizeConcepts(command.concepts()),
-            List.of(),
+            concepts.legacyTags(),
+            concepts.mappings(),
             now,
             now);
     Question saved = questions.save(question);
     history.created(saved, command.tenant());
-    return view(saved);
+    return view(command.tenant(), saved);
   }
 
   @Override
@@ -159,6 +168,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
             && existing.visibility() != visibility)) {
       throw new QuestionLifecycleConflictException();
     }
+    QuestionConceptSelector.Selection concepts = conceptSelector.select(command, existing);
     Question updated =
         existing.updateMetadata(
             command.content().trim(),
@@ -177,19 +187,20 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
             normalizeOptional(command.sourceExam()),
             normalizeOptional(command.importBatch()),
             command.sourcePage(),
-            normalizeConcepts(command.concepts()),
+            concepts.legacyTags(),
+            concepts.mappings(),
             Clock.systemUTC().instant());
     if (existing.lifecycle() == QuestionLifecycle.READY) requireMetadata(updated);
     Question saved = questions.save(updated);
     history.updated(saved, command.tenant());
-    return view(saved);
+    return view(command.tenant(), saved);
   }
 
   @Override
   @Transactional(readOnly = true)
   public QuestionView get(TenantContext tenant, UUID questionId) {
     requirePermission(tenant, "CONTENT_READ");
-    return view(find(tenant, questionId));
+    return view(tenant, find(tenant, questionId));
   }
 
   @Override
@@ -232,8 +243,9 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
                 visibility,
                 page,
                 size));
+    Map<UUID, QuestionConceptLabel> labels = conceptLabels(tenant, result.items());
     return new QuestionPageView(
-        result.items().stream().map(this::view).toList(),
+        result.items().stream().map(question -> view(question, labels)).toList(),
         result.page(),
         result.size(),
         result.totalItems(),
@@ -248,7 +260,23 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
         .orElseThrow(QuestionNotFoundException::new);
   }
 
-  private QuestionView view(Question question) {
+  private QuestionView view(TenantContext tenant, Question question) {
+    return view(question, conceptLabels(tenant, List.of(question)));
+  }
+
+  /** One lookup for every mapped concept of the given questions, so pages avoid N+1 calls. */
+  private Map<UUID, QuestionConceptLabel> conceptLabels(
+      TenantContext tenant, List<Question> items) {
+    List<UUID> conceptIds =
+        items.stream()
+            .flatMap(question -> question.conceptMappings().stream())
+            .map(QuestionConceptMapping::conceptId)
+            .distinct()
+            .toList();
+    return conceptIds.isEmpty() ? Map.of() : conceptCatalog.labels(tenant, conceptIds);
+  }
+
+  private QuestionView view(Question question, Map<UUID, QuestionConceptLabel> conceptLabels) {
     String authorEmail =
         accounts
             .findById(question.authorId())
@@ -258,7 +286,8 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
         question,
         authorEmail,
         statistics.findByQuestionId(question.id()).orElse(null),
-        difficultyPolicy);
+        difficultyPolicy,
+        conceptLabels);
   }
 
   private void requirePermission(TenantContext tenant, String permission) {
@@ -333,7 +362,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
       requireMetadata(existing);
     Question saved = questions.save(existing.transitionTo(target, Clock.systemUTC().instant()));
     history.transitioned(saved, tenant, existing.lifecycle());
-    return view(saved);
+    return view(command.tenant(), saved);
   }
 
   private static boolean isReadOnly(Question question) {
@@ -351,16 +380,5 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   private static void requireMetadata(Question question) {
     List<String> missing = QuestionReadinessPolicy.missingFields(question);
     if (!missing.isEmpty()) throw new QuestionMetadataIncompleteException(missing);
-  }
-
-  private static List<String> normalizeConcepts(List<String> concepts) {
-    LinkedHashMap<String, String> unique = new LinkedHashMap<String, String>();
-    if (concepts != null) {
-      concepts.stream()
-          .filter(value -> value != null && !value.isBlank())
-          .map(String::trim)
-          .forEach(value -> unique.putIfAbsent(value.toLowerCase(Locale.ROOT), value));
-    }
-    return List.copyOf(unique.values());
   }
 }

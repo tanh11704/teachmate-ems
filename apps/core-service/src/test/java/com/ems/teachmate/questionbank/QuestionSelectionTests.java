@@ -108,6 +108,7 @@ class QuestionSelectionTests {
         null,
         null,
         q.concepts(),
+        q.conceptMappings(),
         Instant.now());
   }
 

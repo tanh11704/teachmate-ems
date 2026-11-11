@@ -54,6 +54,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -95,6 +96,7 @@ class QuestionMetadataTests {
   @Autowired AssessmentAuthorizationFixture assessmentAccess;
   @Autowired JpaQuestionDeletionRepository deletions;
   @Autowired QuestionSnapshotUseCase snapshots;
+  @Autowired JdbcTemplate jdbc;
 
   @TestConfiguration(proxyBeanMethods = false)
   static class AssessmentAuthorizationFixtures {
@@ -1446,5 +1448,224 @@ class QuestionMetadataTests {
       Reference reference, UUID questionId) {
     return snapshots.contentForAttempt(
         reference.tenant(), reference.assessmentId(), reference.attemptId(), questionId);
+  }
+
+  @Test
+  void teacherMapsQuestionToSelectableConceptsAndInvalidSelectionsAreRejected() throws Exception {
+    Session teacher = registerTeacher("concept-map-" + UUID.randomUUID() + "@example.test");
+    Session other = registerTeacher("concept-other-" + UUID.randomUUID() + "@example.test");
+    UUID derivative = concept(teacher, "Đạo hàm", "ACTIVE");
+    UUID function = concept(teacher, "Hàm số", "ACTIVE");
+    UUID archived = concept(teacher, "Kiến thức đã ẩn", "ARCHIVED");
+    UUID foreign = concept(other, "Kiến thức lớp khác", "ACTIVE");
+
+    HttpResponse<String> created =
+        send(
+            "POST",
+            "/api/v1/questions",
+            conceptPayload(null, "[]", List.of(function, derivative), derivative),
+            teacher);
+    assertThat(created.statusCode()).isEqualTo(201);
+    JsonNode question = json.readTree(created.body()).path("data");
+    assertThat(question.path("concepts").size()).isZero();
+    JsonNode mappings = question.path("conceptMappings");
+    assertThat(mappings.size()).isEqualTo(2);
+    assertThat(mappings.get(0).path("conceptId").asString()).isEqualTo(derivative.toString());
+    assertThat(mappings.get(0).path("primary").asBoolean()).isTrue();
+    assertThat(mappings.get(0).path("name").asString()).isEqualTo("Đạo hàm");
+    assertThat(mappings.get(0).path("lessonName").asString()).isEqualTo("Bài");
+    assertThat(mappings.get(0).path("source").asString()).isEqualTo("WORKSPACE");
+    assertThat(mappings.get(0).path("selectable").asBoolean()).isTrue();
+    assertThat(mappings.get(1).path("conceptId").asString()).isEqualTo(function.toString());
+    assertThat(mappings.get(1).path("primary").asBoolean()).isFalse();
+    String id = question.path("id").asString();
+    assertThat(
+            json.readTree(send("GET", "/api/v1/questions/" + id, null, teacher).body())
+                .path("data")
+                .path("conceptMappings"))
+        .isEqualTo(mappings);
+    assertThat(
+            json.readTree(send("GET", "/api/v1/questions", null, teacher).body())
+                .path("data")
+                .path("items")
+                .get(0)
+                .path("conceptMappings"))
+        .isEqualTo(mappings);
+
+    HttpResponse<String> rejected =
+        send(
+            "POST",
+            "/api/v1/questions",
+            conceptPayload(
+                null,
+                "[]",
+                List.of(derivative, archived, foreign, UUID.randomUUID(), derivative),
+                UUID.randomUUID()),
+            teacher);
+    assertThat(rejected.headers().firstValue("Content-Type").orElse(""))
+        .contains("application/problem+json");
+    assertThat(conceptErrors(rejected))
+        .containsExactly(
+            "/conceptIds/1",
+            "/conceptIds/2",
+            "/conceptIds/3",
+            "/conceptIds/4",
+            "/primaryConceptId");
+    assertThat(rejected.body()).doesNotContain("Kiến thức");
+    assertThat(
+            conceptErrors(
+                send(
+                    "POST",
+                    "/api/v1/questions",
+                    conceptPayload(null, "[\"Tag\"]", List.of(derivative), null),
+                    teacher)))
+        .containsExactly("/concepts");
+    assertThat(
+            conceptErrors(
+                send(
+                    "POST",
+                    "/api/v1/questions",
+                    conceptPayload(null, "[]", null, derivative),
+                    teacher)))
+        .containsExactly("/primaryConceptId");
+  }
+
+  @Test
+  void mappingsOutliveArchivedConceptsAndLegacySavesWhileNewSavesRetireLegacyTags()
+      throws Exception {
+    Session teacher = registerTeacher("concept-keep-" + UUID.randomUUID() + "@example.test");
+    UUID first = concept(teacher, "Giới hạn", "ACTIVE");
+    UUID second = concept(teacher, "Tích phân", "ACTIVE");
+    HttpResponse<String> created =
+        send(
+            "POST", "/api/v1/questions", conceptPayload(null, "[\"Tag cũ\"]", null, null), teacher);
+    assertThat(created.statusCode()).isEqualTo(201);
+    JsonNode legacy = json.readTree(created.body()).path("data");
+    assertThat(legacy.path("concepts").get(0).asString()).isEqualTo("Tag cũ");
+    assertThat(legacy.path("conceptMappings").size()).isZero();
+    String path = "/api/v1/questions/" + legacy.path("id").asString();
+
+    JsonNode mapped =
+        saved(send("PATCH", path, conceptPayload(1, "[]", List.of(first), null), teacher));
+    assertThat(mapped.path("concepts").size()).isZero();
+    assertThat(mapped.path("conceptMappings").get(0).path("conceptId").asString())
+        .isEqualTo(first.toString());
+
+    jdbc.update("UPDATE curriculum.concepts SET status = 'ARCHIVED' WHERE id = ?", first);
+    JsonNode legacySave =
+        saved(send("PATCH", path, conceptPayload(2, "[\"Khác\"]", null, null), teacher));
+    assertThat(legacySave.path("concepts").get(0).asString()).isEqualTo("Khác");
+    assertThat(legacySave.path("conceptMappings").size()).isEqualTo(1);
+    assertThat(legacySave.path("conceptMappings").get(0).path("selectable").asBoolean()).isFalse();
+
+    JsonNode extended =
+        saved(
+            send("PATCH", path, conceptPayload(3, "[]", List.of(first, second), second), teacher));
+    assertThat(extended.path("concepts").size()).isZero();
+    assertThat(extended.path("conceptMappings").size()).isEqualTo(2);
+    assertThat(extended.path("conceptMappings").get(0).path("conceptId").asString())
+        .isEqualTo(second.toString());
+    HttpResponse<String> inUse =
+        send("DELETE", "/api/v1/curriculum/concepts/" + second, null, teacher);
+    assertThat(inUse.statusCode()).isEqualTo(409);
+    assertThat(json.readTree(inUse.body()).path("code").asString())
+        .isEqualTo("CURRICULUM_CONCEPT_IN_USE");
+
+    assertThat(
+            saved(send("PATCH", path, conceptPayload(4, "[]", List.of(), null), teacher))
+                .path("conceptMappings")
+                .size())
+        .isZero();
+    assertThat(
+            conceptErrors(
+                send("PATCH", path, conceptPayload(5, "[]", List.of(first), null), teacher)))
+        .containsExactly("/conceptIds/0");
+  }
+
+  private JsonNode saved(HttpResponse<String> response) {
+    assertThat(response.statusCode()).isEqualTo(200);
+    return json.readTree(response.body()).path("data");
+  }
+
+  private List<String> conceptErrors(HttpResponse<String> response) {
+    assertThat(response.statusCode()).isEqualTo(422);
+    JsonNode problem = json.readTree(response.body());
+    assertThat(problem.path("code").asString()).isEqualTo("QUESTION_CONCEPT_INVALID");
+    return problem
+        .path("errors")
+        .valueStream()
+        .map(error -> error.path("field").asString())
+        .toList();
+  }
+
+  private String conceptPayload(
+      Integer expectedVersion, String tags, List<UUID> conceptIds, UUID primaryConceptId) {
+    String version = expectedVersion == null ? "" : ",\"expectedVersion\":" + expectedVersion;
+    String ids =
+        conceptIds == null
+            ? ""
+            : conceptIds.stream()
+                .map(id -> "\"" + id + "\"")
+                .collect(Collectors.joining(",", ",\"conceptIds\":[", "]"));
+    String primary =
+        primaryConceptId == null ? "" : ",\"primaryConceptId\":\"" + primaryConceptId + "\"";
+    return """
+        {"content":"Nội dung","type":"ESSAY","gradingGuide":"Guide","subject":"Toán",\
+        "expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET","visibility":"PRIVATE",\
+        "concepts":%s%s%s%s}
+        """
+        .formatted(tags, version, ids, primary);
+  }
+
+  /** Creates the concept in its own subject, chapter and lesson of the session workspace. */
+  private UUID concept(Session session, String name, String status) {
+    UUID workspace = UUID.fromString(session.tenantId());
+    UUID author =
+        jdbc.queryForObject(
+            "SELECT account_id FROM identity.memberships WHERE workspace_id = ? LIMIT 1",
+            UUID.class,
+            workspace);
+    UUID subject = UUID.randomUUID();
+    UUID chapter = UUID.randomUUID();
+    UUID lesson = UUID.randomUUID();
+    UUID concept = UUID.randomUUID();
+    jdbc.update(
+        """
+        INSERT INTO curriculum.subjects (id, workspace_id, name, grade_level, status, created_by)
+        VALUES (?, ?, ?, '12', 'ACTIVE', ?)
+        """,
+        subject,
+        workspace,
+        "Toán " + subject,
+        author);
+    jdbc.update(
+        """
+        INSERT INTO curriculum.topics
+          (id, workspace_id, subject_id, parent_id, kind, name, sort_order, created_by)
+        VALUES (?, ?, ?, NULL, 'CHAPTER', 'Chương', 0, ?), (?, ?, ?, ?, 'LESSON', 'Bài', 0, ?)
+        """,
+        chapter,
+        workspace,
+        subject,
+        author,
+        lesson,
+        workspace,
+        subject,
+        chapter,
+        author);
+    jdbc.update(
+        """
+        INSERT INTO curriculum.concepts
+          (id, workspace_id, subject_id, topic_id, name, sort_order, status, created_by)
+        VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+        """,
+        concept,
+        workspace,
+        subject,
+        lesson,
+        name,
+        status,
+        author);
+    return concept;
   }
 }

@@ -9,6 +9,7 @@ import com.ems.teachmate.curriculum.domain.exception.CurriculumConflictException
 import com.ems.teachmate.curriculum.domain.exception.CurriculumErrorCode;
 import com.ems.teachmate.curriculum.domain.model.Concept;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
+import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionConceptSelectionException;
 import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionConceptsException;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
 import com.ems.teachmate.questionbank.domain.model.Question;
@@ -159,6 +160,17 @@ class QuestionConceptMappingTests {
     questions.delete(saved);
     concepts.delete(teacher, concept);
     assertThat(concepts.findById(teacher, first)).isEmpty();
+  }
+
+  @Test
+  void conceptThatVanishedBeforeTheSaveIsReportedAsAnInvalidSelection() {
+    assertThatThrownBy(
+            () ->
+                questions.save(
+                    question(List.of(new QuestionConceptMapping(UUID.randomUUID(), false)))))
+        .isInstanceOfSatisfying(
+            InvalidQuestionConceptSelectionException.class,
+            exception -> assertThat(exception.fields()).containsExactly("/conceptIds"));
   }
 
   @Test

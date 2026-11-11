@@ -166,7 +166,9 @@ public class QuestionMetadataController {
       @Size(max = 200) String importBatch,
       @Min(1) Integer sourcePage,
       @Min(1) Integer expectedVersion,
-      @Size(max = 12) List<@NotBlank @Size(max = 120) String> concepts) {
+      @Size(max = 12) List<@NotBlank @Size(max = 120) String> concepts,
+      @Size(max = 12) List<@NotNull UUID> conceptIds,
+      UUID primaryConceptId) {
     @JsonAnySetter
     public void rejectUnknownField(String name, Object value) {
       throw new IllegalArgumentException("Trường dữ liệu không được hỗ trợ.");
@@ -195,7 +197,9 @@ public class QuestionMetadataController {
           importBatch,
           sourcePage,
           expectedVersion,
-          concepts == null ? List.of() : concepts);
+          concepts == null ? List.of() : concepts,
+          conceptIds,
+          primaryConceptId);
     }
   }
 

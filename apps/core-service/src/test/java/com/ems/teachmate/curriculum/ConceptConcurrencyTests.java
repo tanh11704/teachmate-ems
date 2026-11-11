@@ -181,6 +181,37 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
    * Queues each operation behind a transaction holding the subject lock, one at a time so their
    * wait order is fixed, then lets the holder finish with {@code holderWrite}.
    */
+  @Test
+  void archiveWaitsUntilTheTransactionMappingASelectableConceptEnds() throws Exception {
+    when(rbac.hasEffectivePermission(teacher.accountId(), teacher.tenantId(), "CONTENT_READ"))
+        .thenReturn(true);
+    CompletableFuture<List<ConceptReference>> selected = new CompletableFuture<>();
+    CompletableFuture<Void> release = new CompletableFuture<>();
+    try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+      Future<?> mapping =
+          executor.submit(
+              () ->
+                  transactions.executeWithoutResult(
+                      status -> {
+                        selected.complete(references.selectable(teacher, List.of(firstId)));
+                        release.join();
+                      }));
+      Future<Object> archive;
+      try {
+        assertThat(selected.get(10, TimeUnit.SECONDS)).hasSize(1);
+        CompletableFuture<Integer> started = new CompletableFuture<>();
+        archive = executor.submit(() -> writeInTransaction("archive", started));
+        awaitDatabaseLock(started.get(10, TimeUnit.SECONDS));
+      } finally {
+        release.complete(null);
+      }
+      mapping.get(10, TimeUnit.SECONDS);
+      archive.get(10, TimeUnit.SECONDS);
+    }
+    assertThat(concepts.findById(teacher, firstId).orElseThrow().status())
+        .isEqualTo(ConceptStatus.ARCHIVED);
+  }
+
   private List<Object> whileSubjectLocked(Supplier<Object> holderWrite, List<String> operations)
       throws Exception {
     CompletableFuture<Void> locked = new CompletableFuture<>();

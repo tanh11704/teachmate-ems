@@ -111,6 +111,7 @@ public record Question(
       String importBatch,
       Integer sourcePage,
       List<String> concepts,
+      List<QuestionConceptMapping> conceptMappings,
       Instant updatedAt) {
     return new Question(
         id,

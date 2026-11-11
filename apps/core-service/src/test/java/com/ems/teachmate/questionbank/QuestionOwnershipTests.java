@@ -13,6 +13,7 @@ import com.ems.teachmate.questionbank.application.command.TransitionQuestionComm
 import com.ems.teachmate.questionbank.application.port.out.*;
 import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
+import com.ems.teachmate.questionbank.application.service.QuestionConceptSelector;
 import com.ems.teachmate.questionbank.application.service.QuestionHistoryRecorder;
 import com.ems.teachmate.questionbank.application.service.QuestionMetadataService;
 import com.ems.teachmate.questionbank.domain.exception.*;
@@ -53,7 +54,9 @@ class QuestionOwnershipTests {
           new QuestionDifficultyPolicyV1(30, 0.4, 0.7),
           audit,
           revisions,
-          new QuestionHistoryRecorder(revisions, audit, deletions));
+          new QuestionHistoryRecorder(revisions, audit, deletions),
+          new QuestionConceptSelector(mock(ConceptCatalog.class)),
+          mock(ConceptCatalog.class));
 
   @BeforeEach
   void permissions() {
@@ -408,7 +411,9 @@ class QuestionOwnershipTests {
         c.importBatch(),
         c.sourcePage(),
         c.expectedVersion(),
-        List.of("Concept"));
+        List.of("Concept"),
+        null,
+        null);
   }
 
   private Question completeQuestion(QuestionVisibility visibility) {
@@ -520,6 +525,8 @@ class QuestionOwnershipTests {
         " Batch ",
         7,
         expectedVersion,
-        List.of());
+        List.of(),
+        null,
+        null);
   }
 }

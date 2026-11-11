@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.32.0
+  version: 0.33.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1916,6 +1916,12 @@ paths:
     post:
       operationId: createQuestion
       summary: Create a question with reusable metadata
+      description: &questionConceptRules Sending conceptIds maps the question to curriculum
+        concepts. Each must be an ACTIVE concept of an ACTIVE subject in the active workspace or
+        ACTIVE in the latest platform taxonomy release; a concept already mapped to the question
+        stays allowed after it is archived. Unknown, foreign, archived or duplicate ids, a
+        primaryConceptId outside conceptIds, and non-empty legacy concepts sent together with
+        conceptIds return 422 QUESTION_CONCEPT_INVALID with JSON Pointers such as /conceptIds/1.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -1949,6 +1955,7 @@ paths:
     patch:
       operationId: updateQuestion
       summary: Update question metadata in the active workspace
+      description: *questionConceptRules
       requestBody:
         required: true
         content:
@@ -4432,10 +4439,36 @@ components:
           type: array
           maxItems: 12
           uniqueItems: true
+          deprecated: true
+          description: Legacy free-form tags not yet replaced by conceptMappings.
           items: { type: string, minLength: 1, maxLength: 120 }
+        conceptMappings:
+          type: array
+          maxItems: 12
+          readOnly: true
+          description: Mapped curriculum concepts, primary first, then by name.
+          items: { $ref: "#/components/schemas/QuestionConceptMapping" }
         statistics: { $ref: "#/components/schemas/QuestionStatistics" }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    QuestionConceptMapping:
+      type: object
+      additionalProperties: false
+      required:
+        [conceptId, primary, name, subjectName, chapterName, lessonName, source, selectable]
+      description: Labels come from the workspace curriculum or, for PLATFORM, from the latest
+        release containing the concept. They are null when the concept is no longer visible.
+      properties:
+        conceptId: { type: string, format: uuid }
+        primary: { type: boolean }
+        name: { type: [string, "null"] }
+        subjectName: { type: [string, "null"] }
+        chapterName: { type: [string, "null"] }
+        lessonName: { type: [string, "null"] }
+        source: { type: [string, "null"], enum: [WORKSPACE, PLATFORM, null] }
+        selectable:
+          type: boolean
+          description: False when the concept is archived and cannot be newly mapped.
     TransitionQuestionLifecycleRequest:
       type: object
       additionalProperties: false
@@ -4750,7 +4783,20 @@ components:
           type: array
           maxItems: 12
           uniqueItems: true
+          deprecated: true
+          description: Legacy free-form tags. Saved only when conceptIds is omitted; must be
+            empty when conceptIds is sent, which also clears the stored legacy tags.
           items: { type: string, minLength: 1, maxLength: 120 }
+        conceptIds:
+          type: array
+          maxItems: 12
+          uniqueItems: true
+          description: Replaces the concept mappings of the question. Omit to keep them unchanged.
+          items: { type: string, format: uuid }
+        primaryConceptId:
+          type: [string, "null"]
+          format: uuid
+          description: Optional main concept; must be one of conceptIds.
     QuestionRevision:
       type: object
       additionalProperties: false

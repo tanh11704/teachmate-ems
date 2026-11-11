@@ -753,6 +753,124 @@ cases:
       mediaType: application/json
       body: *questionResponse
 
+  - name: create question mapped to curriculum concepts
+    operationId: createQuestion
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: QuestionView create(
+    request:
+      mediaType: application/json
+      body:
+        content: Tính đạo hàm của hàm số y = x².
+        type: ESSAY
+        answerItems: []
+        shortAnswer: null
+        shortAnswerMaxLength: null
+        gradingGuide: Nêu công thức và kết quả 2x.
+        subject: Toán
+        expectedTimeSeconds: 120
+        cognitiveLevel: VAN_DUNG
+        concepts: []
+        conceptIds:
+          - 77777777-7777-4777-8777-777777777771
+          - 77777777-7777-4777-8777-777777777772
+        primaryConceptId: 77777777-7777-4777-8777-777777777771
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          id: 66666666-6666-4666-8666-666666666667
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          content: Tính đạo hàm của hàm số y = x².
+          type: ESSAY
+          answerItems: []
+          shortAnswer: null
+          shortAnswerMaxLength: null
+          gradingGuide: Nêu công thức và kết quả 2x.
+          subject: Toán
+          expectedTimeSeconds: 120
+          cognitiveLevel: VAN_DUNG
+          lifecycle: DRAFT
+          quality: INSUFFICIENT_DATA
+          exposure: UNUSED
+          source: null
+          visibility: PRIVATE
+          sourceDocument: null
+          sourceVersion: null
+          sourceExam: null
+          importBatch: null
+          sourcePage: null
+          version: 1
+          authorId: 11111111-1111-4111-8111-111111111111
+          authorEmail: teacher@example.test
+          concepts: []
+          conceptMappings:
+            - conceptId: 77777777-7777-4777-8777-777777777771
+              primary: true
+              name: Đạo hàm
+              subjectName: Toán
+              chapterName: Giải tích
+              lessonName: Đạo hàm và ứng dụng
+              source: WORKSPACE
+              selectable: true
+            - conceptId: 77777777-7777-4777-8777-777777777772
+              primary: false
+              name: Hàm số bậc hai
+              subjectName: Toán 12
+              chapterName: Hàm số
+              lessonName: Khảo sát hàm số
+              source: PLATFORM
+              selectable: true
+          statistics:
+            sampleSize: 0
+            correctCount: 0
+            correctRate: null
+            difficultyIndex: null
+            difficulty: INSUFFICIENT_DATA
+            updatedAt: null
+          createdAt: "2026-09-26T01:45:00Z"
+          updatedAt: "2026-09-26T01:45:00Z"
+        meta: *questionMeta
+
+  - name: reject question concepts that cannot be selected
+    operationId: createQuestion
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/exception/QuestionExceptionHandler.java
+      symbol: conceptSelection
+    request:
+      mediaType: application/json
+      body:
+        content: Tính đạo hàm của hàm số y = x².
+        type: ESSAY
+        answerItems: []
+        shortAnswer: null
+        shortAnswerMaxLength: null
+        gradingGuide: Nêu công thức và kết quả 2x.
+        expectedTimeSeconds: 120
+        cognitiveLevel: VAN_DUNG
+        concepts: []
+        conceptIds:
+          - 77777777-7777-4777-8777-777777777771
+          - 77777777-7777-4777-8777-777777777779
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/question_concept_invalid
+        title: Concept gắn cho câu hỏi không hợp lệ
+        status: 422
+        detail: Có concept không thể gắn cho câu hỏi này.
+        code: QUESTION_CONCEPT_INVALID
+        correlationId: contract-question-1
+        errors:
+          - field: /conceptIds/1
+            code: INVALID_VALUE
+            message: Concept không tồn tại hoặc không chọn được.
+
   - name: update question metadata successfully
     operationId: updateQuestion
     implementation:
