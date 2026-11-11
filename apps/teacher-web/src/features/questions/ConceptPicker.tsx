@@ -10,6 +10,7 @@ export type ConceptPickerProps = {
   tenantId: string;
   selected: readonly SelectedConcept[];
   primaryConceptId: string | null;
+  error?: string;
   onChange: (selected: SelectedConcept[], primaryConceptId: string | null) => void;
 };
 const sourceLabels = { WORKSPACE: "Chương trình của tôi", PLATFORM: "Chương trình chuẩn" };
@@ -17,6 +18,7 @@ const control =
   "border-line bg-paper min-h-11 rounded-md border px-3 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2";
 const button = `${control} hover:bg-brand-soft disabled:opacity-50`;
 const unavailable = "Khái niệm không còn hiển thị";
+const MAX_CONCEPTS = 12;
 
 export function ConceptPicker(props: ConceptPickerProps) {
   // Reset browsing when moving to another account or workspace; selections belong to the caller.
@@ -28,6 +30,7 @@ function PickerContent({
   tenantId,
   selected,
   primaryConceptId,
+  error,
   onChange,
 }: ConceptPickerProps) {
   const id = useId();
@@ -50,8 +53,16 @@ function PickerContent({
     );
   }
   return (
-    <fieldset className="border-line min-w-0 space-y-4 rounded-lg border p-4">
+    <fieldset
+      className="border-line min-w-0 space-y-4 rounded-lg border p-4"
+      aria-describedby={error ? `${id}-error` : undefined}
+    >
       <legend className="px-1 font-semibold">Khái niệm trong chương trình</legend>
+      {error && (
+        <p className="text-danger" id={`${id}-error`} role="alert">
+          {error}
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1" htmlFor={`${id}-source`}>
           Nguồn chương trình
@@ -112,8 +123,8 @@ function PickerContent({
       ) : !state.subjects.length ? (
         <p>
           Chưa có môn học. Hãy vào mục{" "}
-          <a className="text-brand underline" href="/curriculum">
-            Chương trình
+          <a className="text-brand underline" href="/curriculum" target="_blank" rel="noreferrer">
+            Chương trình (mở ở tab mới)
           </a>{" "}
           để chuẩn bị nội dung.
         </p>
@@ -136,10 +147,10 @@ function PickerContent({
                     className="accent-brand focus-visible:outline-brand focus-visible:outline-2 focus-visible:outline-offset-2"
                     type="checkbox"
                     checked={Boolean(chosen)}
-                    disabled={hidden || (!chosen && selected.length >= 12)}
+                    disabled={hidden || (!chosen && selected.length >= MAX_CONCEPTS)}
                     onChange={() => {
                       if (chosen) remove(item.conceptId);
-                      else if (selected.length < 12)
+                      else if (selected.length < MAX_CONCEPTS)
                         onChange([...selected, { ...item, selectable: true }], primaryConceptId);
                     }}
                   />
@@ -151,10 +162,14 @@ function PickerContent({
           })}
         </ul>
       )}
-      {selected.length >= 12 && (
-        <p role="status">Đã chọn tối đa 12 khái niệm. Hãy bỏ chọn để thêm khái niệm khác.</p>
+      {selected.length >= MAX_CONCEPTS && (
+        <p role="status">
+          Đã chọn tối đa {MAX_CONCEPTS} khái niệm. Hãy bỏ chọn để thêm khái niệm khác.
+        </p>
       )}
-      <p className="font-semibold">Đã chọn ({selected.length}/12)</p>
+      <p className="font-semibold">
+        Đã chọn ({selected.length}/{MAX_CONCEPTS})
+      </p>
       {!selected.length ? (
         <p className="text-muted">Chưa chọn khái niệm.</p>
       ) : (

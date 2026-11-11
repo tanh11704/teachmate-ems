@@ -177,11 +177,12 @@ it.each(["loading", "subjects", "concepts", "retry", "401", "403"])(
       state.error = { message: "Không thể tải chương trình.", canRetry: mode === "retry" };
     render(<Harness />);
     if (mode === "loading") expect(screen.getByRole("status").textContent).toContain("Đang tải");
-    else if (mode === "subjects")
-      expect(screen.getByRole("link", { name: "Chương trình" }).getAttribute("href")).toBe(
-        "/curriculum",
-      );
-    else if (mode === "concepts")
+    else if (mode === "subjects") {
+      const link = screen.getByRole("link", { name: "Chương trình (mở ở tab mới)" });
+      expect(link.getAttribute("href")).toBe("/curriculum");
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noreferrer");
+    } else if (mode === "concepts")
       expect(screen.getByText("Môn này chưa có khái niệm.")).toBeTruthy();
     else {
       expect(screen.getByRole("alert").textContent).toContain("Không thể tải");

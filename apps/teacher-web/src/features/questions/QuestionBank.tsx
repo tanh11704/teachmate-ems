@@ -38,15 +38,18 @@ import {
   type QuestionType,
 } from "./api";
 import { QuestionContent, QuestionContentEditor } from "./QuestionContent";
+import { ConceptPicker, type SelectedConcept } from "./ConceptPicker";
 import {
   questionInput,
   sameQuestionInput,
   mergeQuestionInput,
   questionEditKeys,
   questionFieldChanged,
+  conceptSelectionText,
+  type QuestionDraft,
   type QuestionEditKey,
 } from "./questionForm";
-import { QuestionImportReview } from "./QuestionImportReview";
+import { QuestionImportReview, type ImportEditorProps } from "./QuestionImportReview";
 import { QuestionTypePreview } from "./QuestionTypePreview";
 import { availableTransitions, canEditQuestion } from "./lifecycle";
 import { QuestionDeleteAction } from "./QuestionDeleteAction";
@@ -175,16 +178,17 @@ export function QuestionBank() {
   const [importOpen, setImportOpen] = useState(() =>
     new URLSearchParams(window.location.search).has("importId"),
   );
+  const [conceptError, setConceptError] = useState("");
   const [notice, setNotice] = useState("");
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const discardPrompt = useRef<HTMLElement>(null);
   const continueEditingButton = useRef<HTMLButtonElement>(null);
-  const [editorDraft, setEditorDraft] = useState<SaveQuestionInput | null>(null);
+  const [editorDraft, setEditorDraft] = useState<QuestionDraft | null>(null);
   const [editorKey, setEditorKey] = useState(0);
   const [conflict, setConflict] = useState<{
     latest: Question | null;
-    draft: SaveQuestionInput;
+    draft: QuestionDraft;
     base: SaveQuestionInput;
     unavailable?: boolean;
   } | null>(null);
@@ -201,6 +205,7 @@ export function QuestionBank() {
 
   function startEditing(question: Question | "new") {
     setEditorError("");
+    setConceptError("");
     setNotice("");
     setDirty(false);
     setConfirmDiscard(false);
@@ -224,14 +229,14 @@ export function QuestionBank() {
     else setEditing(null);
   }
 
-  function preserveUnavailableDraft(draft: SaveQuestionInput, base: SaveQuestionInput) {
+  function preserveUnavailableDraft(draft: QuestionDraft, base: SaveQuestionInput) {
     setConflict({ latest: null, draft, base, unavailable: true });
     setEditorError(
       "Câu hỏi đã bị xoá hoặc bạn không còn quyền. Hãy sao chép bản nháp trước khi đóng editor.",
     );
   }
 
-  async function refreshConflict(draft: SaveQuestionInput, base: SaveQuestionInput) {
+  async function refreshConflict(draft: QuestionDraft, base: SaveQuestionInput) {
     if (!editing || editing === "new" || !session || !workspace) return;
     setSaving(true);
     try {
@@ -318,14 +323,21 @@ export function QuestionBank() {
 
   if (!session || !workspace) return null;
 
-  async function save(input: SaveQuestionInput) {
-    if (editing && editing !== "new" && sameQuestionInput(input, questionInput(editing))) {
+  async function save(draft: QuestionDraft) {
+    const { input } = draft;
+    if (
+      editing &&
+      editing !== "new" &&
+      !editing.concepts.length &&
+      sameQuestionInput(input, questionInput(editing))
+    ) {
       setEditing(null);
       setNotice("Không có thay đổi. Phiên bản câu hỏi được giữ nguyên.");
       return;
     }
     setSaving(true);
     setEditorError("");
+    setConceptError("");
     try {
       const saved =
         editing === "new"
@@ -342,11 +354,18 @@ export function QuestionBank() {
         reason instanceof ApiError &&
         (reason.status === 403 || reason.status === 404)
       ) {
-        preserveUnavailableDraft(input, questionInput(editing));
+        preserveUnavailableDraft(draft, questionInput(editing));
       } else if (reason instanceof ApiError && reason.code === "QUESTION_VERSION_CONFLICT") {
         const base = questionInput(editing as Question);
-        setConflict({ latest: null, draft: input, base });
-        await refreshConflict(input, base);
+        setConflict({ latest: null, draft, base });
+        await refreshConflict(draft, base);
+      } else if (
+        reason instanceof ApiError &&
+        reason.status === 422 &&
+        reason.code === "QUESTION_METADATA_INCOMPLETE" &&
+        reason.fieldErrors.some((field) => field.field === "/concepts")
+      ) {
+        setConceptError("Cần chọn ít nhất một khái niệm trong chương trình để lưu.");
       } else {
         setEditorError(messageOf(reason));
       }
@@ -421,7 +440,7 @@ export function QuestionBank() {
             session={session}
             workspaceId={workspace.workspaceId}
             onBusyChange={setImportBusy}
-            Editor={QuestionEditor}
+            Editor={ImportQuestionEditor}
             onSaved={() => void load({ ...filters, page: 0 })}
           />
         </QuestionModal>
@@ -506,6 +525,7 @@ export function QuestionBank() {
             draft={editorDraft}
             onDirtyChange={setDirty}
             error={editorError}
+            conceptError={conceptError}
             blocked={Boolean(conflict)}
             locked={confirmDiscard}
             conflict={
@@ -542,20 +562,29 @@ export function QuestionBank() {
                         </p>
                         <QuestionChanges
                           base={conflict.base}
-                          draft={conflict.draft}
+                          draft={conflict.draft.input}
+                          baseConcepts={editing !== "new" ? (editing.conceptMappings ?? []) : []}
+                          draftConcepts={conflict.draft.concepts}
                           latest={conflict.latest}
                         />
                         <button
                           type="button"
                           className="text-brand underline"
                           onClick={() => {
-                            setEditorDraft(
-                              mergeQuestionInput(
+                            setEditorDraft({
+                              input: mergeQuestionInput(
                                 conflict.base,
-                                conflict.draft,
+                                conflict.draft.input,
                                 questionInput(conflict.latest!),
                               ),
-                            );
+                              concepts: questionFieldChanged(
+                                conflict.base,
+                                conflict.draft.input,
+                                "conceptSelection",
+                              )
+                                ? conflict.draft.concepts
+                                : (conflict.latest!.conceptMappings ?? []),
+                            });
                             setEditing(conflict.latest);
                             setConflict(null);
                             setEditorKey((key) => key + 1);
@@ -573,7 +602,7 @@ export function QuestionBank() {
                           aria-label="Bản nháp để sao chép"
                           className="mt-2 min-h-48 w-full rounded-lg border p-3"
                           readOnly
-                          value={draftText(conflict.draft)}
+                          value={draftText(conflict.draft.input, conflict.draft.concepts)}
                           onFocus={(event) => event.currentTarget.select()}
                         />
                       </label>
@@ -1223,12 +1252,17 @@ function QuestionDetail({
   );
 }
 
+function ImportQuestionEditor({ onSave, ...props }: ImportEditorProps) {
+  return <QuestionEditor {...props} onSave={(draft) => onSave(draft.input)} />;
+}
+
 function QuestionEditor({
   initial,
   draft,
   onDirtyChange,
   saving,
   error,
+  conceptError,
   blocked,
   locked,
   conflict,
@@ -1240,7 +1274,7 @@ function QuestionEditor({
   onInputChange,
 }: {
   initial: Question | SaveQuestionInput | null;
-  draft?: SaveQuestionInput | null;
+  draft?: QuestionDraft | null;
   onDirtyChange?: (dirty: boolean) => void;
   importReview?: boolean;
   saveDisabled?: boolean;
@@ -1248,18 +1282,23 @@ function QuestionEditor({
   onInputChange?: (input: SaveQuestionInput) => void;
   saving: boolean;
   error?: string;
+  conceptError?: string;
   blocked?: boolean;
   locked?: boolean;
   conflict?: ReactNode;
   onCancel: () => void;
-  onSave: (input: SaveQuestionInput) => Promise<void>;
+  onSave: (draft: QuestionDraft) => Promise<void>;
 }) {
   const session = useAuthSession()!.session!;
   const workspace = useActiveWorkspace()!.activeWorkspace!;
-  const initialVersion = initial && "version" in initial ? initial.version : undefined;
-  const [draftInitial] = useState(
-    draft ?? (initial ? ("version" in initial ? questionInput(initial) : initial) : null),
+  const stored = initial && "version" in initial ? initial : null;
+  const imported = initial && !("version" in initial) ? initial : null;
+  const initialVersion = stored?.version;
+  const [draftInitial] = useState(draft?.input ?? (stored ? questionInput(stored) : imported));
+  const [concepts, setConcepts] = useState<SelectedConcept[]>(
+    draft?.concepts ?? stored?.conceptMappings ?? [],
   );
+  const [primaryConceptId, setPrimaryConceptId] = useState(draftInitial?.primaryConceptId ?? null);
   const [content, setContent] = useState(draftInitial?.content ?? "");
   const [type, setType] = useState<QuestionType>(draftInitial?.type ?? "MULTIPLE_CHOICE");
   const [answerItems, setAnswerItems] = useState<AnswerItem[]>(
@@ -1283,9 +1322,7 @@ function QuestionEditor({
   }, [error, blocked]);
 
   const formRef = useRef<HTMLFormElement>(null);
-  const baseline = useRef<SaveQuestionInput | null>(
-    initial ? ("version" in initial ? questionInput(initial) : initial) : null,
-  );
+  const baseline = useRef<SaveQuestionInput | null>(stored ? questionInput(stored) : imported);
   const [formChanges, setFormChanges] = useState(0);
   const readInput = useCallback(
     (element: HTMLFormElement): SaveQuestionInput => {
@@ -1310,13 +1347,32 @@ function QuestionEditor({
         importBatch: String(form.get("importBatch") ?? ""),
         sourcePage: form.get("sourcePage") ? Number(form.get("sourcePage")) : null,
         expectedVersion: initialVersion,
-        concepts: String(form.get("concepts") ?? "")
-          .split(",")
-          .map((value) => value.trim())
-          .filter(Boolean),
+        // The DOCX import API still verifies candidates by free-form tags, not concept mappings.
+        ...(importReview
+          ? {
+              concepts: String(form.get("concepts") ?? "")
+                .split(",")
+                .map((value) => value.trim())
+                .filter(Boolean),
+            }
+          : {
+              concepts: [],
+              conceptIds: concepts.map((item) => item.conceptId),
+              primaryConceptId,
+            }),
       };
     },
-    [content, type, answerItems, shortAnswer, gradingGuide, initialVersion],
+    [
+      content,
+      type,
+      answerItems,
+      shortAnswer,
+      gradingGuide,
+      initialVersion,
+      importReview,
+      concepts,
+      primaryConceptId,
+    ],
   );
   useEffect(() => {
     if (!formRef.current || blocked || saving || locked) return;
@@ -1327,7 +1383,7 @@ function QuestionEditor({
   }, [readInput, formChanges, onDirtyChange, onInputChange, blocked, saving, locked]);
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
-    void onSave(readInput(event.currentTarget));
+    void onSave({ input: readInput(event.currentTarget), concepts });
   }
   return (
     <motion.form
@@ -1550,14 +1606,37 @@ function QuestionEditor({
             />
           </Field>
         </div>
-        <Field label="Khái niệm" hint="Phân tách tối đa 12 khái niệm bằng dấu phẩy.">
-          <input
-            className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
-            defaultValue={draftInitial?.concepts.join(", ") ?? ""}
-            name="concepts"
-            placeholder="Hàm số, đạo hàm, cực trị"
+        {stored && stored.concepts.length > 0 && (
+          <div className="border-line my-4 rounded-lg border p-3">
+            <p>Tag cũ: {stored.concepts.join(", ")}</p>
+            <p>Các tag này sẽ được gỡ khi lưu. Nên thay bằng khái niệm trong chương trình.</p>
+            {["READY", "REVIEW", "APPROVED"].includes(stored.lifecycle) && !concepts.length && (
+              <p>Câu hỏi này cần chọn ít nhất một khái niệm trong chương trình để lưu.</p>
+            )}
+          </div>
+        )}
+        {importReview ? (
+          <Field label="Khái niệm" hint="Phân tách tối đa 12 khái niệm bằng dấu phẩy.">
+            <input
+              className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"
+              defaultValue={draftInitial?.concepts.join(", ") ?? ""}
+              name="concepts"
+              placeholder="Hàm số, đạo hàm, cực trị"
+            />
+          </Field>
+        ) : (
+          <ConceptPicker
+            session={session}
+            tenantId={workspace.workspaceId}
+            selected={concepts}
+            primaryConceptId={primaryConceptId}
+            error={conceptError}
+            onChange={(next, primary) => {
+              setConcepts(next);
+              setPrimaryConceptId(primary);
+            }}
           />
-        </Field>
+        )}
       </fieldset>
       <div className="mt-7 flex flex-wrap gap-3">
         <Button
@@ -1822,10 +1901,14 @@ function messageOf(reason: unknown) {
 function QuestionChanges({
   base,
   draft,
+  baseConcepts,
+  draftConcepts,
   latest,
 }: {
   base: SaveQuestionInput;
   draft: SaveQuestionInput;
+  baseConcepts: QuestionDraft["concepts"];
+  draftConcepts: QuestionDraft["concepts"];
   latest: Question;
 }) {
   const session = useAuthSession()!.session!;
@@ -1846,6 +1929,15 @@ function QuestionChanges({
         return cognitiveNames[input.cognitiveLevel];
       case "concepts":
         return input.concepts.join(", ") || "Không khai báo";
+      case "conceptSelection":
+        return conceptSelectionText(
+          input,
+          input === base
+            ? baseConcepts
+            : input === draft
+              ? draftConcepts
+              : (latest.conceptMappings ?? []),
+        );
       case "content":
         return (
           <QuestionContent
@@ -1903,6 +1995,7 @@ const questionFieldLabels: Record<QuestionEditKey, string> = {
   cognitiveLevel: "Mức độ nhận thức",
   visibility: "Phạm vi sở hữu",
   concepts: "Khái niệm",
+  conceptSelection: "Khái niệm trong chương trình",
   source: "Nguồn",
   sourceDocument: "Tài liệu gốc",
   sourceVersion: "Phiên bản nguồn",
@@ -1911,7 +2004,7 @@ const questionFieldLabels: Record<QuestionEditKey, string> = {
   sourcePage: "Trang",
 };
 
-function draftText(input: SaveQuestionInput): string {
+function draftText(input: SaveQuestionInput, concepts: QuestionDraft["concepts"]): string {
   return questionEditKeys(input)
     .map((key) => {
       const value =
@@ -1926,9 +2019,11 @@ function draftText(input: SaveQuestionInput): string {
             ]
               .filter(Boolean)
               .join("\n")
-          : Array.isArray(input[key])
-            ? input[key].join(", ")
-            : input[key];
+          : key === "conceptSelection"
+            ? conceptSelectionText(input, concepts)
+            : Array.isArray(input[key])
+              ? input[key].join(", ")
+              : input[key];
       return `${questionFieldLabels[key]}: ${value ?? ""}`;
     })
     .join("\n\n");
