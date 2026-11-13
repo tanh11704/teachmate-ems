@@ -1,10 +1,31 @@
 import type { Question, QuestionConceptMapping, SaveQuestionInput } from "./api";
+import type { ApiFieldError } from "@teachmate/api-client";
 
 /** Labels belong to the editor draft and never enter the save payload. */
 export type QuestionDraft = {
   input: SaveQuestionInput;
   concepts: Omit<QuestionConceptMapping, "primary">[];
 };
+
+export function conceptValidationMessage(draft: QuestionDraft, errors: ApiFieldError[]): string {
+  const fallback = "Khái niệm không còn chọn được. Vui lòng kiểm tra và chọn lại.";
+  return (
+    [
+      ...new Set(
+        errors.map(({ field }) => {
+          if (field === "/primaryConceptId")
+            return "Khái niệm chính phải thuộc danh sách khái niệm đang chọn và còn dùng được.";
+          if (field === "/concepts")
+            return "Không thể lưu tag cũ cùng khái niệm trong chương trình. Hãy chọn lại khái niệm.";
+          const index = /^\/conceptIds\/(0|[1-9]\d*)$/.exec(field)?.[1];
+          const id = index === undefined ? undefined : draft.input.conceptIds?.[Number(index)];
+          const name = id ? draft.concepts.find((item) => item.conceptId === id)?.name : null;
+          return name ? `Khái niệm “${name}” không còn chọn được. Hãy gỡ hoặc chọn lại.` : fallback;
+        }),
+      ),
+    ].join(" ") || fallback
+  );
+}
 
 export function conceptSelectionText(
   input: SaveQuestionInput,
@@ -47,9 +68,24 @@ export function questionInput(question: Question): SaveQuestionInput {
 }
 
 export function sameQuestionInput(left: SaveQuestionInput, right: SaveQuestionInput): boolean {
-  return (Object.keys(left) as (keyof SaveQuestionInput)[])
-    .filter((key) => key !== "expectedVersion")
-    .every((key) => JSON.stringify(left[key]) === JSON.stringify(right[key]));
+  return (
+    (Object.keys(left) as (keyof SaveQuestionInput)[])
+      .filter(
+        (key) => key !== "expectedVersion" && key !== "conceptIds" && key !== "primaryConceptId",
+      )
+      .every((key) => JSON.stringify(left[key]) === JSON.stringify(right[key])) &&
+    sameConceptSelection(left, right)
+  );
+}
+
+function sameConceptSelection(left: SaveQuestionInput, right: SaveQuestionInput): boolean {
+  const leftIds = new Set(left.conceptIds ?? []);
+  const rightIds = new Set(right.conceptIds ?? []);
+  return (
+    (left.primaryConceptId ?? null) === (right.primaryConceptId ?? null) &&
+    leftIds.size === rightIds.size &&
+    [...leftIds].every((id) => rightIds.has(id))
+  );
 }
 
 const answerKeys = [
@@ -63,7 +99,11 @@ const conceptKeys = ["conceptIds", "primaryConceptId"] as const;
 export type QuestionEditKey =
   | Exclude<
       keyof SaveQuestionInput,
-      (typeof answerKeys)[number] | "expectedVersion" | "conceptIds" | "primaryConceptId"
+      | (typeof answerKeys)[number]
+      | "expectedVersion"
+      | "concepts"
+      | "conceptIds"
+      | "primaryConceptId"
     >
   | "answerConfiguration"
   | "conceptSelection";
@@ -75,6 +115,7 @@ export function questionEditKeys(input: SaveQuestionInput): QuestionEditKey[] {
     ...(Object.keys(input) as (keyof SaveQuestionInput)[]).filter(
       (key): key is Exclude<QuestionEditKey, "answerConfiguration" | "conceptSelection"> =>
         key !== "expectedVersion" &&
+        key !== "concepts" &&
         key !== "conceptIds" &&
         key !== "primaryConceptId" &&
         !answerKeys.some((answerKey) => answerKey === key),
@@ -87,10 +128,9 @@ export function questionFieldChanged(
   input: SaveQuestionInput,
   key: QuestionEditKey,
 ): boolean {
-  if (key === "answerConfiguration" || key === "conceptSelection") {
-    return (key === "answerConfiguration" ? answerKeys : conceptKeys).some(
-      (field) => JSON.stringify(base[field]) !== JSON.stringify(input[field]),
-    );
+  if (key === "conceptSelection") return !sameConceptSelection(base, input);
+  if (key === "answerConfiguration") {
+    return answerKeys.some((field) => JSON.stringify(base[field]) !== JSON.stringify(input[field]));
   }
   return JSON.stringify(base[key]) !== JSON.stringify(input[key]);
 }

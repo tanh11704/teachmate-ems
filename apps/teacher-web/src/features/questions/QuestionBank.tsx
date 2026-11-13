@@ -39,6 +39,7 @@ import {
 } from "./api";
 import { QuestionContent, QuestionContentEditor } from "./QuestionContent";
 import { ConceptPicker, type SelectedConcept } from "./ConceptPicker";
+import { QuestionConcepts } from "./QuestionConcepts";
 import {
   questionInput,
   sameQuestionInput,
@@ -46,6 +47,7 @@ import {
   questionEditKeys,
   questionFieldChanged,
   conceptSelectionText,
+  conceptValidationMessage,
   type QuestionDraft,
   type QuestionEditKey,
 } from "./questionForm";
@@ -362,10 +364,18 @@ export function QuestionBank() {
       } else if (
         reason instanceof ApiError &&
         reason.status === 422 &&
+        reason.code === "QUESTION_CONCEPT_INVALID"
+      ) {
+        setConceptError(conceptValidationMessage(draft, reason.fieldErrors));
+      } else if (
+        reason instanceof ApiError &&
+        reason.status === 422 &&
         reason.code === "QUESTION_METADATA_INCOMPLETE" &&
         reason.fieldErrors.some((field) => field.field === "/concepts")
       ) {
         setConceptError("Cần chọn ít nhất một khái niệm trong chương trình để lưu.");
+        const otherErrors = reason.fieldErrors.filter((field) => field.field !== "/concepts");
+        if (otherErrors.length) setEditorError(otherErrors.map((field) => field.message).join(" "));
       } else {
         setEditorError(messageOf(reason));
       }
@@ -893,9 +903,9 @@ function QuestionList({
                   workspaceId={workspace.workspaceId}
                 />
               </div>
-              {question.concepts.length > 0 && (
-                <p className="text-muted mt-3 truncate text-xs">{question.concepts.join(" · ")}</p>
-              )}
+              <p className="text-muted mt-3 truncate text-xs">
+                <QuestionConcepts question={question} compact />
+              </p>
             </button>
           ))}
         </div>
@@ -1128,11 +1138,7 @@ function QuestionDetail({
           label="Trang"
           value={question.sourcePage ? String(question.sourcePage) : "Không khai báo"}
         />
-        <Metadata
-          label="Khái niệm"
-          value={question.concepts.length ? question.concepts.join(", ") : "Chưa gắn khái niệm"}
-          wide
-        />
+        <Metadata label="Khái niệm" value={<QuestionConcepts question={question} />} wide />
       </dl>
       <p className="text-muted mt-5 text-sm" role="status">
         {auditLoading
@@ -1855,7 +1861,7 @@ function Metadata({
   wide = false,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   wide?: boolean;
 }) {
   return (
@@ -1927,8 +1933,6 @@ function QuestionChanges({
         return visibilityNames[input.visibility];
       case "cognitiveLevel":
         return cognitiveNames[input.cognitiveLevel];
-      case "concepts":
-        return input.concepts.join(", ") || "Không khai báo";
       case "conceptSelection":
         return conceptSelectionText(
           input,
@@ -1994,7 +1998,6 @@ const questionFieldLabels: Record<QuestionEditKey, string> = {
   expectedTimeSeconds: "Thời gian dự kiến",
   cognitiveLevel: "Mức độ nhận thức",
   visibility: "Phạm vi sở hữu",
-  concepts: "Khái niệm",
   conceptSelection: "Khái niệm trong chương trình",
   source: "Nguồn",
   sourceDocument: "Tài liệu gốc",
