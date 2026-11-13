@@ -10,7 +10,7 @@ EP05 (TM-5) gắn câu hỏi và đề thi với khung chương trình để ph�
 | TM-44  | Ẩn/hiện concept, nhật ký thay đổi chương trình                         | Đã có backend và UI teacher; chờ nghiệm thu      |
 | TM-43  | Quan hệ tiên quyết giữa concept, không chu trình                       | Chốt bảng; model chọn khi làm story              |
 | TM-160 | Taxonomy nền tảng, seed và phát hành có phiên bản                      | Đã có backend, UI admin và teacher; Sinh 12 chờ rà |
-| TM-45  | Gắn câu hỏi với concept có ID ổn định                                  | Chốt ràng buộc FK                                |
+| TM-45  | Gắn câu hỏi với concept có ID ổn định                                  | Đã triển khai backend và teacher-web             |
 | TM-58  | Publish đề và snapshot nhãn concept                                    | Thuộc assessment, ngoài TM-44                    |
 | TM-161 | Duyệt hàng loạt gợi ý concept do AI đề xuất                            | Chốt hướng mở rộng                               |
 
@@ -165,13 +165,16 @@ Seed không phát hành. Giáo viên chỉ thấy nội dung sau khi admin phát
 
 ## Quy ước cho module dùng curriculum
 
-- Tham chiếu `concept_id` tới `curriculum.concepts(id)` bằng FK `RESTRICT`/`NO ACTION`, không `CASCADE`. Adapter dịch vi phạm FK khi xóa thành `CURRICULUM_CONCEPT_IN_USE`; người dùng có thể ẩn concept thay cho xóa.
-- Luồng tạo mapping mới chỉ cho chọn concept `ACTIVE`. Tham chiếu cũ vẫn giữ nguyên khi concept bị ẩn; module sử dụng phải kiểm tra điều kiện chọn qua public port phù hợp.
+- `questionbank.question_concept_mappings` tham chiếu `concept_id` tới `curriculum.concepts(id)` bằng FK `NO ACTION`, không `CASCADE`. Concept đang được tham chiếu không xóa được: adapter dịch vi phạm FK thành `CURRICULUM_CONCEPT_IN_USE` (`CONCEPT_IN_USE`); chỉ có thể ẩn concept thay cho xóa.
+- Module dùng public port `ConceptReferenceUseCase`, cần quyền `CONTENT_READ` hiện hành và tối đa 100 ID khác nhau mỗi lần gọi; không đọc bảng nội bộ curriculum.
+- `selectable` bắt buộc chạy trong transaction của caller (`MANDATORY`), giữ khóa `FOR SHARE` trên concept workspace tới khi lưu mapping. Nguồn chọn được là concept workspace `ACTIVE` thuộc môn `ACTIVE`, hoặc concept `ACTIVE` trong bản phát hành nền tảng mới nhất. Tham chiếu cũ vẫn giữ khi concept bị ẩn, nhưng không gắn mới được.
+- `labels` trả nhãn concept nhìn thấy được, kể cả concept không còn chọn được. Nhãn nền tảng lấy từ bản phát hành mới nhất có chứa node đó, không lấy từ bản nháp; ID lạ hoặc khác workspace bị bỏ qua.
 - Snapshot cần giữ nghĩa lịch sử phải chép `conceptId`, dấu concept chính, tên concept và đường dẫn Chương › Bài tại thời điểm chụp; không dựng lại nhãn lịch sử từ cây hiện tại.
-- TM-45 tiếp nhận mapping câu hỏi với ID concept ổn định và migration tag tự do trong `questionbank.question_concepts`; mapping không phụ thuộc bảng phiên bản của TM-44. TM-43 tiếp nhận cạnh tiên quyết giữa concept cùng môn, không tự trỏ và không có chu trình; invariant chu trình thuộc đồ thị của môn.
+- TM-45 đã triển khai mapping câu hỏi trong `questionbank.question_concept_mappings`; migration chuyển tag khớp duy nhất thành mapping, tag còn lại giữ trong `questionbank.question_concepts`. Mapping không phụ thuộc bảng phiên bản của TM-44. TM-43 tiếp nhận cạnh tiên quyết giữa concept cùng môn, không tự trỏ và không có chu trình; invariant chu trình thuộc đồ thị của môn.
 - TM-160 cung cấp taxonomy nền tảng có phiên bản (mục bên dưới); TM-58 tiếp nhận snapshot nhãn concept khi publish đề.
 - TM-161 bổ sung nguồn, độ tin cậy, phiên bản model và người duyệt cho gợi ý mapping; gợi ý độ tin cậy thấp không tự xác nhận.
 
 ## Giới hạn hiện tại
 
+- Tài khoản có `CONTENT_AUTHOR` nhưng thiếu `CONTENT_READ` nhận 403 khi lưu mapping; quyền tác giả không thay thế quyền đọc mà `ConceptReferenceUseCase` yêu cầu.
 - `Idempotency-Key` mới được khai báo trong contract như các endpoint khác của repo; server chưa xử lý.

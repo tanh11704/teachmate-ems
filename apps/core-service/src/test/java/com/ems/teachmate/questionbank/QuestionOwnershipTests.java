@@ -424,7 +424,7 @@ class QuestionOwnershipTests {
         c.importBatch(),
         c.sourcePage(),
         c.expectedVersion(),
-        List.of("Concept"),
+        List.of(),
         null,
         null);
   }
@@ -453,8 +453,8 @@ class QuestionOwnershipTests {
         q.importBatch(),
         q.sourcePage(),
         q.version(),
-        List.of("Concept"),
-        q.conceptMappings(),
+        List.of(),
+        List.of(new QuestionConceptMapping(UUID.randomUUID(), false)),
         q.createdAt(),
         q.updatedAt());
   }
@@ -539,7 +539,7 @@ class QuestionOwnershipTests {
         7,
         expectedVersion,
         List.of(),
-        null,
+        List.of(),
         null);
   }
 }

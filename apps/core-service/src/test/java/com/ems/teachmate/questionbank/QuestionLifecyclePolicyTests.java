@@ -78,6 +78,19 @@ class QuestionLifecyclePolicyTests {
                     QuestionLifecycle.DRAFT,
                     "Toán",
                     List.of("Hàm số"))))
+        .containsExactly("/concepts");
+    assertThat(
+            QuestionReadinessPolicy.missingFields(
+                question(QuestionVisibility.PRIVATE, QuestionLifecycle.DRAFT, "Toán", List.of())))
+        .containsExactly("/concepts");
+    assertThat(
+            QuestionReadinessPolicy.missingFields(
+                question(
+                    QuestionVisibility.PRIVATE,
+                    QuestionLifecycle.DRAFT,
+                    "Toán",
+                    List.of(),
+                    List.of(new QuestionConceptMapping(UUID.randomUUID(), false)))))
         .isEmpty();
   }
 
@@ -86,6 +99,15 @@ class QuestionLifecyclePolicyTests {
       QuestionLifecycle lifecycle,
       String subject,
       List<String> concepts) {
+    return question(visibility, lifecycle, subject, concepts, List.of());
+  }
+
+  static Question question(
+      QuestionVisibility visibility,
+      QuestionLifecycle lifecycle,
+      String subject,
+      List<String> concepts,
+      List<QuestionConceptMapping> mappings) {
     Instant now = Instant.now();
     return new Question(
         UUID.randomUUID(),
@@ -110,7 +132,7 @@ class QuestionLifecyclePolicyTests {
         null,
         1,
         concepts,
-        List.of(),
+        mappings,
         now,
         now);
   }

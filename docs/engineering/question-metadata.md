@@ -13,11 +13,21 @@ Mỗi câu hỏi thuộc đúng một workspace và lưu:
 - thời gian làm dự kiến từ 10 đến 7.200 giây;
 - nguồn tham khảo tùy chọn;
 - tác giả được lấy tự động từ tài khoản xác thực;
-- tối đa 12 khái niệm, mỗi khái niệm tối đa 120 ký tự.
+- tối đa 12 concept trong chương trình, trong đó tối đa một concept chính.
 
-Concept trong story này là tag metadata tự do. Việc liên kết câu hỏi với taxonomy chương trình học chuẩn thuộc phạm vi TM-45 để tránh buộc editor hiện tại vào một cấu trúc chương trình chưa hoàn thiện.
+Câu hỏi gắn concept qua `questionbank.question_concept_mappings`, có PK `(question_id, concept_id)` và FK `NO ACTION` tới `curriculum.concepts`. Mỗi câu hỏi có tối đa 12 mapping, tối đa một mapping chính. Field `concepts` (tag tự do) đã deprecated; giao diện chỉ còn đọc tag cũ, không nhập tag mới.
 
 `cognitiveLevel` là mức độ theo ma trận đề THPT Việt Nam. Không lưu một trường difficulty do giáo viên tự đánh giá.
+
+## Concept mapping (TM-45)
+
+- `conceptIds` là danh sách UUID không trùng, tối đa 12; `primaryConceptId` tùy chọn, phải thuộc danh sách này. Response `conceptMappings` mang ID, dấu chính, nhãn/đường dẫn, nguồn và `selectable`.
+- Gắn mới chỉ nhận concept `ACTIVE` của workspace thuộc môn `ACTIVE`, hoặc concept `ACTIVE` trong bản phát hành nền tảng mới nhất. Concept ngoài workspace hiện tại và nguồn nền tảng bị từ chối.
+- Gửi `conceptIds` thay toàn bộ mapping (kể cả `[]`) và gỡ tag cũ; lúc đó `concepts` phải là `[]`. Không gửi `conceptIds` thì giữ mapping hiện có. Mapping tới concept bị ẩn sau khi gắn vẫn được giữ khi lưu, nhưng không gắn mới được.
+- Lựa chọn không hợp lệ trả 422 `QUESTION_CONCEPT_INVALID`, với JSON pointers `/conceptIds/{i}`, `/primaryConceptId`, `/concepts` để chỉ ra mục cần sửa.
+- `GET /questions?conceptId=<uuid>` lọc theo mapping chính hoặc phụ, kể cả concept đã ẩn; kết hợp AND với các bộ lọc khác. Tham số lọc tag chữ `concept` đã deprecated.
+- Snapshot revision V2 chụp ID, dấu chính, tên concept, đường dẫn Môn › Chương › Bài và nguồn. Nhãn lịch sử không đổi theo cây hiện tại.
+- Migration chuyển tag khớp duy nhất với tên concept có thể chọn thành mapping (so tên sau trim, không phân biệt hoa/thường). Tag không khớp hoặc khớp nhiều concept vẫn được giữ trong `questionbank.question_concepts` làm tag cũ.
 
 ## Dạng câu hỏi và đáp án
 
@@ -213,7 +223,7 @@ Mọi thao tác cần membership hiện hành và CONTENT_READ. Không hỗ tr�
 
 `POST /questions/{questionId}/lifecycle-transitions` nhận `targetLifecycle` và `expectedVersion` (>= 1), cùng tenant/correlation/idempotency headers theo chuẩn API. Thao tác khóa row theo workspace, kiểm tra quyền, tăng version và ghi revision bất biến + audit `TRANSITIONED` trong một transaction. Audit bổ sung `lifecycle`, `fromLifecycle`, `toLifecycle`; dòng cũ giữ null. Xung đột version/state trả 409, sai quyền trả 403, câu riêng bị che hoặc khác tenant trả 404.
 
-READY/REVIEW yêu cầu môn khác “Chưa phân loại” (không phân biệt hoa thường) và ít nhất một concept. Thiếu metadata trả 422 `QUESTION_METADATA_INCOMPLETE`, liệt kê JSON pointers `/subject`, `/concepts`. Đáp án vẫn được kiểm tra khi lưu. Không thêm cognitiveLevel/source vào cổng metadata đã được PO chốt.
+READY/REVIEW yêu cầu môn khác “Chưa phân loại” (không phân biệt hoa thường) và ít nhất một `conceptMapping`; tag cũ không còn đủ (D4, TM-45). Câu READY cũ chỉ có tag vẫn giữ trạng thái, nhưng lần lưu tiếp theo phải gửi `conceptIds` với ít nhất một mapping thật. Thiếu metadata trả 422 `QUESTION_METADATA_INCOMPLETE`, liệt kê JSON pointers `/subject`, `/concepts`. Đáp án vẫn được kiểm tra khi lưu. Không thêm cognitiveLevel/source vào cổng metadata đã được PO chốt.
 
 Tạo mới luôn DRAFT. `lifecycle` không được đưa vào SaveQuestionCommand/client; schema request giữ field deprecated để tương thích và server chỉ bỏ qua riêng field này. Field không khai báo khác bị từ chối với 400 INVALID_REQUEST. Lưu nội dung giữ trạng thái (TM-172), tăng version và lưu revision qua TM-48, nên sửa nội dung/đáp án READY không thay snapshot đề đã pin. READY không được mất metadata tối thiểu. ARCHIVED chỉ đọc và không được xóa qua API để giữ lịch sử. ORGANIZATION/PLATFORM trong REVIEW/APPROVED không được sửa hoặc xóa qua API; thay visibility sau DRAFT bị chặn để tránh vượt quy trình review. PLATFORM luôn cần CONTENT_PUBLISH khi tạo/lưu, kể cả khi visibility bị bỏ khỏi request nhưng giá trị hiện tại là PLATFORM.
 

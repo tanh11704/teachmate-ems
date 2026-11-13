@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import com.ems.teachmate.TestcontainersConfiguration;
 import com.ems.teachmate.support.RecordingAccountMailer;
 import com.ems.teachmate.support.TestAccounts;
+import com.ems.teachmate.support.TestConcepts;
 import java.net.URI;
 import java.net.http.*;
 import java.util.*;
@@ -59,8 +60,11 @@ class AssessmentItemsApiTests {
             "/api/v1/questions",
             """
  {"content":"Tính 1+1", "type":"SHORT_ANSWER", "answerItems":[], "shortAnswer":"2", "shortAnswerMaxLength":4,
- "subject":"Toán", "expectedTimeSeconds":60, "cognitiveLevel":"NHAN_BIET",  "visibility":"PRIVATE", "concepts":["addition"]}
- """,
+ "subject":"Toán", "expectedTimeSeconds":60, "cognitiveLevel":"NHAN_BIET",  "visibility":"PRIVATE", "concepts":[],"conceptIds":["%s"]}
+ """
+                .formatted(
+                    TestConcepts.concept(
+                        jdbc, UUID.fromString(teacher.tenant()), "addition", "ACTIVE")),
             teacher);
     assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
     String id = data(response).path("id").asString();
@@ -138,42 +142,9 @@ class AssessmentItemsApiTests {
   @Test
   void previewKeepsCapturedConceptNameAfterCurriculumRename() throws Exception {
     Session teacher = register("TEACHING");
-    UUID workspace = UUID.fromString(teacher.tenant());
-    UUID author =
-        jdbc.queryForObject(
-            "SELECT account_id FROM identity.memberships WHERE workspace_id = ? LIMIT 1",
-            UUID.class,
-            workspace);
-    UUID subject = UUID.randomUUID();
-    UUID chapter = UUID.randomUUID();
-    UUID lesson = UUID.randomUUID();
-    UUID concept = UUID.randomUUID();
-    jdbc.update(
-        "INSERT INTO curriculum.subjects(id, workspace_id, name, grade_level, status, created_by) VALUES (?, ?, 'Math', '12', 'ACTIVE', ?)",
-        subject,
-        workspace,
-        author);
-    jdbc.update(
-        """
-        INSERT INTO curriculum.topics(id, workspace_id, subject_id, parent_id, kind, name, sort_order, created_by)
-        VALUES (?, ?, ?, NULL, 'CHAPTER', 'Chapter', 0, ?), (?, ?, ?, ?, 'LESSON', 'Lesson', 0, ?)
-        """,
-        chapter,
-        workspace,
-        subject,
-        author,
-        lesson,
-        workspace,
-        subject,
-        chapter,
-        author);
-    jdbc.update(
-        "INSERT INTO curriculum.concepts(id, workspace_id, subject_id, topic_id, name, sort_order, status, created_by) VALUES (?, ?, ?, ?, 'Captured addition', 0, 'ACTIVE', ?)",
-        concept,
-        workspace,
-        subject,
-        lesson,
-        author);
+    UUID concept =
+        TestConcepts.concept(
+            jdbc, UUID.fromString(teacher.tenant()), "Captured addition", "ACTIVE");
     HttpResponse<String> created =
         request(
             "POST",

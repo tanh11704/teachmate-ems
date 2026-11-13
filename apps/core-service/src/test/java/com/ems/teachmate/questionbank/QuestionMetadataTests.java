@@ -33,6 +33,7 @@ import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.JpaQuestionStatisticsRepository;
 import com.ems.teachmate.support.RecordingAccountMailer;
 import com.ems.teachmate.support.TestAccounts;
+import com.ems.teachmate.support.TestConcepts;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.persistence.EntityManager;
 import java.io.ByteArrayOutputStream;
@@ -152,6 +153,10 @@ class QuestionMetadataTests {
         .isEqualTo("INSUFFICIENT_DATA");
     assertThat(question.path("statistics").path("sampleSize").asInt()).isZero();
 
+    jdbc.update(
+        "INSERT INTO questionbank.question_concept_mappings(question_id, concept_id, is_primary) VALUES (?::uuid, ?, false)",
+        questionId,
+        concept(teacher, "Đạo hàm", "ACTIVE"));
     HttpResponse<String> transitioned = transition(teacher, questionId, "READY", 1);
     assertThat(transitioned.statusCode()).isEqualTo(200);
     assertThat(json.readTree(transitioned.body()).path("data").path("version").asInt())
@@ -459,10 +464,11 @@ class QuestionMetadataTests {
             "POST",
             "/api/v1/questions",
             """
-                        {"content":"Ready question","type":"ESSAY","gradingGuide":"Guide",\
-                        "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
-                        "concepts":["Concept"]}
-                        """,
+            {"content":"Ready question","type":"ESSAY","gradingGuide":"Guide",\
+            "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET",\
+            "concepts":[],"conceptIds":["%s"]}
+            """
+                .formatted(concept(teacher, "Concept", "ACTIVE")),
             teacher);
     assertThat(created.statusCode()).isEqualTo(201);
     JsonNode original = json.readTree(created.body()).path("data");
@@ -1179,13 +1185,89 @@ class QuestionMetadataTests {
   }
 
   @Test
+  void legacyTagsCannotBecomeReadyUntilMappedToCurriculum() throws Exception {
+    Session teacher = registerTeacher("d4-gate-" + UUID.randomUUID() + "@example.test");
+    HttpResponse<String> created =
+        send(
+            "POST", "/api/v1/questions", conceptPayload(null, "[\"Tag cũ\"]", null, null), teacher);
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    String id = json.readTree(created.body()).path("data").path("id").asString();
+    HttpResponse<String> rejected = transition(teacher, id, "READY", 1);
+    assertThat(rejected.statusCode()).as(rejected.body()).isEqualTo(422);
+    assertThat(
+            json.readTree(rejected.body())
+                .path("errors")
+                .valueStream()
+                .map(error -> error.path("field").asString()))
+        .containsExactly("/concepts");
+    assertThat(json.readTree(rejected.body()).path("code").asString())
+        .isEqualTo("QUESTION_METADATA_INCOMPLETE");
+    UUID conceptId = concept(teacher, "D4 mapping", "ACTIVE");
+    HttpResponse<String> mapped =
+        send(
+            "PATCH",
+            "/api/v1/questions/" + id,
+            conceptPayload(1, "[]", List.of(conceptId), null),
+            teacher);
+    assertThat(mapped.statusCode()).as(mapped.body()).isEqualTo(200);
+    assertThat(transition(teacher, id, "READY", 2).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void legacyReadyRemainsReadableButItsNextSaveRequiresMapping() throws Exception {
+    Session teacher = registerTeacher("d4-legacy-" + UUID.randomUUID() + "@example.test");
+    HttpResponse<String> created =
+        send(
+            "POST", "/api/v1/questions", conceptPayload(null, "[\"Tag cũ\"]", null, null), teacher);
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    String id = json.readTree(created.body()).path("data").path("id").asString();
+    jdbc.update("UPDATE questionbank.questions SET lifecycle = 'READY' WHERE id = ?::uuid", id);
+    JsonNode current = saved(send("GET", "/api/v1/questions/" + id, null, teacher));
+    assertThat(current.path("lifecycle").asString()).isEqualTo("READY");
+    assertThat(current.path("concepts").size()).isEqualTo(1);
+    assertThat(current.path("conceptMappings").isEmpty()).isTrue();
+    HttpResponse<String> rejected =
+        send(
+            "PATCH",
+            "/api/v1/questions/" + id,
+            conceptPayload(1, "[\"Tag cũ\"]", null, null),
+            teacher);
+    assertThat(rejected.statusCode()).as(rejected.body()).isEqualTo(422);
+    assertThat(
+            json.readTree(rejected.body())
+                .path("errors")
+                .valueStream()
+                .map(error -> error.path("field").asString()))
+        .containsExactly("/concepts");
+    assertThat(json.readTree(rejected.body()).path("code").asString())
+        .isEqualTo("QUESTION_METADATA_INCOMPLETE");
+    JsonNode unchanged = saved(send("GET", "/api/v1/questions/" + id, null, teacher));
+    assertThat(unchanged.path("lifecycle").asString()).isEqualTo("READY");
+    assertThat(unchanged.path("version").asInt()).isEqualTo(1);
+    UUID conceptId = concept(teacher, "D4 legacy mapping", "ACTIVE");
+    HttpResponse<String> response =
+        send(
+            "PATCH",
+            "/api/v1/questions/" + id,
+            conceptPayload(1, "[]", List.of(conceptId), null),
+            teacher);
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    JsonNode mapped = saved(response);
+    assertThat(mapped.path("lifecycle").asString()).isEqualTo("READY");
+    assertThat(mapped.path("version").asInt()).isEqualTo(2);
+    assertThat(mapped.path("concepts").isEmpty()).isTrue();
+    assertThat(mapped.path("conceptMappings").get(0).path("conceptId").asString())
+        .isEqualTo(conceptId.toString());
+  }
+
+  @Test
   void platformRequiresPublishAndAnIndependentReviewerWithReviewPermissionOnly() throws Exception {
     String authorEmail = "platform-author-" + UUID.randomUUID() + "@example.test";
     Session author = registerTeacher(authorEmail);
     String input =
         essayPayload("Platform", "Source", null)
             .replace("PRIVATE", "PLATFORM")
-            .replace("\"concepts\":[]", "\"concepts\":[\"Concept\"]");
+            .replace("\"concepts\":[]", mappedConceptField(author));
     HttpResponse<String> denied = send("POST", "/api/v1/questions", input, author);
     assertThat(denied.statusCode()).isEqualTo(403);
     assertThat(json.readTree(denied.body()).path("code").asString())
@@ -1243,7 +1325,7 @@ class QuestionMetadataTests {
     Session author = registerTeacher("transition-race-" + UUID.randomUUID() + "@example.test");
     String input =
         essayPayload("Concurrent", "Source", null)
-            .replace("\"concepts\":[]", "\"concepts\":[\"Concept\"]");
+            .replace("\"concepts\":[]", mappedConceptField(author));
     HttpResponse<String> created = send("POST", "/api/v1/questions", input, author);
     assertThat(created.statusCode()).isEqualTo(201);
     String id = json.readTree(created.body()).path("data").path("id").asString();
@@ -1280,7 +1362,7 @@ class QuestionMetadataTests {
     String input =
         essayPayload("Organization", "Source", null)
             .replace("PRIVATE", "ORGANIZATION")
-            .replace("\"concepts\":[]", "\"concepts\":[\"Concept\"]");
+            .replace("\"concepts\":[]", mappedConceptField(author));
     HttpResponse<String> created = send("POST", "/api/v1/questions", input, author);
     assertThat(created.statusCode()).isEqualTo(201);
     String id = json.readTree(created.body()).path("data").path("id").asString();
@@ -1340,7 +1422,7 @@ class QuestionMetadataTests {
             "POST",
             "/api/v1/questions",
             essayPayload("Rollback", "Source", null)
-                .replace("\"concepts\":[]", "\"concepts\":[\"Concept\"]"),
+                .replace("\"concepts\":[]", mappedConceptField(author)),
             author);
     assertThat(created.statusCode()).isEqualTo(201);
     String id = json.readTree(created.body()).path("data").path("id").asString();
@@ -1946,55 +2028,11 @@ class QuestionMetadataTests {
         .formatted(tags, version, ids, primary);
   }
 
-  /** Creates the concept in its own subject, chapter and lesson of the session workspace. */
   private UUID concept(Session session, String name, String status) {
-    UUID workspace = UUID.fromString(session.tenantId());
-    UUID author =
-        jdbc.queryForObject(
-            "SELECT account_id FROM identity.memberships WHERE workspace_id = ? LIMIT 1",
-            UUID.class,
-            workspace);
-    UUID subject = UUID.randomUUID();
-    UUID chapter = UUID.randomUUID();
-    UUID lesson = UUID.randomUUID();
-    UUID concept = UUID.randomUUID();
-    jdbc.update(
-        """
-        INSERT INTO curriculum.subjects (id, workspace_id, name, grade_level, status, created_by)
-        VALUES (?, ?, ?, '12', 'ACTIVE', ?)
-        """,
-        subject,
-        workspace,
-        "Toán " + subject,
-        author);
-    jdbc.update(
-        """
-        INSERT INTO curriculum.topics
-          (id, workspace_id, subject_id, parent_id, kind, name, sort_order, created_by)
-        VALUES (?, ?, ?, NULL, 'CHAPTER', 'Chương', 0, ?), (?, ?, ?, ?, 'LESSON', 'Bài', 0, ?)
-        """,
-        chapter,
-        workspace,
-        subject,
-        author,
-        lesson,
-        workspace,
-        subject,
-        chapter,
-        author);
-    jdbc.update(
-        """
-        INSERT INTO curriculum.concepts
-          (id, workspace_id, subject_id, topic_id, name, sort_order, status, created_by)
-        VALUES (?, ?, ?, ?, ?, 0, ?, ?)
-        """,
-        concept,
-        workspace,
-        subject,
-        lesson,
-        name,
-        status,
-        author);
-    return concept;
+    return TestConcepts.concept(jdbc, UUID.fromString(session.tenantId()), name, status);
+  }
+
+  private String mappedConceptField(Session session) {
+    return "\"concepts\":[],\"conceptIds\":[\"" + concept(session, "Concept", "ACTIVE") + "\"]";
   }
 }
