@@ -197,7 +197,9 @@ class QuestionImportServiceTests {
             null,
             null,
             null,
-            original.concepts());
+            original.concepts(),
+            null,
+            null);
     assertThat(service.verify(id, 0, command, ExtractedQuestion.FIELDS, false)).isSameAs(saved);
   }
 

@@ -97,7 +97,6 @@ class QuestionMetadataTests {
   @Autowired AssessmentAuthorizationFixture assessmentAccess;
   @Autowired JpaQuestionDeletionRepository deletions;
   @Autowired QuestionSnapshotUseCase snapshots;
-  @Autowired JdbcTemplate jdbc;
 
   @TestConfiguration(proxyBeanMethods = false)
   static class AssessmentAuthorizationFixtures {
