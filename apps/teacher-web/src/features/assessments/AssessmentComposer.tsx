@@ -4,6 +4,7 @@ import { useAssessmentComposition } from "./useAssessmentComposition";
 import { addItem, moveItem, removeItem } from "./composition";
 import { QuestionContent } from "../questions/QuestionContent";
 import { QuestionTypePreview } from "../questions/QuestionTypePreview";
+import { ConceptFilter } from "../questions/ConceptFilter";
 import type { CognitiveLevel, EmpiricalDifficulty } from "../questions/api";
 const number = new Intl.NumberFormat("vi-VN");
 const button = "assessment-button";
@@ -167,11 +168,17 @@ export function AssessmentComposer({
           ) : (
             <>
               <div className="assessment-grid">
+                <ConceptFilter
+                  key={workspaceId}
+                  session={session}
+                  tenantId={workspaceId}
+                  value={state.filters.conceptId}
+                  onChange={(conceptId) => state.filter({ conceptId })}
+                />
                 {(
                   [
                     ["query", "Tìm câu hỏi"],
                     ["subject", "Môn học"],
-                    ["concept", "Concept"],
                   ] as const
                 ).map(([name, label]) => (
                   <label key={name}>

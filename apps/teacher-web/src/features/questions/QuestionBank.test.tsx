@@ -111,6 +111,7 @@ const secondConcept = { ...concept, conceptId: "concept-2", name: "Tích phân",
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(api.listQuestionImports).mockResolvedValue([]);
+  context.workspace = { workspaceId: "workspace-1", workspaceName: "Lớp thử nghiệm" };
   options.read.mockReturnValue({
     subjects: [{ id: "math", name: "Toán" }],
     selectedSubjectId: "math",
@@ -176,6 +177,140 @@ function listQuestion(value: api.Question) {
   });
 }
 const selectedConcepts = () => within(screen.getByRole("list", { name: "Khái niệm đã chọn" }));
+
+describe("concept question filter", () => {
+  const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  it.each([true, false])(
+    "loads a shareable URL and resolves the label from results: named=%s",
+    async (named) => {
+      window.history.replaceState(
+        null,
+        "",
+        `/questions?conceptId=${named ? id.toUpperCase() : id}`,
+      );
+      if (named) listQuestion({ ...question, conceptMappings: [{ ...concept, conceptId: id }] });
+      render(<QuestionBank />);
+      await screen.findByText(`Đang lọc: ${named ? "Đạo hàm" : "Khái niệm đã chọn"}`);
+      expect(api.searchQuestions).toHaveBeenCalledWith(
+        expect.any(String),
+        context.session,
+        "workspace-1",
+        expect.objectContaining({ conceptId: id }),
+      );
+      expect(window.location.search).toContain(`conceptId=${id}`);
+      expect(screen.getByRole("group", { name: "Lọc theo khái niệm" }).textContent).not.toContain(
+        id,
+      );
+    },
+  );
+  it.each(["conceptId=not-a-uuid", "concept=Đạo%20hàm"])(
+    "ignores invalid or deprecated URL filters: %s",
+    async (query) => {
+      window.history.replaceState(null, "", `/questions?${query}`);
+      render(<QuestionBank />);
+      await screen.findByRole("button", { name: /Nội dung ban đầu/ });
+      expect(vi.mocked(api.searchQuestions).mock.calls[0][3]?.conceptId).toBeUndefined();
+      expect(vi.mocked(api.searchQuestions).mock.calls[0][3]).not.toHaveProperty("concept");
+      expect(window.location.search).toBe("");
+    },
+  );
+  it("finds by unaccented text, applies one concept and clears it", async () => {
+    options.read.mockReturnValue({
+      subjects: [{ id: "math", name: "Toán" }],
+      selectedSubjectId: "math",
+      options: [{ ...concept, conceptId: id }],
+      loading: false,
+      error: null,
+    });
+    const user = userEvent.setup();
+    render(<QuestionBank />);
+    await screen.findByRole("button", { name: /Nội dung ban đầu/ });
+    await user.click(screen.getByText("Bộ lọc nâng cao"));
+    await user.selectOptions(screen.getByLabelText("Nguồn khái niệm"), "PLATFORM");
+    expect(options.read).toHaveBeenLastCalledWith(context.session, "workspace-1", "PLATFORM", "");
+    await user.selectOptions(screen.getByLabelText("Môn trong chương trình"), "math");
+    expect(options.read).toHaveBeenLastCalledWith(
+      context.session,
+      "workspace-1",
+      "PLATFORM",
+      "math",
+    );
+    await user.type(screen.getByLabelText("Tìm khái niệm để lọc"), "DAO HAM");
+    await user.selectOptions(screen.getByLabelText("Khái niệm lọc"), id);
+    await screen.findByText("Đang lọc: Đạo hàm");
+    expect(vi.mocked(api.searchQuestions).mock.calls.at(-1)?.[3]?.conceptId).toBe(id);
+    await user.click(screen.getByRole("button", { name: "Bỏ lọc khái niệm" }));
+    await waitFor(() => expect(window.location.search).toBe(""));
+    expect(vi.mocked(api.searchQuestions).mock.calls.at(-1)?.[3]?.conceptId).toBeUndefined();
+  });
+  it("shows a clear empty result and allows clearing the concept", async () => {
+    window.history.replaceState(null, "", `/questions?conceptId=${id}`);
+    vi.mocked(api.searchQuestions).mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 20,
+      totalItems: 0,
+      totalPages: 0,
+      hasNext: false,
+    });
+    const user = userEvent.setup();
+    render(<QuestionBank />);
+    await screen.findByText(/Không có câu hỏi thuộc khái niệm đã chọn/);
+    await user.click(screen.getByRole("button", { name: "Bỏ lọc khái niệm" }));
+    await screen.findByText("Chưa có câu hỏi phù hợp với bộ lọc.");
+  });
+  it("drops the previous workspace filter and ignores its late response", async () => {
+    window.history.replaceState(null, "", `/questions?conceptId=${id}`);
+    let resolveLate!: (page: api.QuestionPage) => void;
+    vi.mocked(api.searchQuestions).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveLate = resolve;
+      }),
+    );
+    const view = render(<QuestionBank />);
+    context.workspace = { workspaceId: "workspace-2", workspaceName: "Không gian mới" };
+    view.rerender(<QuestionBank />);
+    await screen.findByRole("button", { name: /Nội dung ban đầu/ });
+    expect(vi.mocked(api.searchQuestions).mock.calls.at(-1)?.[2]).toBe("workspace-2");
+    expect(vi.mocked(api.searchQuestions).mock.calls.at(-1)?.[3]?.conceptId).toBeUndefined();
+    await act(async () =>
+      resolveLate({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0, hasNext: false }),
+    );
+    expect(window.location.search).toBe("");
+    expect(screen.queryByText(/Đang lọc:/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Nội dung ban đầu/ })).toBeTruthy();
+  });
+  it.each(["loading", "subjects", "concepts", "retry", "forbidden"])(
+    "handles concept browsing state: %s",
+    async (mode) => {
+      const retry = vi.fn();
+      options.read.mockReturnValue({
+        subjects: mode === "subjects" ? [] : [{ id: "math", name: "Toán" }],
+        selectedSubjectId: "math",
+        options: [],
+        loading: mode === "loading",
+        retry,
+        error: ["retry", "forbidden"].includes(mode)
+          ? { message: "Không thể tải chương trình.", canRetry: mode === "retry" }
+          : null,
+      });
+      const user = userEvent.setup();
+      render(<QuestionBank />);
+      await screen.findByRole("button", { name: /Nội dung ban đầu/ });
+      await user.click(screen.getByText("Bộ lọc nâng cao"));
+      if (mode === "loading") expect(screen.getByText("Đang tải khái niệm để lọc…")).toBeTruthy();
+      if (mode === "subjects")
+        expect(screen.getByText(/Chưa có môn. Hãy vào mục Chương trình/)).toBeTruthy();
+      if (mode === "concepts") expect(screen.getByText("Môn này chưa có khái niệm.")).toBeTruthy();
+      if (mode === "forbidden")
+        expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+      if (mode === "retry") {
+        await user.click(screen.getByRole("button", { name: "Thử lại" }));
+        expect(retry).toHaveBeenCalledOnce();
+      }
+    },
+  );
+});
 
 describe("question concept presentation and validation", () => {
   it("renders primary first, archived and missing labels, paths and legacy tags", async () => {

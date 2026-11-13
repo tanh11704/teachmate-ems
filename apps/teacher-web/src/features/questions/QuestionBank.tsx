@@ -40,6 +40,7 @@ import {
 import { QuestionContent, QuestionContentEditor } from "./QuestionContent";
 import { ConceptPicker, type SelectedConcept } from "./ConceptPicker";
 import { QuestionConcepts } from "./QuestionConcepts";
+import { ConceptFilter } from "./ConceptFilter";
 import {
   questionInput,
   sameQuestionInput,
@@ -110,10 +111,13 @@ function filtersFromUrl(): QuestionFilters {
   const page = Number(params.get("page") ?? 0);
   const size = Number(params.get("size") ?? defaultPageSize);
   const cognitiveLevel = params.get("cognitiveLevel") as CognitiveLevel | null;
+  const conceptId = params.get("conceptId") ?? "";
   return {
     query: params.get("q") || undefined,
     subject: params.get("subject") || undefined,
-    concept: params.get("concept") || undefined,
+    conceptId: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(conceptId)
+      ? conceptId.toLowerCase()
+      : undefined,
     difficulty: (params.get("difficulty") as EmpiricalDifficulty | null) || undefined,
     cognitiveLevel: cognitiveLevel || undefined,
     lifecycle: (params.get("lifecycle") as QuestionLifecycle | null) || undefined,
@@ -133,7 +137,7 @@ function syncFiltersToUrl(filters: QuestionFilters) {
   if (questionId) params.set("questionId", questionId);
   if (filters.query) params.set("q", filters.query);
   if (filters.subject) params.set("subject", filters.subject);
-  if (filters.concept) params.set("concept", filters.concept);
+  if (filters.conceptId) params.set("conceptId", filters.conceptId);
   if (filters.difficulty) params.set("difficulty", filters.difficulty);
   if (filters.cognitiveLevel) params.set("cognitiveLevel", filters.cognitiveLevel);
   if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
@@ -172,6 +176,8 @@ export function QuestionBank() {
   const [importBusy, setImportBusy] = useState(false);
   const [editing, setEditing] = useState<Question | "new" | null>(null);
   const [filters, setFilters] = useState<QuestionFilters>(filtersFromUrl);
+  const filterWorkspace = useRef(workspace?.workspaceId);
+  const requestSequence = useRef(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -263,6 +269,7 @@ export function QuestionBank() {
   const load = useCallback(
     async (nextFilters: QuestionFilters) => {
       if (!session || !workspace) return;
+      const request = ++requestSequence.current;
       setLoading(true);
       setError("");
       try {
@@ -272,6 +279,7 @@ export function QuestionBank() {
           workspace.workspaceId,
           nextFilters,
         );
+        if (request !== requestSequence.current) return;
         setQuestionPage(result);
         setSelected(
           (current) =>
@@ -280,9 +288,9 @@ export function QuestionBank() {
         );
         syncFiltersToUrl(nextFilters);
       } catch (reason) {
-        setError(messageOf(reason));
+        if (request === requestSequence.current) setError(messageOf(reason));
       } finally {
-        setLoading(false);
+        if (request === requestSequence.current) setLoading(false);
       }
     },
     [session, workspace],
@@ -296,8 +304,14 @@ export function QuestionBank() {
     setEditorError("");
     setNotice("");
     const initialFilters = filtersFromUrl();
+    if (filterWorkspace.current !== workspace?.workspaceId) initialFilters.conceptId = undefined;
+    filterWorkspace.current = workspace?.workspaceId;
+    syncFiltersToUrl(initialFilters);
     setFilters(initialFilters);
     void load(initialFilters);
+    return () => {
+      requestSequence.current += 1;
+    };
   }, [load]);
 
   useEffect(() => {
@@ -457,7 +471,13 @@ export function QuestionBank() {
       )}
 
       <QuestionFiltersForm
+        key={workspace.workspaceId}
         filters={filters}
+        conceptLabel={
+          questionPage.items
+            .flatMap((item) => item.conceptMappings ?? [])
+            .find((item) => item.conceptId === filters.conceptId)?.name ?? undefined
+        }
         onApply={(next) => {
           setNotice("");
           const applied = { ...next, page: 0, size: filters.size ?? defaultPageSize };
@@ -468,6 +488,7 @@ export function QuestionBank() {
 
       <div className="mt-6">
         <QuestionList
+          conceptFiltered={Boolean(filters.conceptId)}
           loading={loading}
           questionPage={questionPage}
           selectedId={selected?.id}
@@ -705,18 +726,22 @@ export function QuestionBank() {
 
 function QuestionFiltersForm({
   filters,
+  conceptLabel,
   onApply,
 }: {
   filters: QuestionFilters;
+  conceptLabel?: string;
   onApply: (filters: QuestionFilters) => void;
 }) {
+  const session = useAuthSession()!.session!;
+  const workspace = useActiveWorkspace()!.activeWorkspace!;
   function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     onApply({
       query: String(form.get("query") ?? "").trim() || undefined,
       subject: String(form.get("subject") ?? "").trim() || undefined,
-      concept: String(form.get("concept") ?? "").trim() || undefined,
+      conceptId: filters.conceptId,
       difficulty: (String(form.get("difficulty") ?? "") || undefined) as
         EmpiricalDifficulty | undefined,
       cognitiveLevel: (String(form.get("cognitiveLevel") ?? "") || undefined) as
@@ -731,7 +756,7 @@ function QuestionFiltersForm({
   }
   const hasAdvancedFilters = Boolean(
     filters.subject ||
-    filters.concept ||
+    filters.conceptId ||
     filters.difficulty ||
     filters.cognitiveLevel ||
     filters.lifecycle ||
@@ -758,12 +783,12 @@ function QuestionFiltersForm({
         name="subject"
         placeholder="Môn học, ví dụ: Toán"
       />
-      <input
-        aria-label="Khái niệm"
-        className="border-line focus:border-brand min-w-0 rounded-xl border bg-transparent px-4 py-3 outline-none"
-        defaultValue={filters.concept}
-        name="concept"
-        placeholder="Khái niệm, ví dụ: Đạo hàm"
+      <ConceptFilter
+        session={session}
+        tenantId={workspace.workspaceId}
+        value={filters.conceptId}
+        label={conceptLabel}
+        onChange={(conceptId) => onApply({ ...filters, conceptId })}
       />
       <FilterSelect defaultValue={filters.difficulty} name="difficulty" label="Độ khó">
         {Object.entries(difficultyNames).map(([value, label]) => (
@@ -842,6 +867,7 @@ function FilterSelect({
 }
 
 function QuestionList({
+  conceptFiltered,
   loading,
   questionPage,
   selectedId,
@@ -849,6 +875,7 @@ function QuestionList({
   onPageChange,
   onPageSizeChange,
 }: {
+  conceptFiltered: boolean;
   loading: boolean;
   questionPage: QuestionPage;
   selectedId?: string;
@@ -873,7 +900,9 @@ function QuestionList({
         <p className="text-muted py-12 text-center">Đang tải câu hỏi…</p>
       ) : questionPage.items.length === 0 ? (
         <p className="text-muted mt-5 rounded-xl bg-slate-50 p-6 text-center text-sm">
-          Chưa có câu hỏi phù hợp với bộ lọc.
+          {conceptFiltered
+            ? "Không có câu hỏi thuộc khái niệm đã chọn. Bạn có thể bỏ lọc khái niệm ở trên."
+            : "Chưa có câu hỏi phù hợp với bộ lọc."}
         </p>
       ) : (
         <div className="mt-5 grid gap-3 md:grid-cols-2">

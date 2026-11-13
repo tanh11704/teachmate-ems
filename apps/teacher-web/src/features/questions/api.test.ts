@@ -163,7 +163,7 @@ describe("question metadata API", () => {
       searchQuestions("http://localhost:8080", session, "workspace-1", {
         query: "đạo hàm",
         subject: "Toán",
-        concept: "Đạo hàm",
+        conceptId: "11111111-1111-4111-8111-111111111111",
         difficulty: "INSUFFICIENT_DATA",
         cognitiveLevel: "VAN_DUNG",
         lifecycle: "READY",
@@ -173,7 +173,7 @@ describe("question metadata API", () => {
       }),
     ).resolves.toEqual(page);
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:8080/api/v1/questions?q=%C4%91%E1%BA%A1o+h%C3%A0m&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PRIVATE&page=0&size=20",
+      "http://localhost:8080/api/v1/questions?q=%C4%91%E1%BA%A1o+h%C3%A0m&subject=To%C3%A1n&conceptId=11111111-1111-4111-8111-111111111111&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PRIVATE&page=0&size=20",
       {
         headers: {
           Authorization: "Bearer test-access-token",

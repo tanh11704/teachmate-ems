@@ -90,7 +90,7 @@ export type SaveQuestionInput = Pick<
 export type QuestionFilters = {
   query?: string;
   subject?: string;
-  concept?: string;
+  conceptId?: string;
   difficulty?: EmpiricalDifficulty;
   cognitiveLevel?: CognitiveLevel;
   lifecycle?: QuestionLifecycle;
@@ -153,7 +153,7 @@ export async function searchQuestions(
   const query = new URLSearchParams();
   if (filters.query) query.set("q", filters.query);
   if (filters.subject) query.set("subject", filters.subject);
-  if (filters.concept) query.set("concept", filters.concept);
+  if (filters.conceptId) query.set("conceptId", filters.conceptId);
   if (filters.difficulty) query.set("difficulty", filters.difficulty);
   if (filters.cognitiveLevel) query.set("cognitiveLevel", filters.cognitiveLevel);
   if (filters.lifecycle) query.set("lifecycle", filters.lifecycle);
