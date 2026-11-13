@@ -108,6 +108,13 @@ public class QuestionEntity {
   @Column(name = "concept", nullable = false, length = 120)
   List<String> concepts = new ArrayList<>();
 
+  @ElementCollection(fetch = FetchType.EAGER)
+  @CollectionTable(
+      name = "question_concept_mappings",
+      schema = "questionbank",
+      joinColumns = @JoinColumn(name = "question_id"))
+  List<QuestionConceptMappingEmbeddable> conceptMappings = new ArrayList<>();
+
   @Column(name = "created_at", nullable = false)
   Instant createdAt;
 

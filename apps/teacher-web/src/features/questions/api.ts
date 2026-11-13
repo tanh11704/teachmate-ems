@@ -19,6 +19,17 @@ export type QuestionStatistics = {
   updatedAt: string | null;
 };
 
+export type QuestionConceptMapping = {
+  conceptId: string;
+  primary: boolean;
+  name: string | null;
+  subjectName: string | null;
+  chapterName: string | null;
+  lessonName: string | null;
+  source: "WORKSPACE" | "PLATFORM" | null;
+  selectable: boolean;
+};
+
 export type Question = {
   id: string;
   workspaceId: string;
@@ -45,6 +56,7 @@ export type Question = {
   sourcePage: number | null;
   version: number;
   concepts: string[];
+  conceptMappings?: QuestionConceptMapping[];
   statistics: QuestionStatistics;
   createdAt: string;
   updatedAt: string;
@@ -64,6 +76,8 @@ export type SaveQuestionInput = Pick<
   | "visibility"
   | "concepts"
 > & {
+  conceptIds?: string[];
+  primaryConceptId?: string | null;
   source?: string;
   sourceDocument?: string;
   sourceVersion?: string;
@@ -76,7 +90,7 @@ export type SaveQuestionInput = Pick<
 export type QuestionFilters = {
   query?: string;
   subject?: string;
-  concept?: string;
+  conceptId?: string;
   difficulty?: EmpiricalDifficulty;
   cognitiveLevel?: CognitiveLevel;
   lifecycle?: QuestionLifecycle;
@@ -139,7 +153,7 @@ export async function searchQuestions(
   const query = new URLSearchParams();
   if (filters.query) query.set("q", filters.query);
   if (filters.subject) query.set("subject", filters.subject);
-  if (filters.concept) query.set("concept", filters.concept);
+  if (filters.conceptId) query.set("conceptId", filters.conceptId);
   if (filters.difficulty) query.set("difficulty", filters.difficulty);
   if (filters.cognitiveLevel) query.set("cognitiveLevel", filters.cognitiveLevel);
   if (filters.lifecycle) query.set("lifecycle", filters.lifecycle);
@@ -167,7 +181,7 @@ export function createQuestion(
       "Content-Type": "application/json",
       "Idempotency-Key": crypto.randomUUID(),
     },
-    body: JSON.stringify(input),
+    body: saveQuestionBody(input),
   });
 }
 
@@ -181,8 +195,17 @@ export function updateQuestion(
   return requestApi<Question>(baseUrl, `/api/v1/questions/${questionId}`, {
     method: "PATCH",
     headers: { ...headers(session, workspaceId), "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: saveQuestionBody(input),
   });
+}
+
+function saveQuestionBody(input: SaveQuestionInput): string {
+  const { conceptIds, primaryConceptId, ...fields } = input;
+  return JSON.stringify(
+    conceptIds === undefined
+      ? fields
+      : { ...fields, conceptIds, primaryConceptId: primaryConceptId ?? null, concepts: [] },
+  );
 }
 
 export function uploadQuestionImage(

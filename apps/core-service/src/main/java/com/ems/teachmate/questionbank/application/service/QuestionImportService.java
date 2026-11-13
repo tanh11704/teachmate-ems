@@ -252,7 +252,8 @@ public class QuestionImportService implements QuestionImportUseCase {
             : corrected.answerItems().stream()
                 .map(i -> new AnswerItem(i.itemKey(), promote(b, i.content()), i.correct()))
                 .toList();
-    // Import always creates a private DRAFT through the existing metadata policy.
+    // Import always creates a private DRAFT through the existing metadata policy. Candidates only
+    // carry free-form tags, so the draft has no concept mappings until the teacher adds them.
     QuestionView saved =
         metadata.create(
             new SaveQuestionCommand(
@@ -277,7 +278,9 @@ public class QuestionImportService implements QuestionImportUseCase {
                 b.id().toString(),
                 q.pageStart(),
                 null,
-                corrected.concepts()));
+                corrected.concepts(),
+                null,
+                null));
     ArrayList<ExtractedQuestion> items = new ArrayList<>(b.candidates());
     items.set(index, q.reviewed(saved.id()));
     imports.save(b.candidates(items));
@@ -330,7 +333,9 @@ public class QuestionImportService implements QuestionImportUseCase {
                               null,
                               null,
                               null,
-                              q.concepts()),
+                              q.concepts(),
+                              null,
+                              null),
                           ExtractedQuestion.FIELDS,
                           false);
                   return new BulkResult(i, "VERIFIED", saved.id());

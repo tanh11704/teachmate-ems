@@ -32,6 +32,14 @@ class QuestionSelectionTests {
   }
 
   private Question question(QuestionLifecycle state, String guide) {
+    return question(state, guide, List.of(), List.of());
+  }
+
+  private Question question(
+      QuestionLifecycle state,
+      String guide,
+      List<String> tags,
+      List<QuestionConceptMapping> mappings) {
     return new Question(
         id,
         tenant.tenantId(),
@@ -54,7 +62,8 @@ class QuestionSelectionTests {
         null,
         null,
         1,
-        List.of(),
+        tags,
+        mappings,
         Instant.now(),
         Instant.now());
   }
@@ -107,6 +116,7 @@ class QuestionSelectionTests {
         null,
         null,
         q.concepts(),
+        q.conceptMappings(),
         Instant.now());
   }
 
@@ -144,6 +154,110 @@ class QuestionSelectionTests {
             .build()
             .writeValueAsString(service.resolve(tenant, List.of(ref), Set.of()));
     assertThat(json).doesNotContain("\"correct\"", "\"shortAnswer\"", "\"gradingGuide\"");
+  }
+
+  @Test
+  void previewUsesCapturedNamesOfTheSelectedRevisionBeforeLegacyTagsWithoutDuplicates() {
+    allow();
+    List<QuestionRevisionConcept> captured =
+        List.of(
+            captured("Beta", false),
+            captured(null, false),
+            captured("alpha ", false),
+            captured("Main", true),
+            captured("Alpha", false));
+    Question revision =
+        question(
+            QuestionLifecycle.READY,
+            "Guide",
+            List.of(" main ", "ALPHA", " Legacy ", "legacy", "Tail"),
+            captured.stream()
+                .map(concept -> new QuestionConceptMapping(concept.conceptId(), concept.primary()))
+                .toList());
+    when(questions.findById(tenant.tenantId(), id))
+        .thenReturn(Optional.of(changed(QuestionVisibility.ORGANIZATION)));
+    when(revisions.find(tenant.tenantId(), id, 1)).thenReturn(Optional.of(revision));
+    when(revisions.concepts(tenant.tenantId(), id, 1)).thenReturn(captured);
+    SelectableQuestion selected = service.resolve(tenant, List.of(ref), Set.of()).getFirst();
+    assertThat(selected.eligibility()).isEqualTo(Eligibility.ELIGIBLE);
+    assertThat(selected.version()).isEqualTo(1);
+    assertThat(selected.latestVersion()).isEqualTo(2);
+    assertThat(selected.concepts()).containsExactly("Main", "Alpha", "Beta", " Legacy ", "Tail");
+    verify(revisions).concepts(tenant.tenantId(), id, 1);
+    verify(revisions, never()).concepts(tenant.tenantId(), id, 2);
+  }
+
+  @Test
+  void mappedQuestionWithoutLegacyTagsShowsItsCapturedName() {
+    allow();
+    QuestionRevisionConcept captured = captured("Captured name", true);
+    Question revision =
+        question(
+            QuestionLifecycle.READY,
+            "Guide",
+            List.of(),
+            List.of(new QuestionConceptMapping(captured.conceptId(), true)));
+    when(questions.findById(tenant.tenantId(), id)).thenReturn(Optional.of(revision));
+    when(revisions.find(tenant.tenantId(), id, 1)).thenReturn(Optional.of(revision));
+    when(revisions.concepts(tenant.tenantId(), id, 1)).thenReturn(List.of(captured));
+    assertThat(service.resolve(tenant, List.of(ref), Set.of(ref)).getFirst().concepts())
+        .containsExactly("Captured name");
+    verify(revisions).concepts(tenant.tenantId(), id, 1);
+  }
+
+  @Test
+  void legacyRevisionStillShowsItsTagsWithoutCapturedMappings() {
+    allow();
+    Question revision =
+        question(QuestionLifecycle.READY, "Guide", List.of("Tag", "Other"), List.of());
+    when(questions.findById(tenant.tenantId(), id)).thenReturn(Optional.of(revision));
+    when(revisions.find(tenant.tenantId(), id, 1)).thenReturn(Optional.of(revision));
+    when(revisions.concepts(tenant.tenantId(), id, 1)).thenReturn(List.of());
+    assertThat(service.resolve(tenant, List.of(ref), Set.of(ref)).getFirst().concepts())
+        .containsExactly("Tag", "Other");
+  }
+
+  @Test
+  void unavailableQuestionsNeverReadCapturedNamesOrExposeConcepts() {
+    assertThatThrownBy(() -> resolve()).isInstanceOf(QuestionAccessDeniedException.class);
+    verifyNoInteractions(questions, revisions);
+    allow();
+    assertUnavailable(Eligibility.NOT_FOUND, Set.of(ref));
+    Question ready = question(QuestionLifecycle.READY);
+    when(questions.findById(tenant.tenantId(), id)).thenReturn(Optional.of(ready));
+    assertUnavailable(Eligibility.NOT_FOUND, Set.of(ref));
+    when(questions.findById(tenant.tenantId(), id))
+        .thenReturn(Optional.of(changed(QuestionVisibility.LICENSED)));
+    assertUnavailable(Eligibility.LICENSE_REQUIRED, Set.of(ref));
+    when(questions.findById(tenant.tenantId(), id)).thenReturn(Optional.of(ready));
+    when(revisions.find(tenant.tenantId(), id, 1))
+        .thenReturn(Optional.of(question(QuestionLifecycle.DRAFT)));
+    assertUnavailable(Eligibility.NOT_READY, Set.of(ref));
+    when(revisions.find(tenant.tenantId(), id, 1))
+        .thenReturn(Optional.of(question(QuestionLifecycle.READY, "")));
+    assertUnavailable(Eligibility.NOT_READY, Set.of(ref));
+    when(questions.findById(tenant.tenantId(), id))
+        .thenReturn(Optional.of(changed(QuestionVisibility.ORGANIZATION)));
+    when(revisions.find(tenant.tenantId(), id, 1)).thenReturn(Optional.of(ready));
+    assertUnavailable(Eligibility.VERSION_OUTDATED, Set.of(ref));
+    TenantContext peer = new TenantContext(tenant.tenantId(), UUID.randomUUID(), "peer");
+    when(rbac.hasEffectivePermission(peer.accountId(), peer.tenantId(), "CONTENT_READ"))
+        .thenReturn(true);
+    SelectableQuestion hidden = service.resolve(peer, List.of(ref), Set.of()).getFirst();
+    assertThat(hidden.eligibility()).isEqualTo(Eligibility.NOT_FOUND);
+    assertThat(hidden.concepts()).isNull();
+    verify(revisions, never()).concepts(any(), any(), anyInt());
+  }
+
+  private void assertUnavailable(Eligibility expected, Set<QuestionVersionRef> requireCurrent) {
+    SelectableQuestion selected = service.resolve(tenant, List.of(ref), requireCurrent).getFirst();
+    assertThat(selected.eligibility()).isEqualTo(expected);
+    assertThat(selected.concepts()).isNull();
+    verify(revisions, never()).concepts(any(), any(), anyInt());
+  }
+
+  private QuestionRevisionConcept captured(String name, boolean primary) {
+    return new QuestionRevisionConcept(UUID.randomUUID(), primary, name, null, null, null, null);
   }
 
   @Test

@@ -1,6 +1,8 @@
 package com.ems.teachmate.questionbank.presentation.exception;
 
 import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionAnswerException;
+import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionConceptSelectionException;
+import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionConceptsException;
 import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionTransitionException;
 import com.ems.teachmate.questionbank.domain.exception.PlatformVisibilityForbiddenException;
 import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
@@ -126,6 +128,34 @@ class QuestionExceptionHandler {
                                 : "Gắn ít nhất một khái niệm trước khi chuyển trạng thái."))
                 .toList());
     return result;
+  }
+
+  @ExceptionHandler(InvalidQuestionConceptSelectionException.class)
+  ResponseEntity<ProblemDetail> conceptSelection(
+      InvalidQuestionConceptSelectionException exception, HttpServletResponse response) {
+    ResponseEntity<ProblemDetail> result = invalidConcepts(exception, response);
+    result
+        .getBody()
+        .setProperty(
+            "errors",
+            exception.fields().stream()
+                .map(
+                    field ->
+                        new FieldViolation(
+                            field, "INVALID_VALUE", "Concept không tồn tại hoặc không chọn được."))
+                .toList());
+    return result;
+  }
+
+  @ExceptionHandler(InvalidQuestionConceptsException.class)
+  ResponseEntity<ProblemDetail> invalidConcepts(
+      RuntimeException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.UNPROCESSABLE_CONTENT,
+        "QUESTION_CONCEPT_INVALID",
+        "Concept gắn cho câu hỏi không hợp lệ",
+        exception.getMessage(),
+        response);
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)

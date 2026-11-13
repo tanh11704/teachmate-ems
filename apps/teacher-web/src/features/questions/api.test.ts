@@ -75,6 +75,35 @@ const question: Question = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("question metadata API", () => {
+  it.each([undefined, [], ["concept-1"]])(
+    "sends mappings only when supplied: %j",
+    async (conceptIds) => {
+      const fetchMock = successfulFetch(question);
+      const primaryConceptId = conceptIds?.[0] ?? null;
+      const mapped = { ...input, conceptIds, primaryConceptId };
+      await createQuestion("http://localhost:8080", session, "workspace-1", mapped);
+      await updateQuestion("http://localhost:8080", session, "workspace-1", "question-1", mapped);
+      const body = JSON.stringify(
+        conceptIds === undefined
+          ? input
+          : {
+              ...input,
+              conceptIds,
+              primaryConceptId,
+              concepts: [],
+            },
+      );
+      for (const call of [1, 2]) {
+        expect(fetchMock).toHaveBeenNthCalledWith(
+          call,
+          expect.any(String),
+          expect.objectContaining({ body }),
+        );
+      }
+      expect(mapped.concepts).toEqual(input.concepts);
+    },
+  );
+
   it("transitions separately with expected version and an idempotency key", async () => {
     const fetchMock = successfulFetch(question);
     const input = { targetLifecycle: "READY" as const, expectedVersion: 1 };
@@ -134,7 +163,7 @@ describe("question metadata API", () => {
       searchQuestions("http://localhost:8080", session, "workspace-1", {
         query: "đạo hàm",
         subject: "Toán",
-        concept: "Đạo hàm",
+        conceptId: "11111111-1111-4111-8111-111111111111",
         difficulty: "INSUFFICIENT_DATA",
         cognitiveLevel: "VAN_DUNG",
         lifecycle: "READY",
@@ -144,7 +173,7 @@ describe("question metadata API", () => {
       }),
     ).resolves.toEqual(page);
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:8080/api/v1/questions?q=%C4%91%E1%BA%A1o+h%C3%A0m&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PRIVATE&page=0&size=20",
+      "http://localhost:8080/api/v1/questions?q=%C4%91%E1%BA%A1o+h%C3%A0m&subject=To%C3%A1n&conceptId=11111111-1111-4111-8111-111111111111&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PRIVATE&page=0&size=20",
       {
         headers: {
           Authorization: "Bearer test-access-token",
