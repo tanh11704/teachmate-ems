@@ -146,3 +146,40 @@ describe("assessment items API", () => {
     ]);
   });
 });
+
+it("uses tenant-scoped blueprint GET and versioned PUT generation without an idempotency header", async () => {
+  const fetchMock = vi.fn().mockImplementation(() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ success: true, data: {} }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const api = assessmentApi("https://api.example.test", session, "workspace");
+  const cells = [{ conceptId: "concept", cognitiveLevel: "NHAN_BIET" as const, questionCount: 2 }];
+  await api.blueprint("assessment");
+  await api.saveBlueprint("assessment", 1, 1.25, cells);
+  await api.generate("assessment", "generation", {
+    blueprintVersion: 2,
+    expectedItemsVersion: 3,
+    seed: 42,
+  });
+  expect(fetchMock.mock.calls[0][0]).toBe(
+    "https://api.example.test/api/v1/assessments/assessment/blueprint",
+  );
+  expect(fetchMock.mock.calls[1][1]).toMatchObject({
+    method: "PUT",
+    headers: { "X-Tenant-Id": "workspace" },
+    body: JSON.stringify({ expectedBlueprintVersion: 1, pointsPerItem: 1.25, cells }),
+  });
+  expect(fetchMock.mock.calls[2][0]).toBe(
+    "https://api.example.test/api/v1/assessments/assessment/blueprint-generations/generation",
+  );
+  expect(fetchMock.mock.calls[2][1]).toMatchObject({
+    method: "PUT",
+    body: JSON.stringify({ blueprintVersion: 2, expectedItemsVersion: 3, seed: 42 }),
+  });
+  expect(fetchMock.mock.calls[2][1].headers).not.toHaveProperty("Idempotency-Key");
+});

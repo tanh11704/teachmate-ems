@@ -39,6 +39,42 @@ class JpaQuestionStore implements QuestionStore {
   private final QuestionDifficultyPolicyV1 difficultyPolicy;
 
   @Override
+  public List<Question> findDistributableCandidates(
+      UUID workspaceId,
+      UUID accountId,
+      UUID conceptId,
+      com.ems.teachmate.questionbank.domain.model.CognitiveLevel level,
+      int limit) {
+    Specification<QuestionEntity> specification =
+        (root, query, builder) -> {
+          query.distinct(true);
+          return builder.and(
+              builder.equal(root.get("workspaceId"), workspaceId),
+              builder.notEqual(root.get("visibility"), QuestionVisibility.LICENSED),
+              builder.or(
+                  builder.notEqual(root.get("visibility"), QuestionVisibility.PRIVATE),
+                  builder.equal(root.get("authorId"), accountId)),
+              builder.or(
+                  builder.and(
+                      builder.equal(root.get("visibility"), QuestionVisibility.PRIVATE),
+                      builder.equal(
+                          root.get("lifecycle"),
+                          com.ems.teachmate.questionbank.domain.model.QuestionLifecycle.READY)),
+                  builder.and(
+                      root.get("visibility")
+                          .in(QuestionVisibility.ORGANIZATION, QuestionVisibility.PLATFORM),
+                      builder.equal(
+                          root.get("lifecycle"),
+                          com.ems.teachmate.questionbank.domain.model.QuestionLifecycle.APPROVED))),
+              builder.equal(root.join("conceptMappings").get("conceptId"), conceptId),
+              builder.equal(root.get("cognitiveLevel"), level));
+        };
+    return repository.findAll(specification, PageRequest.of(0, limit, Sort.by("id"))).stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
+
+  @Override
   public void delete(Question question) {
     repository.deleteById(question.id());
     repository.flush();

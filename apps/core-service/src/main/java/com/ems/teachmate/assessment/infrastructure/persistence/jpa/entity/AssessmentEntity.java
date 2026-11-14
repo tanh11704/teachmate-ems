@@ -16,6 +16,9 @@ import lombok.Setter;
 public class AssessmentEntity {
   @Id private UUID id;
 
+  @Column(name = "blueprint_version", nullable = false)
+  private int blueprintVersion;
+
   @Column(name = "items_version", nullable = false)
   private int itemsVersion;
 

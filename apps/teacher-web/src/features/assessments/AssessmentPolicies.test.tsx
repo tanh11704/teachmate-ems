@@ -27,6 +27,16 @@ vi.mock("./api", async (importOriginal) => ({
     configure: mocks.configure,
     preview: mocks.preview,
     items: mocks.items,
+    blueprint: () =>
+      Promise.resolve({
+        assessmentId: "assessment-a",
+        blueprintVersion: 0,
+        itemsVersion: 0,
+        pointsPerItem: 1,
+        totalQuestionCount: 0,
+        cells: [],
+        latestGeneration: null,
+      }),
   }),
 }));
 

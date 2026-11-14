@@ -39,6 +39,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Question metadata](engineering/question-metadata.md)
 - [Assessment policies](engineering/assessment-policies.md)
 - [Soạn đề bằng chọn câu thủ công](engineering/assessment-composition.md)
+- [Sinh đề từ ma trận (TM-56)](engineering/assessment-blueprint.md)
 - [Curriculum knowledge graph](engineering/curriculum-knowledge-graph.md)
 
 ## Process

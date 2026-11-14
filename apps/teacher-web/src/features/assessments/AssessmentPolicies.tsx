@@ -1,3 +1,4 @@
+import { AssessmentBlueprint } from "./AssessmentBlueprint";
 import { AssessmentComposer } from "./AssessmentComposer";
 import { toVietnamTime, type AssessmentType, type PolicyWarning } from "./api";
 import { useState } from "react";
@@ -17,6 +18,9 @@ const inputClass = "assessment-input";
 const buttonClass = "assessment-button";
 
 export function AssessmentPolicies() {
+  const [itemsRevision, setItemsRevision] = useState(0);
+  const [metadataRevision, setMetadataRevision] = useState(0);
+  const [draftItems, setDraftItems] = useState<{ id: string; count: number } | null>(null);
   const {
     canRead,
     canManage,
@@ -314,7 +318,28 @@ export function AssessmentPolicies() {
         </form>
       )}
       {selected ? (
-        <AssessmentComposer key={selected.id} assessment={selected} canManage={canManage} />
+        <>
+          <AssessmentBlueprint
+            key={selected.id}
+            assessment={selected}
+            itemsRevision={itemsRevision + metadataRevision}
+            draftItemCount={draftItems?.id === selected.id ? draftItems.count : undefined}
+            onApplied={() => setItemsRevision((value) => value + 1)}
+          />
+          <AssessmentComposer
+            key={`${selected.id}:${itemsRevision}`}
+            assessment={selected}
+            canManage={canManage}
+            onSaved={() => setMetadataRevision((value) => value + 1)}
+            onDraftCountChange={(count) =>
+              setDraftItems((previous) =>
+                previous?.id === selected.id && previous.count === count
+                  ? previous
+                  : { id: selected.id, count },
+              )
+            }
+          />
+        </>
       ) : (
         canManage && <p>Lưu cấu hình đề trước khi chọn câu hỏi.</p>
       )}

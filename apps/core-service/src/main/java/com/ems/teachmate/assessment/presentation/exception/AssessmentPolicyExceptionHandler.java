@@ -1,6 +1,7 @@
 package com.ems.teachmate.assessment.presentation.exception;
 
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
+import com.ems.teachmate.assessment.presentation.controller.AssessmentBlueprintController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentItemsController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyController;
 import jakarta.servlet.http.HttpServletResponse;
@@ -16,7 +17,11 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 @RestControllerAdvice(
-    assignableTypes = {AssessmentPolicyController.class, AssessmentItemsController.class})
+    assignableTypes = {
+      AssessmentPolicyController.class,
+      AssessmentItemsController.class,
+      AssessmentBlueprintController.class
+    })
 class AssessmentPolicyExceptionHandler {
   @ExceptionHandler(AssessmentPolicyException.class)
   ResponseEntity<ProblemDetail> policy(
@@ -36,7 +41,10 @@ class AssessmentPolicyExceptionHandler {
         switch (exception.error()) {
           case ASSESSMENT_ACCESS_DENIED -> HttpStatus.FORBIDDEN;
           case ASSESSMENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
-          case INVALID_ASSESSMENT_ITEMS,
+          case INVALID_ASSESSMENT_BLUEPRINT,
+              ASSESSMENT_BLUEPRINT_DUPLICATE_CELL,
+              ASSESSMENT_BLUEPRINT_CONCEPT_INVALID,
+              INVALID_ASSESSMENT_ITEMS,
               ASSESSMENT_ITEM_DUPLICATE,
               ASSESSMENT_ITEM_NOT_FOUND,
               ASSESSMENT_ITEM_NOT_READY,
@@ -44,7 +52,9 @@ class AssessmentPolicyExceptionHandler {
               ASSESSMENT_ITEM_VERSION_OUTDATED,
               INVALID_ASSESSMENT_POLICY ->
               HttpStatus.UNPROCESSABLE_CONTENT;
-          case ASSESSMENT_ITEMS_VERSION_CONFLICT,
+          case ASSESSMENT_BLUEPRINT_VERSION_CONFLICT,
+              BLUEPRINT_GENERATION_CONFLICT,
+              ASSESSMENT_ITEMS_VERSION_CONFLICT,
               POLICY_VERSION_CONFLICT,
               ASSESSMENT_NOT_EDITABLE,
               ASSESSMENT_WINDOW_CLOSED,
@@ -63,7 +73,9 @@ class AssessmentPolicyExceptionHandler {
               violation(
                   field,
                   message,
-                  exception.code().contains("ITEM") ? exception.code() : "INVALID_VALUE")));
+                  (exception.code().contains("ITEM") || exception.code().contains("BLUEPRINT"))
+                      ? exception.code()
+                      : "INVALID_VALUE")));
     return ResponseEntity.status(status).body(detail);
   }
 

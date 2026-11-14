@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { Assessment } from "./api";
 import { useAssessmentComposition } from "./useAssessmentComposition";
 import { addItem, moveItem, removeItem } from "./composition";
@@ -10,11 +10,18 @@ const number = new Intl.NumberFormat("vi-VN");
 const button = "assessment-button";
 export function AssessmentComposer({
   assessment,
+  onSaved,
+  onDraftCountChange,
 }: {
   assessment: Assessment;
   canManage?: boolean;
+  onSaved?: () => void;
+  onDraftCountChange?: (count: number) => void;
 }) {
-  const state = useAssessmentComposition(assessment.id, assessment.status === "DRAFT");
+  const state = useAssessmentComposition(assessment.id, assessment.status === "DRAFT", onSaved);
+  useEffect(() => {
+    if (state.loaded) onDraftCountChange?.(state.items.length);
+  }, [state.loaded, state.items.length, onDraftCountChange]);
   const [preview, setPreview] = useState(false);
   const previewId = useId();
   if (state.loading) return <p role="status">Đang tải danh sách câu…</p>;

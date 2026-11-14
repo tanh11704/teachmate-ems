@@ -42,7 +42,9 @@ public class ConceptReferenceService implements ConceptReferenceUseCase {
   }
 
   @Override
-  @Transactional(readOnly = true)
+  // Read callers may deliberately redact labels when CONTENT_READ is absent. A denied lookup
+  // must not mark their enclosing assessment transaction rollback-only.
+  @Transactional(readOnly = true, noRollbackFor = CurriculumAccessDeniedException.class)
   public List<ConceptReference> labels(TenantContext tenant, Collection<UUID> conceptIds) {
     List<UUID> ids = requestedIds(tenant, conceptIds);
     if (ids.isEmpty()) return List.of();

@@ -44,6 +44,14 @@ final class AssessmentPolicyMessages {
 
   static String of(AssessmentPolicyException exception) {
     return switch (exception.error()) {
+      case INVALID_ASSESSMENT_BLUEPRINT ->
+          "Ma trận đề không hợp lệ (tối đa 50 ô, tổng tối đa 200 câu, điểm từ 0,01 đến 100).";
+      case ASSESSMENT_BLUEPRINT_DUPLICATE_CELL -> "Khái niệm và mức độ này đã có trong ma trận.";
+      case ASSESSMENT_BLUEPRINT_CONCEPT_INVALID ->
+          "Không tìm thấy khái niệm hoặc bạn không có quyền dùng khái niệm này.";
+      case ASSESSMENT_BLUEPRINT_VERSION_CONFLICT ->
+          "Ma trận đề đã thay đổi. Vui lòng tải lại trước khi sinh đề.";
+      case BLUEPRINT_GENERATION_CONFLICT -> "Mã lượt sinh đề đã được dùng với dữ liệu khác.";
       case INVALID_ASSESSMENT_ITEMS ->
           "Danh sách câu hỏi không hợp lệ (tối đa 200 câu, điểm từ 0,01 đến 100).";
       case ASSESSMENT_ITEM_DUPLICATE -> "Câu hỏi đã có trong đề.";
