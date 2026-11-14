@@ -267,9 +267,31 @@ class CurriculumChangeTests {
                     valid.parentAfter(),
                     valid.parentNameBefore(),
                     valid.parentNameAfter(),
+                    null,
+                    null,
                     field.equals("actorId") ? null : valid.actorId(),
                     field.equals("occurredAt") ? null : valid.occurredAt()))
         .withMessage(field);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void capturesPrerequisiteIdentityAndNameOnTheDependent(boolean added) {
+    Concept prerequisite = Concept.create(lesson, "Phân số", null, 1, AUTHOR, NOW);
+    CurriculumChange change =
+        added
+            ? CurriculumChange.prerequisiteAdded(concept, prerequisite, ACTOR, LATER)
+            : CurriculumChange.prerequisiteRemoved(concept, prerequisite, ACTOR, LATER);
+    assertConceptChange(
+        change,
+        concept,
+        added
+            ? CurriculumChangeAction.PREREQUISITE_ADDED
+            : CurriculumChangeAction.PREREQUISITE_REMOVED);
+    assertThat(change.relatedNodeId()).isEqualTo(prerequisite.id());
+    assertThat(change.relatedName()).isEqualTo("Phân số");
+    assertNoParentChange(change);
+    assertThat(CurriculumChange.created(concept, lesson, ACTOR, LATER).relatedNodeId()).isNull();
   }
 
   private void assertSubjectChange(
