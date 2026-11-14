@@ -31,6 +31,11 @@ public interface AssessmentRepository extends JpaRepository<AssessmentEntity, UU
       "update AssessmentEntity a set a.itemsVersion = :version where a.id = :id and a.workspaceId = :workspaceId and a.itemsVersion = :previousVersion")
   int advanceItems(UUID id, UUID workspaceId, int version, int previousVersion);
 
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      "update AssessmentEntity a set a.blueprintVersion = :next where a.id = :id and a.workspaceId = :workspaceId and a.blueprintVersion = :previous")
+  int advanceBlueprint(UUID id, UUID workspaceId, int next, int previous);
+
   Optional<AssessmentEntity> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)

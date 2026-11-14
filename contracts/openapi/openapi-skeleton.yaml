@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.33.0
+  version: 0.34.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -3228,6 +3228,123 @@ paths:
         "409": *assessmentProblem
         "422": *assessmentProblem
         default: *assessmentProblem
+  /assessments/{assessmentId}/blueprint:
+    parameters:
+      - *assessmentCorrelation
+      - *assessmentTenant
+      - *assessmentIdParam
+    get:
+      operationId: getAssessmentBlueprint
+      summary: getAssessmentBlueprint
+      description: Requires active workspace membership and ASSESSMENT_MANAGE or ASSESSMENT_REVIEW.
+      responses:
+        "200":
+          description: Kết quả ma trận đề
+          headers: *assessmentHeaders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentBlueprint"
+        "400": *assessmentProblem
+        "401": *assessmentProblem
+        "403": *assessmentProblem
+        "404": *assessmentProblem
+        "409": *assessmentProblem
+        "422": *assessmentProblem
+        "429": *assessmentProblem
+        "default": *assessmentProblem
+    put:
+      operationId: saveAssessmentBlueprint
+      summary: saveAssessmentBlueprint
+      description: Requires active workspace membership and ASSESSMENT_MANAGE. Writes require DRAFT; generation also requires CONTENT_READ. Identical UUID replay returns the stored result; conflicting payload returns 409. INCOMPLETE preserves draft items and reports per-cell shortfall. No substitution or blueprint changes. The difficulty axis is cognitiveLevel; repetition policy is not applied.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveAssessmentBlueprintRequest"
+      responses:
+        "200":
+          description: Kết quả ma trận đề
+          headers: *assessmentHeaders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentBlueprint"
+        "400": *assessmentProblem
+        "401": *assessmentProblem
+        "403": *assessmentProblem
+        "404": *assessmentProblem
+        "409": *assessmentProblem
+        "422": *assessmentProblem
+        "429": *assessmentProblem
+        "default": *assessmentProblem
+  /assessments/{assessmentId}/blueprint-generations/{generationId}:
+    parameters:
+      - *assessmentCorrelation
+      - *assessmentTenant
+      - *assessmentIdParam
+      - name: generationId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: generateAssessmentFromBlueprint
+      summary: generateAssessmentFromBlueprint
+      description: Requires active workspace membership and ASSESSMENT_MANAGE. Writes require DRAFT; generation also requires CONTENT_READ. Identical UUID replay returns the stored result; conflicting payload returns 409. INCOMPLETE preserves draft items and reports per-cell shortfall. No substitution or blueprint changes. The difficulty axis is cognitiveLevel; repetition policy is not applied.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateAssessmentRequest"
+      responses:
+        "200":
+          description: Kết quả ma trận đề
+          headers: *assessmentHeaders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BlueprintGeneration"
+        "201":
+          description: Kết quả ma trận đề
+          headers: *assessmentHeaders
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BlueprintGeneration"
+        "400": *assessmentProblem
+        "401": *assessmentProblem
+        "403": *assessmentProblem
+        "404": *assessmentProblem
+        "409": *assessmentProblem
+        "422": *assessmentProblem
+        "429": *assessmentProblem
+        "default": *assessmentProblem
   /question-imports/{importId}/retry:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -3548,6 +3665,194 @@ components:
         cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    BlueprintConcept:
+      {
+        "type": ["object", "null"],
+        "properties":
+          {
+            "name": { "type": ["string", "null"] },
+            "subjectName": { "type": ["string", "null"] },
+            "chapterName": { "type": ["string", "null"] },
+            "lessonName": { "type": ["string", "null"] },
+          },
+        "required": ["name", "subjectName", "chapterName", "lessonName"],
+      }
+    BlueprintCellInput:
+      {
+        "type": "object",
+        "properties":
+          {
+            "conceptId": { "type": "string", "format": "uuid" },
+            "cognitiveLevel":
+              { "type": "string", "enum": ["NHAN_BIET", "THONG_HIEU", "VAN_DUNG", "VAN_DUNG_CAO"] },
+            "questionCount": { "type": "integer", "minimum": 1, "maximum": 200 },
+          },
+        "required": ["conceptId", "cognitiveLevel", "questionCount"],
+      }
+    SaveAssessmentBlueprintRequest:
+      {
+        "type": "object",
+        "properties":
+          {
+            "expectedBlueprintVersion": { "type": "integer", "minimum": 0 },
+            "pointsPerItem":
+              { "type": "number", "minimum": 0.01, "maximum": 100, "multipleOf": 0.01 },
+            "cells":
+              {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": { "$ref": "#/components/schemas/BlueprintCellInput" },
+                "description": "Array order is cell position. Unique conceptId/cognitiveLevel pairs; total questionCount at most 200.",
+              },
+          },
+        "required": ["expectedBlueprintVersion", "pointsPerItem", "cells"],
+      }
+    GenerateAssessmentRequest:
+      {
+        "type": "object",
+        "properties":
+          {
+            "blueprintVersion": { "type": "integer", "minimum": 1 },
+            "expectedItemsVersion": { "type": "integer", "minimum": 0 },
+            "seed": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 },
+          },
+        "required": ["blueprintVersion", "expectedItemsVersion"],
+      }
+    BlueprintCell:
+      {
+        "type": "object",
+        "properties":
+          {
+            "position": { "type": "integer", "minimum": 1, "maximum": 50 },
+            "conceptId": { "type": "string", "format": "uuid" },
+            "cognitiveLevel":
+              { "type": "string", "enum": ["NHAN_BIET", "THONG_HIEU", "VAN_DUNG", "VAN_DUNG_CAO"] },
+            "questionCount": { "type": "integer", "minimum": 1, "maximum": 200 },
+            "concept": { "$ref": "#/components/schemas/BlueprintConcept" },
+            "availableCount": { "type": ["integer", "null"], "minimum": 0 },
+          },
+        "required":
+          ["position", "conceptId", "cognitiveLevel", "questionCount", "concept", "availableCount"],
+      }
+    BlueprintCoverageCell:
+      {
+        "type": "object",
+        "properties":
+          {
+            "position": { "type": "integer", "minimum": 1, "maximum": 50 },
+            "conceptId": { "type": "string", "format": "uuid" },
+            "concept": { "$ref": "#/components/schemas/BlueprintConcept" },
+            "cognitiveLevel":
+              { "type": "string", "enum": ["NHAN_BIET", "THONG_HIEU", "VAN_DUNG", "VAN_DUNG_CAO"] },
+            "requested": { "type": "integer", "minimum": 0 },
+            "available": { "type": "integer", "minimum": 0 },
+            "selected": { "type": "integer", "minimum": 0 },
+            "shortfall": { "type": "integer", "minimum": 0 },
+          },
+        "required":
+          [
+            "position",
+            "conceptId",
+            "concept",
+            "cognitiveLevel",
+            "requested",
+            "available",
+            "selected",
+            "shortfall",
+          ],
+      }
+    BlueprintGenerationItem:
+      {
+        "type": "object",
+        "properties":
+          {
+            "position": { "type": "integer", "minimum": 1, "maximum": 200 },
+            "cellPosition": { "type": "integer", "minimum": 1, "maximum": 50 },
+            "questionId": { "type": "string", "format": "uuid" },
+            "questionVersion": { "type": "integer", "minimum": 1 },
+          },
+        "required": ["position", "cellPosition", "questionId", "questionVersion"],
+      }
+    BlueprintGeneration:
+      {
+        "type": "object",
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "blueprintVersion": { "type": "integer", "minimum": 1 },
+            "seed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "seedSource": { "type": "string", "enum": ["CLIENT", "SERVER"] },
+            "algorithm": { "type": "string", "enum": ["SEEDED_SHUFFLE_V1"] },
+            "status": { "type": "string", "enum": ["APPLIED", "INCOMPLETE"] },
+            "requestedCount": { "type": "integer", "minimum": 0 },
+            "selectedCount": { "type": "integer", "minimum": 0 },
+            "shortfall": { "type": "integer", "minimum": 0 },
+            "baseItemsVersion": { "type": "integer", "minimum": 0 },
+            "resultItemsVersion": { "type": ["integer", "null"], "minimum": 0 },
+            "candidateFingerprint": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "generatedBy": { "type": "string", "format": "uuid" },
+            "generatedAt": { "type": "string", "format": "date-time" },
+            "cells":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/BlueprintCoverageCell" },
+              },
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/BlueprintGenerationItem" },
+              },
+          },
+        "required":
+          [
+            "id",
+            "blueprintVersion",
+            "seed",
+            "seedSource",
+            "algorithm",
+            "status",
+            "requestedCount",
+            "selectedCount",
+            "shortfall",
+            "baseItemsVersion",
+            "resultItemsVersion",
+            "candidateFingerprint",
+            "generatedBy",
+            "generatedAt",
+            "cells",
+            "items",
+          ],
+      }
+    AssessmentBlueprint:
+      {
+        "type": "object",
+        "properties":
+          {
+            "assessmentId": { "type": "string", "format": "uuid" },
+            "blueprintVersion": { "type": "integer", "minimum": 0 },
+            "itemsVersion": { "type": "integer", "minimum": 0 },
+            "pointsPerItem":
+              { "type": "number", "minimum": 0.01, "maximum": 100, "multipleOf": 0.01 },
+            "totalQuestionCount": { "type": "integer", "minimum": 0, "maximum": 200 },
+            "cells": { "type": "array", "items": { "$ref": "#/components/schemas/BlueprintCell" } },
+            "latestGeneration":
+              {
+                "oneOf":
+                  [{ "$ref": "#/components/schemas/BlueprintGeneration" }, { "type": "null" }],
+              },
+          },
+        "required":
+          [
+            "assessmentId",
+            "blueprintVersion",
+            "itemsVersion",
+            "pointsPerItem",
+            "totalQuestionCount",
+            "cells",
+            "latestGeneration",
+          ],
+      }
     PlatformTaxonomyRelease:
       type: object
       required: [id, version, note, publishedBy, publishedAt]

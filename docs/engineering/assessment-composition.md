@@ -53,7 +53,7 @@ Khóa dòng assessment tuần tự hóa PUT; cập nhật version có điều ki
 chạy trước khi insert danh sách mới để tránh Hibernate insert-before-delete làm lỗi
 unique position/questionId. Tất cả query lọc workspace. Không có FK xuyên context.
 
-TM-56 xử lý blueprint. Đề PUBLISHED chỉ đọc theo trạng thái của TM-54. TM-58 xử lý
+TM-56 xử lý [blueprint](assessment-blueprint.md). Đề PUBLISHED chỉ đọc theo trạng thái của TM-54. TM-58 xử lý
 validate/publish, pinning và quyền snapshot; TM-55 không sửa publication hoặc AssessmentAccessVerifier. TM-58
 cần xử lý câu đã có revision mới trước publish. TM-156+ cần nối entitlement thay
 cho việc luôn từ chối LICENSED. Resolver hiện đọc từng câu/revision, tối đa 200 câu.
