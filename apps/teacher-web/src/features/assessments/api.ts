@@ -66,6 +66,25 @@ export function assessmentApi(baseUrl: string, session: LoginSession, workspaceI
     "Content-Type": "application/json",
   };
   return {
+    blueprint: (id: string) =>
+      requestApi<AssessmentBlueprint>(baseUrl, `/api/v1/assessments/${id}/blueprint`, { headers }),
+    saveBlueprint: (
+      id: string,
+      expectedBlueprintVersion: number,
+      pointsPerItem: number,
+      cells: BlueprintCellInput[],
+    ) =>
+      requestApi<AssessmentBlueprint>(baseUrl, `/api/v1/assessments/${id}/blueprint`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ expectedBlueprintVersion, pointsPerItem, cells }),
+      }),
+    generate: (id: string, generationId: string, body: GenerateAssessmentRequest) =>
+      requestApi<BlueprintGeneration>(
+        baseUrl,
+        `/api/v1/assessments/${id}/blueprint-generations/${generationId}`,
+        { method: "PUT", headers, body: JSON.stringify(body) },
+      ),
     items: (id: string) =>
       requestApi<AssessmentItems>(baseUrl, `/api/v1/assessments/${id}/items`, { headers }),
     saveItems: (id: string, expectedItemsVersion: number, items: AssessmentItemInput[]) =>
@@ -135,4 +154,64 @@ export type AssessmentItems = {
   totalPoints: number;
   totalExpectedTimeSeconds: number;
   items: AssessmentItem[];
+};
+
+export type BlueprintLevel = CognitiveLevel;
+export type BlueprintConcept = {
+  name: string;
+  subjectName: string | null;
+  chapterName: string | null;
+  lessonName: string | null;
+};
+export type BlueprintCellInput = {
+  conceptId: string;
+  cognitiveLevel: BlueprintLevel;
+  questionCount: number;
+};
+export type BlueprintCell = BlueprintCellInput & {
+  position: number;
+  concept: BlueprintConcept | null;
+  availableCount: number | null;
+};
+export type BlueprintCoverageCell = {
+  position: number;
+  conceptId: string;
+  concept: BlueprintConcept | null;
+  cognitiveLevel: BlueprintLevel;
+  requested: number;
+  available: number;
+  selected: number;
+  shortfall: number;
+};
+export type BlueprintGeneration = {
+  id: string;
+  blueprintVersion: number;
+  seed: number;
+  seedSource: "CLIENT" | "SERVER";
+  algorithm: "SEEDED_SHUFFLE_V1";
+  status: "APPLIED" | "INCOMPLETE";
+  requestedCount: number;
+  selectedCount: number;
+  shortfall: number;
+  candidateFingerprint: string;
+  baseItemsVersion: number;
+  resultItemsVersion: number | null;
+  generatedBy: string;
+  generatedAt: string;
+  cells: BlueprintCoverageCell[];
+  items: { position: number; cellPosition: number; questionId: string; questionVersion: number }[];
+};
+export type AssessmentBlueprint = {
+  assessmentId: string;
+  blueprintVersion: number;
+  itemsVersion: number;
+  pointsPerItem: number;
+  totalQuestionCount: number;
+  cells: BlueprintCell[];
+  latestGeneration: BlueprintGeneration | null;
+};
+export type GenerateAssessmentRequest = {
+  blueprintVersion: number;
+  expectedItemsVersion: number;
+  seed: number | null;
 };

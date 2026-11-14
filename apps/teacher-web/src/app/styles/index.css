@@ -301,3 +301,409 @@ select.assessment-input {
     grid-column: 1 / -1;
   }
 }
+
+.assessment-button:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+/* Assessment blueprint (ma trận đề) */
+.blueprint {
+  display: grid;
+  gap: 1.25rem;
+}
+.blueprint-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.blueprint-chooser {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background: var(--cloud-100);
+  padding: 1rem;
+}
+@media (min-width: 1024px) {
+  .blueprint-chooser-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.blueprint-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.blueprint-field {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.blueprint-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.blueprint-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--brand-soft);
+  padding: 0.75rem 1rem;
+  font-size: 0.9375rem;
+}
+.blueprint-summary strong {
+  color: var(--brand-primary);
+}
+.blueprint-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.375rem;
+  border: 1px dashed var(--border);
+  border-radius: 0.75rem;
+  padding: 1.5rem 1.25rem;
+  text-align: center;
+}
+.blueprint-empty img {
+  width: 11rem;
+  height: auto;
+  margin-bottom: 0.5rem;
+}
+
+/* Concept × level matrix */
+.matrix-wrap {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+.matrix {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+}
+.matrix th,
+.matrix td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.625rem 0.5rem;
+  text-align: center;
+  vertical-align: middle;
+}
+.matrix thead th {
+  background: var(--cloud-100);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-600);
+  white-space: nowrap;
+}
+.matrix .matrix-concept {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 32%;
+  min-width: 13rem;
+  border-right: 1px solid var(--border);
+  background: white;
+  text-align: left;
+}
+.matrix thead .matrix-concept,
+.matrix tfoot .matrix-concept {
+  background: var(--cloud-100);
+}
+/* Keep the header tooltip above the sticky concept cells of the body rows. */
+.matrix thead .matrix-concept {
+  z-index: 2;
+}
+.matrix tfoot th,
+.matrix tfoot td {
+  border-bottom: 0;
+  background: var(--cloud-100);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.matrix-cell {
+  min-width: 6.5rem;
+}
+.matrix-cell-filled {
+  background: color-mix(in srgb, var(--brand-soft) 55%, white);
+}
+.matrix-cell-filled.is-short {
+  background: #fffaf0;
+}
+.matrix-cell-filled.has-error {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+.matrix-cell-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.matrix-count {
+  width: 3.75rem;
+  min-height: 2.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: white;
+  padding: 0.25rem 0.375rem;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.matrix-count-readonly {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.matrix-available {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+  font-size: 0.6875rem;
+  color: var(--ink-600);
+  white-space: nowrap;
+}
+.is-short .matrix-available {
+  color: #93600c;
+  font-weight: 600;
+}
+.matrix-total {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.matrix-add {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px dashed var(--border);
+  border-radius: 0.5rem;
+  color: var(--ink-600);
+  opacity: 0.6;
+  transition:
+    opacity 140ms,
+    color 140ms,
+    border-color 140ms,
+    background-color 140ms;
+}
+tr:hover .matrix-add,
+.matrix-add:focus-visible {
+  opacity: 1;
+}
+.matrix-add:enabled:hover {
+  border-style: solid;
+  border-color: var(--brand-primary);
+  background: var(--brand-soft);
+  color: var(--brand-primary);
+}
+.matrix-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  color: var(--ink-600);
+}
+.matrix-icon-button:enabled:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.matrix-add:focus-visible,
+.matrix-icon-button:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 1px;
+}
+@media (hover: none) {
+  .matrix-add {
+    opacity: 1;
+  }
+}
+
+/* Chips, callouts */
+.blueprint-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--cloud-100);
+  padding: 0.0625rem 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--ink-600);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.blueprint-chip-brand {
+  border-color: transparent;
+  background: var(--brand-soft);
+  color: var(--brand-primary);
+}
+.blueprint-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 0.625rem;
+  background: var(--cloud-100);
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+}
+.blueprint-callout-success {
+  border-color: #bfe5d4;
+  border-left-color: var(--success);
+  background: #effaf4;
+  color: #1f6b4d;
+}
+.blueprint-callout-warning {
+  border-color: #f5d9a0;
+  border-left-color: var(--warning);
+  background: #fff8e6;
+  color: #7a4f0a;
+}
+.blueprint-callout-danger {
+  border-color: #f7c6cb;
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+}
+.blueprint-short {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+/* Coverage */
+.blueprint-coverage {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  padding-top: 1.25rem;
+}
+.blueprint-shortfall {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  border: 1px solid #f5d9a0;
+  border-radius: 0.75rem;
+  background: #fffbf2;
+  padding: 1rem;
+  color: #7a4f0a;
+}
+.blueprint-shortfall img {
+  width: 5.5rem;
+  height: auto;
+  flex: none;
+}
+@media (max-width: 479px) {
+  .blueprint-shortfall {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+.coverage-list {
+  display: grid;
+  gap: 0.75rem;
+}
+@media (min-width: 768px) {
+  .coverage-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1.5rem;
+  }
+}
+.coverage-row {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.coverage-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+.coverage-count {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.coverage-bar {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+.coverage-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--success);
+  transition: width var(--motion-panel, 200ms);
+}
+.coverage-bar > span.is-short {
+  background: var(--warning);
+}
+
+/* Info tooltip */
+.info-tip {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+.info-tip-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--ink-600);
+  cursor: help;
+}
+.info-tip-bubble {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: -0.5rem;
+  z-index: 30;
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 2rem));
+  border-radius: 0.5rem;
+  background: var(--ink-900);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  color: white;
+  box-shadow: 0 10px 24px rgb(16 24 40 / 18%);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(0.25rem);
+  pointer-events: none;
+  transition:
+    opacity 140ms,
+    transform 140ms,
+    visibility 140ms;
+}
+.info-tip-bubble[data-align="end"] {
+  right: -0.5rem;
+  left: auto;
+}
+.info-tip-bubble[data-open] {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+}
