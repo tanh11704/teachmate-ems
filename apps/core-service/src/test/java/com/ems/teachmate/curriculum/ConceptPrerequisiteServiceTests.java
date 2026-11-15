@@ -85,6 +85,20 @@ class ConceptPrerequisiteServiceTests {
   }
 
   @Test
+  void rejectsMissingPrerequisiteBeforeAnyLookup() {
+    assertThatThrownBy(() -> service.add(tenant, b.id(), null))
+        .isInstanceOfSatisfying(
+            InvalidCurriculumDataException.class,
+            exception -> {
+              assertThat(exception.errorCode())
+                  .isEqualTo(CurriculumErrorCode.PREREQUISITE_REQUIRED);
+              assertThat(exception.field()).isEqualTo("/prerequisiteId");
+            });
+    verify(rbac).hasEffectivePermission(tenant.accountId(), tenant.tenantId(), "CONTENT_AUTHOR");
+    verifyNoInteractions(subjects, concepts, edges, changes);
+  }
+
+  @Test
   void rejectsSelfBeforeCheckingTheGraph() {
     assertThatThrownBy(() -> service.add(tenant, b.id(), b.id()))
         .isInstanceOfSatisfying(

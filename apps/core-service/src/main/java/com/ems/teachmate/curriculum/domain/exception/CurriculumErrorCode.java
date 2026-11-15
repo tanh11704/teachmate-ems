@@ -19,6 +19,7 @@ public enum CurriculumErrorCode {
   CONCEPT_ARCHIVED("Kiến thức đã được ẩn khỏi chương trình, hãy hiện lại trước khi chỉnh sửa."),
   HAS_CHILDREN("Không thể xóa vì vẫn còn bài học hoặc concept bên trong."),
   CONCEPT_IN_USE("Không thể xóa concept đang được sử dụng, ví dụ đã gắn với câu hỏi."),
+  PREREQUISITE_REQUIRED("Vui lòng chọn kiến thức tiên quyết."),
   PREREQUISITE_SELF("Kiến thức không thể là tiên quyết của chính nó."),
   PREREQUISITE_OTHER_SUBJECT("Hai kiến thức phải thuộc cùng môn học."),
   PREREQUISITE_CYCLE("Quan hệ tiên quyết sẽ tạo thành vòng lặp."),

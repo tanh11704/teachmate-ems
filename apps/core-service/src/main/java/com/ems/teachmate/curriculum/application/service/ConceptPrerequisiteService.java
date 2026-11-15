@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ConceptPrerequisiteService implements ConceptPrerequisiteUseCase {
+  private static final int MAX_DIRECT_PREREQUISITES = 20;
   private final ConceptStore concepts;
   private final ConceptPrerequisiteStore edges;
   private final CurriculumChangeStore changes;
@@ -45,6 +46,9 @@ public class ConceptPrerequisiteService implements ConceptPrerequisiteUseCase {
   @Transactional
   public void add(TenantContext tenant, UUID conceptId, UUID prerequisiteId) {
     access.requireAuthor(tenant);
+    if (prerequisiteId == null)
+      throw new InvalidCurriculumDataException(
+          CurriculumErrorCode.PREREQUISITE_REQUIRED, "/prerequisiteId");
     access.activeSubjectOfConcept(tenant, conceptId);
     Concept concept = find(tenant, conceptId);
     Concept prerequisite = find(tenant, prerequisiteId);
@@ -59,7 +63,8 @@ public class ConceptPrerequisiteService implements ConceptPrerequisiteUseCase {
       throw new CurriculumConflictException(CurriculumErrorCode.PREREQUISITE_CONCEPT_ARCHIVED);
     if (edges.exists(tenant, concept.subjectId(), prerequisiteId, conceptId))
       throw new CurriculumConflictException(CurriculumErrorCode.PREREQUISITE_DUPLICATE);
-    if (edges.countPrerequisites(tenant, concept.subjectId(), conceptId) >= 20)
+    if (edges.countPrerequisites(tenant, concept.subjectId(), conceptId)
+        >= MAX_DIRECT_PREREQUISITES)
       throw new CurriculumConflictException(CurriculumErrorCode.PREREQUISITE_LIMIT);
     if (edges.leadsTo(tenant, concept.subjectId(), conceptId, prerequisiteId))
       throw new CurriculumConflictException(CurriculumErrorCode.PREREQUISITE_CYCLE);
