@@ -3318,3 +3318,32 @@ cases:
       symbol: '@DeleteMapping("/concepts/{conceptId}/prerequisites/{prerequisiteId}")'
     response:
       status: 204
+
+  - name: getConceptPrerequisites succeeds
+    operationId: getConceptPrerequisites
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptPrerequisiteController.java
+      symbol: "ConceptPrerequisitesView direct("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { timestamp: "2026-11-15T00:00:00Z", correlationId: prerequisites }
+        data: { prerequisites: [], dependents: [] }
+  - name: getConceptPrerequisiteChain succeeds
+    operationId: getConceptPrerequisiteChain
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptPrerequisiteController.java
+      symbol: "ConceptPrerequisiteChainView chain("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        meta: { timestamp: "2026-11-15T00:00:00Z", correlationId: prerequisite-chain }
+        data: { items: [] }

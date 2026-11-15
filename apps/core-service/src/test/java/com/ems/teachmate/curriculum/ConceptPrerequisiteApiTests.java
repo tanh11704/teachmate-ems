@@ -79,6 +79,80 @@ class ConceptPrerequisiteApiTests extends CurriculumApiTestSupport {
   }
 
   @Test
+  void readsSortedDirectLinksAndChainsWithReadOnlyPermission() throws Exception {
+    String subject = createSubject(teacher, "Chuỗi");
+    String chapter = createTopic(teacher, subject, null, "Chương");
+    String lesson = createTopic(teacher, subject, chapter, "Bài");
+    String c = concept(lesson, "alpha");
+    String d = concept(lesson, "Beta");
+    String e = concept(lesson, "gamma");
+    String f = concept(lesson, "delta");
+    for (String[] edge : new String[][] {{c, d}, {d, e}, {e, f}, {c, e}})
+      assertThat(
+              send(
+                      "POST",
+                      API + "/concepts/" + edge[1] + "/prerequisites",
+                      "{\"prerequisiteId\":\"" + edge[0] + "\"}",
+                      teacher,
+                      null)
+                  .statusCode())
+          .isEqualTo(204);
+    send("POST", API + "/concepts/" + c + "/archive", null, teacher, null);
+    Account reader = register("LEARNING");
+    addMembership(reader.accountId(), teacher.workspaceId(), "STUDENT");
+    reader = login(reader);
+    assertThat(
+            send(
+                    "POST",
+                    API + "/concepts/" + e + "/prerequisites",
+                    "{\"prerequisiteId\":\"" + c + "\"}",
+                    reader,
+                    teacher.workspaceId())
+                .statusCode())
+        .isEqualTo(403);
+    String direct = API + "/concepts/" + e + "/prerequisites";
+    java.net.http.HttpResponse<String> response =
+        send("GET", direct, null, reader, teacher.workspaceId());
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(data(response).path("prerequisites").get(0).path("id").asString()).isEqualTo(c);
+    assertThat(data(response).path("prerequisites").get(0).path("status").asString())
+        .isEqualTo("ARCHIVED");
+    assertThat(data(response).path("prerequisites").get(1).path("id").asString()).isEqualTo(d);
+    assertThat(data(response).path("dependents").get(0).path("id").asString()).isEqualTo(f);
+    String chain = API + "/concepts/" + f + "/prerequisite-chain";
+    assertThat(data(send("GET", chain, null, reader, teacher.workspaceId())).path("items").size())
+        .isEqualTo(1);
+    assertThat(
+            data(send(
+                    "GET",
+                    chain + "?direction=UPSTREAM&depth=3",
+                    null,
+                    reader,
+                    teacher.workspaceId()))
+                .path("items")
+                .size())
+        .isEqualTo(3);
+    assertThat(
+            data(send(
+                    "GET",
+                    API + "/concepts/" + c + "/prerequisite-chain?direction=DOWNSTREAM&depth=10",
+                    null,
+                    reader,
+                    teacher.workspaceId()))
+                .path("items")
+                .size())
+        .isEqualTo(3);
+    for (String query : new String[] {"depth=0", "depth=11", "depth=abc", "direction=SIDEWAYS"})
+      assertProblem(
+          send("GET", chain + "?" + query, null, reader, teacher.workspaceId()),
+          422,
+          "CURRICULUM_PREREQUISITE_CHAIN_INVALID");
+    Account foreign = register("TEACHING");
+    assertProblem(send("GET", direct, null, foreign, null), 404, "CURRICULUM_NOT_FOUND");
+    assertProblem(send("GET", chain, null, foreign, null), 404, "CURRICULUM_NOT_FOUND");
+  }
+
+  @Test
   void rejectsAMissingPrerequisiteId() throws Exception {
     assertProblem(
         send("POST", path(), "{}", teacher, null), 422, "CURRICULUM_PREREQUISITE_REQUIRED");

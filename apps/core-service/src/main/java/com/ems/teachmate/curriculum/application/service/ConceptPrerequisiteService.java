@@ -4,6 +4,8 @@ import com.ems.teachmate.curriculum.application.port.in.ConceptPrerequisiteUseCa
 import com.ems.teachmate.curriculum.application.port.out.ConceptPrerequisiteStore;
 import com.ems.teachmate.curriculum.application.port.out.ConceptStore;
 import com.ems.teachmate.curriculum.application.port.out.CurriculumChangeStore;
+import com.ems.teachmate.curriculum.application.query.ConceptPrerequisiteChainView;
+import com.ems.teachmate.curriculum.application.query.ConceptPrerequisitesView;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumConflictException;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumErrorCode;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumNotFoundException;
@@ -99,6 +101,41 @@ public class ConceptPrerequisiteService implements ConceptPrerequisiteUseCase {
         List.of(
             CurriculumChange.prerequisiteRemoved(
                 concept, prerequisite, tenant.accountId(), clock.instant())));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public ConceptPrerequisitesView direct(TenantContext tenant, UUID conceptId) {
+    Concept concept = find(tenant, conceptId);
+    return new ConceptPrerequisitesView(
+        edges.chain(tenant, concept.subjectId(), conceptId, true, 1).stream()
+            .map(ConceptPrerequisiteChainView.Item::concept)
+            .toList(),
+        edges.chain(tenant, concept.subjectId(), conceptId, false, 1).stream()
+            .map(ConceptPrerequisiteChainView.Item::concept)
+            .toList());
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public ConceptPrerequisiteChainView chain(
+      TenantContext tenant, UUID conceptId, String direction, String depth) {
+    if (!"UPSTREAM".equals(direction) && !"DOWNSTREAM".equals(direction))
+      throw new InvalidCurriculumDataException(
+          CurriculumErrorCode.PREREQUISITE_CHAIN_INVALID, "/direction");
+    int maxDepth;
+    try {
+      maxDepth = depth == null ? 1 : Integer.parseInt(depth);
+    } catch (NumberFormatException exception) {
+      maxDepth = 0;
+    }
+    if (maxDepth < 1 || maxDepth > 10)
+      throw new InvalidCurriculumDataException(
+          CurriculumErrorCode.PREREQUISITE_CHAIN_INVALID, "/depth");
+    Concept concept = find(tenant, conceptId);
+    return new ConceptPrerequisiteChainView(
+        edges.chain(
+            tenant, concept.subjectId(), conceptId, "UPSTREAM".equals(direction), maxDepth));
   }
 
   private Concept find(TenantContext tenant, UUID id) {

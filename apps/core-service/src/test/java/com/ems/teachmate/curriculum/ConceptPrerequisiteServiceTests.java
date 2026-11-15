@@ -200,6 +200,45 @@ class ConceptPrerequisiteServiceTests {
     verifyNoInteractions(changes);
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"0", "11", "abc", "", "2147483648"})
+  void rejectsInvalidChainDepthBeforeLookup(String depth) {
+    assertThatThrownBy(() -> service.chain(tenant, b.id(), "UPSTREAM", depth))
+        .isInstanceOfSatisfying(
+            InvalidCurriculumDataException.class,
+            e -> {
+              assertThat(e.errorCode()).isEqualTo(CurriculumErrorCode.PREREQUISITE_CHAIN_INVALID);
+              assertThat(e.field()).isEqualTo("/depth");
+            });
+    verifyNoInteractions(concepts, edges);
+  }
+
+  @Test
+  void rejectsInvalidDirectionAndHidesForeignConcepts() {
+    assertThatThrownBy(() -> service.chain(tenant, b.id(), "SIDEWAYS", "1"))
+        .isInstanceOfSatisfying(
+            InvalidCurriculumDataException.class,
+            e -> assertThat(e.field()).isEqualTo("/direction"));
+    when(concepts.findById(tenant, b.id())).thenReturn(Optional.empty());
+    assertThatThrownBy(() -> service.direct(tenant, b.id()))
+        .isInstanceOf(CurriculumNotFoundException.class);
+    assertThatThrownBy(() -> service.chain(tenant, b.id(), "UPSTREAM", "1"))
+        .isInstanceOf(CurriculumNotFoundException.class);
+    verifyNoInteractions(edges);
+  }
+
+  @Test
+  void readsArchivedConceptsWithoutAuthorPermissionAndUsesDepthDefaults() {
+    when(concepts.findById(tenant, b.id())).thenReturn(Optional.of(b.archive(NOW)));
+    service.direct(tenant, b.id());
+    service.chain(tenant, b.id(), "UPSTREAM", null);
+    service.chain(tenant, b.id(), "DOWNSTREAM", "10");
+    verify(edges, times(2)).chain(tenant, subject.id(), b.id(), true, 1);
+    verify(edges).chain(tenant, subject.id(), b.id(), false, 1);
+    verify(edges).chain(tenant, subject.id(), b.id(), false, 10);
+    verifyNoInteractions(rbac, subjects);
+  }
+
   private void conflict(CurriculumErrorCode code) {
     assertThatThrownBy(() -> act(true))
         .isInstanceOfSatisfying(
