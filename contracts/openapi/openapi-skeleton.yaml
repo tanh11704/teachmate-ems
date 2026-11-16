@@ -3909,8 +3909,6 @@ paths:
       operationId: createSubscriptionPlan
       summary: Create a subscription plan with version 1
       description: Requires SYSTEM_MANAGE. PLAN_CODE_TAKEN (409); PLAN_CODE_INVALID, PLAN_TERMS_INVALID, PLAN_EFFECTIVE_DATE_INVALID (422).
-      parameters:
-        - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
         required: true
         content:
@@ -3957,9 +3955,7 @@ paths:
     post:
       operationId: scheduleSubscriptionPlanVersion
       summary: Schedule an immutable subscription plan version
-      description: Requires SYSTEM_MANAGE. Appends immutable version. PLAN_NOT_FOUND (404); PLAN_VERSION_CONFLICT (409); PLAN_CODE_INVALID, PLAN_TERMS_INVALID, PLAN_EFFECTIVE_DATE_INVALID (422).
-      parameters:
-        - { $ref: "#/components/parameters/IdempotencyKey" }
+      description: Requires SYSTEM_MANAGE. Appends an immutable version only when expectedLatestVersion matches the latest version; otherwise 409 PLAN_VERSION_CONFLICT. PLAN_NOT_FOUND (404); PLAN_CODE_INVALID, PLAN_TERMS_INVALID, PLAN_EFFECTIVE_DATE_INVALID (422).
       requestBody:
         required: true
         content:
@@ -4322,7 +4318,7 @@ components:
             - contains: { properties: { code: { const: ACTIVE_STUDENTS } } }
             - contains: { properties: { code: { const: CLASSROOMS } } }
             - contains: { properties: { code: { const: TEACHER_SEATS } } }
-    PlanVersionRequest:
+    PlanVersionInput:
       type: object
       required: [terms, changeNote]
       properties:
@@ -4332,8 +4328,17 @@ components:
           format: date-time
           description: Omit to apply immediately using server time. Scheduled dates must be at or after server now and strictly after the latest version. Do not send browser time for immediate application.
         changeNote: { type: string, minLength: 1, maxLength: 500, pattern: "\\S" }
+    PlanVersionRequest:
+      allOf: [{ $ref: "#/components/schemas/PlanVersionInput" }]
+      type: object
+      required: [expectedLatestVersion]
+      properties:
+        expectedLatestVersion:
+          type: integer
+          minimum: 1
+          description: Latest version observed by the client. A different latest version on the server returns 409 PLAN_VERSION_CONFLICT.
     CreatePlanRequest:
-      allOf: [{ $ref: "#/components/schemas/PlanVersionRequest" }]
+      allOf: [{ $ref: "#/components/schemas/PlanVersionInput" }]
       type: object
       required: [code, name, audience]
       properties:

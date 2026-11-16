@@ -34,6 +34,10 @@ const idempotencyExceptions = new Set([
   "POST /question-imports/{importId}/verifications",
   // expectedVersion is compare-and-set; retries return STALE without another release.
   "POST /curriculum/platform/releases",
+  // Plan codes are unique; retries return 409 PLAN_CODE_TAKEN.
+  "POST /subscription/plans",
+  // expectedLatestVersion is compare-and-set; retries return 409 PLAN_VERSION_CONFLICT.
+  "POST /subscription/plans/{planCode}/versions",
   // Guardian revocation retains history; a repeated transition returns 409.
   "POST /guardian-links/{linkId}/revoke",
   // Preview is read-only; join uses a unique student/class enrollment, without header-keyed replay.
