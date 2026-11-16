@@ -174,6 +174,24 @@ class SubscriptionSchemaTests {
         "INSERT INTO subscription.plans VALUES (?, ?, 'Gói kiểm thử', 'TEACHER', now())",
         id,
         "TEST_" + id.toString().replace("-", "").toUpperCase());
+    UUID version = UUID.randomUUID();
+    jdbc.update(
+        """
+        INSERT INTO subscription.plan_versions
+            (id, plan_id, version, effective_from, change_note, created_by, created_at)
+        VALUES (?, ?, 1, now(), 'Gói kiểm thử ban đầu',
+                '00000000-0000-4000-8000-000000000002', now())
+        """,
+        version,
+        id);
+    jdbc.update(
+        """
+        INSERT INTO subscription.plan_version_quotas
+            (plan_version_id, quota_code, limit_value, unlimited)
+        SELECT ?, code, 1, false
+        FROM (VALUES ('ACTIVE_STUDENTS'), ('CLASSROOMS'), ('TEACHER_SEATS')) AS quotas(code)
+        """,
+        version);
     return id;
   }
 
