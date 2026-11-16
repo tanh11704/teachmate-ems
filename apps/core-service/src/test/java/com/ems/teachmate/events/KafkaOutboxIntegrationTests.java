@@ -24,6 +24,7 @@ import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
@@ -60,31 +61,35 @@ class KafkaOutboxIntegrationTests {
 
   @Autowired ObjectMapper json;
 
+  @Autowired TransactionTemplate transactions;
+
   @Test
   void publishesCommittedOutboxEventToKafkaWithTenantPartitionKey() throws Exception {
     UUID tenantId = UUID.randomUUID();
     UUID aggregateId = UUID.randomUUID();
     UUID eventId = UUID.randomUUID();
     Instant now = Instant.now();
-    events.publish(
-        new DomainEventEnvelope(
-            eventId,
-            "classroom.created",
-            1,
-            tenantId,
-            aggregateId,
-            now,
-            now,
-            UUID.randomUUID().toString(),
-            null,
-            "core-service",
-            Map.of(
-                "classroomId",
-                aggregateId.toString(),
-                "createdBy",
-                UUID.randomUUID().toString(),
-                "name",
-                "Kafka test")));
+    transactions.executeWithoutResult(
+        status ->
+            events.publish(
+                new DomainEventEnvelope(
+                    eventId,
+                    "classroom.created",
+                    1,
+                    tenantId,
+                    aggregateId,
+                    now,
+                    now,
+                    UUID.randomUUID().toString(),
+                    null,
+                    "core-service",
+                    Map.of(
+                        "classroomId",
+                        aggregateId.toString(),
+                        "createdBy",
+                        UUID.randomUUID().toString(),
+                        "name",
+                        "Kafka test"))));
 
     Map<String, Object> properties =
         KafkaTestUtils.consumerProps(KAFKA.getBootstrapServers(), "outbox-test", true);
@@ -129,8 +134,8 @@ class KafkaOutboxIntegrationTests {
         """
         INSERT INTO platform.domain_event_outbox (
           event_id, topic, partition_key, event_type, tenant_id, aggregate_id, payload,
-          status, attempts, next_attempt_at, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', 10, ?, ?)
+          status, attempts, next_attempt_at, created_at, last_error
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'FAILED', 10, ?, ?, 'Event rejected')
         """,
         eventId,
         TOPIC,

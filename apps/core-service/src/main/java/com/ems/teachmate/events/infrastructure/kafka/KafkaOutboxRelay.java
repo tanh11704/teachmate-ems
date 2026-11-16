@@ -52,6 +52,8 @@ class KafkaOutboxRelay {
         .add("eventType", bytes(event.eventType()))
         .add("tenantId", bytes(event.tenantId().toString()))
         .add("aggregateId", bytes(event.aggregateId().toString()));
+    if (event.correlationId() != null)
+      record.headers().add("correlationId", bytes(event.correlationId()));
     kafka.send(record).get(10, TimeUnit.SECONDS);
     log.info(
         "Published domain event eventId={} eventType={} topic={} deadLetter={}",

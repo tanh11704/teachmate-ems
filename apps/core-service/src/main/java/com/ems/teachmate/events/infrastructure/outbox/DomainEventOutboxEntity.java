@@ -35,6 +35,9 @@ class DomainEventOutboxEntity {
   @Column(name = "aggregate_id", nullable = false)
   private UUID aggregateId;
 
+  @Column(name = "correlation_id", length = 128)
+  private String correlationId;
+
   @Column(nullable = false, columnDefinition = "text")
   private String payload;
 
@@ -65,7 +68,9 @@ class DomainEventOutboxEntity {
       UUID tenantId,
       UUID aggregateId,
       String payload,
-      Instant createdAt) {
+      Instant createdAt,
+      String correlationId) {
+    this.correlationId = correlationId;
     this.eventId = eventId;
     this.topic = topic;
     this.partitionKey = partitionKey;
@@ -91,9 +96,29 @@ class DomainEventOutboxEntity {
     lastError = null;
   }
 
-  void retry(Instant at, String error) {
+  void brokerUnavailable(String error) {
     attempts++;
-    nextAttemptAt = at;
+    rememberError(error);
+  }
+
+  void rejected(Instant at, String error, int maxAttempts) {
+    scheduleRetry(at, error);
+    status = attempts >= maxAttempts ? OutboxStatus.FAILED : OutboxStatus.PENDING;
+  }
+
+  void deadLetterFailed(Instant at, String error) {
+    scheduleRetry(at, error);
+    status = OutboxStatus.FAILED;
+  }
+
+  private void scheduleRetry(Instant at, String error) {
+    long delaySeconds = Math.min(300, 1L << Math.min(attempts, 9));
+    attempts++;
+    nextAttemptAt = at.plusSeconds(delaySeconds);
+    rememberError(error);
+  }
+
+  private void rememberError(String error) {
     lastError =
         error == null ? "Kafka publish failed" : error.substring(0, Math.min(500, error.length()));
   }
