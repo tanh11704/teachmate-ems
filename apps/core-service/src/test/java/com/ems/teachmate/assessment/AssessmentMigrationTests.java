@@ -107,5 +107,14 @@ class AssessmentMigrationTests {
         """,
                 Integer.class))
         .isEqualTo(3);
+    Flyway latest = Flyway.configure().dataSource(source).load();
+    assertThat(latest.migrate().migrationsExecuted).isGreaterThan(0);
+    assertThat(latest.validateWithResult().validationSuccessful).isTrue();
+    assertThat(latest.migrate().migrationsExecuted).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM information_schema.tables WHERE table_schema='assessment' AND table_name IN ('assessment_publications','assessment_publication_items')",
+                Integer.class))
+        .isEqualTo(2);
   }
 }

@@ -175,7 +175,7 @@ class AssessmentBlueprintServiceTests {
   }
 
   @Test
-  void foreignGenerationIdIsHiddenAndPublishedCannotGenerate() {
+  void foreignGenerationIdIsHiddenAndPublishedCanGenerate() {
     when(generations.existsElsewhere(generationId, tenant.tenantId())).thenReturn(true);
     assertError(
         () -> service.generate(tenant, id, generationId, 1, 0, 42L),
@@ -191,9 +191,7 @@ class AssessmentBlueprintServiceTests {
                     BigDecimal.ONE,
                     List.of(cell),
                     AssessmentStatus.PUBLISHED)));
-    assertError(
-        () -> service.generate(tenant, id, generationId, 1, 0, 42L),
-        AssessmentPolicyError.ASSESSMENT_NOT_EDITABLE);
+    assertThat(service.generate(tenant, id, generationId, 1, 0, 42L).created()).isTrue();
   }
 
   @Test

@@ -1,4 +1,4 @@
-version: 6
+version: 7
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
@@ -12,7 +12,20 @@ schemas:
     properties: { classroomId: *id, createdBy: *id, name: *text }
   assessment.published:
     required: [assessmentId, target, policy, version]
-    properties: { assessmentId: *id, target: *object, policy: *object, version: *integer }
+    properties:
+      {
+        assessmentId: *id,
+        target: *object,
+        policy: *object,
+        version: *integer,
+        publicationId: *id,
+        revisionNumber: *integer,
+        itemsVersion: *integer,
+        itemCount: *integer,
+        totalPoints: *text,
+        publishedBy: *id,
+        publishedAt: { type: string, format: date-time },
+      }
   attempt.started:
     required: [attemptId, studentId, assessmentId, startedAt]
     properties:

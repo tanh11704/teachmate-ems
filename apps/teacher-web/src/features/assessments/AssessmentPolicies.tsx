@@ -1,3 +1,6 @@
+import { AssessmentPublishBar } from "./AssessmentPublishBar";
+import { AssessmentPublishPanel } from "./AssessmentPublishPanel";
+import { useAssessmentPublication } from "./useAssessmentPublication";
 import { AssessmentBlueprint } from "./AssessmentBlueprint";
 import { AssessmentComposer } from "./AssessmentComposer";
 import { toVietnamTime, type AssessmentType, type PolicyWarning } from "./api";
@@ -42,7 +45,13 @@ export function AssessmentPolicies() {
     submit,
     selectAssessment,
     clearMessages,
+    refreshSelected,
   } = useAssessmentPolicies();
+  const publication = useAssessmentPublication(
+    selected ?? null,
+    itemsRevision + metadataRevision,
+    refreshSelected,
+  );
   if (!canRead)
     return <p role="alert">Bạn không có quyền xem cấu hình bài đánh giá trong không gian này.</p>;
   if (loading) return <p role="status">Đang tải bài đánh giá…</p>;
@@ -97,15 +106,19 @@ export function AssessmentPolicies() {
         </p>
       )}
       {selected && <p>Phiên bản cấu hình: {selected.policySnapshot.version}</p>}
+      {selected && <AssessmentPublishBar key={selected.id} state={publication} />}
       {published && (
         <div
           role="status"
           className="border-brand/30 bg-brand-soft flex items-start gap-3 rounded-lg border p-4"
         >
           <span className="bg-paper text-brand shrink-0 rounded-md px-2 py-1 text-sm font-semibold">
-            Chỉ đọc
+            Đã phát hành
           </span>
-          <p className="text-ink font-medium">Đề đã phát hành, không thể sửa trực tiếp.</p>
+          <p className="text-ink font-medium">
+            Đề đã phát hành. Thay đổi được lưu vào bản nháp và chỉ áp dụng khi phát hành lại; bài
+            làm đã gắn bản cũ không đổi.
+          </p>
         </div>
       )}
       {(canManage || selected) && (
@@ -115,7 +128,7 @@ export function AssessmentPolicies() {
           onChange={clearMessages}
           className="assessment-form"
         >
-          <fieldset disabled={busy || !canManage || published} className="assessment-fields">
+          <fieldset disabled={busy || !canManage} className="assessment-fields">
             <legend>Thông tin và giới hạn làm bài</legend>
             <div className="assessment-grid">
               <label className="sm:col-span-2">
@@ -215,7 +228,11 @@ export function AssessmentPolicies() {
               ))}
             </div>
           </fieldset>
-          <fieldset disabled={busy || !canManage || published} className="assessment-fields">
+          <fieldset
+            id="assessment-feedback"
+            disabled={busy || !canManage}
+            className="assessment-fields scroll-mt-6"
+          >
             <legend>Phản hồi sau bài làm</legend>
             <div className="assessment-grid">
               <label key={`release-${presetKey}`}>
@@ -248,7 +265,11 @@ export function AssessmentPolicies() {
               </label>
             </div>
           </fieldset>
-          <fieldset disabled={busy || !canManage || published} className="assessment-fields">
+          <fieldset
+            id="assessment-schedule"
+            disabled={busy || !canManage}
+            className="assessment-fields scroll-mt-6"
+          >
             <legend>Lịch mở và đóng đề</legend>
             <p className="text-muted mb-4 text-sm">Theo giờ Việt Nam (UTC+7).</p>
             <div className="assessment-grid">
@@ -265,7 +286,7 @@ export function AssessmentPolicies() {
                     type="datetime-local"
                     name={name}
                     required
-                    step={1}
+                    step={60}
                     defaultValue={value ? toVietnamTime(value) : ""}
                   />
                   {fieldErrors[name] && <span role="alert">{fieldErrors[name]}</span>}
@@ -273,7 +294,7 @@ export function AssessmentPolicies() {
               ))}
             </div>
           </fieldset>
-          <fieldset disabled={busy || !canManage || published} className="assessment-fields">
+          <fieldset disabled={busy || !canManage} className="assessment-fields">
             <legend>Xáo trộn nội dung</legend>
             <div className="assessment-grid">
               <label key={`questions-${presetKey}`} className="assessment-check">
@@ -297,10 +318,10 @@ export function AssessmentPolicies() {
           <RepetitionFields
             key={`${selected?.id ?? "new"}-${selected?.policySnapshot.version ?? 0}`}
             policy={selected?.policySnapshot.policy.repetition}
-            disabled={busy || !canManage || published}
+            disabled={busy || !canManage}
             fieldErrors={fieldErrors}
           />
-          {canManage && !published && (
+          {canManage && (
             <div className="assessment-actions">
               <button className={buttonClass} disabled={busy} type="submit" value="preview">
                 Xem trước
@@ -339,6 +360,7 @@ export function AssessmentPolicies() {
               )
             }
           />
+          <AssessmentPublishPanel assessment={selected} state={publication} />
         </>
       ) : (
         canManage && <p>Lưu cấu hình đề trước khi chọn câu hỏi.</p>

@@ -707,3 +707,18 @@ tr:hover .matrix-add,
   opacity: 1;
   transform: none;
 }
+
+/* Hidden assessment help text must not enlarge the document's scrollable area. */
+.assessment-page .info-tip-bubble:not([data-open]) {
+  display: none;
+}
+@media (max-width: 479px) {
+  .assessment-page .info-tip-bubble[data-open] {
+    position: fixed;
+    top: 5rem;
+    right: 1rem;
+    left: 1rem;
+    width: auto;
+    max-width: none;
+  }
+}

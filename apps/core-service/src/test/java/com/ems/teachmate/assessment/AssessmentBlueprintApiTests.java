@@ -314,14 +314,13 @@ class AssessmentBlueprintApiTests {
     HttpResponse<String> published =
         request(
             "PUT", path + "/blueprint-generations/" + UUID.randomUUID(), generation(0), teacher);
-    assertThat(published.statusCode()).isEqualTo(409);
-    assertThat(json.readTree(published.body()).path("code").asString())
-        .isEqualTo("ASSESSMENT_NOT_EDITABLE");
+    assertThat(published.statusCode()).as(published.body()).isEqualTo(201);
+    assertThat(data(published).path("status").asString()).isEqualTo("INCOMPLETE");
     assertThat(
             data(request("GET", path + "/blueprint", null, teacher))
                 .path("latestGeneration")
                 .isNull())
-        .isTrue();
+        .isFalse();
   }
 
   @Test

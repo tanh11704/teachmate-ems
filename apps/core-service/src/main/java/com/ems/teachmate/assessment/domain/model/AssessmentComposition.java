@@ -41,7 +41,7 @@ public record AssessmentComposition(
   }
 
   public Revision replace(int expected, List<AssessmentItem> next) {
-    if (status != AssessmentStatus.DRAFT)
+    if (!status.editable())
       throw new AssessmentPolicyException(AssessmentPolicyError.ASSESSMENT_NOT_EDITABLE, null);
     AssessmentComposition validated =
         new AssessmentComposition(assessmentId, workspaceId, itemsVersion, next, status);

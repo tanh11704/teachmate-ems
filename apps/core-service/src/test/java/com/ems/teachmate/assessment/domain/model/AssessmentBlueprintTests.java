@@ -89,10 +89,9 @@ class AssessmentBlueprintTests {
     AssessmentBlueprint published =
         new AssessmentBlueprint(
             id, workspace, 1, BigDecimal.ONE, cells, AssessmentStatus.PUBLISHED);
-    assertThatThrownBy(() -> published.revise(1, BigDecimal.ONE, cells))
-        .isInstanceOfSatisfying(
-            AssessmentPolicyException.class,
-            error ->
-                assertThat(error.error()).isEqualTo(AssessmentPolicyError.ASSESSMENT_NOT_EDITABLE));
+    AssessmentBlueprint.Revision revision = published.revise(1, new BigDecimal("2"), cells);
+    assertThat(revision.changed()).isTrue();
+    assertThat(revision.blueprint().status()).isEqualTo(AssessmentStatus.PUBLISHED);
+    assertThat(revision.blueprint().version()).isEqualTo(2);
   }
 }

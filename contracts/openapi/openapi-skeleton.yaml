@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.36.0
+  version: 0.37.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -2612,6 +2612,147 @@ paths:
         "409": *assessmentProblem
         "422": *assessmentProblem
         default: *assessmentProblem
+  /assessments/{assessmentId}/publication-readiness:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema: &a1
+          type: string
+          format: uuid
+    get:
+      operationId: getAssessmentPublicationReadiness
+      summary: getAssessmentPublicationReadiness
+      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW with active
+        membership. Tenant-scoped configuration, never available through
+        ASSESSMENT_READ alone.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentPublicationReadiness"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /assessments/{assessmentId}/publications/{publicationId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema: *a1
+      - name: publicationId
+        in: path
+        required: true
+        schema: *a1
+    put:
+      operationId: publishAssessment
+      summary: publishAssessment
+      description: Requires ASSESSMENT_MANAGE, CONTENT_READ and CONTENT_AUTHOR with
+        active membership. Immutable publication; replay UUID or identical
+        policy/items versions returns the original result. FEEDBACK_FROZEN returns
+        409; other blockers return 422.
+      responses:
+        "200": &a2
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentPublication"
+        "201": *a2
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishAssessmentRequest"
+    get:
+      operationId: getAssessmentPublication
+      summary: getAssessmentPublication
+      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW with active
+        membership. Tenant-scoped configuration, never available through
+        ASSESSMENT_READ alone.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentPublication"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /assessments/{assessmentId}:
     parameters:
       - *assessmentCorrelation
@@ -3322,7 +3463,7 @@ paths:
       operationId: replaceAssessmentItems
       summary: Atomically replace the ordered draft items
       description: Requires ASSESSMENT_MANAGE and CONTENT_READ on a DRAFT assessment;
-        PUBLISHED returns 409 ASSESSMENT_NOT_EDITABLE. Maximum 200 items, one
+        PUBLISHED remains editable; only a new publish creates an immutable revision. Maximum 200 items, one
         questionId per draft, exact distributable revisions (PRIVATE READY or
         ORGANIZATION/PLATFORM APPROVED). Newly added references must be current.
         LICENSED and unreadable questions are rejected. Identical immediate
@@ -3793,6 +3934,163 @@ components:
         cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    PublishAssessmentRequest:
+      type: object
+      required:
+        - expectedPolicyVersion
+        - expectedItemsVersion
+      properties:
+        expectedPolicyVersion: &a1
+          type: integer
+          minimum: 1
+        expectedItemsVersion: *a1
+    PublicationBlocker:
+      type: object
+      required:
+        - code
+        - field
+        - message
+      properties:
+        code:
+          type: string
+          enum:
+            - ASSESSMENT_HAS_NO_ITEMS
+            - ITEM_NOT_FOUND
+            - ITEM_NOT_READY
+            - ITEM_LICENSE_REQUIRED
+            - ITEM_VERSION_OUTDATED
+            - WINDOW_ALREADY_CLOSED
+            - MOCK_FULL_FEEDBACK_BEFORE_CLOSE
+            - FEEDBACK_FROZEN
+            - BLUEPRINT_GENERATION_INCOMPLETE
+            - BLUEPRINT_OUTDATED
+            - ITEMS_CHANGED_AFTER_GENERATION
+        field:
+          type: string
+        message:
+          type: string
+    AssessmentPublicationSummary:
+      type: object
+      required:
+        - id
+        - revisionNumber
+        - policyVersion
+        - itemsVersion
+        - publishedBy
+        - publishedAt
+      properties:
+        id: &a2
+          type: string
+          format: uuid
+        revisionNumber: *a1
+        policyVersion: *a1
+        itemsVersion: *a1
+        publishedBy: *a2
+        publishedAt: &a3
+          type: string
+          format: date-time
+    AssessmentPublication:
+      type: object
+      required:
+        - id
+        - assessmentId
+        - revisionNumber
+        - policyVersion
+        - policy
+        - itemsVersion
+        - items
+        - publishedBy
+        - publishedAt
+      properties:
+        id: *a2
+        assessmentId: *a2
+        revisionNumber: *a1
+        title:
+          type: string
+        type:
+          $ref: "#/components/schemas/AssessmentType"
+        policyVersion: *a1
+        policy:
+          $ref: "#/components/schemas/AssessmentPolicy"
+        itemsVersion: *a1
+        itemCount:
+          type: integer
+          minimum: 1
+          maximum: 200
+        totalPoints:
+          type: number
+          exclusiveMinimum: 0
+        items:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            required:
+              - position
+              - questionId
+              - questionVersion
+              - points
+            properties:
+              position: *a1
+              questionId: *a2
+              questionVersion: *a1
+              points:
+                type: number
+                exclusiveMinimum: 0
+                maximum: 100
+        warnings:
+          type: array
+          items:
+            type: string
+        publishedBy: *a2
+        publishedAt: *a3
+    AssessmentPublicationReadiness:
+      type: object
+      required:
+        - assessmentId
+        - policyVersion
+        - itemsVersion
+        - itemCount
+        - blockers
+        - warnings
+        - hasUnpublishedChanges
+      properties:
+        assessmentId: *a2
+        policyVersion: *a1
+        itemsVersion:
+          type: integer
+          minimum: 0
+        itemCount:
+          type: integer
+          minimum: 0
+          maximum: 200
+        totalPoints:
+          type: number
+          minimum: 0
+        serverTime: *a3
+        availabilityStatus:
+          type: string
+          enum:
+            - NOT_OPEN_YET
+            - OPEN
+            - CLOSED
+        opensAt: *a3
+        closesAt: *a3
+        blockers:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicationBlocker"
+        warnings:
+          type: array
+          items:
+            type: string
+        latestPublication:
+          anyOf:
+            - $ref: "#/components/schemas/AssessmentPublicationSummary"
+            - type: "null"
+        hasUnpublishedChanges:
+          type: boolean
     BlueprintConcept:
       {
         "type": ["object", "null"],
@@ -4620,9 +4918,7 @@ components:
     ConfigureAssessmentPolicyRequest:
       type: object
       description: Type and policy may change while DRAFT. Changing type preserves the
-        submitted policy; presets only prefill a new draft. PUBLISHED
-        assessments reject all edits with 409 ASSESSMENT_NOT_EDITABLE, including
-        identical retries.
+        submitted policy; presets only prefill a new draft. PUBLISHED assessments remain editable working copies; only publishing creates a new immutable revision.
       required:
         - type
         - title

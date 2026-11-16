@@ -66,6 +66,23 @@ export function assessmentApi(baseUrl: string, session: LoginSession, workspaceI
     "Content-Type": "application/json",
   };
   return {
+    get: (id: string) => requestApi<Assessment>(baseUrl, `/api/v1/assessments/${id}`, { headers }),
+    readiness: (id: string) =>
+      requestApi<PublicationReadiness>(baseUrl, `/api/v1/assessments/${id}/publication-readiness`, {
+        headers,
+      }),
+    publish: (id: string, publicationId: string, body: PublishAssessmentRequest) =>
+      requestApi<AssessmentPublication>(
+        baseUrl,
+        `/api/v1/assessments/${id}/publications/${publicationId}`,
+        { method: "PUT", headers, body: JSON.stringify(body) },
+      ),
+    publication: (id: string, publicationId: string) =>
+      requestApi<AssessmentPublication>(
+        baseUrl,
+        `/api/v1/assessments/${id}/publications/${publicationId}`,
+        { headers },
+      ),
     blueprint: (id: string) =>
       requestApi<AssessmentBlueprint>(baseUrl, `/api/v1/assessments/${id}/blueprint`, { headers }),
     saveBlueprint: (
@@ -124,8 +141,9 @@ export function assessmentApi(baseUrl: string, session: LoginSession, workspaceI
 export function fromVietnamTime(value: string): string {
   return new Date(`${value}${value.length === 16 ? ":00" : ""}+07:00`).toISOString();
 }
+/** Minute precision: schedule inputs use step=60, so a seconds part would fail step validation. */
 export function toVietnamTime(value: string): string {
-  return new Date(new Date(value).getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 19);
+  return new Date(new Date(value).getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16);
 }
 
 export type AssessmentItemEligibility =
@@ -214,4 +232,55 @@ export type GenerateAssessmentRequest = {
   blueprintVersion: number;
   expectedItemsVersion: number;
   seed: number | null;
+};
+
+export type PublicationBlockerCode =
+  | "ASSESSMENT_HAS_NO_ITEMS"
+  | "ITEM_NOT_FOUND"
+  | "ITEM_NOT_READY"
+  | "ITEM_LICENSE_REQUIRED"
+  | "ITEM_VERSION_OUTDATED"
+  | "WINDOW_ALREADY_CLOSED"
+  | "MOCK_FULL_FEEDBACK_BEFORE_CLOSE"
+  | "FEEDBACK_FROZEN"
+  | "BLUEPRINT_GENERATION_INCOMPLETE"
+  | "BLUEPRINT_OUTDATED"
+  | "ITEMS_CHANGED_AFTER_GENERATION";
+export type PublicationBlocker = { code: PublicationBlockerCode; field: string; message: string };
+export type AssessmentPublicationSummary = {
+  id: string;
+  revisionNumber: number;
+  policyVersion: number;
+  itemsVersion: number;
+  publishedBy: string;
+  publishedAt: string;
+};
+export type AssessmentPublication = AssessmentPublicationSummary & {
+  assessmentId: string;
+  title: string;
+  type: AssessmentType;
+  policy: AssessmentPolicy;
+  itemCount: number;
+  totalPoints: number;
+  items: (AssessmentItemInput & { position: number })[];
+  warnings: PolicyWarning[];
+};
+export type PublicationReadiness = {
+  assessmentId: string;
+  policyVersion: number;
+  itemsVersion: number;
+  itemCount: number;
+  totalPoints: number;
+  serverTime: string;
+  availabilityStatus: PolicyPreview["availabilityStatus"];
+  opensAt: string;
+  closesAt: string;
+  blockers: PublicationBlocker[];
+  warnings: PolicyWarning[];
+  latestPublication: AssessmentPublicationSummary | null;
+  hasUnpublishedChanges: boolean;
+};
+export type PublishAssessmentRequest = {
+  expectedPolicyVersion: number;
+  expectedItemsVersion: number;
 };

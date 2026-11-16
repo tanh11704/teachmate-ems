@@ -7,6 +7,13 @@ import java.util.*;
 import org.springframework.data.jpa.repository.*;
 
 public interface AssessmentRepository extends JpaRepository<AssessmentEntity, UUID> {
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE assessment.assessments SET status='PUBLISHED' WHERE workspace_id=:workspaceId AND id=:id",
+      nativeQuery = true)
+  int markPublished(UUID workspaceId, UUID id);
+
   @Query(
       value =
           """

@@ -333,7 +333,7 @@ describe("assessment composer", () => {
       expect.objectContaining({ lifecycle: "APPROVED" }),
     );
   });
-  it("keeps published assessments read-only even for managers", async () => {
+  it("allows managers to edit published working copies", async () => {
     await act(async () =>
       root.render(
         <AssessmentComposer
@@ -342,8 +342,8 @@ describe("assessment composer", () => {
       ),
     );
     await searchReady();
-    expect(mocks.search).not.toHaveBeenCalled();
-    expect(container.textContent).not.toContain("Lưu danh sách câu");
+    expect(mocks.search).toHaveBeenCalled();
+    expect(container.textContent).toContain("Lưu danh sách câu");
     expect(container.textContent).toContain("Xem trước đề");
   });
 });

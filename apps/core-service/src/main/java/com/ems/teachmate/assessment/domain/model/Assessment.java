@@ -54,7 +54,7 @@ public record Assessment(
       AssessmentPolicy policy,
       UUID actor,
       Instant now) {
-    if (status != AssessmentStatus.DRAFT)
+    if (!status.editable())
       throw new AssessmentPolicyException(AssessmentPolicyError.ASSESSMENT_NOT_EDITABLE, null);
     if (type == null)
       throw new AssessmentPolicyException(AssessmentPolicyError.INVALID_ASSESSMENT_POLICY, "type");

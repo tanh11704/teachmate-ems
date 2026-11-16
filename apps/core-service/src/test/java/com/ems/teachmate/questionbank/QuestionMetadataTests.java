@@ -101,6 +101,7 @@ class QuestionMetadataTests {
   @TestConfiguration(proxyBeanMethods = false)
   static class AssessmentAuthorizationFixtures {
     @Bean
+    @org.springframework.context.annotation.Primary
     AssessmentAuthorizationFixture assessmentAccessVerifier() {
       return new AssessmentAuthorizationFixture();
     }

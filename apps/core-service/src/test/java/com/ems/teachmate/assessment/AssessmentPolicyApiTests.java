@@ -149,7 +149,7 @@ class AssessmentPolicyApiTests {
   }
 
   @Test
-  void publishedAssessmentRejectsEvenAnIdenticalRetry() throws Exception {
+  void publishedAssessmentRemainsEditableAndPreservesStatus() throws Exception {
     Session teacher = register("TEACHING");
     String id = UUID.randomUUID().toString();
     String path = "/api/v1/assessments/" + id;
@@ -161,12 +161,11 @@ class AssessmentPolicyApiTests {
     assertThat(data(request("GET", path, null, teacher)).path("status").asString())
         .isEqualTo("PUBLISHED");
     for (int version : new int[] {0, 1}) {
-      HttpResponse<String> rejected = request("PUT", path, body(version, POLICY), teacher);
-      assertThat(rejected.statusCode()).as(rejected.body()).isEqualTo(409);
-      assertThat(json.readTree(rejected.body()).path("code").asString())
-          .isEqualTo("ASSESSMENT_NOT_EDITABLE");
+      HttpResponse<String> revised = request("PUT", path, body(version, POLICY), teacher);
+      assertThat(revised.statusCode()).as(revised.body()).isEqualTo(200);
+      assertThat(data(revised).path("status").asString()).isEqualTo("PUBLISHED");
     }
-    assertThat(count(id)).isEqualTo(1);
+    assertThat(count(id)).isEqualTo(2);
   }
 
   @Test

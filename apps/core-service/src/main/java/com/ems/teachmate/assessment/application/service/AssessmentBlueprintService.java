@@ -118,7 +118,7 @@ public class AssessmentBlueprintService implements AssessmentBlueprints {
       return result(tenant, previous, false);
     }
     if (generations.existsElsewhere(generationId, tenant.tenantId())) throw notFound();
-    if (blueprint.status() != AssessmentStatus.DRAFT)
+    if (!blueprint.status().editable())
       throw new AssessmentPolicyException(AssessmentPolicyError.ASSESSMENT_NOT_EDITABLE, null);
     if (blueprint.version() == 0 || blueprint.version() != blueprintVersion)
       throw new AssessmentPolicyException(

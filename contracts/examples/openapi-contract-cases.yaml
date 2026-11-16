@@ -3347,3 +3347,124 @@ cases:
         message: Thành công.
         meta: { timestamp: "2026-11-15T00:00:00Z", correlationId: prerequisite-chain }
         data: { items: [] }
+
+  - name: getAssessmentPublicationReadiness successful example
+    operationId: getAssessmentPublicationReadiness
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentPublicationController.java
+      symbol: '@GetMapping("/publication-readiness")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data:
+          assessmentId: 11111111-1111-4111-8111-111111111111
+          policyVersion: 1
+          itemsVersion: 1
+          itemCount: 1
+          totalPoints: 1
+          serverTime: 2026-11-16T01:00:00Z
+          availabilityStatus: OPEN
+          opensAt: 2026-11-16T01:00:00Z
+          closesAt: 2099-11-16T03:00:00Z
+          blockers: []
+          warnings: []
+          latestPublication: null
+          hasUnpublishedChanges: true
+        meta:
+          timestamp: 2026-11-16T01:00:00Z
+          correlationId: contract-publication
+  - name: publishAssessment successful example
+    operationId: publishAssessment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentPublicationController.java
+      symbol: '@PutMapping("/publications/{publicationId}")'
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          assessmentId: 11111111-1111-4111-8111-111111111111
+          revisionNumber: 1
+          title: Đề Toán
+          type: QUIZ
+          policyVersion: 1
+          policy:
+            durationSeconds: 3600
+            maxAttempts: 1
+            feedbackReleaseMode: AFTER_WINDOW_CLOSE
+            feedbackDetailLevel: SCORE_ONLY
+            shuffleQuestions: false
+            shuffleAnswers: false
+            opensAt: 2026-11-16T01:00:00Z
+            closesAt: 2099-11-16T03:00:00Z
+            reconnectGraceSeconds: 60
+          itemsVersion: 1
+          itemCount: 1
+          totalPoints: 1
+          items:
+            - position: 1
+              questionId: 11111111-1111-4111-8111-111111111111
+              questionVersion: 2
+              points: 1
+          warnings: []
+          publishedBy: 11111111-1111-4111-8111-111111111111
+          publishedAt: 2026-11-16T01:00:00Z
+        meta:
+          timestamp: 2026-11-16T01:00:00Z
+          correlationId: contract-publication
+    request:
+      mediaType: application/json
+      body:
+        expectedPolicyVersion: 1
+        expectedItemsVersion: 1
+  - name: getAssessmentPublication successful example
+    operationId: getAssessmentPublication
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentPublicationController.java
+      symbol: '@GetMapping("/publications/{publicationId}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          assessmentId: 11111111-1111-4111-8111-111111111111
+          revisionNumber: 1
+          title: Đề Toán
+          type: QUIZ
+          policyVersion: 1
+          policy:
+            durationSeconds: 3600
+            maxAttempts: 1
+            feedbackReleaseMode: AFTER_WINDOW_CLOSE
+            feedbackDetailLevel: SCORE_ONLY
+            shuffleQuestions: false
+            shuffleAnswers: false
+            opensAt: 2026-11-16T01:00:00Z
+            closesAt: 2099-11-16T03:00:00Z
+            reconnectGraceSeconds: 60
+          itemsVersion: 1
+          itemCount: 1
+          totalPoints: 1
+          items:
+            - position: 1
+              questionId: 11111111-1111-4111-8111-111111111111
+              questionVersion: 2
+              points: 1
+          warnings: []
+          publishedBy: 11111111-1111-4111-8111-111111111111
+          publishedAt: 2026-11-16T01:00:00Z
+        meta:
+          timestamp: 2026-11-16T01:00:00Z
+          correlationId: contract-publication

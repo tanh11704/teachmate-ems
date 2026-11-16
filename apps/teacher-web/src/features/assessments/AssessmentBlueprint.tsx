@@ -95,7 +95,7 @@ export function AssessmentBlueprint({
   }
   const rowErrorMessages = [...new Set(Object.values(state.rowErrors))];
   return (
-    <fieldset className="assessment-fields blueprint min-w-0">
+    <fieldset id="assessment-blueprint" className="assessment-fields blueprint min-w-0 scroll-mt-6">
       <legend>
         <span className="blueprint-legend">
           <IconGrid className="text-brand size-4" />

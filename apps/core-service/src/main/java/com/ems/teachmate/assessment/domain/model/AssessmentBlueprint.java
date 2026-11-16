@@ -94,7 +94,7 @@ public final class AssessmentBlueprint {
   }
 
   public Revision revise(int expected, BigDecimal points, List<BlueprintCell> next) {
-    if (status != AssessmentStatus.DRAFT)
+    if (!status.editable())
       throw new AssessmentPolicyException(AssessmentPolicyError.ASSESSMENT_NOT_EDITABLE, null);
     AssessmentBlueprint validated =
         new AssessmentBlueprint(
