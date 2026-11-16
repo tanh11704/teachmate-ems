@@ -9,7 +9,7 @@ export function ConceptPrerequisites({
   session,
   tenantId,
   target,
-  concepts,
+  lessons,
   canAuthor,
   onNavigate,
   onClose,
@@ -17,7 +17,7 @@ export function ConceptPrerequisites({
   session: LoginSession;
   tenantId: string;
   target: { id: string; name: string };
-  concepts: Concept[];
+  lessons: { id: string; name: string; concepts: Concept[] }[];
   canAuthor: boolean;
   onNavigate: (target: { id: string; name: string }) => void;
   onClose: () => void;
@@ -25,6 +25,8 @@ export function ConceptPrerequisites({
   const present = useIsPresent();
   const state = useConceptPrerequisites(session, tenantId, target.id, present);
   const [selected, setSelected] = useState("");
+  const [notice, setNotice] = useState("");
+  const concepts = lessons.flatMap((lesson) => lesson.concepts);
   const candidates = concepts.filter(
     (c) =>
       c.id !== target.id &&
@@ -51,6 +53,7 @@ export function ConceptPrerequisites({
                 >
                   {item.name}
                 </button>
+                <span className="text-muted text-sm">{item.lessonName}</span>
                 {item.status === "ARCHIVED" && <span className="text-muted">đã ẩn</span>}
                 {removable && canAuthor && (
                   <button
@@ -58,7 +61,12 @@ export function ConceptPrerequisites({
                     disabled={disabled}
                     className={button}
                     aria-label={`Xóa tiên quyết ${item.name}`}
-                    onClick={() => void state.remove(item.id)}
+                    onClick={() => {
+                      setNotice("");
+                      void state.remove(item.id).then((saved) => {
+                        if (saved) setNotice("Đã xóa tiên quyết.");
+                      });
+                    }}
                   >
                     Xóa
                   </button>
@@ -72,6 +80,7 @@ export function ConceptPrerequisites({
   }
   return (
     <Dialog title={`Tiên quyết: ${target.name}`} panel onClose={onClose} busy={state.busy}>
+      <p role="status">{notice}</p>
       {state.loading && <p role="status">Đang tải tiên quyết…</p>}
       {state.error && (
         <div role="alert" className="text-danger">
@@ -97,10 +106,15 @@ export function ConceptPrerequisites({
               className="mt-4"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (selected && candidates.some((c) => c.id === selected))
+                if (selected && candidates.some((c) => c.id === selected)) {
+                  setNotice("");
                   void state.add(selected).then((saved) => {
-                    if (saved) setSelected("");
+                    if (saved) {
+                      setSelected("");
+                      setNotice("Đã thêm tiên quyết.");
+                    }
                   });
+                }
               }}
             >
               <label htmlFor="prerequisite-picker">Chọn kiến thức cần học trước</label>
@@ -112,10 +126,16 @@ export function ConceptPrerequisites({
                 onChange={(event) => setSelected(event.target.value)}
               >
                 <option value="">Chọn kiến thức…</option>
-                {candidates.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
+                {lessons.map((lesson) => (
+                  <optgroup key={lesson.id} label={lesson.name}>
+                    {candidates
+                      .filter((c) => c.lessonId === lesson.id)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                  </optgroup>
                 ))}
               </select>
               {!candidates.length && (

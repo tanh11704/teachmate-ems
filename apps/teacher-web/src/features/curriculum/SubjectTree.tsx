@@ -419,7 +419,7 @@ export function SubjectTree({
             session={session}
             tenantId={tenantId}
             target={prerequisites}
-            concepts={tree.chapters.flatMap((c) => c.lessons.flatMap((l) => l.concepts))}
+            lessons={tree.chapters.flatMap((c) => c.lessons)}
             canAuthor={editable}
             onNavigate={setPrerequisites}
             onClose={() => setPrerequisites(null)}

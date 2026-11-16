@@ -43,7 +43,7 @@ function panel(canAuthor = true) {
       session={session}
       tenantId="workspace"
       target={{ id: "B", name: "B" }}
-      concepts={concepts}
+      lessons={[{ id: "lesson", name: "Bài", concepts }]}
       canAuthor={canAuthor}
       onNavigate={navigate}
       onClose={vi.fn()}
@@ -67,6 +67,8 @@ afterEach(cleanup);
 it("filters the picker, shows archived links and navigates", async () => {
   panel();
   expect(await screen.findByText("đã ẩn")).toBeTruthy();
+  expect(screen.getByRole("group", { name: "Bài" })).toBeTruthy();
+  expect(screen.getByText("Bài")).toBeTruthy();
   expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Chọn kiến thức…", "C"]);
   fireEvent.click(screen.getByRole("button", { name: "A" }));
   expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ id: "A" }));
@@ -81,9 +83,11 @@ it("adds and removes then reloads the lists", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Thêm tiên quyết" }));
   await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(2));
   expect(mocks.add).toHaveBeenCalledWith("B", "C");
+  expect(await screen.findByText("Đã thêm tiên quyết.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Xóa tiên quyết A" }));
   await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(3));
   expect(mocks.remove).toHaveBeenCalledWith("B", "A");
+  expect(await screen.findByText("Đã xóa tiên quyết.")).toBeTruthy();
 });
 
 it("preserves the server business message on mutation errors", async () => {
@@ -124,7 +128,7 @@ it("does not show an old workspace response after switching", async () => {
       session={session}
       tenantId="other"
       target={{ id: "B", name: "B" }}
-      concepts={concepts}
+      lessons={[{ id: "lesson", name: "Bài", concepts }]}
       canAuthor={false}
       onNavigate={navigate}
       onClose={vi.fn()}

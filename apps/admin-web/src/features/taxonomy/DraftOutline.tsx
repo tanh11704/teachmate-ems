@@ -3,6 +3,7 @@ import { AnimatePresence } from "framer-motion";
 import { ConfirmDialog } from "@teachmate/ui";
 import type { DraftTree } from "./api";
 import { InlineName } from "./InlineName";
+import { ConceptPrerequisites } from "./ConceptPrerequisites";
 import { LEVEL_LABEL, type DraftCurriculum, type DraftLevel } from "./useDraftCurriculum";
 
 type Editing =
@@ -28,6 +29,7 @@ export function DraftOutline({ tree, draft }: { tree: DraftTree; draft: DraftCur
   );
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<Target | null>(null);
+  const [prerequisites, setPrerequisites] = useState<{ id: string; name: string } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef("");
   // Moving re-inserts the row, so focus is put back on its button once the new order arrives.
@@ -92,6 +94,16 @@ export function DraftOutline({ tree, draft }: { tree: DraftTree; draft: DraftCur
           )}
         </div>
         <div className="flex flex-wrap gap-1.5">
+          {level === "CONCEPT" && (
+            <RowButton
+              id={`prerequisites-${id}`}
+              label={`Tiên quyết “${name}”`}
+              disabled={draft.busy}
+              onClick={() => setPrerequisites({ id, name })}
+            >
+              Tiên quyết
+            </RowButton>
+          )}
           <RowButton
             disabled={draft.busy || index === 0}
             id={`up-${id}`}
@@ -256,6 +268,19 @@ export function DraftOutline({ tree, draft }: { tree: DraftTree; draft: DraftCur
         })}
       </ol>
       {addArea("CHAPTER", null)}
+      <AnimatePresence>
+        {prerequisites && (
+          <ConceptPrerequisites
+            key={prerequisites.id}
+            api={draft.api}
+            target={prerequisites}
+            lessons={tree.chapters.flatMap((c) => c.lessons)}
+            canAuthor={tree.subject.status === "ACTIVE"}
+            onNavigate={setPrerequisites}
+            onClose={() => setPrerequisites(null)}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {deleting && (
           <ConfirmDialog
