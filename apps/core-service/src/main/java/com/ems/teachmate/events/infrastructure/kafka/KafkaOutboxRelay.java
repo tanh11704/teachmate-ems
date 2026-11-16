@@ -1,11 +1,19 @@
 package com.ems.teachmate.events.infrastructure.kafka;
 
 import com.ems.teachmate.events.infrastructure.outbox.DomainEventOutboxRelay;
+import com.ems.teachmate.events.infrastructure.outbox.DomainEventOutboxRelay.BatchOutcome;
+import com.ems.teachmate.events.infrastructure.outbox.DomainEventOutboxRelay.EventDeliveryException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.errors.AuthenticationException;
+import org.apache.kafka.common.errors.AuthorizationException;
+import org.apache.kafka.common.errors.RetriableException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -21,14 +29,32 @@ class KafkaOutboxRelay {
   private final String deadLetterTopic;
   private final int batchSize;
   private final int maxAttempts;
-  private final Clock clock = Clock.systemUTC();
+  private final Clock clock;
+  private final Duration sendTimeout;
+  private Instant pausedUntil = Instant.MIN;
+  private int consecutiveOutages;
 
+  @Autowired
   KafkaOutboxRelay(
       DomainEventOutboxRelay outbox,
       KafkaTemplate<String, String> kafka,
       @Value("${teachmate.events.kafka.dead-letter-topic}") String deadLetterTopic,
       @Value("${teachmate.events.kafka.batch-size}") int batchSize,
-      @Value("${teachmate.events.kafka.max-attempts}") int maxAttempts) {
+      @Value("${teachmate.events.kafka.max-attempts}") int maxAttempts,
+      @Value("${teachmate.events.kafka.send-timeout}") Duration sendTimeout) {
+    this(outbox, kafka, deadLetterTopic, batchSize, maxAttempts, sendTimeout, Clock.systemUTC());
+  }
+
+  KafkaOutboxRelay(
+      DomainEventOutboxRelay outbox,
+      KafkaTemplate<String, String> kafka,
+      String deadLetterTopic,
+      int batchSize,
+      int maxAttempts,
+      Duration sendTimeout,
+      Clock clock) {
+    this.clock = clock;
+    this.sendTimeout = sendTimeout;
     this.outbox = outbox;
     this.kafka = kafka;
     this.deadLetterTopic = deadLetterTopic;
@@ -38,7 +64,18 @@ class KafkaOutboxRelay {
 
   @Scheduled(fixedDelayString = "${teachmate.events.kafka.fixed-delay}")
   void publishPending() {
-    outbox.publishBatch(batchSize, maxAttempts, this::send, clock.instant());
+    Instant now = clock.instant();
+    if (now.isBefore(pausedUntil)) return;
+    BatchOutcome outcome = outbox.publishBatch(batchSize, maxAttempts, this::send, now);
+    if (outcome.published() + outcome.deadLettered() > 0) {
+      consecutiveOutages = 0;
+      pausedUntil = Instant.MIN;
+    }
+    if (outcome.brokerUnavailable()) {
+      long delaySeconds = Math.min(60, 2L << Math.min(consecutiveOutages, 5));
+      consecutiveOutages = Math.min(5, consecutiveOutages + 1);
+      pausedUntil = clock.instant().plusSeconds(delaySeconds);
+    }
   }
 
   private void send(DomainEventOutboxRelay.PendingEvent event, boolean deadLetter)
@@ -54,13 +91,35 @@ class KafkaOutboxRelay {
         .add("aggregateId", bytes(event.aggregateId().toString()));
     if (event.correlationId() != null)
       record.headers().add("correlationId", bytes(event.correlationId()));
-    kafka.send(record).get(10, TimeUnit.SECONDS);
+    if (deadLetter) {
+      record.headers().add("dltReason", bytes(event.lastError() == null ? "" : event.lastError()));
+      record.headers().add("attempts", bytes(Integer.toString(event.attempts())));
+    }
+    try {
+      kafka.send(record).get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (Exception exception) {
+      for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+        if (cause instanceof InterruptedException) Thread.currentThread().interrupt();
+      }
+      throw new EventDeliveryException(exception, isBrokerUnavailable(exception));
+    }
     log.info(
         "Published domain event eventId={} eventType={} topic={} deadLetter={}",
         event.eventId(),
         event.eventType(),
         topic,
         deadLetter);
+  }
+
+  static boolean isBrokerUnavailable(Throwable error) {
+    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+      if (cause instanceof java.util.concurrent.TimeoutException
+          || cause instanceof RetriableException
+          || cause instanceof AuthenticationException
+          || cause instanceof AuthorizationException
+          || cause instanceof InterruptedException) return true;
+    }
+    return false;
   }
 
   private static byte[] bytes(String value) {

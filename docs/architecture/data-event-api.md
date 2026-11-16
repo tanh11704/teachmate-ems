@@ -7,7 +7,19 @@ in [API protection controls](../engineering/api-protection-controls.md).
 
 Mọi domain/telemetry event phải có `eventId`, `eventType`, `schemaVersion`, `tenantId`, `aggregateId`, `occurredAt`, `receivedAt`, `correlationId`, `causationId`, producer và `payload`. Consumer deduplicate theo `eventId`, chịu được retry/out-of-order theo aggregate policy và không suy diễn event time từ thời điểm nhận.
 
-Producer nghiệp vụ sử dụng transactional outbox trong PostgreSQL; không gọi Kafka trực tiếp trong transaction aggregate. Outbox relay publish at-least-once, dùng `tenantId` làm partition key, retry có backoff và chuyển event vượt ngưỡng sang dead-letter topic. Consumer bắt buộc idempotent theo `eventId`.
+Producer nghiệp vụ sử dụng transactional outbox trong PostgreSQL; không gọi Kafka trực tiếp trong transaction aggregate. Relay publish at-least-once, dùng `tenantId` làm partition key và chỉ đánh dấu `PUBLISHED` sau khi Kafka xác nhận. Consumer bắt buộc idempotent theo `eventId`.
+
+Lỗi broker (timeout, mất mạng, thiếu replica, xác thực/quyền hoặc interrupt) giữ `PENDING`, tăng attempts nhưng giữ lịch gửi và dừng batch. Relay nghỉ 2s, 4s… tối đa 60s, reset sau lần gửi thành công. Lỗi do event (quá lớn, serialization, topic không hợp lệ hoặc lỗi lạ) retry theo backoff mũ trần 300s; đủ max-attempts chuyển `FAILED` để chờ DLT. DLT thành công chuyển `DEAD_LETTERED`; DLT lỗi vẫn `FAILED` và retry. Producer giới hạn max.block.ms/request.timeout.ms/delivery.timeout.ms mặc định 5000/5000/10000 ms; relay send-timeout mặc định PT12S.
+
+Kafka header UTF-8 gồm eventId, eventType, tenantId, aggregateId và correlationId (nếu có); DLT bổ sung dltReason và attempts (số thập phân). Dòng cũ có thể thiếu correlationId. Delivery là at-least-once; consumer phải deduplicate theo eventId. Thứ tự tenant là best-effort, nhiều relay vẫn có thể đảo thứ tự.
+
+Replay thủ công: xác định eventId, sửa nguyên nhân trước, rồi chạy trong cửa sổ vận hành phù hợp. Event có thể được gửi lại; consumer cần idempotent:
+
+```sql
+UPDATE platform.domain_event_outbox
+SET status = 'PENDING', attempts = 0, next_attempt_at = now(), last_error = NULL, published_at = NULL
+WHERE event_id = :event_id AND status IN ('FAILED', 'DEAD_LETTERED');
+```
 
 Quy tắc version, compatibility và schema payload được thực thi bởi `contracts/asyncapi/domain-events.yaml`, `contracts/schemas/events/` và [contract test suite](../quality/contract-test-suite.md).
 

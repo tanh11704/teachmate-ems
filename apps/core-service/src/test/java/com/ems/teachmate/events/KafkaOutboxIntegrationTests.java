@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
 import com.ems.teachmate.events.application.port.out.DomainEventPublisher;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -103,6 +104,10 @@ class KafkaOutboxIntegrationTests {
           KafkaTestUtils.getSingleRecord(consumer, TOPIC, Duration.ofSeconds(20));
       JsonNode envelope = json.readTree(record.value());
       assertThat(record.key()).isEqualTo(tenantId.toString());
+      assertThat(
+              new String(
+                  record.headers().lastHeader("correlationId").value(), StandardCharsets.UTF_8))
+          .isEqualTo(json.readTree(record.value()).path("correlationId").asString());
       assertThat(envelope.path("eventId").asString()).isEqualTo(eventId.toString());
       assertThat(envelope.path("tenantId").asString()).isEqualTo(tenantId.toString());
     }
@@ -157,6 +162,12 @@ class KafkaOutboxIntegrationTests {
       consumer.subscribe(List.of(DEAD_LETTER_TOPIC));
       ConsumerRecord<String, String> record =
           KafkaTestUtils.getSingleRecord(consumer, DEAD_LETTER_TOPIC, Duration.ofSeconds(20));
+      assertThat(
+              new String(record.headers().lastHeader("dltReason").value(), StandardCharsets.UTF_8))
+          .isEqualTo("Event rejected");
+      assertThat(
+              new String(record.headers().lastHeader("attempts").value(), StandardCharsets.UTF_8))
+          .isEqualTo("10");
       assertThat(record.key()).isEqualTo(tenantId.toString());
       assertThat(json.readTree(record.value()).path("eventId").asString())
           .isEqualTo(eventId.toString());

@@ -34,6 +34,9 @@ spring:
     producer:
       acks: all
       properties:
+        max.block.ms: ${KAFKA_PRODUCER_MAX_BLOCK_MS:5000}
+        request.timeout.ms: ${KAFKA_PRODUCER_REQUEST_TIMEOUT_MS:5000}
+        delivery.timeout.ms: ${KAFKA_PRODUCER_DELIVERY_TIMEOUT_MS:10000}
         enable.idempotence: true
         max.in.flight.requests.per.connection: 5
   mail:
@@ -115,6 +118,7 @@ teachmate:
       topic: ${KAFKA_DOMAIN_EVENT_TOPIC:teachmate.domain-events.v1}
       dead-letter-topic: ${KAFKA_DOMAIN_EVENT_DLT:teachmate.domain-events.dlt.v1}
       batch-size: ${KAFKA_OUTBOX_BATCH_SIZE:50}
+      send-timeout: ${KAFKA_OUTBOX_SEND_TIMEOUT:PT12S}
       max-attempts: ${KAFKA_OUTBOX_MAX_ATTEMPTS:10}
       fixed-delay: ${KAFKA_OUTBOX_FIXED_DELAY:PT2S}
   question:
