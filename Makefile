@@ -1,4 +1,4 @@
-.PHONY: bootstrap setup dev dev-infra stack stack-observability stack-down backend auth-web admin-web teacher-web student-web parent-web test-backend build-web format check down
+.PHONY: bootstrap setup dev dev-infra stack stack-observability stack-down backend auth-web admin-web teacher-web student-web parent-web test-backend build-web format check down reset
 
 bootstrap:
 	node scripts/bootstrap-local.mjs
@@ -17,7 +17,7 @@ stack: bootstrap
 	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile objects up -d --wait
 
 stack-observability: bootstrap
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile observability up -d --wait
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile objects --profile observability up -d --wait
 
 stack-down:
 	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down
@@ -62,4 +62,7 @@ check:
 	cd apps/core-service && ./mvnw verify
 
 down:
-	docker compose --env-file .env -f infrastructure/compose.yaml down
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down
+
+reset:
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down -v
