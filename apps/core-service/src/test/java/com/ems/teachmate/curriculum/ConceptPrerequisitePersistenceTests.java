@@ -2,6 +2,7 @@ package com.ems.teachmate.curriculum;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import com.ems.teachmate.curriculum.application.port.out.ConceptPrerequisiteStore;
 import com.ems.teachmate.curriculum.application.port.out.ConceptStore;
@@ -103,6 +104,9 @@ class ConceptPrerequisitePersistenceTests extends CurriculumPersistenceTestSuppo
         Timestamp.from(NOW));
     assertThat(edges.leadsTo(tenant, a.subjectId(), c.id(), b.id())).isTrue();
     assertThat(edges.leadsTo(tenant, a.subjectId(), a.id(), UUID.randomUUID())).isFalse();
+    assertThat(edges.chain(tenant, a.subjectId(), a.id(), false, 10))
+        .extracting(item -> item.concept().id(), item -> item.depth())
+        .containsExactly(tuple(b.id(), 1), tuple(c.id(), 2), tuple(d.id(), 3));
   }
 
   @Test

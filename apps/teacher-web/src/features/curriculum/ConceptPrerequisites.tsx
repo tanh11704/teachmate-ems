@@ -126,17 +126,19 @@ export function ConceptPrerequisites({
                 onChange={(event) => setSelected(event.target.value)}
               >
                 <option value="">Chọn kiến thức…</option>
-                {lessons.map((lesson) => (
-                  <optgroup key={lesson.id} label={lesson.name}>
-                    {candidates
-                      .filter((c) => c.lessonId === lesson.id)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
+                {lessons
+                  .filter((lesson) => candidates.some((c) => c.lessonId === lesson.id))
+                  .map((lesson) => (
+                    <optgroup key={lesson.id} label={lesson.name}>
+                      {candidates
+                        .filter((c) => c.lessonId === lesson.id)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
               </select>
               {!candidates.length && (
                 <p className="text-muted">Không còn kiến thức có thể chọn trong môn này.</p>
