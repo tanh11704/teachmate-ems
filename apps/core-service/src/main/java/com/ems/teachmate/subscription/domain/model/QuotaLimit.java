@@ -4,7 +4,11 @@ import com.ems.teachmate.subscription.domain.exception.InvalidPlanTermsException
 
 public record QuotaLimit(Integer limit, boolean unlimited) {
   public QuotaLimit {
-    if (unlimited ? limit != null : limit == null || limit < 0) {
+    if (unlimited) {
+      if (limit != null) {
+        throw new InvalidPlanTermsException("Hạn mức không giới hạn phải để trống giá trị.");
+      }
+    } else if (limit == null || limit < 0) {
       throw new InvalidPlanTermsException(
           "Hạn mức phải là số nguyên không âm hoặc không giới hạn với giá trị để trống.");
     }
