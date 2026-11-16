@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.34.0
+  version: 0.36.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1007,6 +1007,134 @@ paths:
         page or size returns 422 CURRICULUM_PAGE_INVALID.
       responses:
         "200": { $ref: "#/components/responses/CurriculumChangePage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/concepts/{conceptId}/prerequisites:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: conceptId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getConceptPrerequisites
+      summary: Read direct prerequisites and dependents including archived concepts
+      description: Requires CONTENT_READ. Links sorted by case-insensitive concept name then id.
+      responses:
+        "200":
+          description: Direct links
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - properties:
+                      data: { $ref: "#/components/schemas/ConceptPrerequisitesView" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: addConceptPrerequisite
+      summary: Add a prerequisite within the same subject
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      description: Requires CONTENT_AUTHOR. Rejects self and other-subject edges with
+        422, duplicate/cyclic/over-limit/archived edges with 409. Both concepts
+        must belong to the current workspace or return 404. Maximum 20 direct prerequisites.
+        Missing prerequisiteId returns 422 CURRICULUM_PREREQUISITE_REQUIRED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [prerequisiteId]
+              properties:
+                prerequisiteId: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Added; no response body. Reload using GET.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/concepts/{conceptId}/prerequisites/{prerequisiteId}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: conceptId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: prerequisiteId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      operationId: removeConceptPrerequisite
+      summary: Remove a prerequisite relationship
+      description: Requires CONTENT_AUTHOR and an ACTIVE subject of the dependent.
+        Archived concepts are allowed. Missing relationship returns 404.
+      responses:
+        "204":
+          description: Removed; no response body.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/concepts/{conceptId}/prerequisite-chain:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: conceptId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: direction
+        in: query
+        schema: { type: string, enum: [UPSTREAM, DOWNSTREAM], default: UPSTREAM }
+      - name: depth
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 10, default: 1 }
+    get:
+      operationId: getConceptPrerequisiteChain
+      summary: Read prerequisite chains up to ten levels
+      description: Requires CONTENT_READ. Each concept appears once at its shortest depth,
+        sorted by case-insensitive name then id. Includes archived concepts. Invalid direction
+        or depth returns 422 CURRICULUM_PREREQUISITE_CHAIN_INVALID.
+      responses:
+        "200":
+          description: Reachable concepts
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - properties:
+                      data: { $ref: "#/components/schemas/ConceptPrerequisiteChainView" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -5315,6 +5443,37 @@ components:
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    ConceptLink:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, lessonId, lessonName]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        lessonId: { type: string, format: uuid }
+        lessonName: { type: string }
+    ConceptPrerequisitesView:
+      type: object
+      additionalProperties: false
+      required: [prerequisites, dependents]
+      properties:
+        prerequisites: { type: array, items: { $ref: "#/components/schemas/ConceptLink" } }
+        dependents: { type: array, items: { $ref: "#/components/schemas/ConceptLink" } }
+    ConceptPrerequisiteChainView:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [concept, depth]
+            properties:
+              concept: { $ref: "#/components/schemas/ConceptLink" }
+              depth: { type: integer, minimum: 1, maximum: 10 }
     CurriculumChange:
       type: object
       additionalProperties: false
@@ -5336,6 +5495,8 @@ components:
               RESTORED,
               DELETED,
               SUBJECT_UPDATED,
+              PREREQUISITE_ADDED,
+              PREREQUISITE_REMOVED,
             ]
         nameBefore: { type: [string, "null"], maxLength: 160 }
         nameAfter: { type: [string, "null"], maxLength: 160 }
@@ -5343,6 +5504,8 @@ components:
         parentAfter: { type: [string, "null"], format: uuid }
         parentNameBefore: { type: [string, "null"], maxLength: 160 }
         parentNameAfter: { type: [string, "null"], maxLength: 160 }
+        relatedNodeId: { type: [string, "null"], format: uuid }
+        relatedName: { type: [string, "null"], maxLength: 160 }
         actorId: { type: string, format: uuid }
         occurredAt: { type: string, format: date-time }
     CurriculumChangePage:

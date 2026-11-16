@@ -54,7 +54,7 @@ Quy ước REST API, response lỗi và versioning được định nghĩa trong
 - `/api/v1/auth` - Authentication, token refresh, logout
 - `/api/v1/organizations` - Tenant, membership, invitation
 - `/api/v1/classes` - Classroom, enrollment, groups
-- `/api/v1/curriculum` - Subjects, chapters/lessons, concepts, the subject tree, concept hiding and change history; prerequisites follow in TM-43
+- `/api/v1/curriculum` - Subjects, chapters/lessons, concepts, the subject tree, concept hiding, change history and same-subject concept prerequisites (TM-43): direct links, depth-limited chain, add and remove
 - `/api/v1/curriculum/platform` - Shared platform taxonomy (TM-160): published subjects and trees for teachers; draft changes, versioned releases and release history for platform publishers
 - `/api/v1/questions` - Question bank, version, review, metadata
 - `/api/v1/question-imports` - PDF/DOCX upload, extraction, confidence, review and commit

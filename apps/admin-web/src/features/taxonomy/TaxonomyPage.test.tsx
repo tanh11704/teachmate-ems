@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   deleteConcept: vi.fn(),
   createSubject: vi.fn(),
   listReleases: vi.fn(),
+  getPrerequisites: vi.fn(),
 }));
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -134,11 +135,19 @@ beforeEach(() => {
     Promise.resolve(id === "math" ? mathTree : { subject: biology, chapters: [] }),
   );
   mocks.addConcept.mockResolvedValue({});
+  mocks.getPrerequisites.mockResolvedValue({ prerequisites: [], dependents: [] });
   mocks.renameTopic.mockResolvedValue({});
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
 });
+it("opens prerequisites from the concept outline", async () => {
+  await render();
+  await click(button("Tiên quyết “Cực trị”"));
+  expect(container.textContent).toContain("Tiên quyết: Cực trị");
+  expect(mocks.getPrerequisites).toHaveBeenCalledWith("k1", expect.any(AbortSignal));
+});
+
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();

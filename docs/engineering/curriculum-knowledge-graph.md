@@ -8,7 +8,7 @@ EP05 (TM-5) gắn câu hỏi và đề thi với khung chương trình để ph�
 | ------ | ---------------------------------------------------------------------- | ------------------------------------------------ |
 | TM-42  | Cây Môn → Chương → Bài → Concept: tạo, sửa, sắp xếp, xóa, tìm theo môn | Đã triển khai backend                            |
 | TM-44  | Ẩn/hiện concept, nhật ký thay đổi chương trình                         | Đã có backend và UI teacher; chờ nghiệm thu      |
-| TM-43  | Quan hệ tiên quyết giữa concept, không chu trình                       | Chốt bảng; model chọn khi làm story              |
+| TM-43  | Quan hệ tiên quyết giữa concept, không chu trình                       | Đã có backend, UI teacher và admin; chờ nghiệm thu |
 | TM-160 | Taxonomy nền tảng, seed và phát hành có phiên bản                      | Đã có backend, UI admin và teacher; Sinh 12 chờ rà |
 | TM-45  | Gắn câu hỏi với concept có ID ổn định                                  | Đã triển khai backend và teacher-web             |
 | TM-58  | Publish đề và snapshot nhãn concept                                    | Thuộc assessment, ngoài TM-44                    |
@@ -162,6 +162,20 @@ Seed không phát hành. Giáo viên chỉ thấy nội dung sau khi admin phát
 
 - **admin-web `/curriculum`**: ba bước *Soạn nội dung → Kiểm tra thay đổi → Phát hành*. Soạn: chọn/thêm môn, thêm, đổi tên tại chỗ (Enter/Esc), lên/xuống, ẩn/hiện, xóa có xác nhận. Kiểm tra: tóm tắt và câu tiếng Việt nhóm theo môn. Phát hành: ghi chú bắt buộc và hộp xác nhận. Có lịch sử phát hành. Tài khoản thiếu workspace nền tảng thấy hướng dẫn xin quyền.
 - **teacher-web**: tab *Chương trình chuẩn* chỉ đọc cạnh *Chương trình của tôi*; chọn môn, cây gập mở, “Phiên bản N”, tìm bài/khái niệm không phân biệt dấu.
+
+## Quan hệ tiên quyết (TM-43)
+
+Cạnh "A là tiên quyết của B" lưu ở `curriculum.concept_prerequisites` (`prerequisite_id` = A, `concept_id` = B). Chỉ có một loại quan hệ, không trọng số.
+
+- **Cùng môn:** A và B phải cùng môn. Môn gắn khối lớp, nên tiên quyết khác môn/khác khối chưa hỗ trợ. FK ghép `(concept_id | prerequisite_id, workspace_id, subject_id)` → `concepts(id, workspace_id, subject_id)` để DB chặn cạnh khác môn hoặc khác workspace. Concept không chuyển môn được nên cạnh luôn hợp lệ.
+- **Từ chối kèm lý do:** tự trỏ, thiếu `prerequisiteId`, khác môn (422); tạo chu trình ở mọi độ dài, trùng, vượt 20 tiên quyết trực tiếp, A hoặc B đã ẩn (409); concept khác workspace (404). Subject phải `ACTIVE`.
+- **Đồng thời:** mọi cạnh cùng môn nên thao tác ghi khóa row subject qua `CurriculumAccess`, đủ để hai request A→B và B→A không cùng lọt qua kiểm tra chu trình.
+- **Truy vấn:** recursive CTE luôn lọc workspace và subject. Kiểm tra chu trình dùng `UNION`, truy vấn chuỗi có trần độ sâu 10, nên luôn dừng kể cả khi dữ liệu có chu trình.
+- **Ẩn và xóa:** concept bị ẩn sau khi đã nối vẫn giữ cạnh, vẫn xóa cạnh được. Concept có cạnh không xóa được (FK `NO ACTION` → `CURRICULUM_CONCEPT_IN_USE`).
+- **Lịch sử:** mỗi lần thêm/xóa ghi `PREREQUISITE_ADDED` / `PREREQUISITE_REMOVED` trên concept B, `related_node_id` / `related_name` giữ id và tên A.
+- **API** (`/api/v1/curriculum`): `GET /concepts/{id}/prerequisites` (trực tiếp hai chiều), `GET /concepts/{id}/prerequisite-chain?direction=UPSTREAM|DOWNSTREAM&depth=1..10` (`CONTENT_READ`); `POST /concepts/{id}/prerequisites`, `DELETE /concepts/{id}/prerequisites/{prerequisiteId}` (`CONTENT_AUTHOR`, trả 204).
+- **UI:** nút *Tiên quyết* trên dòng concept ở teacher-web (cây môn) và admin-web (bản nháp taxonomy). Panel *Cần học trước* / *Mở khóa*, picker nhóm theo bài, bấm tên để chuyển concept.
+- **Chưa làm:** tiên quyết khác môn; đưa cạnh vào bản phát hành taxonomy nền tảng; giáo viên dùng concept nền tảng làm tiên quyết.
 
 ## Quy ước cho module dùng curriculum
 
