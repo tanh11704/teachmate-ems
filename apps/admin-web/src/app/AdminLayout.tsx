@@ -10,6 +10,7 @@ const items = [
   ["/accounts", "Tài khoản"],
   ["/audit", "Nhật ký quyền"],
   ["/curriculum", "Chương trình chuẩn"],
+  ["/plans", "Gói dịch vụ"],
 ] as const;
 
 export function AdminLayout() {
