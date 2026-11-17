@@ -3862,3 +3862,67 @@ cases:
           code: PLAN_VERSION_CONFLICT,
           correlationId: 9ad4718c-4dfe-4e6e-9cf4-d927ca0aed67,
         }
+
+  - name: teacher reads current entitlement
+    operationId: currentSubscriptionEntitlement
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/EntitlementController.java
+      symbol: View current(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        {
+          success: true,
+          code: REQUEST_SUCCEEDED,
+          message: Yêu cầu đã được xử lý thành công.,
+          data:
+            {
+              planCode: TEACHER_FREE,
+              planName: Giáo viên miễn phí,
+              version: 1,
+              effectiveFrom: 2026-10-31T17:00:00Z,
+              source: DEFAULT_PLAN,
+              features:
+                [
+                  { code: QUESTION_IMPORT, name: Nhập câu hỏi từ file Word, granted: true },
+                  { code: ASSESSMENT_BLUEPRINT, name: Sinh đề từ ma trận, granted: true },
+                  { code: AI_CONCEPT_MAPPING, name: AI gợi ý gắn khái niệm, granted: true },
+                ],
+              quotas:
+                [
+                  {
+                    code: ACTIVE_STUDENTS,
+                    name: Học sinh hoạt động trong chu kỳ,
+                    limit: 500,
+                    unlimited: false,
+                  },
+                  { code: CLASSROOMS, name: Lớp đang mở, limit: 50, unlimited: false },
+                  {
+                    code: TEACHER_SEATS,
+                    name: Giáo viên trong không gian làm việc,
+                    limit: 1,
+                    unlimited: false,
+                  },
+                ],
+            },
+          meta: { timestamp: 2026-11-17T02:50:06.320990600Z, correlationId: tm105 },
+        }
+  - name: student cannot read entitlement
+    operationId: currentSubscriptionEntitlement
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/EntitlementController.java
+      symbol: View current(
+    response:
+      status: 403
+      mediaType: application/problem+json
+      body:
+        {
+          detail: Bạn không có quyền thực hiện thao tác này.,
+          instance: /api/v1/subscription/entitlement,
+          status: 403,
+          title: Không có quyền truy cập,
+          type: https://teachmate.example/problems/access_denied,
+          code: ACCESS_DENIED,
+          correlationId: tm105,
+        }

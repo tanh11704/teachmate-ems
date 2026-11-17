@@ -5,18 +5,33 @@ import com.ems.teachmate.identity.application.port.out.*;
 import com.ems.teachmate.identity.domain.model.*;
 import java.util.*;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class AccountLookupService implements AccountLookupUseCase {
   private final AccountStore accounts;
   private final MembershipStore memberships;
   private final RbacStore permissions;
   private final WorkspaceStore workspaces;
+
+  public AccountLookupService(
+      AccountStore accounts,
+      MembershipStore memberships,
+      RbacStore permissions,
+      WorkspaceStore workspaces) {
+    this.accounts = accounts;
+    this.memberships = memberships;
+    this.permissions = permissions;
+    this.workspaces = workspaces;
+  }
+
+  @Override
+  public Optional<WorkspaceType> workspaceType(UUID workspaceId) {
+    return Optional.ofNullable(workspaces.findByIds(List.of(workspaceId)).get(workspaceId))
+        .map(WorkspaceProfile::type);
+  }
 
   public Optional<AccountSummary> activeAccount(UUID id) {
     return accounts

@@ -27,11 +27,13 @@ public class SubscriptionExceptionHandler {
     PlanAudienceMismatchException.class,
     PlanNotFoundException.class,
     SubscriptionNotApplicableException.class,
+    SubscriptionAccessDeniedException.class,
     InvalidPlanChangeQueryException.class
   })
   ResponseEntity<ProblemDetail> business(RuntimeException exception, HttpServletRequest request) {
     Error error =
         switch (exception) {
+          case SubscriptionAccessDeniedException ignored -> new Error(403, "ACCESS_DENIED", null);
           case PlanCodeTakenException ignored -> new Error(409, "PLAN_CODE_TAKEN", null);
           case PlanVersionConflictException ignored ->
               new Error(409, "PLAN_VERSION_CONFLICT", null);

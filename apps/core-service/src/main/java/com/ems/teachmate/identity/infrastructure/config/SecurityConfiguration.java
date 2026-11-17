@@ -156,6 +156,9 @@ class SecurityConfiguration {
             new TenantContextFilter(apiPrefix + "/guardian-links", tenantProblems),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
+            new TenantContextFilter(apiPrefix + "/subscription/entitlement", tenantProblems),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/classrooms", tenantProblems),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(

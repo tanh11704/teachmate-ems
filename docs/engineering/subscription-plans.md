@@ -15,3 +15,4 @@
 **Gói mặc định khác subscription:** admin chọn gói mặc định cho PERSONAL và ORGANIZATION, có kiểm tra đúng đối tượng. Đây là lựa chọn dùng khi chưa có subscription riêng. TM-108 sẽ quản lý subscription/gán gói cho từng workspace và cho phép gói riêng ghi đè mặc định; trạng thái trial/active/paused/expired/cancelled, giá và hóa đơn không được triển khai trong TM-105.
 
 **Quản trị:** API quản lý gói yêu cầu SYSTEM_MANAGE; entitlement theo workspace có contract SUBSCRIPTION_READ. Học sinh/phụ huynh không được xem màn quản lý gói.
+Học sinh/phụ huynh gọi `GET /subscription/entitlement` trong workspace của mình nhận HTTP 403.
