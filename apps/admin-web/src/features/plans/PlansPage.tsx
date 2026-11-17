@@ -1,7 +1,8 @@
 import { ApiError } from "@teachmate/api-client";
-import { useEffect, useMemo, useState } from "react";
-import { plansApi, type Catalog, type PlanSummary } from "./api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { plansApi, type Catalog, type PlanSummary, type SubscriberKind } from "./api";
 import { PlanDetail } from "./PlanDetail";
+import { PlanTermsForm } from "./PlanTermsForm";
 
 const audiences = { TEACHER: "Giáo viên", CENTER: "Trung tâm", ENTERPRISE: "Doanh nghiệp" };
 const kinds = { PERSONAL: "Cá nhân", ORGANIZATION: "Tổ chức" };
@@ -12,6 +13,33 @@ export function PlansPage({ token }: { token: string }) {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string>();
+  const [creating, setCreating] = useState(false);
+  const [savingDefault, setSavingDefault] = useState(false);
+  const defaultLocked = useRef(false);
+  const [notice, setNotice] = useState("");
+  const generation = useRef(0);
+  async function assign(kind: SubscriberKind, code: string) {
+    if (!code || defaultLocked.current) return;
+    const current = generation.current;
+    defaultLocked.current = true;
+    setSavingDefault(true);
+    setNotice("");
+    try {
+      await api.assignDefault(kind, code);
+      if (current === generation.current) {
+        setNotice("Đã cập nhật gói mặc định.");
+        setAttempt((value) => value + 1);
+      }
+    } catch (cause: unknown) {
+      if (current === generation.current)
+        setNotice(cause instanceof ApiError ? cause.message : "Không thể đổi gói mặc định.");
+    } finally {
+      if (current === generation.current) {
+        defaultLocked.current = false;
+        setSavingDefault(false);
+      }
+    }
+  }
   useEffect(() => {
     let active = true;
     setData(undefined);
@@ -30,9 +58,70 @@ export function PlansPage({ token }: { token: string }) {
       active = false;
     };
   }, [api, attempt]);
+  useEffect(() => {
+    setCreating(false);
+    setNotice("");
+    defaultLocked.current = false;
+    setSavingDefault(false);
+    return () => {
+      generation.current += 1;
+    };
+  }, [api]);
   return (
     <section className="grid gap-5">
       <h1 className="text-3xl font-bold">Gói dịch vụ</h1>
+      {notice && <p role="status">{notice}</p>}
+      {data && (
+        <>
+          <button
+            type="button"
+            className="text-brand underline"
+            onClick={() => setCreating((value) => !value)}
+          >
+            {creating ? "Đóng tạo gói" : "Tạo gói"}
+          </button>
+          {creating && (
+            <PlanTermsForm
+              key={token}
+              api={api}
+              catalog={data.catalog}
+              onSaved={() => {
+                setCreating(false);
+                setNotice("Đã tạo gói dịch vụ.");
+                setAttempt((value) => value + 1);
+              }}
+            />
+          )}
+          <fieldset disabled={savingDefault} className="grid gap-3 sm:grid-cols-2">
+            <legend className="font-bold">Gói mặc định</legend>
+            {(["PERSONAL", "ORGANIZATION"] as const).map((kind) => (
+              <label key={kind} className="grid gap-1">
+                {kinds[kind]}
+                <select
+                  className="border-line bg-paper rounded-md border p-2"
+                  value={data.plans.find((plan) => plan.isDefaultFor.includes(kind))?.code ?? ""}
+                  onChange={(event) => void assign(kind, event.target.value)}
+                >
+                  <option value="" disabled>
+                    Chọn gói mặc định
+                  </option>
+                  {data.plans
+                    .filter((plan) =>
+                      kind === "PERSONAL"
+                        ? plan.audience === "TEACHER"
+                        : plan.audience !== "TEACHER",
+                    )
+                    .map((plan) => (
+                      <option key={plan.code} value={plan.code}>
+                        {plan.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            ))}
+          </fieldset>
+        </>
+      )}
       {error ? (
         <div role="alert" className="text-danger">
           <p>{error}</p>
@@ -92,7 +181,13 @@ export function PlansPage({ token }: { token: string }) {
         </div>
       )}
       {selected && data && (
-        <PlanDetail key={`${token}:${selected}`} api={api} code={selected} catalog={data.catalog} />
+        <PlanDetail
+          key={`${token}:${selected}`}
+          api={api}
+          code={selected}
+          catalog={data.catalog}
+          onSaved={() => setAttempt((value) => value + 1)}
+        />
       )}
     </section>
   );

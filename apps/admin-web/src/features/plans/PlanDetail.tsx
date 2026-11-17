@@ -1,6 +1,7 @@
 import { ApiError } from "@teachmate/api-client";
 import { useEffect, useState } from "react";
 import { type Catalog, type Plan, type PlanVersion, type plansApi } from "./api";
+import { PlanTermsForm } from "./PlanTermsForm";
 
 const statuses = { SCHEDULED: "Đã hẹn", CURRENT: "Đang áp dụng", SUPERSEDED: "Đã thay thế" };
 const time = new Intl.DateTimeFormat("vi-VN", {
@@ -31,14 +32,18 @@ export function PlanDetail({
   api,
   code,
   catalog,
+  onSaved,
 }: {
   api: ReturnType<typeof plansApi>;
   code: string;
   catalog: Catalog;
+  onSaved?: () => void;
 }) {
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [notice, setNotice] = useState("");
   useEffect(() => {
     let active = true;
     setPlan(undefined);
@@ -60,6 +65,37 @@ export function PlanDetail({
   return (
     <section aria-label="Chi tiết gói" className="border-line grid gap-3 border-t pt-5">
       <h2 className="text-xl font-bold">{plan?.name ?? code} — Lịch sử phiên bản</h2>
+      {notice && <p role="status">{notice}</p>}
+      {plan && (
+        <>
+          <button
+            className="text-brand underline"
+            type="button"
+            onClick={() => setEditing((value) => !value)}
+          >
+            {editing ? "Đóng tạo phiên bản" : "Tạo phiên bản mới"}
+          </button>
+          {editing && (
+            <PlanTermsForm
+              key={plan.latestVersion}
+              api={api}
+              catalog={catalog}
+              plan={plan}
+              onSaved={() => {
+                setEditing(false);
+                setNotice("Đã tạo phiên bản mới.");
+                setAttempt((value) => value + 1);
+                onSaved?.();
+              }}
+              onConflict={() => {
+                setEditing(false);
+                setNotice("Gói vừa được cập nhật, tải lại để xem phiên bản mới");
+                setAttempt((value) => value + 1);
+              }}
+            />
+          )}
+        </>
+      )}
       {error ? (
         <div role="alert" className="text-danger">
           <p>{error}</p>
