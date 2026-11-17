@@ -32,7 +32,7 @@ Blocker thông thường trả 422 problem+json, có errors theo JSON Pointer. F
 
 ## Revision và dữ liệu bất biến
 
-Migration `V202611160001` thêm `assessment_publications` và `assessment_publication_items`. FK ghép ràng buộc workspace, assessment, policy snapshot; trigger cấm update/delete trên cả hai bảng. Không có FK xuyên context tới questionbank.
+Migration `V202611170001` thêm `assessment_publications` và `assessment_publication_items`. FK ghép ràng buộc workspace, assessment, policy snapshot; trigger cấm update/delete trên cả hai bảng. Không có FK xuyên context tới questionbank.
 
 `publicationId` là khóa pin truyền vào `QuestionSnapshotUseCase.publish`, được lưu trong cột `assessment_id` của `questionbank.question_publications`. Mỗi revision có ID riêng để revision sau không ghi đè pin revision trước. Snapshot policy và thứ tự/điểm/questionVersion của publication không đổi khi ngân hàng hoặc working copy sửa.
 
