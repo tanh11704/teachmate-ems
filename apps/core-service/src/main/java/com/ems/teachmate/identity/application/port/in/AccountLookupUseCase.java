@@ -13,6 +13,8 @@ public interface AccountLookupUseCase {
   boolean hasActiveRoleAndPermission(
       UUID accountId, UUID workspaceId, String role, String permission);
 
+  boolean hasEffectivePermission(UUID accountId, UUID workspaceId, String permission);
+
   boolean isOrganizationWorkspace(UUID workspaceId);
 
   Optional<WorkspaceType> workspaceType(UUID workspaceId);

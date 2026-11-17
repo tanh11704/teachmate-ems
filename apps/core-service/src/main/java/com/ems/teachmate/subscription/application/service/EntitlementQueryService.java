@@ -8,7 +8,6 @@ import com.ems.teachmate.subscription.domain.model.*;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,13 +26,9 @@ public class EntitlementQueryService implements EntitlementQueryUseCase {
 
   @Override
   public Entitlement current(TenantContext tenant) {
-    boolean allowed =
-        List.of("TEACHER", "ORG_OWNER", "ORG_MANAGER", "SYSTEM_ADMIN").stream()
-            .anyMatch(
-                role ->
-                    accounts.hasActiveRoleAndPermission(
-                        tenant.accountId(), tenant.tenantId(), role, "SUBSCRIPTION_READ"));
-    if (!allowed) throw new SubscriptionAccessDeniedException();
+    if (!accounts.hasEffectivePermission(
+        tenant.accountId(), tenant.tenantId(), "SUBSCRIPTION_READ"))
+      throw new SubscriptionAccessDeniedException();
     SubscriberKind kind =
         switch (accounts
             .workspaceType(tenant.tenantId())

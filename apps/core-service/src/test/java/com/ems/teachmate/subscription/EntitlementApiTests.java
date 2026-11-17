@@ -15,6 +15,8 @@ import java.net.http.*;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -127,6 +129,48 @@ class EntitlementApiTests {
             () ->
                 query.current(new TenantContext(teacher.workspace(), teacher.id(), "direct-query")))
         .isInstanceOf(SubscriptionAccessDeniedException.class);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"REVIEWER, GRANT, 200", "TEACHER, DENY, 403"})
+  void honorsCurrentOverridesThroughHttpAndApplication(String role, String effect, int status)
+      throws Exception {
+    User teacher = user("TEACHING");
+    UUID org = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO organization.workspaces (id, name, type, created_at) VALUES (?, 'Kiểm thử override', 'ORGANIZATION', now())",
+        org);
+    jdbc.update(
+        "INSERT INTO identity.memberships (id, account_id, workspace_id, role, status, created_at) VALUES (?, ?, ?, ?, 'ACTIVE', now())",
+        UUID.randomUUID(),
+        teacher.id(),
+        org,
+        role);
+    User scoped = new User(scoped(teacher, org, role), teacher.id(), org);
+    int baseline = role.equals("TEACHER") ? 200 : 403;
+    get(scoped, org, baseline);
+    try {
+      jdbc.update(
+          "INSERT INTO identity.account_permission_overrides (account_id, workspace_id, permission_code, effect) VALUES (?, ?, 'SUBSCRIPTION_READ', ?)",
+          teacher.id(),
+          org,
+          effect);
+      JsonNode response = get(scoped, org, status);
+      TenantContext tenant = new TenantContext(org, teacher.id(), "override-query");
+      if (status == 200) {
+        assertThat(response.path("data").path("planCode").asString()).isEqualTo("CENTER_STANDARD");
+        assertThat(query.current(tenant).planCode().value()).isEqualTo("CENTER_STANDARD");
+      } else {
+        assertThatThrownBy(() -> query.current(tenant))
+            .isInstanceOf(SubscriptionAccessDeniedException.class);
+      }
+    } finally {
+      jdbc.update(
+          "DELETE FROM identity.account_permission_overrides WHERE account_id=? AND workspace_id=? AND permission_code='SUBSCRIPTION_READ'",
+          teacher.id(),
+          org);
+    }
+    get(scoped, org, baseline);
   }
 
   private JsonNode get(User user, UUID workspace, int status) throws Exception {

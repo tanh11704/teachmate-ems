@@ -28,6 +28,11 @@ public class AccountLookupService implements AccountLookupUseCase {
   }
 
   @Override
+  public boolean hasEffectivePermission(UUID accountId, UUID workspaceId, String permission) {
+    return permissions.hasEffectivePermission(accountId, workspaceId, permission);
+  }
+
+  @Override
   public Optional<WorkspaceType> workspaceType(UUID workspaceId) {
     return Optional.ofNullable(workspaces.findByIds(List.of(workspaceId)).get(workspaceId))
         .map(WorkspaceProfile::type);
