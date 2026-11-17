@@ -93,7 +93,7 @@ public record AssessmentPolicy(
         switch (feedbackReleaseMode) {
           case AFTER_WINDOW_CLOSE -> !now.isBefore(closesAt);
           case AFTER_FINAL_SUBMISSION -> true;
-          case MANUAL_RELEASE -> reached(now, facts.releasedAt());
+          case MANUAL_RELEASE -> !now.isBefore(closesAt) && reached(now, facts.releasedAt());
         };
     if (!reached(now, facts.finalSubmittedAt()) || !reached(now, facts.gradedAt()) || !released)
       blocked(AssessmentPolicyError.FEEDBACK_NOT_AVAILABLE);

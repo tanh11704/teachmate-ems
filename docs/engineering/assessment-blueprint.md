@@ -72,14 +72,14 @@ trạng thái trong decision register; hành vi trên theo kế hoạch được
 | Thao tác | Quyền hiện hành trong workspace |
 | --- | --- |
 | Xem ma trận/coverage | ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW |
-| Lưu ma trận DRAFT | ASSESSMENT_MANAGE; concept phải nhìn thấy qua curriculum |
-| Sinh đề DRAFT (kể cả replay) | ASSESSMENT_MANAGE và CONTENT_READ |
+| Lưu ma trận working copy | ASSESSMENT_MANAGE; concept phải nhìn thấy qua curriculum |
+| Sinh đề working copy (kể cả replay) | ASSESSMENT_MANAGE và CONTENT_READ |
 | Xem số ứng viên | CONTENT_READ; thiếu quyền thì availableCount = null |
 
 Theo quyết định người yêu cầu, không giới hạn ownerId/môn/lớp ngoài permission
 workspace. Membership phải ACTIVE; token cũ không giữ quyền đã bị thu hồi. Resource
 khác tenant trả 404; concept khác tenant/không nhìn thấy trả 422. Reviewer và đề
-PUBLISHED chỉ đọc. Không trả đáp án đúng qua preview danh sách câu. Public query
+PUBLISHED vẫn sửa working copy; publication cũ bất biến theo [TM-58](assessment-publication.md). Không trả đáp án đúng qua preview danh sách câu. Public query
 curriculum `labels` dùng noRollbackFor cho CurriculumAccessDeniedException: caller
 có thể trả nhãn null mà không bị đánh dấu transaction rollback-only. Không đổi
 quyền hoặc hành vi lỗi của endpoint curriculum.
@@ -110,7 +110,9 @@ Khởi động `make dev-infra`, `make backend`, `pnpm dev:teacher`. Với giáo
 ASSESSMENT_MANAGE + CONTENT_READ, tạo câu READY ở hai concept × hai mức nhận thức;
 lưu policy, thêm ma trận, lưu và sinh đủ/thiếu. Kiểm tra items chỉ đổi ở APPLIED;
 seed/version/fingerprint giữ trong GET. Dùng tab khác sửa ma trận/items để kiểm tra
-409; đăng nhập reviewer và mở đề PUBLISHED để kiểm tra chỉ đọc. Kiểm tra keyboard,
+409; đăng nhập reviewer và mở đề PUBLISHED để kiểm tra sửa working copy. Kiểm tra keyboard,
 focus ring, xác nhận thay danh sách, không có horizontal overflow ở 360×800 và
 1280×800. Lưu PNG dưới `.ui-evidence/tm56-{empty,cells,applied,incomplete,readonly}-{360,1280}.png`,
 không commit evidence. Ảnh fixture UI (nếu có) không thay thế kiểm thử luồng backend thật.
+
+Quy tắc phát hành, revision và bàn giao downstream: [Phát hành đề TM-58](assessment-publication.md). PUBLISHED là working copy có thể sửa; publication cũ giữ nguyên.

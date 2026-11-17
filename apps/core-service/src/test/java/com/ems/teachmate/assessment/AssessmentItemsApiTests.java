@@ -350,7 +350,7 @@ class AssessmentItemsApiTests {
   }
 
   @Test
-  void publishedAssessmentsAreReadOnly() throws Exception {
+  void publishedAssessmentsRemainEditable() throws Exception {
     Session teacher = register("TEACHING");
     String path = assessment(teacher);
     jdbc.update(
@@ -358,9 +358,8 @@ class AssessmentItemsApiTests {
         path.split("/")[4]);
     assertThat(request("GET", path, null, teacher).statusCode()).isEqualTo(200);
     HttpResponse<String> denied = request("PUT", path, body(0), teacher);
-    assertThat(denied.statusCode()).as(denied.body()).isEqualTo(409);
-    assertThat(json.readTree(denied.body()).path("code").asString())
-        .isEqualTo("ASSESSMENT_NOT_EDITABLE");
+    assertThat(denied.statusCode()).as(denied.body()).isEqualTo(200);
+    assertThat(data(denied).path("itemsVersion").asInt()).isEqualTo(1);
   }
 
   private JsonNode data(HttpResponse<String> response) {

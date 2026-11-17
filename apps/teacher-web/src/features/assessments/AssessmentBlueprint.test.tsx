@@ -342,7 +342,7 @@ describe("assessment blueprint", () => {
     expect(container.textContent).toContain("Độ phủ lần sinh gần nhất");
     permissions(["ASSESSMENT_MANAGE", "CONTENT_READ"]);
     await render("PUBLISHED");
-    expect(container.querySelector("input,select")).toBeNull();
+    expect(container.querySelector("input,select")).not.toBeNull();
   });
   it("blocks generate without CONTENT_READ", async () => {
     permissions(["ASSESSMENT_MANAGE"]);

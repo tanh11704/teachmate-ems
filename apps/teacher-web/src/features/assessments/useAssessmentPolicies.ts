@@ -62,7 +62,7 @@ export function useAssessmentPolicies() {
 
   async function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
-    if (!api || !canManage || selected?.status === "PUBLISHED") return;
+    if (!api || !canManage) return;
     const form = new FormData(event.currentTarget);
     const optionalNumber = (name: string) => {
       const value = form.get(name);
@@ -151,6 +151,12 @@ export function useAssessmentPolicies() {
       setBusy(false);
     }
   }
+  async function refreshSelected() {
+    if (!api || !selected) return;
+    const saved = await api.get(selected.id);
+    setSelected((current) => (current?.id === saved.id ? saved : current));
+    setItems((current) => current.map((item) => (item.id === saved.id ? saved : item)));
+  }
   async function loadMore() {
     if (!api || !canRead || !nextCursor) return;
     setBusy(true);
@@ -195,6 +201,7 @@ export function useAssessmentPolicies() {
   }
 
   return {
+    refreshSelected,
     canRead,
     canManage,
     items,

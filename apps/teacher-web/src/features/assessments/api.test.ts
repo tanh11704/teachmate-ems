@@ -29,7 +29,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe("assessment policy API", () => {
   it("uses the fixed display timezone across UTC date boundaries", () => {
     expect(fromVietnamTime("2026-10-17T01:30")).toBe("2026-10-16T18:30:00.000Z");
-    expect(toVietnamTime("2026-10-16T18:30:00Z")).toBe("2026-10-17T01:30:00");
+    expect(toVietnamTime("2026-10-16T18:30:00Z")).toBe("2026-10-17T01:30");
+    expect(toVietnamTime("2026-10-16T18:30:45Z")).toBe("2026-10-17T01:30");
   });
   it("sends an identical versioned PUT on retries with server context headers", async () => {
     const fetchMock = vi.fn().mockImplementation(() =>
@@ -182,4 +183,36 @@ it("uses tenant-scoped blueprint GET and versioned PUT generation without an ide
     body: JSON.stringify({ blueprintVersion: 2, expectedItemsVersion: 3, seed: 42 }),
   });
   expect(fetchMock.mock.calls[2][1].headers).not.toHaveProperty("Idempotency-Key");
+});
+
+describe("assessment publication API", () => {
+  it("uses tenant headers and versioned PUT without changing the caller UUID", async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ success: true, data: {} }), {
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const api = assessmentApi("https://api.example.test", session, "workspace");
+    await api.get("assessment");
+    await api.readiness("assessment");
+    await api.publish("assessment", "publication", {
+      expectedPolicyVersion: 2,
+      expectedItemsVersion: 3,
+    });
+    await api.publication("assessment", "publication");
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      "https://api.example.test/api/v1/assessments/assessment",
+      "https://api.example.test/api/v1/assessments/assessment/publication-readiness",
+      "https://api.example.test/api/v1/assessments/assessment/publications/publication",
+      "https://api.example.test/api/v1/assessments/assessment/publications/publication",
+    ]);
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({
+      method: "PUT",
+      headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace" },
+      body: JSON.stringify({ expectedPolicyVersion: 2, expectedItemsVersion: 3 }),
+    });
+  });
 });

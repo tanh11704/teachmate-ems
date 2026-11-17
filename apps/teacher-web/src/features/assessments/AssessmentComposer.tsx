@@ -18,7 +18,11 @@ export function AssessmentComposer({
   onSaved?: () => void;
   onDraftCountChange?: (count: number) => void;
 }) {
-  const state = useAssessmentComposition(assessment.id, assessment.status === "DRAFT", onSaved);
+  const state = useAssessmentComposition(
+    assessment.id,
+    ["DRAFT", "PUBLISHED"].includes(assessment.status),
+    onSaved,
+  );
   useEffect(() => {
     if (state.loaded) onDraftCountChange?.(state.items.length);
   }, [state.loaded, state.items.length, onDraftCountChange]);
@@ -28,7 +32,11 @@ export function AssessmentComposer({
   const { session, workspaceId } = state;
   if (!session || !workspaceId) return null;
   return (
-    <section aria-label="Soạn câu hỏi" className="assessment-composer">
+    <section
+      id="assessment-items"
+      aria-label="Soạn câu hỏi"
+      className="assessment-composer scroll-mt-6"
+    >
       <h2 className="text-xl font-bold">Câu hỏi trong đề</h2>
       <div className="composition-totals" aria-live="polite">
         {number.format(state.totals.itemCount)} câu · {number.format(state.totals.totalPoints)} điểm
@@ -51,7 +59,11 @@ export function AssessmentComposer({
           {!state.items.length && <p>Chưa có câu hỏi trong đề. Tìm và thêm câu từ ngân hàng.</p>}
           <ol className="grid gap-4">
             {state.items.map((item, index) => (
-              <li className="border-line rounded-xl border p-4" key={item.questionId}>
+              <li
+                id={`assessment-item-${assessment.id}-${index}`}
+                className="border-line scroll-mt-40 rounded-xl border p-4"
+                key={item.questionId}
+              >
                 <h3 className="font-semibold">
                   Câu {index + 1} · v{item.questionVersion}
                 </h3>

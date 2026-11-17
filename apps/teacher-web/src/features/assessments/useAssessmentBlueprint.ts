@@ -24,7 +24,8 @@ export function useAssessmentBlueprint(
     () => (session && workspaceId ? assessmentApi(baseUrl, session, workspaceId) : null),
     [session, workspaceId],
   );
-  const canManage = status === "DRAFT" && assessmentAccess(session, workspaceId).canManage;
+  const canManage =
+    ["DRAFT", "PUBLISHED"].includes(status) && assessmentAccess(session, workspaceId).canManage;
   const canReadContent = Boolean(
     session && workspaceId && hasPermission(session, "CONTENT_READ", workspaceId),
   );

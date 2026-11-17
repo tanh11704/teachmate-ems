@@ -1,9 +1,11 @@
 package com.ems.teachmate.assessment.presentation.exception;
 
+import com.ems.teachmate.assessment.domain.exception.AssessmentNotPublishableException;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentBlueprintController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentItemsController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyController;
+import com.ems.teachmate.assessment.presentation.controller.AssessmentPublicationController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.util.List;
@@ -20,9 +22,34 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
     assignableTypes = {
       AssessmentPolicyController.class,
       AssessmentItemsController.class,
-      AssessmentBlueprintController.class
+      AssessmentBlueprintController.class,
+      AssessmentPublicationController.class
     })
 class AssessmentPolicyExceptionHandler {
+  @ExceptionHandler(AssessmentNotPublishableException.class)
+  ResponseEntity<ProblemDetail> notPublishable(
+      AssessmentNotPublishableException exception, HttpServletResponse response) {
+    HttpStatus status =
+        exception.error()
+                == com.ems.teachmate.assessment.domain.exception.AssessmentPolicyError
+                    .ASSESSMENT_FEEDBACK_FROZEN
+            ? HttpStatus.CONFLICT
+            : HttpStatus.UNPROCESSABLE_CONTENT;
+    ProblemDetail detail =
+        problem(status, exception.code(), AssessmentPolicyMessages.of(exception), response);
+    detail.setProperty(
+        "errors",
+        exception.blockers().stream()
+            .map(
+                b ->
+                    violation(
+                        b.field(),
+                        AssessmentPolicyMessages.blocker(b.code()),
+                        "ASSESSMENT_" + b.code().name()))
+            .toList());
+    return ResponseEntity.status(status).body(detail);
+  }
+
   @ExceptionHandler(AssessmentPolicyException.class)
   ResponseEntity<ProblemDetail> policy(
       AssessmentPolicyException exception, HttpServletResponse response) {
@@ -41,7 +68,8 @@ class AssessmentPolicyExceptionHandler {
         switch (exception.error()) {
           case ASSESSMENT_ACCESS_DENIED -> HttpStatus.FORBIDDEN;
           case ASSESSMENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
-          case INVALID_ASSESSMENT_BLUEPRINT,
+          case ASSESSMENT_NOT_PUBLISHABLE,
+              INVALID_ASSESSMENT_BLUEPRINT,
               ASSESSMENT_BLUEPRINT_DUPLICATE_CELL,
               ASSESSMENT_BLUEPRINT_CONCEPT_INVALID,
               INVALID_ASSESSMENT_ITEMS,
@@ -52,7 +80,9 @@ class AssessmentPolicyExceptionHandler {
               ASSESSMENT_ITEM_VERSION_OUTDATED,
               INVALID_ASSESSMENT_POLICY ->
               HttpStatus.UNPROCESSABLE_CONTENT;
-          case ASSESSMENT_BLUEPRINT_VERSION_CONFLICT,
+          case ASSESSMENT_PUBLICATION_CONFLICT,
+              ASSESSMENT_FEEDBACK_FROZEN,
+              ASSESSMENT_BLUEPRINT_VERSION_CONFLICT,
               BLUEPRINT_GENERATION_CONFLICT,
               ASSESSMENT_ITEMS_VERSION_CONFLICT,
               POLICY_VERSION_CONFLICT,

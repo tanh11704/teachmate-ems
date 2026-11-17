@@ -79,3 +79,9 @@ export const IconGrid = (p: IconProps) => (
     <path d="M3.5 9.5h17M3.5 14.5h17M9.5 3.5v17M14.5 3.5v17" />
   </Icon>
 );
+
+export const IconSend = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13" />
+  </Icon>
+);

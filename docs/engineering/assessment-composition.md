@@ -53,7 +53,7 @@ Khóa dòng assessment tuần tự hóa PUT; cập nhật version có điều ki
 chạy trước khi insert danh sách mới để tránh Hibernate insert-before-delete làm lỗi
 unique position/questionId. Tất cả query lọc workspace. Không có FK xuyên context.
 
-TM-56 xử lý [blueprint](assessment-blueprint.md). Đề PUBLISHED chỉ đọc theo trạng thái của TM-54. TM-58 xử lý
+TM-56 xử lý [blueprint](assessment-blueprint.md). Đề PUBLISHED vẫn sửa working copy theo [TM-58](assessment-publication.md). TM-58 xử lý
 validate/publish, pinning và quyền snapshot; TM-55 không sửa publication hoặc AssessmentAccessVerifier. TM-58
 cần xử lý câu đã có revision mới trước publish. TM-156+ cần nối entitlement thay
 cho việc luôn từ chối LICENSED. Resolver hiện đọc từng câu/revision, tối đa 200 câu.
@@ -73,5 +73,7 @@ Contract bổ sung có version 0.24.0, giữ URL /api/v1. Migration danh sách d
 V202610290005 để không trùng migration email verification đã có trên develop.
 Câu phân phối được theo Question.distributable(): PRIVATE READY hoặc
 ORGANIZATION/PLATFORM APPROVED. Picker cho chọn hai trạng thái này, không cho
-chọn DRAFT/REVIEW/ARCHIVED. Đề PUBLISHED chỉ đọc; PUT trả ASSESSMENT_NOT_EDITABLE.
+chọn DRAFT/REVIEW/ARCHIVED. Đề PUBLISHED vẫn sửa working copy; publication cũ bất biến theo [TM-58](assessment-publication.md).
 GET dùng snapshot đọc nhất quán; câu lịch sử PRIVATE vẫn phải có quyền đọc riêng.
+
+Quy tắc phát hành, revision và bàn giao downstream: [Phát hành đề TM-58](assessment-publication.md). PUBLISHED là working copy có thể sửa; publication cũ giữ nguyên.
