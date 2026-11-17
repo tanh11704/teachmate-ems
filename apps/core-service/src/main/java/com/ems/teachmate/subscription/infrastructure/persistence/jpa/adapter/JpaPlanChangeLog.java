@@ -1,6 +1,7 @@
 package com.ems.teachmate.subscription.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.subscription.application.port.out.PlanChangeLog;
+import com.ems.teachmate.subscription.domain.model.PlanChangeType;
 import com.ems.teachmate.subscription.infrastructure.persistence.jpa.entity.PlanChangeEntity;
 import com.ems.teachmate.subscription.infrastructure.persistence.jpa.repository.JpaPlanChangeRepository;
 import java.time.Instant;
@@ -23,7 +24,7 @@ public class JpaPlanChangeLog implements PlanChangeLog {
   public void record(
       UUID planId,
       UUID actor,
-      String changeType,
+      PlanChangeType changeType,
       Map<String, Object> previousValue,
       Map<String, Object> newValue,
       Instant at) {

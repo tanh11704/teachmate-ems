@@ -80,7 +80,7 @@ public final class Plan {
       Instant now) {
     PlanVersion latest = latestVersion();
     if (expectedLatestVersion != latest.version()) {
-      throw new PlanVersionConflictException(null);
+      throw new PlanVersionConflictException();
     }
     Instant effective = requireEffectiveDate(effectiveFrom, now, latest.effectiveFrom());
     if (latest.version() == Integer.MAX_VALUE) {

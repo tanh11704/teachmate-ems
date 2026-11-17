@@ -1,5 +1,6 @@
 package com.ems.teachmate.subscription.infrastructure.persistence.jpa.entity;
 
+import com.ems.teachmate.subscription.domain.model.PlanChangeType;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
@@ -19,7 +20,10 @@ import org.hibernate.type.SqlTypes;
 public class PlanChangeEntity {
   @Id private UUID id;
   private UUID actorAccountId;
-  private String changeType;
+
+  @Enumerated(EnumType.STRING)
+  private PlanChangeType changeType;
+
   private UUID planId;
 
   @JdbcTypeCode(SqlTypes.JSON)

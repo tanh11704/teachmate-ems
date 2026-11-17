@@ -64,7 +64,7 @@ public class PlanAdministrationService implements PlanAdministrationUseCase {
     changes.record(
         plan.id(),
         command.actor(),
-        "PLAN_CREATED",
+        PlanChangeType.PLAN_CREATED,
         null,
         Map.ofEntries(
             Map.entry("id", plan.id()),
@@ -94,7 +94,7 @@ public class PlanAdministrationService implements PlanAdministrationUseCase {
     changes.record(
         plan.id(),
         command.actor(),
-        "PLAN_VERSION_SCHEDULED",
+        PlanChangeType.PLAN_VERSION_SCHEDULED,
         Map.of("terms", previous),
         Map.of("version", next),
         now);
@@ -115,7 +115,7 @@ public class PlanAdministrationService implements PlanAdministrationUseCase {
     changes.record(
         plan.id(),
         command.actor(),
-        "DEFAULT_PLAN_CHANGED",
+        PlanChangeType.DEFAULT_PLAN_CHANGED,
         previous,
         Map.of("planCode", plan.code().value()),
         now);
