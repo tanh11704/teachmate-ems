@@ -38,7 +38,7 @@ class JpaPlanStoreTests {
     store.insertPlan(plan);
     PlanVersion next =
         plan.scheduleVersion(
-            UUID.randomUUID(), terms(), NOW.plusSeconds(60), "Phiên bản mới", ACTOR, NOW);
+            UUID.randomUUID(), 1, terms(), NOW.plusSeconds(60), "Phiên bản mới", ACTOR, NOW);
     store.appendVersion(plan.id(), next);
     Plan loaded = store.findByCode(plan.code()).orElseThrow();
     assertThat(loaded.versions()).containsExactlyElementsOf(plan.versions());

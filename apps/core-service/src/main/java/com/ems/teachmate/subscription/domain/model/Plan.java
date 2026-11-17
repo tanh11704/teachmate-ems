@@ -2,6 +2,7 @@ package com.ems.teachmate.subscription.domain.model;
 
 import com.ems.teachmate.subscription.domain.exception.InvalidEffectiveDateException;
 import com.ems.teachmate.subscription.domain.exception.InvalidPlanTermsException;
+import com.ems.teachmate.subscription.domain.exception.PlanVersionConflictException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -71,12 +72,16 @@ public final class Plan {
 
   public PlanVersion scheduleVersion(
       UUID versionId,
+      int expectedLatestVersion,
       PlanTerms terms,
       Instant effectiveFrom,
       String note,
       UUID actor,
       Instant now) {
     PlanVersion latest = latestVersion();
+    if (expectedLatestVersion != latest.version()) {
+      throw new PlanVersionConflictException(null);
+    }
     Instant effective = requireEffectiveDate(effectiveFrom, now, latest.effectiveFrom());
     if (latest.version() == Integer.MAX_VALUE) {
       throw new InvalidPlanTermsException("Số phiên bản gói đã đạt giới hạn.");

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.ems.teachmate.subscription.domain.exception.InvalidEffectiveDateException;
 import com.ems.teachmate.subscription.domain.exception.InvalidPlanTermsException;
 import com.ems.teachmate.subscription.domain.exception.PlanAudienceMismatchException;
+import com.ems.teachmate.subscription.domain.exception.PlanVersionConflictException;
 import com.ems.teachmate.subscription.domain.model.Plan;
 import com.ems.teachmate.subscription.domain.model.PlanAudience;
 import com.ems.teachmate.subscription.domain.model.PlanCode;
@@ -51,9 +52,10 @@ class PlanTest {
     PlanVersion first = plan.latestVersion();
     UUID nextId = UUID.randomUUID();
     PlanVersion second =
-        plan.scheduleVersion(nextId, terms(), NOW.plusSeconds(20), " Mới ", ACTOR, NOW);
+        plan.scheduleVersion(nextId, 1, terms(), NOW.plusSeconds(20), " Mới ", ACTOR, NOW);
     PlanVersion third =
-        plan.scheduleVersion(UUID.randomUUID(), terms(), null, "Tiếp", ACTOR, NOW.plusSeconds(30));
+        plan.scheduleVersion(
+            UUID.randomUUID(), 2, terms(), null, "Tiếp", ACTOR, NOW.plusSeconds(30));
     assertThat(second.id()).isEqualTo(nextId);
     assertThat(second.version()).isEqualTo(2);
     assertThat(second.changeNote()).isEqualTo("Mới");
@@ -77,11 +79,12 @@ class PlanTest {
     for (Instant effective :
         List.of(NOW.minusNanos(1), NOW, NOW.plusSeconds(9), NOW.plusSeconds(10))) {
       assertThatThrownBy(
-              () -> plan.scheduleVersion(UUID.randomUUID(), terms(), effective, "Mới", ACTOR, NOW))
+              () ->
+                  plan.scheduleVersion(UUID.randomUUID(), 1, terms(), effective, "Mới", ACTOR, NOW))
           .isInstanceOf(InvalidEffectiveDateException.class);
     }
     assertThatThrownBy(
-            () -> plan.scheduleVersion(UUID.randomUUID(), terms(), null, "Mới", ACTOR, NOW))
+            () -> plan.scheduleVersion(UUID.randomUUID(), 1, terms(), null, "Mới", ACTOR, NOW))
         .isInstanceOf(InvalidEffectiveDateException.class);
     assertThat(plan.versions()).hasSize(1);
   }
@@ -141,7 +144,7 @@ class PlanTest {
     assertThatThrownBy(
             () ->
                 plan.scheduleVersion(
-                    UUID.randomUUID(), terms(), NOW.plusSeconds(1), text, ACTOR, NOW))
+                    UUID.randomUUID(), 1, terms(), NOW.plusSeconds(1), text, ACTOR, NOW))
         .isInstanceOf(InvalidPlanTermsException.class);
     assertThat(plan.versions()).hasSize(1);
   }
@@ -156,6 +159,18 @@ class PlanTest {
     assertThatThrownBy(
             () -> new PlanVersion(UUID.randomUUID(), 0, NOW, terms(), "Ghi chú", ACTOR, NOW))
         .isInstanceOf(InvalidPlanTermsException.class);
+  }
+
+  @Test
+  void rejectsStaleAndReplayedVersionWithoutAppending() {
+    Plan plan = create(null, "Gói", "Ghi chú");
+    plan.scheduleVersion(UUID.randomUUID(), 1, terms(), null, "Mới", ACTOR, NOW.plusSeconds(1));
+    assertThatThrownBy(
+            () ->
+                plan.scheduleVersion(
+                    UUID.randomUUID(), 1, terms(), null, "Gửi lại", ACTOR, NOW.plusSeconds(2)))
+        .isInstanceOf(PlanVersionConflictException.class);
+    assertThat(plan.versions()).hasSize(2);
   }
 
   private Plan create(Instant effective, String name, String note) {
