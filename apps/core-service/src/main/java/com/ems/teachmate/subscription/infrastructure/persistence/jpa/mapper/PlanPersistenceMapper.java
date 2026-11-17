@@ -1,5 +1,6 @@
 package com.ems.teachmate.subscription.infrastructure.persistence.jpa.mapper;
 
+import com.ems.teachmate.subscription.application.query.PlanChangeView;
 import com.ems.teachmate.subscription.domain.model.*;
 import com.ems.teachmate.subscription.infrastructure.persistence.jpa.entity.*;
 import java.util.EnumMap;
@@ -7,13 +8,26 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import tools.jackson.databind.ObjectMapper;
 
 @Mapper(
     componentModel = "spring",
     imports = {Collectors.class})
 public interface PlanPersistenceMapper {
+  @Mapping(target = "previousValue", expression = "java(snapshot(entity.getPreviousValue(), json))")
+  @Mapping(target = "newValue", expression = "java(snapshot(entity.getNewValue(), json))")
+  PlanChangeView toView(PlanChangeEntity entity, String planCode, @Context ObjectMapper json);
+
+  default Map<String, Object> snapshot(String source, @Context ObjectMapper json) {
+    return source == null
+        ? null
+        : json.readValue(
+            source, json.getTypeFactory().constructMapType(Map.class, String.class, Object.class));
+  }
+
   @Mapping(target = "id", expression = "java(plan.id())")
   @Mapping(target = "code", expression = "java(plan.code().value())")
   @Mapping(target = "name", expression = "java(plan.name())")

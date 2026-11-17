@@ -1,9 +1,11 @@
 package com.ems.teachmate.subscription.application.service;
 
 import com.ems.teachmate.subscription.application.command.*;
+import com.ems.teachmate.subscription.application.exception.InvalidPlanChangeQueryException;
 import com.ems.teachmate.subscription.application.port.in.PlanAdministrationUseCase;
 import com.ems.teachmate.subscription.application.port.out.PlanChangeLog;
 import com.ems.teachmate.subscription.application.port.out.PlanStore;
+import com.ems.teachmate.subscription.application.query.*;
 import com.ems.teachmate.subscription.domain.exception.PlanNotFoundException;
 import com.ems.teachmate.subscription.domain.model.*;
 import java.time.Clock;
@@ -12,6 +14,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +29,36 @@ public class PlanAdministrationService implements PlanAdministrationUseCase {
     this.store = store;
     this.changes = changes;
     this.clock = clock;
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<PlanSummaryView> summaries() {
+    Instant now = micros(clock.instant());
+    Map<SubscriberKind, PlanCode> defaults = store.defaults();
+    return store.findAll().stream()
+        .map(
+            plan ->
+                new PlanSummaryView(
+                    plan.code().value(),
+                    plan.name(),
+                    plan.audience(),
+                    plan.effectiveVersionAt(now).map(PlanVersion::version).orElse(null),
+                    plan.latestVersion().version(),
+                    defaults.entrySet().stream()
+                        .filter(entry -> entry.getValue().equals(plan.code()))
+                        .map(Map.Entry::getKey)
+                        .collect(Collectors.toSet())))
+        .toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public PlanChangePage changes(PlanCode planCode, int limit, PlanChangeCursor cursor) {
+    if (limit < 1 || limit > 100) {
+      throw new InvalidPlanChangeQueryException("limit", "Số lượng bản ghi phải từ 1 đến 100.");
+    }
+    return changes.find(planCode, limit, cursor);
   }
 
   @Override
