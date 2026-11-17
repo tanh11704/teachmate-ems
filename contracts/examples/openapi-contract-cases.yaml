@@ -3468,3 +3468,461 @@ cases:
         meta:
           timestamp: 2026-11-16T01:00:00Z
           correlationId: contract-publication
+
+  - name: create subscription plan
+    operationId: createSubscriptionPlan
+    implementation: &tm105_5
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/PlanAdminController.java
+      symbol: '@PostMapping("/plans")'
+    request:
+      mediaType: application/json
+      body:
+        {
+          changeNote: Khởi tạo,
+          name: Gói kiểm thử,
+          terms:
+            &tm105_1 {
+              features: [QUESTION_IMPORT],
+              quotas:
+                [
+                  { limit: 10, code: ACTIVE_STUDENTS, unlimited: false },
+                  { limit: 10, code: CLASSROOMS, unlimited: false },
+                  { limit: 10, code: TEACHER_SEATS, unlimited: false },
+                ],
+            },
+          audience: TEACHER,
+          code: TEST_9AED28C350F046C49A5497ACEA6F22D4,
+        }
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        {
+          success: true,
+          code: RESOURCE_CREATED,
+          message: Tạo dữ liệu thành công.,
+          data:
+            &tm105_2 {
+              code: TEST_9AED28C350F046C49A5497ACEA6F22D4,
+              name: Gói kiểm thử,
+              audience: TEACHER,
+              currentVersion: 1,
+              latestVersion: 1,
+              isDefaultFor: [],
+              versions:
+                [
+                  &tm105_3 {
+                    version: 1,
+                    effectiveFrom: 2026-11-17T02:06:58.133512Z,
+                    status: CURRENT,
+                    terms: *tm105_1,
+                    changeNote: Khởi tạo,
+                    createdBy: 3bd13727-e9b4-4881-9743-8823ad2d9425,
+                    createdAt: 2026-11-17T02:06:58.133512Z,
+                  },
+                ],
+            },
+          meta:
+            {
+              timestamp: 2026-11-17T02:06:58.158159100Z,
+              correlationId: 1d93f584-7b39-4d7f-b805-a328b9abd27b,
+            },
+        }
+  - name: subscription catalog
+    operationId: subscriptionCatalog
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/PlanAdminController.java
+      symbol: '@GetMapping("/catalog")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        {
+          success: true,
+          code: REQUEST_SUCCEEDED,
+          message: Yêu cầu đã được xử lý thành công.,
+          data:
+            {
+              features:
+                [
+                  { code: QUESTION_IMPORT, name: Nhập câu hỏi từ file Word },
+                  { code: ASSESSMENT_BLUEPRINT, name: Sinh đề từ ma trận },
+                  { code: AI_CONCEPT_MAPPING, name: AI gợi ý gắn khái niệm },
+                ],
+              quotas:
+                [
+                  { code: ACTIVE_STUDENTS, name: Học sinh hoạt động trong chu kỳ },
+                  { code: CLASSROOMS, name: Lớp đang mở },
+                  { code: TEACHER_SEATS, name: Giáo viên trong không gian làm việc },
+                ],
+            },
+          meta:
+            {
+              timestamp: 2026-11-17T02:06:58.171287200Z,
+              correlationId: f66f1708-8398-4914-a4eb-0ba3ca1e147f,
+            },
+        }
+  - name: list subscription plans
+    operationId: listSubscriptionPlans
+    implementation: &tm105_4
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/PlanAdminController.java
+      symbol: '@GetMapping("/plans")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        {
+          success: true,
+          code: REQUEST_SUCCEEDED,
+          message: Yêu cầu đã được xử lý thành công.,
+          data:
+            [
+              {
+                code: TEACHER_FREE,
+                name: Giáo viên miễn phí,
+                audience: TEACHER,
+                currentVersion: 1,
+                latestVersion: 1,
+                isDefaultFor: [PERSONAL],
+              },
+              {
+                code: CENTER_STANDARD,
+                name: Trung tâm tiêu chuẩn,
+                audience: CENTER,
+                currentVersion: 1,
+                latestVersion: 1,
+                isDefaultFor: [ORGANIZATION],
+              },
+              {
+                code: TEST_F29AF620426F4A3C9EE36A1B55A65607,
+                name: Gói kiểm thử,
+                audience: TEACHER,
+                currentVersion: 1,
+                latestVersion: 1,
+                isDefaultFor: [],
+              },
+              {
+                code: TEST_9AED28C350F046C49A5497ACEA6F22D4,
+                name: Gói kiểm thử,
+                audience: TEACHER,
+                currentVersion: 1,
+                latestVersion: 1,
+                isDefaultFor: [],
+              },
+            ],
+          meta:
+            {
+              timestamp: 2026-11-17T02:06:58.200203100Z,
+              correlationId: 3908748f-af88-4b35-9e46-258f2af62975,
+            },
+        }
+  - name: subscription plan detail
+    operationId: getSubscriptionPlan
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/PlanAdminController.java
+      symbol: '@GetMapping("/plans/{planCode}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        {
+          success: true,
+          code: REQUEST_SUCCEEDED,
+          message: Yêu cầu đã được xử lý thành công.,
+          data: *tm105_2,
+          meta:
+            {
+              timestamp: 2026-11-17T02:06:58.221212100Z,
+              correlationId: 69220ee9-bec3-4edf-b505-55d9684eedb1,
+            },
+        }
+  - name: schedule subscription version
+    operationId: scheduleSubscriptionPlanVersion
+    implementation: &tm105_6
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/PlanAdminController.java
+      symbol: '@PostMapping("/plans/{planCode}/versions")'
+    request: &tm105_7
+      mediaType: application/json
+      body:
+        {
+          effectiveFrom: 2026-11-17T02:08:58.224345300Z,
+          changeNote: Nâng gói,
+          expectedLatestVersion: 1,
+          terms: *tm105_1,
+        }
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        {
+          success: true,
+          code: RESOURCE_CREATED,
+          message: Tạo dữ liệu thành công.,
+          data:
+            {
+              code: TEST_9AED28C350F046C49A5497ACEA6F22D4,
+              name: Gói kiểm thử,
+              audience: TEACHER,
+              currentVersion: 1,
+              latestVersion: 2,
+              isDefaultFor: [],
+              versions:
+                [
+                  *tm105_3,
+                  {
+                    version: 2,
+                    effectiveFrom: 2026-11-17T02:08:58.224345Z,
+                    status: SCHEDULED,
+                    terms: *tm105_1,
+                    changeNote: Nâng gói,
+                    createdBy: 3bd13727-e9b4-4881-9743-8823ad2d9425,
+                    createdAt: 2026-11-17T02:06:58.248008Z,
+                  },
+                ],
+            },
+          meta:
+            {
+              timestamp: 2026-11-17T02:06:58.267724800Z,
+              correlationId: 7d925f7e-05a4-482f-a25e-fdfe0b6344bc,
+            },
+        }
+  - name: list default plans
+    operationId: listDefaultSubscriptionPlans
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/PlanAdminController.java
+      symbol: '@GetMapping("/default-plans")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        {
+          success: true,
+          code: REQUEST_SUCCEEDED,
+          message: Yêu cầu đã được xử lý thành công.,
+          data:
+            [
+              { subscriberKind: ORGANIZATION, planCode: CENTER_STANDARD },
+              { subscriberKind: PERSONAL, planCode: TEACHER_FREE },
+            ],
+          meta:
+            {
+              timestamp: 2026-11-17T02:06:58.297286200Z,
+              correlationId: 06e7404c-19b9-4e50-b330-f7ab489cb261,
+            },
+        }
+  - name: assign default plan
+    operationId: assignDefaultSubscriptionPlan
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/PlanAdminController.java
+      symbol: '@PutMapping("/default-plans/{subscriberKind}")'
+    request:
+      mediaType: application/json
+      body: { planCode: TEST_9AED28C350F046C49A5497ACEA6F22D4 }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        {
+          success: true,
+          code: REQUEST_SUCCEEDED,
+          message: Yêu cầu đã được xử lý thành công.,
+          data: { subscriberKind: PERSONAL, planCode: TEST_9AED28C350F046C49A5497ACEA6F22D4 },
+          meta:
+            {
+              timestamp: 2026-11-17T02:06:58.363913900Z,
+              correlationId: 009da086-ae4b-485a-88bc-f1c471d83a5a,
+            },
+        }
+  - name: subscription audit page
+    operationId: listSubscriptionPlanChanges
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/PlanAdminController.java
+      symbol: '@GetMapping("/plan-changes")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        {
+          success: true,
+          code: REQUEST_SUCCEEDED,
+          message: Yêu cầu đã được xử lý thành công.,
+          data:
+            {
+              items:
+                [
+                  {
+                    id: 198fdb75-c99a-4884-8902-b06e3ab1b6e7,
+                    actorAccountId: 3bd13727-e9b4-4881-9743-8823ad2d9425,
+                    changeType: PLAN_CREATED,
+                    planCode: TEST_9AED28C350F046C49A5497ACEA6F22D4,
+                    previousValue: null,
+                    newValue:
+                      {
+                        id: b1ed7ad7-7012-4881-ae75-dcfab9641e5f,
+                        code: TEST_9AED28C350F046C49A5497ACEA6F22D4,
+                        name: Gói kiểm thử,
+                        version:
+                          {
+                            id: 3b8d7163-2a1b-40b8-bb40-31fbaaf32b8f,
+                            terms:
+                              {
+                                quotas:
+                                  {
+                                    CLASSROOMS: { limit: 10, unlimited: false },
+                                    TEACHER_SEATS: { limit: 10, unlimited: false },
+                                    ACTIVE_STUDENTS: { limit: 10, unlimited: false },
+                                  },
+                                enabledFeatures: [QUESTION_IMPORT],
+                              },
+                            version: 1,
+                            createdAt: 2026-11-17T02:06:58.133512Z,
+                            createdBy: 3bd13727-e9b4-4881-9743-8823ad2d9425,
+                            changeNote: Khởi tạo,
+                            effectiveFrom: 2026-11-17T02:06:58.133512Z,
+                          },
+                        audience: TEACHER,
+                      },
+                    changedAt: 2026-11-17T02:06:58.133512Z,
+                  },
+                ],
+              nextCursor: null,
+              hasMore: false,
+            },
+          meta:
+            {
+              timestamp: 2026-11-17T02:06:58.422647400Z,
+              correlationId: de43e00b-2f33-43a3-8ef4-2ace4e5ff750,
+            },
+        }
+  - name: teacher cannot list plans
+    operationId: listSubscriptionPlans
+    implementation: *tm105_4
+    response:
+      status: 403
+      mediaType: application/problem+json
+      body:
+        {
+          detail: Bạn không có quyền thực hiện thao tác này.,
+          instance: /api/v1/subscription/plans,
+          status: 403,
+          title: Không có quyền truy cập,
+          type: https://teachmate.example/problems/access_denied,
+          code: ACCESS_DENIED,
+          correlationId: 1b306856-beb6-4128-8f06-529676834e04,
+        }
+  - name: past effective date rejected
+    operationId: createSubscriptionPlan
+    implementation: *tm105_5
+    request:
+      mediaType: application/json
+      body:
+        {
+          changeNote: Khởi tạo,
+          name: Gói kiểm thử,
+          audience: TEACHER,
+          code: TEST_F29AF620426F4A3C9EE36A1B55A65607,
+          terms: *tm105_1,
+          effectiveFrom: 1970-01-01T00:00:00Z,
+        }
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        {
+          detail: Ngày hiệu lực phải từ hiện tại và sau ngày hiệu lực của phiên bản mới nhất.,
+          instance: /api/v1/subscription/plans,
+          status: 422,
+          title: Yêu cầu không hợp lệ,
+          type: https://teachmate.example/problems/plan_effective_date_invalid,
+          code: PLAN_EFFECTIVE_DATE_INVALID,
+          correlationId: ee63ce45-812f-4031-b9f8-be9c56df91f2,
+          errors:
+            [
+              {
+                field: /effectiveFrom,
+                code: PLAN_EFFECTIVE_DATE_INVALID,
+                message: Ngày hiệu lực phải từ hiện tại và sau ngày hiệu lực của phiên bản mới nhất.,
+              },
+            ],
+        }
+  - name: stale version rejected
+    operationId: scheduleSubscriptionPlanVersion
+    implementation: *tm105_6
+    request: *tm105_7
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        {
+          detail: Phiên bản hoặc ngày hiệu lực đã được sử dụng. Vui lòng tải lại gói.,
+          instance: /api/v1/subscription/plans/TEST_9AED28C350F046C49A5497ACEA6F22D4/versions,
+          status: 409,
+          title: Yêu cầu không hợp lệ,
+          type: https://teachmate.example/problems/plan_version_conflict,
+          code: PLAN_VERSION_CONFLICT,
+          correlationId: 9ad4718c-4dfe-4e6e-9cf4-d927ca0aed67,
+        }
+
+  - name: teacher reads current entitlement
+    operationId: currentSubscriptionEntitlement
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/EntitlementController.java
+      symbol: View current(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        {
+          success: true,
+          code: REQUEST_SUCCEEDED,
+          message: Yêu cầu đã được xử lý thành công.,
+          data:
+            {
+              planCode: TEACHER_FREE,
+              planName: Giáo viên miễn phí,
+              version: 1,
+              effectiveFrom: 2026-10-31T17:00:00Z,
+              source: DEFAULT_PLAN,
+              features:
+                [
+                  { code: QUESTION_IMPORT, name: Nhập câu hỏi từ file Word, granted: true },
+                  { code: ASSESSMENT_BLUEPRINT, name: Sinh đề từ ma trận, granted: true },
+                  { code: AI_CONCEPT_MAPPING, name: AI gợi ý gắn khái niệm, granted: true },
+                ],
+              quotas:
+                [
+                  {
+                    code: ACTIVE_STUDENTS,
+                    name: Học sinh hoạt động trong chu kỳ,
+                    limit: 500,
+                    unlimited: false,
+                  },
+                  { code: CLASSROOMS, name: Lớp đang mở, limit: 50, unlimited: false },
+                  {
+                    code: TEACHER_SEATS,
+                    name: Giáo viên trong không gian làm việc,
+                    limit: 1,
+                    unlimited: false,
+                  },
+                ],
+            },
+          meta: { timestamp: 2026-11-17T02:50:06.320990600Z, correlationId: tm105 },
+        }
+  - name: student cannot read entitlement
+    operationId: currentSubscriptionEntitlement
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/EntitlementController.java
+      symbol: View current(
+    response:
+      status: 403
+      mediaType: application/problem+json
+      body:
+        {
+          detail: Bạn không có quyền thực hiện thao tác này.,
+          instance: /api/v1/subscription/entitlement,
+          status: 403,
+          title: Không có quyền truy cập,
+          type: https://teachmate.example/problems/access_denied,
+          code: ACCESS_DENIED,
+          correlationId: tm105,
+        }

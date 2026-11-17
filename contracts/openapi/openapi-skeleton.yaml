@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.37.0
+  version: 0.38.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -3877,6 +3877,174 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+  /subscription/catalog:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+    get:
+      operationId: subscriptionCatalog
+      summary: List subscription feature and quota catalogs
+      description: Requires SYSTEM_MANAGE. Catalog excludes core teaching and student actions.
+      responses:
+        "200": { $ref: "#/components/responses/SubscriptionCatalog" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/plans:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+    get:
+      operationId: listSubscriptionPlans
+      summary: List subscription plans
+      description: Requires SYSTEM_MANAGE.
+      responses:
+        "200": { $ref: "#/components/responses/SubscriptionPlanList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createSubscriptionPlan
+      summary: Create a subscription plan with version 1
+      description: Requires SYSTEM_MANAGE. PLAN_CODE_TAKEN (409); PLAN_CODE_INVALID, PLAN_TERMS_INVALID, PLAN_EFFECTIVE_DATE_INVALID (422).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePlanRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/SubscriptionPlanDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/plans/{planCode}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - {
+          name: planCode,
+          in: path,
+          required: true,
+          schema: { $ref: "#/components/schemas/PlanCode" },
+        }
+    get:
+      operationId: getSubscriptionPlan
+      summary: Get a subscription plan and its version history
+      description: Requires SYSTEM_MANAGE. PLAN_NOT_FOUND (404); PLAN_CODE_INVALID (422).
+      responses:
+        "200": { $ref: "#/components/responses/SubscriptionPlanDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/plans/{planCode}/versions:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - {
+          name: planCode,
+          in: path,
+          required: true,
+          schema: { $ref: "#/components/schemas/PlanCode" },
+        }
+    post:
+      operationId: scheduleSubscriptionPlanVersion
+      summary: Schedule an immutable subscription plan version
+      description: Requires SYSTEM_MANAGE. Appends an immutable version only when expectedLatestVersion matches the latest version; otherwise 409 PLAN_VERSION_CONFLICT. PLAN_NOT_FOUND (404); PLAN_CODE_INVALID, PLAN_TERMS_INVALID, PLAN_EFFECTIVE_DATE_INVALID (422).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlanVersionRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/SubscriptionPlanDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/default-plans:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+    get:
+      operationId: listDefaultSubscriptionPlans
+      summary: List default subscription plans
+      description: Requires SYSTEM_MANAGE.
+      responses:
+        "200": { $ref: "#/components/responses/SubscriptionDefaultList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/default-plans/{subscriberKind}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - {
+          name: subscriberKind,
+          in: path,
+          required: true,
+          schema: { $ref: "#/components/schemas/SubscriberKind" },
+        }
+    put:
+      operationId: assignDefaultSubscriptionPlan
+      summary: Assign a default plan for a subscriber kind
+      description: Requires SYSTEM_MANAGE. PLAN_NOT_FOUND (404); PLAN_CODE_INVALID, PLAN_AUDIENCE_MISMATCH (422). TEACHER applies to PERSONAL; CENTER and ENTERPRISE apply to ORGANIZATION.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssignDefaultPlanRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/SubscriptionDefault" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/plan-changes:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+    get:
+      operationId: listSubscriptionPlanChanges
+      summary: List subscription plan audit changes
+      description: Requires SYSTEM_MANAGE. Append-only audit ordered by changedAt then id descending. PLAN_CODE_INVALID (422).
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { name: planCode, in: query, schema: { $ref: "#/components/schemas/PlanCode" } }
+      responses:
+        "200": { $ref: "#/components/responses/SubscriptionChangePage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/entitlement:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    get:
+      operationId: currentSubscriptionEntitlement
+      summary: Get current tenant entitlement
+      description: >-
+        Requires active membership and current SUBSCRIPTION_READ. STUDENT and PARENT denied (403).
+        ACCOUNT and PLATFORM: SUBSCRIPTION_NOT_APPLICABLE (422).
+      responses:
+        "200": { $ref: "#/components/responses/SubscriptionEntitlement" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4091,6 +4259,190 @@ components:
             - type: "null"
         hasUnpublishedChanges:
           type: boolean
+    PlanCode: { type: string, pattern: "^[A-Z][A-Z0-9_]{2,39}$" }
+    SubscriberKind: { type: string, enum: [PERSONAL, ORGANIZATION] }
+    PlanAudience: { type: string, enum: [TEACHER, CENTER, ENTERPRISE] }
+    FeatureCode: { type: string, enum: [QUESTION_IMPORT, ASSESSMENT_BLUEPRINT, AI_CONCEPT_MAPPING] }
+    QuotaCode: { type: string, enum: [ACTIVE_STUDENTS, CLASSROOMS, TEACHER_SEATS] }
+    SubscriptionCatalogEntry:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string }
+        name: { type: string, description: Vietnamese display name. }
+    SubscriptionCatalog:
+      type: object
+      required: [features, quotas]
+      properties:
+        features:
+          type: array
+          items:
+            allOf: [{ $ref: "#/components/schemas/SubscriptionCatalogEntry" }]
+            properties:
+              code: { $ref: "#/components/schemas/FeatureCode" }
+        quotas:
+          type: array
+          items:
+            allOf: [{ $ref: "#/components/schemas/SubscriptionCatalogEntry" }]
+            properties:
+              code: { $ref: "#/components/schemas/QuotaCode" }
+    PlanQuota:
+      type: object
+      required: [code, limit, unlimited]
+      properties:
+        code: { $ref: "#/components/schemas/QuotaCode" }
+        limit: { type: [integer, "null"], minimum: 0 }
+        unlimited: { type: boolean }
+      oneOf:
+        - required: [unlimited, limit]
+          properties: { unlimited: { const: true }, limit: { type: "null" } }
+        - required: [unlimited, limit]
+          properties: { unlimited: { const: false }, limit: { type: integer } }
+    PlanTerms:
+      type: object
+      additionalProperties: false
+      required: [features, quotas]
+      properties:
+        features:
+          type: array
+          uniqueItems: true
+          description: Enabled optional features only. Missing features are denied.
+          items: { $ref: "#/components/schemas/FeatureCode" }
+        quotas:
+          type: array
+          minItems: 3
+          maxItems: 3
+          description: Exactly one entry for every catalog quota.
+          items: { $ref: "#/components/schemas/PlanQuota" }
+          allOf:
+            - contains: { properties: { code: { const: ACTIVE_STUDENTS } } }
+            - contains: { properties: { code: { const: CLASSROOMS } } }
+            - contains: { properties: { code: { const: TEACHER_SEATS } } }
+    PlanVersionInput:
+      type: object
+      required: [terms, changeNote]
+      properties:
+        terms: { $ref: "#/components/schemas/PlanTerms" }
+        effectiveFrom:
+          type: string
+          format: date-time
+          description: Omit to apply immediately using server time. Scheduled dates must be at or after server now and strictly after the latest version. Do not send browser time for immediate application.
+        changeNote: { type: string, minLength: 1, maxLength: 500, pattern: "\\S" }
+    PlanVersionRequest:
+      allOf: [{ $ref: "#/components/schemas/PlanVersionInput" }]
+      type: object
+      required: [expectedLatestVersion]
+      properties:
+        expectedLatestVersion:
+          type: integer
+          minimum: 1
+          description: Latest version observed by the client. A different latest version on the server returns 409 PLAN_VERSION_CONFLICT.
+    CreatePlanRequest:
+      allOf: [{ $ref: "#/components/schemas/PlanVersionInput" }]
+      type: object
+      required: [code, name, audience]
+      properties:
+        code: { $ref: "#/components/schemas/PlanCode" }
+        name: { type: string, minLength: 1, maxLength: 120, pattern: "\\S" }
+        audience: { $ref: "#/components/schemas/PlanAudience" }
+    AssignDefaultPlanRequest:
+      type: object
+      additionalProperties: false
+      required: [planCode]
+      properties:
+        planCode: { $ref: "#/components/schemas/PlanCode" }
+    PlanSummary:
+      type: object
+      required: [code, name, audience, currentVersion, latestVersion, isDefaultFor]
+      properties:
+        code: { $ref: "#/components/schemas/PlanCode" }
+        name: { type: string }
+        audience: { $ref: "#/components/schemas/PlanAudience" }
+        currentVersion:
+          {
+            type: [integer, "null"],
+            minimum: 1,
+            description: Null before the first effective version.,
+          }
+        latestVersion: { type: integer, minimum: 1 }
+        isDefaultFor:
+          { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/SubscriberKind" } }
+    PlanVersion:
+      type: object
+      required: [version, effectiveFrom, status, terms, changeNote, createdBy, createdAt]
+      properties:
+        version: { type: integer, minimum: 1 }
+        effectiveFrom: { type: string, format: date-time }
+        status: { type: string, enum: [SCHEDULED, CURRENT, SUPERSEDED] }
+        terms: { $ref: "#/components/schemas/PlanTerms" }
+        changeNote: { type: string }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+    PlanDetail:
+      allOf: [{ $ref: "#/components/schemas/PlanSummary" }]
+      type: object
+      required: [versions]
+      properties:
+        versions: { type: array, minItems: 1, items: { $ref: "#/components/schemas/PlanVersion" } }
+    DefaultPlan:
+      type: object
+      required: [subscriberKind, planCode]
+      properties:
+        subscriberKind: { $ref: "#/components/schemas/SubscriberKind" }
+        planCode: { $ref: "#/components/schemas/PlanCode" }
+    PlanChange:
+      type: object
+      required: [id, actorAccountId, changeType, planCode, previousValue, newValue, changedAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorAccountId: { type: string, format: uuid }
+        planCode: { $ref: "#/components/schemas/PlanCode" }
+        changeType:
+          { type: string, enum: [PLAN_CREATED, PLAN_VERSION_SCHEDULED, DEFAULT_PLAN_CHANGED] }
+        previousValue:
+          {
+            type: [object, "null"],
+            description: Previous terms or default plan; null for creation.,
+          }
+        newValue: { type: object, description: New plan and version or terms or default plan. }
+        changedAt: { type: string, format: date-time }
+    PlanChangePage:
+      type: object
+      required: [items, hasMore]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PlanChange" } }
+        hasMore: { type: boolean }
+        nextCursor: { type: [string, "null"] }
+    Entitlement:
+      type: object
+      required: [planCode, planName, version, effectiveFrom, source, features, quotas]
+      properties:
+        planCode: { $ref: "#/components/schemas/PlanCode" }
+        planName: { type: string }
+        version: { type: integer, minimum: 1 }
+        effectiveFrom: { type: string, format: date-time }
+        source: { type: string, enum: [DEFAULT_PLAN] }
+        features:
+          type: array
+          minItems: 3
+          maxItems: 3
+          description: Every catalog feature including those not granted.
+          items:
+            allOf: [{ $ref: "#/components/schemas/SubscriptionCatalogEntry" }]
+            required: [granted]
+            properties:
+              code: { $ref: "#/components/schemas/FeatureCode" }
+              granted: { type: boolean }
+        quotas:
+          type: array
+          minItems: 3
+          maxItems: 3
+          description: Every catalog quota including unlimited limits.
+          items:
+            allOf: [{ $ref: "#/components/schemas/PlanQuota" }]
+            required: [name]
+            properties:
+              name: { type: string }
     BlueprintConcept:
       {
         "type": ["object", "null"],
@@ -6598,6 +6950,76 @@ components:
             - "null"
           format: uuid
   responses:
+    SubscriptionCatalog:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { $ref: "#/components/schemas/SubscriptionCatalog" }
+    SubscriptionPlanList:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { type: array, items: { $ref: "#/components/schemas/PlanSummary" } }
+    SubscriptionPlanDetail:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { $ref: "#/components/schemas/PlanDetail" }
+    SubscriptionDefaultList:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { type: array, items: { $ref: "#/components/schemas/DefaultPlan" } }
+    SubscriptionDefault:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { $ref: "#/components/schemas/DefaultPlan" }
+    SubscriptionChangePage:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { $ref: "#/components/schemas/PlanChangePage" }
+    SubscriptionEntitlement:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { $ref: "#/components/schemas/Entitlement" }
     RosterImportPreview:
       description: RosterImportPreview result.
       headers:
