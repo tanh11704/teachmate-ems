@@ -8,4 +8,8 @@ public record Entitlement(
     int version,
     Instant effectiveFrom,
     EntitlementSource source,
-    PlanTerms terms) {}
+    PlanTerms terms,
+    SubscriptionSummary subscription) {
+  public record SubscriptionSummary(
+      SubscriptionStatus status, SubscriptionStatus effectiveStatus, Instant termEndsAt) {}
+}

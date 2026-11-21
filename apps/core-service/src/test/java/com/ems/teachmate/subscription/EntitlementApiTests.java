@@ -1,30 +1,64 @@
 package com.ems.teachmate.subscription;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ems.teachmate.TestcontainersConfiguration;
-import com.ems.teachmate.subscription.application.command.*;
-import com.ems.teachmate.subscription.application.port.in.*;
+import com.ems.teachmate.subscription.application.command.CreatePlanCommand;
+import com.ems.teachmate.subscription.application.command.SchedulePlanVersionCommand;
+import com.ems.teachmate.subscription.application.command.StartSubscriptionCommand;
+import com.ems.teachmate.subscription.application.command.StartSubscriptionCommand.Action;
+import com.ems.teachmate.subscription.application.command.TransitionSubscriptionCommand;
+import com.ems.teachmate.subscription.application.command.TransitionSubscriptionCommand.Type;
+import com.ems.teachmate.subscription.application.port.in.EntitlementQueryUseCase;
+import com.ems.teachmate.subscription.application.port.in.PlanAdministrationUseCase;
+import com.ems.teachmate.subscription.application.port.in.SubscriptionAdministrationUseCase;
 import com.ems.teachmate.subscription.application.port.out.PlanStore;
+import com.ems.teachmate.subscription.application.port.out.SubscriptionStore;
 import com.ems.teachmate.subscription.domain.exception.SubscriptionAccessDeniedException;
-import com.ems.teachmate.subscription.domain.model.*;
-import com.ems.teachmate.support.*;
+import com.ems.teachmate.subscription.domain.model.FeatureCode;
+import com.ems.teachmate.subscription.domain.model.Plan;
+import com.ems.teachmate.subscription.domain.model.PlanAudience;
+import com.ems.teachmate.subscription.domain.model.PlanCode;
+import com.ems.teachmate.subscription.domain.model.PlanTerms;
+import com.ems.teachmate.subscription.domain.model.QuotaCode;
+import com.ems.teachmate.subscription.domain.model.QuotaLimit;
+import com.ems.teachmate.subscription.domain.model.SubscriberKind;
+import com.ems.teachmate.subscription.domain.model.Subscription;
+import com.ems.teachmate.subscription.domain.model.SubscriptionStatus;
+import com.ems.teachmate.subscription.domain.model.SubscriptionTerm;
+import com.ems.teachmate.support.RecordingAccountMailer;
+import com.ems.teachmate.support.TestAccounts;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.net.URI;
-import java.net.http.*;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Clock;
 import java.time.Instant;
-import java.util.*;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.beans.factory.annotation.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.ActiveProfiles;
-import tools.jackson.databind.*;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Import(TestcontainersConfiguration.class)
 @ActiveProfiles("test")
@@ -40,6 +74,9 @@ class EntitlementApiTests {
   @Autowired PlanStore store;
   @Autowired PlanAdministrationUseCase admin;
   @Autowired EntitlementQueryUseCase query;
+  @Autowired SubscriptionStore subscriptions;
+  @Autowired SubscriptionAdministrationUseCase lifecycle;
+  @Autowired Clock clock;
   private final HttpClient client = HttpClient.newHttpClient();
 
   @Test
@@ -171,6 +208,92 @@ class EntitlementApiTests {
           org);
     }
     get(scoped, org, baseline);
+  }
+
+  @Test
+  void subscriptionControlsTermsAndFallsBackImmediatelyWithoutExpiryJob() throws Exception {
+    User teacher = user("TEACHING");
+    Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+    Map<QuotaCode, QuotaLimit> quotas = new EnumMap<>(QuotaCode.class);
+    for (QuotaCode code : QuotaCode.values()) {
+      quotas.put(code, QuotaLimit.of(2));
+    }
+    Plan plan =
+        Plan.create(
+            UUID.randomUUID(),
+            new PlanCode("TEST_" + UUID.randomUUID().toString().replace("-", "").toUpperCase()),
+            "Gói riêng",
+            PlanAudience.TEACHER,
+            new PlanTerms(Set.of(FeatureCode.QUESTION_IMPORT), quotas),
+            null,
+            "Ban đầu",
+            teacher.id(),
+            now);
+    store.insertPlan(plan);
+    UUID id =
+        lifecycle
+            .start(
+                new StartSubscriptionCommand(
+                    teacher.workspace(), Action.TRIAL, plan.code(), null, "Dùng thử"),
+                teacher.id())
+            .subscription()
+            .id();
+    JsonNode data = get(teacher, teacher.workspace(), 200).path("data");
+    assertThat(data.path("source").asString()).isEqualTo("SUBSCRIPTION");
+    assertThat(data.path("planCode").asString()).isEqualTo(plan.code().value());
+    assertThat(data.path("subscription").path("status").asString()).isEqualTo("TRIAL");
+    assertThat(data.path("subscription").path("effectiveStatus").asString()).isEqualTo("TRIAL");
+    data.path("quotas").forEach(q -> assertThat(q.path("limit").asInt()).isEqualTo(2));
+    data.path("features")
+        .forEach(
+            f ->
+                assertThat(f.path("granted").asBoolean())
+                    .isEqualTo(f.path("code").asString().equals("QUESTION_IMPORT")));
+    quotas.replaceAll((code, limit) -> QuotaLimit.of(3));
+    admin.scheduleVersion(
+        new SchedulePlanVersionCommand(
+            plan.code(),
+            1,
+            new PlanTerms(Set.of(FeatureCode.QUESTION_IMPORT), quotas),
+            null,
+            "Đổi điều khoản",
+            teacher.id()));
+    JsonNode current = get(teacher, teacher.workspace(), 200).path("data");
+    assertThat(current.path("version").asInt()).isEqualTo(2);
+    current.path("quotas").forEach(q -> assertThat(q.path("limit").asInt()).isEqualTo(3));
+    lifecycle.transition(
+        new TransitionSubscriptionCommand(
+            id, Type.ACTIVATE, 0, "Kích hoạt", now.plusSeconds(172800)),
+        teacher.id());
+    lifecycle.transition(
+        new TransitionSubscriptionCommand(id, Type.PAUSE, 1, "Tạm dừng", null), teacher.id());
+    JsonNode paused = get(teacher, teacher.workspace(), 200).path("data");
+    assertThat(paused.path("source").asString()).isEqualTo("DEFAULT_PLAN");
+    assertThat(paused.path("subscription").path("status").asString()).isEqualTo("PAUSED");
+    lifecycle.transition(
+        new TransitionSubscriptionCommand(id, Type.CANCEL, 2, "Hủy", null), teacher.id());
+    assertThat(get(teacher, teacher.workspace(), 200).path("data").path("subscription").isNull())
+        .isTrue();
+    Subscription expired =
+        Subscription.restore(
+            UUID.randomUUID(),
+            teacher.workspace(),
+            SubscriberKind.PERSONAL,
+            plan.id(),
+            SubscriptionStatus.ACTIVE,
+            new SubscriptionTerm(now.minusSeconds(3600), now.minusSeconds(1)),
+            null,
+            0);
+    subscriptions.insert(expired, teacher.id(), now);
+    JsonNode overdue = get(teacher, teacher.workspace(), 200).path("data");
+    assertThat(overdue.path("source").asString()).isEqualTo("DEFAULT_PLAN");
+    assertThat(overdue.path("subscription").path("status").asString()).isEqualTo("ACTIVE");
+    assertThat(overdue.path("subscription").path("effectiveStatus").asString())
+        .isEqualTo("EXPIRED");
+    assertThat(Instant.parse(overdue.path("subscription").path("termEndsAt").asString()))
+        .isEqualTo(expired.term().endsAt());
+    assertThat(subscriptions.findById(expired.id()).orElseThrow().status())
+        .isEqualTo(SubscriptionStatus.ACTIVE);
   }
 
   private JsonNode get(User user, UUID workspace, int status) throws Exception {

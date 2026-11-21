@@ -61,6 +61,10 @@ spring:
       max-file-size: ${API_UPLOAD_MAX_SIZE:15MB}
       max-request-size: ${API_UPLOAD_MAX_REQUEST_SIZE:16MB}
 teachmate:
+  subscription:
+    expiry:
+      enabled: true
+      sweep-delay: 60000
   curriculum:
     taxonomy-seed:
       enabled: false

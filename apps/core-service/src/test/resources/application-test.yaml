@@ -1,4 +1,7 @@
 teachmate:
+  subscription:
+    expiry:
+      enabled: false
   media:
     storage:
       provider: memory
