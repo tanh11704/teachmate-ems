@@ -2,12 +2,16 @@ package com.ems.teachmate.subscription.presentation.controller;
 
 import com.ems.teachmate.subscription.application.port.in.EntitlementQueryUseCase;
 import com.ems.teachmate.subscription.domain.model.EntitlementSource;
+import com.ems.teachmate.subscription.domain.model.SubscriptionStatus;
 import com.ems.teachmate.subscription.presentation.mapper.EntitlementMapper;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("${teachmate.api.prefix}/subscription/entitlement")
@@ -33,7 +37,11 @@ public class EntitlementController {
       Instant effectiveFrom,
       EntitlementSource source,
       List<Feature> features,
-      List<Quota> quotas) {}
+      List<Quota> quotas,
+      SubscriptionSummary subscription) {}
+
+  public record SubscriptionSummary(
+      SubscriptionStatus status, SubscriptionStatus effectiveStatus, Instant termEndsAt) {}
 
   public record Feature(String code, String name, boolean granted) {}
 

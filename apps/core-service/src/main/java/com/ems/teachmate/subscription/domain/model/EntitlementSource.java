@@ -1,5 +1,6 @@
 package com.ems.teachmate.subscription.domain.model;
 
 public enum EntitlementSource {
-  DEFAULT_PLAN
+  DEFAULT_PLAN,
+  SUBSCRIPTION
 }

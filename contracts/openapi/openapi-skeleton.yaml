@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.38.0
+  version: 0.39.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -4028,6 +4028,149 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /subscription/workspaces/{workspaceId}/subscriptions:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listWorkspaceSubscriptions
+      summary: List workspace subscriptions
+      description: Requires PERMISSION_SYSTEM_MANAGE (SYSTEM_MANAGE), otherwise ACCESS_DENIED (403). SUBSCRIPTION_NOT_APPLICABLE (422) for ACCOUNT, PLATFORM or nonexistent workspace. History is newest first; open includes stored TRIAL/ACTIVE/PAUSED even when effectively expired.
+      responses:
+        "200": { $ref: "#/components/responses/WorkspaceSubscriptions" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: startWorkspaceSubscription
+      summary: Start a trial or active subscription
+      description: >-
+        Requires PERMISSION_SYSTEM_MANAGE (SYSTEM_MANAGE), otherwise ACCESS_DENIED (403).
+        PLAN_NOT_FOUND (404); SUBSCRIPTION_ALREADY_OPEN (409); SUBSCRIPTION_NOT_APPLICABLE,
+        PLAN_AUDIENCE_MISMATCH, SUBSCRIPTION_TERM_INVALID, VALIDATION_ERROR (422).
+        VALIDATION_ERROR identifies /reason; term errors identify /termEndsAt.
+        An overdue open subscription is expired with system audit before creation in the same transaction (Q12).
+        ACTIVATE creates a PENDING invoice; TRIAL creates none. Neither implies payment.
+        Concurrent or repeated creation while an unexpired subscription is open returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartSubscriptionRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/SubscriptionDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/subscriptions/{subscriptionId}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/SubscriptionId" }
+    get:
+      operationId: getWorkspaceSubscription
+      summary: Get a subscription with invoices and changes
+      description: Requires PERMISSION_SYSTEM_MANAGE (SYSTEM_MANAGE), otherwise ACCESS_DENIED (403). SUBSCRIPTION_NOT_FOUND (404). Returns all append-only changes newest first; no global audit endpoint or cursor.
+      responses:
+        "200": { $ref: "#/components/responses/SubscriptionDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/subscriptions/{subscriptionId}/transitions:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/SubscriptionId" }
+    post:
+      operationId: transitionWorkspaceSubscription
+      summary: Transition a subscription before expiry
+      description: >-
+        Requires PERMISSION_SYSTEM_MANAGE (SYSTEM_MANAGE), otherwise ACCESS_DENIED (403).
+        SUBSCRIPTION_NOT_FOUND, PLAN_NOT_FOUND (404); SUBSCRIPTION_TRANSITION_INVALID,
+        SUBSCRIPTION_REVISION_CONFLICT (409); SUBSCRIPTION_TERM_INVALID, VALIDATION_ERROR (422).
+        VALIDATION_ERROR identifies /reason. Revision is checked before status or term.
+        Commands use effectiveStatus at server now; at or after termEndsAt all admin transitions fail (Q12).
+        ACTIVATE only from TRIAL, resets the term start to now (Q11). RENEW only from ACTIVE,
+        starts the new period at the old end. Both create a PENDING invoice, never PAID.
+        PAUSE only from ACTIVE; RESUME only from PAUSED; CANCEL from TRIAL/ACTIVE/PAUSED.
+        PAUSE does not extend the period. CANCEL preserves invoices and teaching data.
+        CANCELLED/EXPIRED never transition; changing plan requires cancel then a new subscription.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubscriptionTransitionRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/SubscriptionDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/payment:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/SubscriptionId" }
+      - { $ref: "#/components/parameters/InvoiceId" }
+    post:
+      operationId: recordSubscriptionInvoicePayment
+      summary: Record invoice payment manually
+      description: >-
+        Requires PERMISSION_SYSTEM_MANAGE (SYSTEM_MANAGE), otherwise ACCESS_DENIED (403).
+        SUBSCRIPTION_NOT_FOUND, INVOICE_NOT_FOUND (404, including invoice outside this subscription);
+        INVOICE_TRANSITION_INVALID (409) unless PENDING; VALIDATION_ERROR (422),
+        errors[].field identifies /paymentReference, /amountVnd or /note.
+        Only this explicit admin action records PAID; repeated requests return 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvoicePaymentRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/SubscriptionDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/void:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/SubscriptionId" }
+      - { $ref: "#/components/parameters/InvoiceId" }
+    post:
+      operationId: voidSubscriptionInvoice
+      summary: Void a pending invoice
+      description: >-
+        Requires PERMISSION_SYSTEM_MANAGE (SYSTEM_MANAGE), otherwise ACCESS_DENIED (403).
+        SUBSCRIPTION_NOT_FOUND, INVOICE_NOT_FOUND (404, including invoice outside this subscription);
+        INVOICE_TRANSITION_INVALID (409) unless PENDING; VALIDATION_ERROR (422) identifies /reason.
+        Stores the trimmed reason in invoice note and append-only audit. Repeated requests return 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvoiceVoidRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/SubscriptionDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /subscription/entitlement:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -4049,6 +4192,9 @@ components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   parameters:
+    SubscriptionId:
+      { name: subscriptionId, in: path, required: true, schema: { type: string, format: uuid } }
+    InvoiceId: { name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }
     CorrelationId:
       name: X-Correlation-Id
       in: header
@@ -4413,6 +4559,198 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/PlanChange" } }
         hasMore: { type: boolean }
         nextCursor: { type: [string, "null"] }
+    SubscriptionStatus:
+      type: string
+      enum: [TRIAL, ACTIVE, PAUSED, EXPIRED, CANCELLED]
+    SubscriptionReason:
+      type: string
+      minLength: 1
+      maxLength: 500
+      pattern: "\\S"
+      description: Required nonblank reason, trimmed by the server; 1–500 characters after trim.
+    StartSubscriptionRequest:
+      type: object
+      additionalProperties: false
+      required: [action, planCode, reason]
+      properties:
+        action: { type: string, enum: [TRIAL, ACTIVATE] }
+        planCode: { $ref: "#/components/schemas/PlanCode" }
+        termEndsAt:
+          type: string
+          format: date-time
+          description: TRIAL defaults to server now +30 days; allowed 1–90 days. ACTIVATE requires an end after now and at most 3 calendar years from now. UTC, truncated to microseconds.
+        reason: { $ref: "#/components/schemas/SubscriptionReason" }
+      allOf:
+        - if: { properties: { action: { const: ACTIVATE } } }
+          then:
+            properties:
+              termEndsAt: { type: string, format: date-time }
+            required: [termEndsAt]
+    SubscriptionTransitionRequest:
+      type: object
+      additionalProperties: false
+      required: [type, expectedRevision, reason]
+      properties:
+        type: { type: string, enum: [ACTIVATE, RENEW, PAUSE, RESUME, CANCEL] }
+        expectedRevision:
+          { type: integer, minimum: 0, description: Revision observed before the command. }
+        reason: { $ref: "#/components/schemas/SubscriptionReason" }
+        termEndsAt:
+          type: string
+          format: date-time
+          description: Required for ACTIVATE/RENEW; after server now and at most now +3 calendar years. RENEW must also end after the old end. UTC, truncated to microseconds.
+      allOf:
+        - if: { properties: { type: { enum: [ACTIVATE, RENEW] } } }
+          then:
+            properties:
+              termEndsAt: { type: string, format: date-time }
+            required: [termEndsAt]
+    InvoicePaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [paymentReference]
+      properties:
+        paymentReference: { type: string, minLength: 1, maxLength: 100, pattern: "\\S" }
+        amountVnd: { type: [integer, "null"], minimum: 0 }
+        note:
+          type: [string, "null"]
+          maxLength: 500
+          description: Optional trimmed note; blank becomes null. Payment without a note uses the audit reason Ghi nhận thanh toán.
+    InvoiceVoidRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { $ref: "#/components/schemas/SubscriptionReason" }
+    SubscriptionSummary:
+      type: object
+      required:
+        [
+          id,
+          workspaceId,
+          planCode,
+          planName,
+          status,
+          effectiveStatus,
+          termStartsAt,
+          termEndsAt,
+          endedAt,
+          revision,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        workspaceId: { type: string, format: uuid }
+        planCode: { $ref: "#/components/schemas/PlanCode" }
+        planName: { type: string }
+        status: { $ref: "#/components/schemas/SubscriptionStatus", description: Persisted status. }
+        effectiveStatus:
+          $ref: "#/components/schemas/SubscriptionStatus"
+          description: At read time, any stored open status becomes EXPIRED at termEndsAt, even before the expiry job runs.
+        termStartsAt: { type: string, format: date-time }
+        termEndsAt: { type: string, format: date-time }
+        endedAt: { type: [string, "null"], format: date-time }
+        revision: { type: integer, minimum: 0 }
+    SubscriptionTerm:
+      type: object
+      required: [startsAt, endsAt]
+      description: UTC half-open period [startsAt, endsAt), endsAt > startsAt, microsecond precision.
+      properties:
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    SubscriptionInvoice:
+      type: object
+      required:
+        [
+          id,
+          subscriptionId,
+          period,
+          status,
+          amountVnd,
+          paymentReference,
+          note,
+          recordedBy,
+          recordedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        subscriptionId: { type: string, format: uuid }
+        period: { $ref: "#/components/schemas/SubscriptionTerm" }
+        status: { type: string, enum: [PENDING, PAID, VOID] }
+        amountVnd: { type: [integer, "null"], minimum: 0 }
+        paymentReference: { type: [string, "null"], minLength: 1, maxLength: 100 }
+        note:
+          {
+            type: [string, "null"],
+            maxLength: 500,
+            description: VOID contains its reason; otherwise optional.,
+          }
+        recordedBy: { type: [string, "null"], format: uuid }
+        recordedAt: { type: [string, "null"], format: date-time }
+    SubscriptionChange:
+      type: object
+      required:
+        [
+          id,
+          actorAccountId,
+          changeType,
+          fromStatus,
+          toStatus,
+          reason,
+          previousValue,
+          newValue,
+          changedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        actorAccountId: { type: string, format: uuid }
+        changeType:
+          type: string
+          enum:
+            [
+              TRIAL_STARTED,
+              ACTIVATED,
+              RENEWED,
+              PAUSED,
+              RESUMED,
+              CANCELLED,
+              EXPIRED,
+              PAYMENT_RECORDED,
+              INVOICE_VOIDED,
+            ]
+        fromStatus:
+          { anyOf: [{ $ref: "#/components/schemas/SubscriptionStatus" }, { type: "null" }] }
+        toStatus: { $ref: "#/components/schemas/SubscriptionStatus" }
+        reason: { $ref: "#/components/schemas/SubscriptionReason" }
+        previousValue: { type: [object, "null"] }
+        newValue: { type: object }
+        changedAt: { type: string, format: date-time }
+    SubscriptionDetail:
+      allOf: [{ $ref: "#/components/schemas/SubscriptionSummary" }]
+      type: object
+      required: [invoices, changes]
+      properties:
+        invoices: { type: array, items: { $ref: "#/components/schemas/SubscriptionInvoice" } }
+        changes:
+          type: array
+          description: Complete append-only history, newest changedAt/id first; no pagination.
+          items: { $ref: "#/components/schemas/SubscriptionChange" }
+    WorkspaceSubscriptions:
+      type: object
+      required: [workspace, open, history]
+      properties:
+        workspace:
+          type: object
+          required: [id, kind]
+          properties:
+            id: { type: string, format: uuid }
+            kind: { $ref: "#/components/schemas/SubscriberKind" }
+        open: { anyOf: [{ $ref: "#/components/schemas/SubscriptionDetail" }, { type: "null" }] }
+        history:
+          {
+            type: array,
+            description: Newest subscriptions first.,
+            items: { $ref: "#/components/schemas/SubscriptionSummary" },
+          }
     Entitlement:
       type: object
       required: [planCode, planName, version, effectiveFrom, source, features, quotas]
@@ -4421,7 +4759,15 @@ components:
         planName: { type: string }
         version: { type: integer, minimum: 1 }
         effectiveFrom: { type: string, format: date-time }
-        source: { type: string, enum: [DEFAULT_PLAN] }
+        source: { type: string, enum: [DEFAULT_PLAN, SUBSCRIPTION] }
+        subscription:
+          type: [object, "null"]
+          required: [status, effectiveStatus, termEndsAt]
+          description: Optional for compatibility; null when no subscription. Only effective TRIAL/ACTIVE grants the subscribed plan; PAUSED/EXPIRED/CANCELLED use the default plan. Plan terms use the version effective at read time.
+          properties:
+            status: { $ref: "#/components/schemas/SubscriptionStatus" }
+            effectiveStatus: { $ref: "#/components/schemas/SubscriptionStatus" }
+            termEndsAt: { type: string, format: date-time }
         features:
           type: array
           minItems: 3
@@ -6950,6 +7296,26 @@ components:
             - "null"
           format: uuid
   responses:
+    SubscriptionDetail:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { $ref: "#/components/schemas/SubscriptionDetail" }
+    WorkspaceSubscriptions:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { $ref: "#/components/schemas/WorkspaceSubscriptions" }
     SubscriptionCatalog:
       description: Thành công
       headers:

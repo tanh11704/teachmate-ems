@@ -38,6 +38,13 @@ const idempotencyExceptions = new Set([
   "POST /subscription/plans",
   // expectedLatestVersion is compare-and-set; retries return 409 PLAN_VERSION_CONFLICT.
   "POST /subscription/plans/{planCode}/versions",
+  // TM-108: the unique open subscription rejects repeated creation with 409.
+  "POST /subscription/workspaces/{workspaceId}/subscriptions",
+  // TM-108: expectedRevision is compare-and-set; repeated transitions return 409.
+  "POST /subscription/subscriptions/{subscriptionId}/transitions",
+  // TM-108: invoice actions only accept PENDING; repeated payment/void returns 409.
+  "POST /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/payment",
+  "POST /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/void",
   // Guardian revocation retains history; a repeated transition returns 409.
   "POST /guardian-links/{linkId}/revoke",
   // Preview is read-only; join uses a unique student/class enrollment, without header-keyed replay.

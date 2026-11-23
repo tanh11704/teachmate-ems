@@ -2,17 +2,35 @@ package com.ems.teachmate.subscription.presentation.exception;
 
 import com.ems.teachmate.observability.CorrelationIdFilter;
 import com.ems.teachmate.subscription.application.exception.InvalidPlanChangeQueryException;
-import com.ems.teachmate.subscription.domain.exception.*;
+import com.ems.teachmate.subscription.domain.exception.InvalidEffectiveDateException;
+import com.ems.teachmate.subscription.domain.exception.InvalidPlanCodeException;
+import com.ems.teachmate.subscription.domain.exception.InvalidPlanTermsException;
+import com.ems.teachmate.subscription.domain.exception.InvalidSubscriptionDataException;
+import com.ems.teachmate.subscription.domain.exception.InvoiceNotFoundException;
+import com.ems.teachmate.subscription.domain.exception.InvoiceTransitionException;
+import com.ems.teachmate.subscription.domain.exception.PlanAudienceMismatchException;
+import com.ems.teachmate.subscription.domain.exception.PlanCodeTakenException;
+import com.ems.teachmate.subscription.domain.exception.PlanNotFoundException;
+import com.ems.teachmate.subscription.domain.exception.PlanVersionConflictException;
+import com.ems.teachmate.subscription.domain.exception.SubscriptionAccessDeniedException;
+import com.ems.teachmate.subscription.domain.exception.SubscriptionAlreadyOpenException;
+import com.ems.teachmate.subscription.domain.exception.SubscriptionNotApplicableException;
+import com.ems.teachmate.subscription.domain.exception.SubscriptionNotFoundException;
+import com.ems.teachmate.subscription.domain.exception.SubscriptionRevisionConflictException;
+import com.ems.teachmate.subscription.domain.exception.SubscriptionTransitionException;
 import com.ems.teachmate.subscription.domain.model.QuotaCode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.core.annotation.Order;
-import org.springframework.http.*;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice(basePackages = "com.ems.teachmate.subscription.presentation.controller")
@@ -28,11 +46,33 @@ public class SubscriptionExceptionHandler {
     PlanNotFoundException.class,
     SubscriptionNotApplicableException.class,
     SubscriptionAccessDeniedException.class,
-    InvalidPlanChangeQueryException.class
+    InvalidPlanChangeQueryException.class,
+    SubscriptionNotFoundException.class,
+    InvoiceNotFoundException.class,
+    SubscriptionAlreadyOpenException.class,
+    SubscriptionTransitionException.class,
+    SubscriptionRevisionConflictException.class,
+    InvoiceTransitionException.class,
+    InvalidSubscriptionDataException.class
   })
   ResponseEntity<ProblemDetail> business(RuntimeException exception, HttpServletRequest request) {
     Error error =
         switch (exception) {
+          case SubscriptionNotFoundException ignored ->
+              new Error(404, "SUBSCRIPTION_NOT_FOUND", null);
+          case InvoiceNotFoundException ignored -> new Error(404, "INVOICE_NOT_FOUND", null);
+          case SubscriptionAlreadyOpenException ignored ->
+              new Error(409, "SUBSCRIPTION_ALREADY_OPEN", null);
+          case SubscriptionTransitionException ignored ->
+              new Error(409, "SUBSCRIPTION_TRANSITION_INVALID", null);
+          case SubscriptionRevisionConflictException ignored ->
+              new Error(409, "SUBSCRIPTION_REVISION_CONFLICT", null);
+          case InvoiceTransitionException ignored ->
+              new Error(409, "INVOICE_TRANSITION_INVALID", null);
+          case InvalidSubscriptionDataException data ->
+              data.field().equals("trialEndsAt") || data.field().equals("termEndsAt")
+                  ? new Error(422, "SUBSCRIPTION_TERM_INVALID", "termEndsAt")
+                  : new Error(422, "VALIDATION_ERROR", data.field());
           case SubscriptionAccessDeniedException ignored -> new Error(403, "ACCESS_DENIED", null);
           case PlanCodeTakenException ignored -> new Error(409, "PLAN_CODE_TAKEN", null);
           case PlanVersionConflictException ignored ->

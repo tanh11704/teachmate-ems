@@ -3926,3 +3926,215 @@ cases:
           code: ACCESS_DENIED,
           correlationId: tm105,
         }
+
+  - name: startWorkspaceSubscription from HTTP
+    operationId: startWorkspaceSubscription
+    implementation:
+      path: &tm108_1 apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/SubscriptionAdminController.java
+      symbol: '@PostMapping("/workspaces/{workspaceId}/subscriptions")'
+    request:
+      body:
+        action: TRIAL
+        reason: Kiểm thử đăng ký
+        planCode: TEACHER_FREE
+      mediaType: application/json
+    response:
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data: &tm108_2
+          id: f40659a2-1728-44ea-b0b6-056588ca13e6
+          workspaceId: ca6989b3-0a8f-4b43-a344-e50d4ce71967
+          planCode: TEACHER_FREE
+          planName: Giáo viên miễn phí
+          status: TRIAL
+          effectiveStatus: TRIAL
+          termStartsAt: 2026-11-21T12:35:22.305824Z
+          termEndsAt: 2026-12-21T12:35:22.305824Z
+          endedAt: null
+          revision: 0
+          invoices: []
+          changes:
+            - &tm108_7
+              id: 8f67c2ea-e0bf-476f-90d5-9b7549dd9a9a
+              actorAccountId: 12225410-344e-4022-9495-d3b61278d12b
+              changeType: TRIAL_STARTED
+              fromStatus: null
+              toStatus: TRIAL
+              reason: Kiểm thử đăng ký
+              previousValue: null
+              newValue: &tm108_4
+                term:
+                  startsAt: 2026-11-21T12:35:22.305824Z
+                  endsAt: 2026-12-21T12:35:22.305824Z
+                planCode: TEACHER_FREE
+                status: TRIAL
+              changedAt: 2026-11-21T12:35:22.305824Z
+        meta:
+          timestamp: 2026-11-21T12:35:22.331806Z
+          correlationId: a2f32a45-543d-43c6-b2f5-8143df24ea53
+      mediaType: application/json
+      status: 201
+  - name: getWorkspaceSubscription from HTTP
+    operationId: getWorkspaceSubscription
+    implementation:
+      path: *tm108_1
+      symbol: '@GetMapping("/subscriptions/{subscriptionId}")'
+    response:
+      body: &tm108_3
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *tm108_2
+        meta:
+          timestamp: 2026-11-21T12:35:22.361803900Z
+          correlationId: c652ff96-2863-466b-8980-634a9cdf6250
+      mediaType: application/json
+      status: 200
+  - name: listWorkspaceSubscriptions from HTTP
+    operationId: listWorkspaceSubscriptions
+    implementation:
+      path: *tm108_1
+      symbol: '@GetMapping("/workspaces/{workspaceId}/subscriptions")'
+    response:
+      body:
+        !!merge <<: *tm108_3
+        data:
+          workspace: { id: ca6989b3-0a8f-4b43-a344-e50d4ce71967, kind: PERSONAL }
+          open: *tm108_2
+          history:
+            - id: f40659a2-1728-44ea-b0b6-056588ca13e6
+              workspaceId: ca6989b3-0a8f-4b43-a344-e50d4ce71967
+              planCode: TEACHER_FREE
+              planName: Giáo viên miễn phí
+              status: TRIAL
+              effectiveStatus: TRIAL
+              termStartsAt: 2026-11-21T12:35:22.305824Z
+              termEndsAt: 2026-12-21T12:35:22.305824Z
+              endedAt: null
+              revision: 0
+        meta:
+          timestamp: 2026-11-21T12:35:22.411803300Z
+          correlationId: bf12a398-f7b6-4ff0-a3e4-376275e9d778
+      mediaType: application/json
+      status: 200
+  - name: transitionWorkspaceSubscription from HTTP
+    operationId: transitionWorkspaceSubscription
+    implementation:
+      path: *tm108_1
+      symbol: '@PostMapping("/subscriptions/{subscriptionId}/transitions")'
+    request:
+      body:
+        termEndsAt: 2026-11-22T12:35:22.432070Z
+        reason: Kiểm thử chuyển trạng thái
+        expectedRevision: 0
+        type: ACTIVATE
+      mediaType: application/json
+    response:
+      body:
+        !!merge <<: *tm108_3
+        data: &tm108_8
+          !!merge <<: *tm108_2
+          status: ACTIVE
+          effectiveStatus: ACTIVE
+          termStartsAt: 2026-11-21T12:35:22.447067Z
+          termEndsAt: 2026-11-22T12:35:22.432070Z
+          revision: 1
+          invoices:
+            - &tm108_6
+              id: a64fb06e-f86f-4799-afba-b92bb9b5a337
+              subscriptionId: f40659a2-1728-44ea-b0b6-056588ca13e6
+              period: &tm108_5
+                startsAt: 2026-11-21T12:35:22.447067Z
+                endsAt: 2026-11-22T12:35:22.432070Z
+              status: PENDING
+              amountVnd: null
+              paymentReference: null
+              note: null
+              recordedBy: null
+              recordedAt: null
+          changes:
+            - &tm108_11
+              id: 28065e5b-5919-4e03-ae79-e738d2c892fc
+              actorAccountId: 12225410-344e-4022-9495-d3b61278d12b
+              changeType: ACTIVATED
+              fromStatus: TRIAL
+              toStatus: ACTIVE
+              reason: Kiểm thử chuyển trạng thái
+              previousValue: *tm108_4
+              newValue: &tm108_9
+                term: *tm108_5
+                planCode: TEACHER_FREE
+                status: ACTIVE
+                invoice: *tm108_6
+              changedAt: 2026-11-21T12:35:22.447067Z
+            - *tm108_7
+        meta:
+          timestamp: 2026-11-21T12:35:22.513773500Z
+          correlationId: 87eff26e-e66d-4ede-9e6b-5e11c547172e
+      mediaType: application/json
+      status: 200
+  - name: recordSubscriptionInvoicePayment from HTTP
+    operationId: recordSubscriptionInvoicePayment
+    implementation:
+      path: *tm108_1
+      symbol: '@PostMapping("/subscriptions/{subscriptionId}/invoices/{invoiceId}/payment")'
+    request:
+      body:
+        amountVnd: 120000
+        paymentReference: TM108-TEST
+        note: Thu tiền thử nghiệm
+      mediaType: application/json
+    response:
+      body:
+        !!merge <<: *tm108_3
+        data:
+          !!merge <<: *tm108_8
+          invoices:
+            - &tm108_10
+              !!merge <<: *tm108_6
+              status: PAID
+              amountVnd: 120000
+              paymentReference: TM108-TEST
+              note: Thu tiền thử nghiệm
+              recordedBy: 12225410-344e-4022-9495-d3b61278d12b
+              recordedAt: 2026-11-21T12:35:22.537492Z
+          changes:
+            - &tm108_12
+              id: 6de357cb-d17c-4b71-a402-1d672b680bb5
+              actorAccountId: 12225410-344e-4022-9495-d3b61278d12b
+              changeType: PAYMENT_RECORDED
+              fromStatus: ACTIVE
+              toStatus: ACTIVE
+              reason: Thu tiền thử nghiệm
+              previousValue: *tm108_9
+              newValue: { !!merge <<: *tm108_9, invoice: *tm108_10 }
+              changedAt: 2026-11-21T12:35:22.537492Z
+            - *tm108_11
+            - *tm108_7
+        meta:
+          timestamp: 2026-11-21T12:35:22.564494Z
+          correlationId: 89cbaefc-1552-44d8-b91e-fbdcfdf4ecde
+      mediaType: application/json
+      status: 200
+  - name: void paid invoice rejected from HTTP
+    operationId: voidSubscriptionInvoice
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/SubscriptionAdminController.java
+      symbol: '@PostMapping("/subscriptions/{subscriptionId}/invoices/{invoiceId}/void")'
+    request:
+      mediaType: application/json
+      body:
+        reason: Không hủy hóa đơn đã trả
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        detail: Chỉ có thể ghi nhận thanh toán hoặc hủy hóa đơn đang chờ.
+        instance: /api/v1/subscription/subscriptions/683ade58-64a6-4e82-88bc-4f2ca293e47b/invoices/101bfc3d-2a67-44ef-8101-1260a2647ce8/void
+        status: 409
+        title: Yêu cầu không hợp lệ
+        type: https://teachmate.example/problems/invoice_transition_invalid
+        code: INVOICE_TRANSITION_INVALID
+        correlationId: 3ef68c0a-f013-4aab-b3d1-a4f98eb82794

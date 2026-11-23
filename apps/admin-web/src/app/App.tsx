@@ -9,6 +9,7 @@ import {
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { TaxonomyPage } from "../features/taxonomy/TaxonomyPage";
 import { PlansPage } from "../features/plans/PlansPage";
+import { SubscriptionsPage } from "../features/subscriptions/SubscriptionsPage";
 import { AuditPage } from "./AuditPage";
 import { AccountsPage } from "./AccountsPage";
 import { AdminLayout } from "./AdminLayout";
@@ -33,6 +34,7 @@ export function App() {
               <Route path="accounts" element={<TokenPage page="accounts" />} />
               <Route path="curriculum" element={<CurriculumRoute />} />
               <Route path="plans" element={<TokenPage page="plans" />} />
+              <Route path="subscriptions" element={<TokenPage page="subscriptions" />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -56,9 +58,10 @@ function CurriculumRoute() {
   return session ? <TaxonomyPage session={session} /> : null;
 }
 
-function TokenPage({ page }: { page: "roles" | "accounts" | "audit" | "plans" }) {
+function TokenPage({ page }: { page: "roles" | "accounts" | "audit" | "plans" | "subscriptions" }) {
   const token = useAuthSession()?.session?.accessToken;
   if (!token) return null;
+  if (page === "subscriptions") return <SubscriptionsPage key={token} token={token} />;
   if (page === "plans") return <PlansPage key={token} token={token} />;
   if (page === "audit") return <AuditPage token={token} />;
   return page === "roles" ? <RolesPage token={token} /> : <AccountsPage token={token} />;
