@@ -1,6 +1,7 @@
 import { ApiError } from "@teachmate/api-client";
 import { useEffect, useMemo, useState } from "react";
 import { searchAccounts, type AccountTarget } from "../rbac/api";
+import { SubscriptionActions } from "./SubscriptionActions";
 import {
   subscriptionsApi,
   type SubscriptionDetail,
@@ -46,6 +47,7 @@ function Browser({ token }: { token: string }) {
   const [selected, setSelected] = useState<{ id: string }>();
   const [data, setData] = useState<WorkspaceSubscriptions>();
   const [error, setError] = useState<Error>();
+  const [notice, setNotice] = useState("");
   useEffect(() => {
     if (!query) return;
     let active = true;
@@ -93,6 +95,7 @@ function Browser({ token }: { token: string }) {
           setSelected(undefined);
           setData(undefined);
           setError(undefined);
+          setNotice("");
           setQuery({ email: email.trim() });
         }}
       >
@@ -130,6 +133,7 @@ function Browser({ token }: { token: string }) {
               onClick={() => {
                 setData(undefined);
                 setError(undefined);
+                setNotice("");
                 setSelected({ id: workspace.id });
               }}
             >
@@ -146,8 +150,21 @@ function Browser({ token }: { token: string }) {
         </p>
       )}
       {selected && !data && !error && <p role="status">Đang tải đăng ký dịch vụ…</p>}
+      {notice && <p role="status">{notice}</p>}
       {data && data.workspace.id === selected?.id && (
         <>
+          <SubscriptionActions
+            key={`${data.workspace.id}:${data.open?.id}:${data.open?.revision}`}
+            token={token}
+            api={api}
+            data={data}
+            reload={(message = "") => {
+              setNotice(message);
+              setData(undefined);
+              setError(undefined);
+              setSelected({ id: data.workspace.id });
+            }}
+          />
           {data.open ? <Detail value={data.open} /> : <p>Chưa có đăng ký dịch vụ đang mở.</p>}
           <h2 className="text-xl font-bold">Các đăng ký trước</h2>
           {data.history

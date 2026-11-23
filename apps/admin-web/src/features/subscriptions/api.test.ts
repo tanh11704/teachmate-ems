@@ -2,6 +2,39 @@ import { afterEach, expect, it, vi } from "vitest";
 import { subscriptionsApi } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
+it("posts encoded start/transition bodies with bearer authentication", async () => {
+  const fetchMock = vi.fn().mockImplementation(() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ success: true, data: { id: "s" } }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const api = subscriptionsApi("token");
+  const start = { action: "TRIAL", planCode: "TEST", reason: "Dùng thử" } as const;
+  const transition = {
+    type: "RENEW",
+    expectedRevision: 2,
+    reason: "Gia hạn",
+    termEndsAt: "2027-02-01T03:00:00.000Z",
+  } as const;
+  await api.start("w/a", start);
+  await api.transition("s/a", transition);
+  const calls = fetchMock.mock.calls as [string, RequestInit][];
+  expect(calls.map(([url]) => new URL(url).pathname)).toEqual([
+    "/api/v1/subscription/workspaces/w%2Fa/subscriptions",
+    "/api/v1/subscription/subscriptions/s%2Fa/transitions",
+  ]);
+  calls.forEach(([, init], index) => {
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({
+      Authorization: "Bearer token",
+      "Content-Type": "application/json",
+    });
+    expect(JSON.parse(String(init.body))).toEqual(index ? transition : start);
+  });
+});
 it("unwraps read responses, encodes IDs and sends the token", async () => {
   const fetchMock = vi.fn().mockResolvedValue(
     new Response(JSON.stringify({ success: true, data: { open: null } }), {

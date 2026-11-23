@@ -54,17 +54,40 @@ export type WorkspaceSubscriptions = {
   open: SubscriptionDetail | null;
   history: SubscriptionSummary[];
 };
+export type TransitionType = "ACTIVATE" | "RENEW" | "PAUSE" | "RESUME" | "CANCEL";
+export type StartInput = {
+  action: "TRIAL" | "ACTIVATE";
+  planCode: string;
+  reason: string;
+  termEndsAt?: string;
+};
+export type TransitionInput = {
+  type: TransitionType;
+  expectedRevision: number;
+  reason: string;
+  termEndsAt?: string;
+};
 export function subscriptionsApi(token: string) {
-  const get = <T>(path: string) =>
+  const request = <T>(path: string, body?: unknown) =>
     requestApi<T>(
       import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080",
       `/api/v1/subscription${path}`,
-      { headers: { Authorization: `Bearer ${token}` } },
+      body === undefined
+        ? { headers: { Authorization: `Bearer ${token}` } }
+        : {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
     );
   return {
     workspaceSubscriptions: (id: string) =>
-      get<WorkspaceSubscriptions>(`/workspaces/${encodeURIComponent(id)}/subscriptions`),
+      request<WorkspaceSubscriptions>(`/workspaces/${encodeURIComponent(id)}/subscriptions`),
     subscription: (id: string) =>
-      get<SubscriptionDetail>(`/subscriptions/${encodeURIComponent(id)}`),
+      request<SubscriptionDetail>(`/subscriptions/${encodeURIComponent(id)}`),
+    start: (id: string, input: StartInput) =>
+      request<SubscriptionDetail>(`/workspaces/${encodeURIComponent(id)}/subscriptions`, input),
+    transition: (id: string, input: TransitionInput) =>
+      request<SubscriptionDetail>(`/subscriptions/${encodeURIComponent(id)}/transitions`, input),
   };
 }

@@ -6,9 +6,22 @@ import { ApiError } from "@teachmate/api-client";
 import { SubscriptionsPage } from "./SubscriptionsPage";
 import type { SubscriptionDetail, WorkspaceSubscriptions } from "./api";
 
-const mocks = vi.hoisted(() => ({ search: vi.fn(), workspace: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  search: vi.fn(),
+  workspace: vi.fn(),
+  plans: vi.fn(),
+  start: vi.fn(),
+  transition: vi.fn(),
+}));
 vi.mock("../rbac/api", () => ({ searchAccounts: mocks.search }));
-vi.mock("./api", () => ({ subscriptionsApi: () => ({ workspaceSubscriptions: mocks.workspace }) }));
+vi.mock("./api", () => ({
+  subscriptionsApi: () => ({
+    workspaceSubscriptions: mocks.workspace,
+    start: mocks.start,
+    transition: mocks.transition,
+  }),
+}));
+vi.mock("../plans/api", () => ({ plansApi: () => ({ plans: mocks.plans }) }));
 const summary = {
   id: "s",
   workspaceId: "w",
@@ -60,6 +73,21 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.resetAllMocks();
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+  mocks.plans.mockResolvedValue(
+    ["TEACHER", "CENTER", "ENTERPRISE"].map((audience) => ({
+      code: audience,
+      name: audience,
+      audience,
+    })),
+  );
+  mocks.start.mockResolvedValue(detail);
+  mocks.transition.mockResolvedValue(detail);
   mocks.search.mockResolvedValue([
     {
       id: "a",
@@ -79,6 +107,122 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function save(fields: Record<string, string> = { reason: "  Kiểm thử  " }) {
+  const form = container.querySelector<HTMLFormElement>(
+    'section[aria-label="Thao tác đăng ký"] form',
+  )!;
+  for (const [name, value] of Object.entries(fields)) {
+    const input = form.elements.namedItem(name);
+    if (input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
+      input.value = value;
+  }
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+}
+it.each([
+  [null, "PERSONAL", "Bắt đầu dùng thử,Kích hoạt"],
+  ["EXPIRED", "PERSONAL", "Bắt đầu dùng thử,Kích hoạt"],
+  ["TRIAL", "PERSONAL", "Kích hoạt,Hủy"],
+  ["ACTIVE", "PERSONAL", "Gia hạn,Tạm dừng,Hủy"],
+  ["PAUSED", "PERSONAL", "Tiếp tục,Hủy"],
+  [null, "ORGANIZATION", "Bắt đầu dùng thử,Kích hoạt"],
+])("actions use effective status %s and audience %s", async (status, kind, labels) => {
+  mocks.workspace.mockResolvedValue({
+    ...data,
+    workspace: { id: "w", kind },
+    open: status ? { ...detail, effectiveStatus: status } : null,
+  });
+  await search();
+  await choose();
+  expect(
+    [...container.querySelectorAll('section[aria-label="Thao tác đăng ký"] > div button')]
+      .map((button) => button.textContent)
+      .join(","),
+  ).toBe(labels);
+  if (!status || status === "EXPIRED") {
+    await choose("Bắt đầu dùng thử");
+    expect(
+      [...container.querySelectorAll("select option")].map((option) => option.textContent),
+    ).toEqual(kind === "PERSONAL" ? ["Chọn gói", "TEACHER"] : ["Chọn gói", "CENTER", "ENTERPRISE"]);
+    await save({ planCode: kind === "PERSONAL" ? "TEACHER" : "CENTER", reason: "Dùng thử" });
+    expect(mocks.start).toHaveBeenCalledWith("w", {
+      action: "TRIAL",
+      planCode: kind === "PERSONAL" ? "TEACHER" : "CENTER",
+      reason: "Dùng thử",
+    });
+  }
+});
+it("sends UTC and observed revision, locks duplicate submissions, then reloads", async () => {
+  let resolve!: (value: SubscriptionDetail) => void;
+  mocks.transition.mockReturnValueOnce(
+    new Promise<SubscriptionDetail>((done) => {
+      resolve = done;
+    }),
+  );
+  await search();
+  await choose();
+  await choose("Gia hạn");
+  await save({ reason: " Gia hạn ", termEndsAt: "2027-02-01T10:00" });
+  await save();
+  expect(mocks.transition).toHaveBeenCalledTimes(1);
+  expect(mocks.transition).toHaveBeenCalledWith("s", {
+    type: "RENEW",
+    expectedRevision: 2,
+    reason: "Gia hạn",
+    termEndsAt: "2027-02-01T03:00:00.000Z",
+  });
+  expect(
+    container
+      .querySelector('section[aria-label="Thao tác đăng ký"] fieldset')
+      ?.hasAttribute("disabled"),
+  ).toBe(true);
+  await act(async () => resolve(detail));
+  expect(mocks.workspace).toHaveBeenCalledTimes(2);
+});
+it.each([
+  "SUBSCRIPTION_REVISION_CONFLICT",
+  "SUBSCRIPTION_TRANSITION_INVALID",
+  "SUBSCRIPTION_ALREADY_OPEN",
+  "VALIDATION_ERROR",
+])("handles %s without hiding validation", async (code) => {
+  const validation = code === "VALIDATION_ERROR";
+  mocks.transition.mockRejectedValueOnce(
+    new ApiError(validation ? 422 : 409, {
+      code,
+      detail: "Không thể lưu",
+      errors: [{ field: "/reason", code: "INVALID", message: "Kiểm tra lý do" }],
+    }),
+  );
+  await search();
+  await choose();
+  await choose("Tạm dừng");
+  await save();
+  expect(mocks.workspace).toHaveBeenCalledTimes(validation ? 1 : 2);
+  expect(container.textContent).toContain(
+    validation ? "Lý do: Kiểm tra lý do" : "Dữ liệu đã thay đổi, đã tải lại.",
+  );
+});
+it.each([false, true])("cancel confirmation submits only when confirmed: %s", async (confirm) => {
+  await search();
+  await choose();
+  await choose("Hủy");
+  await save();
+  expect(mocks.transition).not.toHaveBeenCalled();
+  const button = [...container.querySelectorAll<HTMLButtonElement>("dialog button")].find(
+    (item) => item.textContent === (confirm ? "Xác nhận hủy" : "Hủy"),
+  );
+  await act(async () => button?.click());
+  expect(mocks.transition).toHaveBeenCalledTimes(confirm ? 1 : 0);
+  if (confirm)
+    expect(mocks.transition).toHaveBeenCalledWith("s", {
+      type: "CANCEL",
+      expectedRevision: 2,
+      reason: "Kiểm thử",
+    });
 });
 async function render(token = "token") {
   await act(async () => root.render(<SubscriptionsPage token={token} />));
