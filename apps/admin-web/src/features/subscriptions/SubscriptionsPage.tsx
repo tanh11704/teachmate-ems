@@ -1,7 +1,8 @@
 import { ApiError } from "@teachmate/api-client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { searchAccounts, type AccountTarget } from "../rbac/api";
 import { SubscriptionActions } from "./SubscriptionActions";
+import { InvoiceList } from "./InvoiceList";
 import {
   subscriptionsApi,
   type SubscriptionDetail,
@@ -16,7 +17,6 @@ const statuses = {
   EXPIRED: "Hết hạn",
   CANCELLED: "Đã hủy",
 };
-const invoices = { PENDING: "Chờ thanh toán", PAID: "Đã thanh toán", VOID: "Đã hủy" };
 const changes = {
   TRIAL_STARTED: "Bắt đầu dùng thử",
   ACTIVATED: "Kích hoạt",
@@ -80,6 +80,13 @@ function Browser({ token }: { token: string }) {
       active = false;
     };
   }, [api, selected]);
+  const reload = (message = "") => {
+    if (!data) return;
+    setNotice(message);
+    setData(undefined);
+    setError(undefined);
+    setSelected({ id: data.workspace.id });
+  };
   const neutral =
     error instanceof ApiError &&
     error.status === 422 &&
@@ -158,14 +165,20 @@ function Browser({ token }: { token: string }) {
             token={token}
             api={api}
             data={data}
-            reload={(message = "") => {
-              setNotice(message);
-              setData(undefined);
-              setError(undefined);
-              setSelected({ id: data.workspace.id });
-            }}
+            reload={reload}
           />
-          {data.open ? <Detail value={data.open} /> : <p>Chưa có đăng ký dịch vụ đang mở.</p>}
+          {data.open ? (
+            <Detail value={data.open}>
+              <InvoiceList
+                key={data.open.id}
+                api={api}
+                reload={reload}
+                invoices={data.open.invoices}
+              />
+            </Detail>
+          ) : (
+            <p>Chưa có đăng ký dịch vụ đang mở.</p>
+          )}
           <h2 className="text-xl font-bold">Các đăng ký trước</h2>
           {data.history
             .filter((item) => item.id !== data.open?.id)
@@ -197,32 +210,14 @@ function Summary({ value }: { value: SubscriptionSummary }) {
   );
 }
 
-function Detail({ value }: { value: SubscriptionDetail }) {
+function Detail({ value, children }: { value: SubscriptionDetail; children: ReactNode }) {
   return (
     <section aria-label="Đăng ký đang mở" className="grid gap-3">
       <Summary value={value} />
       {value.invoices.some((invoice) => invoice.status === "PENDING") && (
         <p>Chưa xác nhận thanh toán</p>
       )}
-      <h2 className="text-xl font-bold">Hóa đơn</h2>
-      {!value.invoices.length && <p>Chưa có hóa đơn.</p>}
-      {value.invoices.map((invoice) => (
-        <article key={invoice.id} className="border-line rounded-lg border p-3">
-          <p>
-            {invoices[invoice.status]} · {time(invoice.period.startsAt)} –{" "}
-            {time(invoice.period.endsAt)}
-          </p>
-          <p>
-            {invoice.amountVnd === null
-              ? "Chưa ghi số tiền"
-              : new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(
-                  invoice.amountVnd,
-                )}
-          </p>
-          {invoice.paymentReference && <p>Mã tham chiếu: {invoice.paymentReference}</p>}
-          {invoice.note && <p>{invoice.note}</p>}
-        </article>
-      ))}
+      {children}
       <h2 className="text-xl font-bold">Lịch sử thay đổi</h2>
       {!value.changes.length && <p>Chưa có thay đổi.</p>}
       <ol className="grid gap-2">

@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   plans: vi.fn(),
   start: vi.fn(),
   transition: vi.fn(),
+  payment: vi.fn(),
+  voidInvoice: vi.fn(),
 }));
 vi.mock("../rbac/api", () => ({ searchAccounts: mocks.search }));
 vi.mock("./api", () => ({
@@ -19,6 +21,8 @@ vi.mock("./api", () => ({
     workspaceSubscriptions: mocks.workspace,
     start: mocks.start,
     transition: mocks.transition,
+    recordPayment: mocks.payment,
+    voidInvoice: mocks.voidInvoice,
   }),
 }));
 vi.mock("../plans/api", () => ({ plansApi: () => ({ plans: mocks.plans }) }));
@@ -87,6 +91,8 @@ beforeEach(() => {
     })),
   );
   mocks.start.mockResolvedValue(detail);
+  mocks.payment.mockResolvedValue(detail);
+  mocks.voidInvoice.mockResolvedValue(detail);
   mocks.transition.mockResolvedValue(detail);
   mocks.search.mockResolvedValue([
     {
@@ -110,10 +116,11 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function save(fields: Record<string, string> = { reason: "  Kiểm thử  " }) {
-  const form = container.querySelector<HTMLFormElement>(
-    'section[aria-label="Thao tác đăng ký"] form',
-  )!;
+async function save(
+  fields: Record<string, string> = { reason: "  Kiểm thử  " },
+  selector = 'section[aria-label="Thao tác đăng ký"] form',
+) {
+  const form = container.querySelector<HTMLFormElement>(selector)!;
   for (const [name, value] of Object.entries(fields)) {
     const input = form.elements.namedItem(name);
     if (input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
@@ -215,6 +222,7 @@ it.each([false, true])("cancel confirmation submits only when confirmed: %s", as
   const button = [...container.querySelectorAll<HTMLButtonElement>("dialog button")].find(
     (item) => item.textContent === (confirm ? "Xác nhận hủy" : "Hủy"),
   );
+  expect(button).toBeDefined();
   await act(async () => button?.click());
   expect(mocks.transition).toHaveBeenCalledTimes(confirm ? 1 : 0);
   if (confirm)
@@ -227,6 +235,66 @@ it.each([false, true])("cancel confirmation submits only when confirmed: %s", as
 async function render(token = "token") {
   await act(async () => root.render(<SubscriptionsPage token={token} />));
 }
+const invoiceForm = 'section[aria-label="Hóa đơn"] form';
+it.each([
+  ["payment", false],
+  ["payment", true],
+  ["void", false],
+  ["void", true],
+] as const)("invoice %s confirmed=%s", async (mode, confirmed) => {
+  await search();
+  await choose();
+  await choose(mode === "payment" ? "Ghi nhận đã trả" : "Hủy hóa đơn");
+  const fields: Record<string, string> =
+    mode === "payment"
+      ? { paymentReference: " REF ", amountVnd: "0", note: " Ghi chú " }
+      : { reason: " Kiểm thử " };
+  await save(fields, invoiceForm);
+  const method = mode === "payment" ? mocks.payment : mocks.voidInvoice;
+  expect(method).not.toHaveBeenCalled();
+  const button = [...container.querySelectorAll<HTMLButtonElement>("dialog button")].find(
+    (item) => item.textContent === (confirmed ? "Xác nhận" : "Hủy"),
+  );
+  expect(button).toBeDefined();
+  await act(async () => button?.click());
+  expect(method).toHaveBeenCalledTimes(confirmed ? 1 : 0);
+  if (confirmed)
+    expect(method).toHaveBeenCalledWith(
+      "s",
+      "i",
+      mode === "payment"
+        ? { paymentReference: "REF", amountVnd: 0, note: "Ghi chú" }
+        : { reason: "Kiểm thử" },
+    );
+  expect(mocks.workspace).toHaveBeenCalledTimes(confirmed ? 2 : 1);
+});
+it.each(["PAID", "VOID"] as const)("invoice %s is read only", async (status) => {
+  mocks.workspace.mockResolvedValue({
+    ...data,
+    open: { ...detail, invoices: [{ ...detail.invoices[0], status }] },
+  });
+  await search();
+  await choose();
+  expect(container.querySelector('section[aria-label="Hóa đơn"] button')).toBeNull();
+});
+it.each([409, 422])("invoice error %s reloads only conflicts", async (status) => {
+  mocks.payment.mockRejectedValueOnce(
+    new ApiError(status, {
+      code: status === 409 ? "INVOICE_TRANSITION_INVALID" : "VALIDATION_ERROR",
+      detail: "Không thể lưu",
+      errors: [{ field: "/paymentReference", code: "INVALID", message: "Kiểm tra mã" }],
+    }),
+  );
+  await search();
+  await choose();
+  await choose("Ghi nhận đã trả");
+  await save({ paymentReference: "REF" }, invoiceForm);
+  await choose("Xác nhận");
+  expect(mocks.workspace).toHaveBeenCalledTimes(status === 409 ? 2 : 1);
+  expect(container.textContent).toContain(
+    status === 409 ? "Dữ liệu đã thay đổi, đã tải lại." : "Mã tham chiếu: Kiểm tra mã",
+  );
+});
 async function search() {
   await render();
   const input = container.querySelector("input")!;

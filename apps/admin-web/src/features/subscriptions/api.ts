@@ -67,6 +67,7 @@ export type TransitionInput = {
   reason: string;
   termEndsAt?: string;
 };
+export type PaymentInput = { paymentReference: string; amountVnd?: number; note?: string };
 export function subscriptionsApi(token: string) {
   const request = <T>(path: string, body?: unknown) =>
     requestApi<T>(
@@ -89,5 +90,15 @@ export function subscriptionsApi(token: string) {
       request<SubscriptionDetail>(`/workspaces/${encodeURIComponent(id)}/subscriptions`, input),
     transition: (id: string, input: TransitionInput) =>
       request<SubscriptionDetail>(`/subscriptions/${encodeURIComponent(id)}/transitions`, input),
+    recordPayment: (id: string, invoiceId: string, input: PaymentInput) =>
+      request<SubscriptionDetail>(
+        `/subscriptions/${encodeURIComponent(id)}/invoices/${encodeURIComponent(invoiceId)}/payment`,
+        input,
+      ),
+    voidInvoice: (id: string, invoiceId: string, input: { reason: string }) =>
+      request<SubscriptionDetail>(
+        `/subscriptions/${encodeURIComponent(id)}/invoices/${encodeURIComponent(invoiceId)}/void`,
+        input,
+      ),
   };
 }

@@ -21,10 +21,16 @@ it("posts encoded start/transition bodies with bearer authentication", async () 
   } as const;
   await api.start("w/a", start);
   await api.transition("s/a", transition);
+  const payment = { paymentReference: "REF", amountVnd: 0, note: "Ghi chú" };
+  const voided = { reason: "Hủy" };
+  await api.recordPayment("s/a", "i/a", payment);
+  await api.voidInvoice("s/a", "i/a", voided);
   const calls = fetchMock.mock.calls as [string, RequestInit][];
   expect(calls.map(([url]) => new URL(url).pathname)).toEqual([
     "/api/v1/subscription/workspaces/w%2Fa/subscriptions",
     "/api/v1/subscription/subscriptions/s%2Fa/transitions",
+    "/api/v1/subscription/subscriptions/s%2Fa/invoices/i%2Fa/payment",
+    "/api/v1/subscription/subscriptions/s%2Fa/invoices/i%2Fa/void",
   ]);
   calls.forEach(([, init], index) => {
     expect(init.method).toBe("POST");
@@ -32,7 +38,7 @@ it("posts encoded start/transition bodies with bearer authentication", async () 
       Authorization: "Bearer token",
       "Content-Type": "application/json",
     });
-    expect(JSON.parse(String(init.body))).toEqual(index ? transition : start);
+    expect(JSON.parse(String(init.body))).toEqual([start, transition, payment, voided][index]);
   });
 });
 it("unwraps read responses, encodes IDs and sends the token", async () => {
