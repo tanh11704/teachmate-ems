@@ -655,7 +655,9 @@ describe("question curriculum mapping", () => {
   });
 });
 
-describe("teacher question version flows", () => {
+// These flows drive many user-event keystrokes through the full editor; each takes 1–2 s alone
+// but exceeded Vitest's 5 s default when the whole monorepo suite ran in parallel (make check).
+describe("teacher question version flows", { timeout: 20_000 }, () => {
   it("shows validation errors inside the editor and retains the draft", async () => {
     vi.mocked(api.updateQuestion).mockRejectedValue(
       new ApiError(422, { code: "VALIDATION_ERROR", detail: "Đáp án chưa hợp lệ." }),

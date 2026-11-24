@@ -1,11 +1,21 @@
 package com.ems.teachmate.identity.application.port.out;
 
 import com.ems.teachmate.identity.domain.model.Membership;
+import com.ems.teachmate.identity.domain.model.StaffSeatRoles;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface MembershipStore {
+  long countActiveStaff(UUID workspaceId);
+
+  void lockSeats(UUID workspaceId);
+
+  default boolean hasActiveStaff(UUID accountId, UUID workspaceId) {
+    return StaffSeatRoles.ALL.stream()
+        .anyMatch(role -> hasActiveRole(accountId, workspaceId, role));
+  }
+
   List<Membership> findAllByWorkspaceId(UUID workspaceId);
 
   Optional<Membership> findByIdAndWorkspaceIdForUpdate(UUID id, UUID workspaceId);

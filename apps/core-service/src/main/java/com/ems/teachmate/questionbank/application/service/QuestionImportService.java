@@ -34,6 +34,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class QuestionImportService implements QuestionImportUseCase {
   private final RbacStore rbac;
+  private final PlanFeatures planFeatures;
   private final QuestionImportStore imports;
   private final QuestionStore questions;
   private final QuestionMetadataUseCase metadata;
@@ -48,6 +49,7 @@ public class QuestionImportService implements QuestionImportUseCase {
   public QuestionImportView extract(
       TenantContext tenant, byte[] bytes, String name, String type, UUID key) {
     authorize(tenant);
+    planFeatures.requireIncluded(tenant.tenantId());
     if (bytes == null || bytes.length == 0 || bytes.length > 10 * 1024 * 1024)
       throw new QuestionImportException(
           "FILE_INVALID", "Tệp phải có nội dung và không vượt quá 10 MB.");

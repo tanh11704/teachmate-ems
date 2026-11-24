@@ -38,12 +38,20 @@ public class EntitlementController {
       EntitlementSource source,
       List<Feature> features,
       List<Quota> quotas,
-      SubscriptionSummary subscription) {}
+      SubscriptionSummary subscription,
+      Instant measuredAt) {}
 
   public record SubscriptionSummary(
       SubscriptionStatus status, SubscriptionStatus effectiveStatus, Instant termEndsAt) {}
 
   public record Feature(String code, String name, boolean granted) {}
 
-  public record Quota(String code, String name, Integer limit, boolean unlimited) {}
+  public record Quota(
+      String code,
+      String name,
+      Integer limit,
+      boolean unlimited,
+      Long used,
+      Instant measuredAt,
+      String usageStatus) {}
 }

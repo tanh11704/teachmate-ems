@@ -273,6 +273,9 @@ function payload(cells: BlueprintCell[]) {
   }));
 }
 function messageOf(reason: unknown) {
+  // Plan errors carry a specific, safe Vietnamese message from the server (TM-106).
+  if (reason instanceof ApiError && reason.code === "PLAN_FEATURE_NOT_INCLUDED")
+    return reason.message;
   if (reason instanceof ApiError && reason.status === 403)
     return "Bạn không có quyền thao tác ma trận hoặc xem ngân hàng câu hỏi.";
   return reason instanceof Error ? reason.message : "Không thể tải ma trận. Vui lòng thử lại.";

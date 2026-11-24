@@ -368,7 +368,8 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createClassroom
-      description: Invalid academicYear returns 422 CLASSROOM_ACADEMIC_YEAR_INVALID or
+      description:
+        HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used when the workspace has no remaining capacity. Invalid academicYear returns 422 CLASSROOM_ACADEMIC_YEAR_INVALID or
         field validation.
       summary: Create the teacher's first or subsequent class without organization setup
       parameters:
@@ -383,6 +384,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /classrooms/join-preview:
@@ -515,7 +517,8 @@ paths:
     post:
       operationId: createClassroomLegacy
       summary: Legacy create-classroom route retained for contract compatibility
-      description: The classroomId path value is ignored. Use POST /classrooms for all
+      description:
+        HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used when the workspace has no remaining capacity. The classroomId path value is ignored. Use POST /classrooms for all
         new clients.
       deprecated: true
       parameters:
@@ -530,6 +533,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
     patch:
@@ -583,6 +587,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: cloneClassroom
+      description: HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used when the workspace has no remaining capacity.
       summary: Clone a classroom with a new ID and join code
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -597,6 +602,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /curriculum/platform/releases:
@@ -2188,6 +2194,7 @@ paths:
         schema: { type: string, format: uuid }
     put:
       operationId: changeOrganizationMemberRole
+      description: Adding an active staff seat requires capacity; HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used.
       summary: Change a membership role with a required reason
       requestBody:
         required: true
@@ -2213,6 +2220,7 @@ paths:
         schema: { type: string, format: uuid }
     put:
       operationId: changeOrganizationMemberStatus
+      description: Adding an active staff seat requires capacity; HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used.
       summary: Suspend or reactivate a membership with a required reason
       requestBody:
         required: true
@@ -2251,6 +2259,7 @@ paths:
     parameters: *correlationParams
     post:
       operationId: acceptOrganizationInvitation
+      description: HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used when the workspace has no remaining capacity.
       summary: Accept an email-bound invitation using its link token or code
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -2299,7 +2308,8 @@ paths:
     post:
       operationId: startQuestionImport
       summary: Queue a private DOCX question import
-      description: DOCX only; maximum 10 MB, 1000 ZIP entries and 20 MB expanded. One
+      description:
+        HTTP 403 PLAN_FEATURE_NOT_INCLUDED includes feature when the workspace plan does not grant this operation. Existing data remains readable; students are never paywalled. DOCX only; maximum 10 MB, 1000 ZIP entries and 20 MB expanded. One
         import and Idempotency-Key per file. At most five QUEUED/PROCESSING jobs
         per teacher. Parsing runs asynchronously through the transactional
         outbox and local or Kafka dispatch.
@@ -4025,7 +4035,7 @@ paths:
     put:
       operationId: saveAssessmentBlueprint
       summary: saveAssessmentBlueprint
-      description: Requires active workspace membership and ASSESSMENT_MANAGE. Writes require DRAFT; generation also requires CONTENT_READ. Identical UUID replay returns the stored result; conflicting payload returns 409. INCOMPLETE preserves draft items and reports per-cell shortfall. No substitution or blueprint changes. The difficulty axis is cognitiveLevel; repetition policy is not applied.
+      description: HTTP 403 PLAN_FEATURE_NOT_INCLUDED includes feature when the workspace plan does not grant this operation. Existing data remains readable; students are never paywalled. Requires active workspace membership and ASSESSMENT_MANAGE. Writes require DRAFT; generation also requires CONTENT_READ. Identical UUID replay returns the stored result; conflicting payload returns 409. INCOMPLETE preserves draft items and reports per-cell shortfall. No substitution or blueprint changes. The difficulty axis is cognitiveLevel; repetition policy is not applied.
       requestBody:
         required: true
         content:
@@ -4066,7 +4076,7 @@ paths:
     put:
       operationId: generateAssessmentFromBlueprint
       summary: generateAssessmentFromBlueprint
-      description: Requires active workspace membership and ASSESSMENT_MANAGE. Writes require DRAFT; generation also requires CONTENT_READ. Identical UUID replay returns the stored result; conflicting payload returns 409. INCOMPLETE preserves draft items and reports per-cell shortfall. No substitution or blueprint changes. The difficulty axis is cognitiveLevel; repetition policy is not applied.
+      description: HTTP 403 PLAN_FEATURE_NOT_INCLUDED includes feature when the workspace plan does not grant this operation. Existing data remains readable; students are never paywalled. Requires active workspace membership and ASSESSMENT_MANAGE. Writes require DRAFT; generation also requires CONTENT_READ. Identical UUID replay returns the stored result; conflicting payload returns 409. INCOMPLETE preserves draft items and reports per-cell shortfall. No substitution or blueprint changes. The difficulty axis is cognitiveLevel; repetition policy is not applied.
       requestBody:
         required: true
         content:
@@ -4675,12 +4685,16 @@ paths:
       description: >-
         Requires active membership and current SUBSCRIPTION_READ. STUDENT and PARENT denied (403).
         ACCOUNT and PLATFORM: SUBSCRIPTION_NOT_APPLICABLE (422).
+        Missing default plan or effective version: ENTITLEMENT_UNAVAILABLE (503).
+        Usage is tenant-scoped; ACTIVE_STUDENTS is UNMEASURED until TM-107.
+        NEAR_LIMIT starts at ceil(limit * 0.8); existing student actions are never gated.
       responses:
         "200": { $ref: "#/components/responses/SubscriptionEntitlement" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
@@ -5504,6 +5518,7 @@ components:
             status: { $ref: "#/components/schemas/SubscriptionStatus" }
             effectiveStatus: { $ref: "#/components/schemas/SubscriptionStatus" }
             termEndsAt: { type: string, format: date-time }
+        measuredAt: { type: string, format: date-time }
         features:
           type: array
           minItems: 3
@@ -5525,6 +5540,9 @@ components:
             required: [name]
             properties:
               name: { type: string }
+              used: { type: [integer, "null"], minimum: 0 }
+              measuredAt: { type: [string, "null"], format: date-time }
+              usageStatus: { type: string, enum: [OK, NEAR_LIMIT, REACHED, UNMEASURED] }
     BlueprintConcept:
       {
         "type": ["object", "null"],
@@ -7791,6 +7809,18 @@ components:
         instance: { type: string }
         code: { type: string, description: Stable application error code. }
         correlationId: { type: string, minLength: 1 }
+        feature:
+          $ref: "#/components/schemas/FeatureCode"
+        quota:
+          $ref: "#/components/schemas/QuotaCode"
+        limit:
+          type: integer
+          minimum: 0
+          description: Workspace quota limit for PLAN_QUOTA_REACHED.
+        used:
+          type: integer
+          minimum: 0
+          description: Workspace usage for PLAN_QUOTA_REACHED.
         errors:
           type: array
           description: Field violations for validation failures only.

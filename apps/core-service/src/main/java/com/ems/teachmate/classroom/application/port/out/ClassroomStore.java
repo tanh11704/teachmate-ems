@@ -9,6 +9,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ClassroomStore {
+  long countActive(UUID workspaceId);
+
+  default long countActive(TenantContext tenant) {
+    return countActive(tenant.tenantId());
+  }
+
+  void lockQuota(TenantContext tenant);
+
   Classroom create(TenantContext tenant, Classroom classroom);
 
   Classroom save(TenantContext tenant, Classroom classroom);

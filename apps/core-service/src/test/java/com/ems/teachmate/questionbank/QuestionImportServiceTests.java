@@ -34,9 +34,39 @@ class QuestionImportServiceTests {
   final PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
   final TenantContext tenant = new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test");
   final UUID id = UUID.randomUUID();
+  final PlanFeatures planFeatures = mock(PlanFeatures.class);
   final QuestionImportService service =
       new QuestionImportService(
-          rbac, imports, questions, metadata, storage, media, events, new ObjectMapper(), tx);
+          rbac,
+          planFeatures,
+          imports,
+          questions,
+          metadata,
+          storage,
+          media,
+          events,
+          new ObjectMapper(),
+          tx);
+
+  @Test
+  void missingPlanFeatureStopsBeforeStorageAndDatabase() {
+    doThrow(
+            new com.ems.teachmate.subscription.domain.exception.PlanFeatureNotIncludedException(
+                "Gói thử", com.ems.teachmate.subscription.domain.model.FeatureCode.QUESTION_IMPORT))
+        .when(planFeatures)
+        .requireIncluded(tenant.tenantId());
+    assertThatThrownBy(
+            () ->
+                service.extract(
+                    tenant,
+                    new byte[0],
+                    "test.docx",
+                    DocxQuestionExtractor.DOCX,
+                    UUID.randomUUID()))
+        .isInstanceOf(
+            com.ems.teachmate.subscription.domain.exception.PlanFeatureNotIncludedException.class);
+    verifyNoInteractions(storage, imports, events);
+  }
 
   @BeforeEach
   void setup() {

@@ -26,6 +26,7 @@ public class AssessmentBlueprintService implements AssessmentBlueprints {
   private final AssessmentAuthorization authorization;
   private final Clock clock;
   private final SeedSource seeds;
+  private final PlanFeatures planFeatures;
 
   @Override
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -71,6 +72,7 @@ public class AssessmentBlueprintService implements AssessmentBlueprints {
       BigDecimal pointsPerItem,
       List<BlueprintCell> cells) {
     authorization.requireManage(tenant);
+    planFeatures.requireIncluded(tenant.tenantId());
     AssessmentBlueprint current =
         blueprints
             .findForUpdate(tenant, assessmentId)
@@ -99,6 +101,7 @@ public class AssessmentBlueprintService implements AssessmentBlueprints {
       int expectedItemsVersion,
       Long seed) {
     authorization.requireManage(tenant);
+    planFeatures.requireIncluded(tenant.tenantId());
     AssessmentBlueprint blueprint =
         blueprints
             .findForUpdate(tenant, assessmentId)
