@@ -110,3 +110,9 @@ Membership role/status tiếp tục dùng lịch sử TM-34 trong `organization.
 được xem bằng `MEMBERSHIP_READ` trên teacher-web. TM-31 chặn UPDATE bảng này và giữ
 ON DELETE CASCADE theo vòng đời membership. Audit xuyên hệ thống thuộc TM-112; không bổ sung
 failed/denied event, correlation ID, lý do bắt buộc hoặc audit invitation/registration ở đây.
+
+## Quản trị tenant và tài khoản (TM-109)
+
+Các API `/admin/*` kiểm tra SYSTEM_ADMIN PLATFORM ACTIVE và quyền hiện hành ở mỗi request,
+cùng guard tự khóa/admin cuối cùng và audit append-only. Xem [quản trị nền tảng](platform-administration.md)
+để tích hợp API và hiểu giới hạn khóa tenant.

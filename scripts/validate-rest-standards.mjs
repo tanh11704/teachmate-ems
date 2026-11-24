@@ -27,6 +27,11 @@ const publicPaths = new Set([
   "GET /media/{mediaId}/content",
 ]);
 const idempotencyExceptions = new Set([
+  // Platform locks use row locks and strict status transitions; replay returns 409 without another audit.
+  "POST /admin/accounts/{accountId}/lock",
+  "POST /admin/accounts/{accountId}/unlock",
+  "POST /admin/tenants/{workspaceId}/lock",
+  "POST /admin/tenants/{workspaceId}/unlock",
   // Import actions use locked candidate/job state, without header-keyed replay.
   "POST /question-imports/{importId}/retry",
   "POST /question-imports/{importId}/candidates/{candidateIndex}/discard",

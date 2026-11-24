@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.39.0
+  version: 0.40.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1520,6 +1520,500 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /admin/accounts:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 254
+          description: At least two trimmed characters or one filter is required. Literal
+            substring search, including %, _ and backslash.
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - ACTIVE
+            - SUSPENDED
+            - PENDING_VERIFICATION
+            - DISABLED
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+    get:
+      operationId: searchAdminAccounts
+      summary: searchAdminAccounts
+      description: Requires SYSTEM_MANAGE and an ACTIVE SYSTEM_ADMIN membership in the
+        PLATFORM workspace (checked per request, D24). Scope reads require no
+        reason and write no read audit. Credentials, tokens and external identity
+        identifiers are never returned.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AdminAccountSummary"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/accounts/{accountId}/scope:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: accountId
+        in: path
+        required: true
+        schema: &a1
+          type: string
+          format: uuid
+    get:
+      operationId: getAdminAccountScope
+      summary: getAdminAccountScope
+      description: Requires SYSTEM_MANAGE and an ACTIVE SYSTEM_ADMIN membership in the
+        PLATFORM workspace (checked per request, D24). Scope reads require no
+        reason and write no read audit. Credentials, tokens and external identity
+        identifiers are never returned.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AccountScope"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/accounts/{accountId}/lock:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: accountId
+        in: path
+        required: true
+        schema: *a1
+    post:
+      operationId: lockAdminAccount
+      summary: lockAdminAccount
+      description: Requires SYSTEM_MANAGE and an ACTIVE SYSTEM_ADMIN membership in the
+        PLATFORM workspace (checked per request, D24). Explicit lock/unlock
+        submission confirms the change. Requires a reason; state conflicts return
+        409 without appending an audit. Only PERSONAL and ORGANIZATION tenants can
+        change status. Account lock revokes all sessions; self-lock and locking
+        the last active platform admin are forbidden.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/PlatformAdminAction"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLockRequest"
+  /admin/accounts/{accountId}/unlock:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: accountId
+        in: path
+        required: true
+        schema: *a1
+    post:
+      operationId: unlockAdminAccount
+      summary: unlockAdminAccount
+      description: Requires SYSTEM_MANAGE and an ACTIVE SYSTEM_ADMIN membership in the
+        PLATFORM workspace (checked per request, D24). Explicit lock/unlock
+        submission confirms the change. Requires a reason; state conflicts return
+        409 without appending an audit. Only PERSONAL and ORGANIZATION tenants can
+        change status. Account lock revokes all sessions; self-lock and locking
+        the last active platform admin are forbidden.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/PlatformAdminAction"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLockRequest"
+  /admin/tenants:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 254
+          description: At least two trimmed characters or one filter is required. Literal
+            substring search, including %, _ and backslash.
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - ACTIVE
+            - SUSPENDED
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - PERSONAL
+            - ORGANIZATION
+            - PLATFORM
+            - ACCOUNT
+    get:
+      operationId: searchAdminTenants
+      summary: searchAdminTenants
+      description: Requires SYSTEM_MANAGE and an ACTIVE SYSTEM_ADMIN membership in the
+        PLATFORM workspace (checked per request, D24). Scope reads require no
+        reason and write no read audit. Credentials, tokens and external identity
+        identifiers are never returned.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AdminTenantSummary"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/tenants/{workspaceId}/scope:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: workspaceId
+        in: path
+        required: true
+        schema: *a1
+    get:
+      operationId: getAdminTenantScope
+      summary: getAdminTenantScope
+      description: Requires SYSTEM_MANAGE and an ACTIVE SYSTEM_ADMIN membership in the
+        PLATFORM workspace (checked per request, D24). Scope reads require no
+        reason and write no read audit. Credentials, tokens and external identity
+        identifiers are never returned.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TenantScope"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/tenants/{workspaceId}/lock:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: workspaceId
+        in: path
+        required: true
+        schema: *a1
+    post:
+      operationId: lockAdminTenant
+      summary: lockAdminTenant
+      description: Requires SYSTEM_MANAGE and an ACTIVE SYSTEM_ADMIN membership in the
+        PLATFORM workspace (checked per request, D24). Explicit lock/unlock
+        submission confirms the change. Requires a reason; state conflicts return
+        409 without appending an audit. Only PERSONAL and ORGANIZATION tenants can
+        change status. Account lock revokes all sessions; self-lock and locking
+        the last active platform admin are forbidden.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/PlatformAdminAction"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLockRequest"
+  /admin/tenants/{workspaceId}/unlock:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: workspaceId
+        in: path
+        required: true
+        schema: *a1
+    post:
+      operationId: unlockAdminTenant
+      summary: unlockAdminTenant
+      description: Requires SYSTEM_MANAGE and an ACTIVE SYSTEM_ADMIN membership in the
+        PLATFORM workspace (checked per request, D24). Explicit lock/unlock
+        submission confirms the change. Requires a reason; state conflicts return
+        409 without appending an audit. Only PERSONAL and ORGANIZATION tenants can
+        change status. Account lock revokes all sessions; self-lock and locking
+        the last active platform admin are forbidden.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/PlatformAdminAction"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLockRequest"
+  /admin/actions:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: accountId
+        in: query
+        required: false
+        schema: *a1
+      - name: workspaceId
+        in: query
+        required: false
+        schema: *a1
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+    get:
+      operationId: listPlatformAdminActions
+      summary: listPlatformAdminActions
+      description: Requires SYSTEM_MANAGE and an ACTIVE SYSTEM_ADMIN membership in the
+        PLATFORM workspace (checked per request, D24). Scope reads require no
+        reason and write no read audit. Credentials, tokens and external identity
+        identifiers are never returned.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/PlatformAdminActionPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /rbac/audit-events:
     parameters: *correlationParams
     get:
@@ -4248,6 +4742,248 @@ components:
         cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    AdminAccountSummary:
+      type: object
+      required:
+        - id
+        - email
+        - displayName
+        - status
+        - createdAt
+        - activeWorkspaceCount
+      properties:
+        id: &a1
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type:
+            - string
+            - "null"
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - SUSPENDED
+            - PENDING_VERIFICATION
+            - DISABLED
+        createdAt: &a4
+          type: string
+          format: date-time
+        activeWorkspaceCount: &a3
+          type: integer
+          minimum: 0
+      additionalProperties: false
+    AdminTenantSummary:
+      type: object
+      required:
+        - id
+        - name
+        - slug
+        - type
+        - status
+        - activeMemberCount
+        - createdAt
+      properties:
+        id: *a1
+        name: &a2
+          type: string
+        slug: *a2
+        type: &a5
+          type: string
+          enum:
+            - PERSONAL
+            - ORGANIZATION
+            - PLATFORM
+            - ACCOUNT
+        status: &a6
+          type: string
+          enum:
+            - ACTIVE
+            - SUSPENDED
+        activeMemberCount: *a3
+        createdAt: *a4
+      additionalProperties: false
+    AdminLockRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+          description: Required confirmation justification. Trim surrounding whitespace
+            before submission; server trims and validates again.
+      additionalProperties: false
+    PlatformAdminAction:
+      type: object
+      required:
+        - id
+        - actionType
+        - actor
+        - targetAccountId
+        - targetAccountEmail
+        - targetWorkspaceId
+        - targetWorkspaceName
+        - previousStatus
+        - newStatus
+        - reason
+        - occurredAt
+      properties:
+        id: *a1
+        actionType:
+          type: string
+          enum:
+            - ACCOUNT_LOCKED
+            - ACCOUNT_UNLOCKED
+            - TENANT_LOCKED
+            - TENANT_UNLOCKED
+        actor:
+          type: object
+          required:
+            - id
+            - email
+          properties:
+            id: *a1
+            email:
+              type: string
+              format: email
+          additionalProperties: false
+        targetAccountId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        targetAccountEmail:
+          type:
+            - string
+            - "null"
+          format: email
+        targetWorkspaceId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        targetWorkspaceName:
+          type:
+            - string
+            - "null"
+        previousStatus: *a2
+        newStatus: *a2
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        occurredAt: *a4
+      additionalProperties: false
+    PlatformAdminActionPage:
+      type: object
+      required:
+        - items
+        - nextCursor
+        - hasMore
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlatformAdminAction"
+        nextCursor:
+          type:
+            - string
+            - "null"
+        hasMore:
+          type: boolean
+      additionalProperties: false
+    AccountScope:
+      type: object
+      required:
+        - summary
+        - platformAdmin
+        - memberships
+        - effectivePermissionsByWorkspace
+        - latestAction
+      properties:
+        summary:
+          $ref: "#/components/schemas/AdminAccountSummary"
+        platformAdmin:
+          type: boolean
+        memberships:
+          type: array
+          items:
+            type: object
+            required:
+              - workspaceId
+              - workspaceName
+              - workspaceType
+              - workspaceStatus
+              - role
+              - membershipStatus
+            properties:
+              workspaceId: *a1
+              workspaceName: *a2
+              workspaceType: *a5
+              workspaceStatus: *a6
+              role: *a2
+              membershipStatus:
+                type: string
+                enum:
+                  - ACTIVE
+                  - SUSPENDED
+                  - INVITED
+                  - LEFT
+            additionalProperties: false
+        effectivePermissionsByWorkspace:
+          type: object
+          additionalProperties:
+            type: array
+            items: *a2
+        latestAction:
+          anyOf:
+            - $ref: "#/components/schemas/PlatformAdminAction"
+            - type: "null"
+      additionalProperties: false
+    TenantScope:
+      type: object
+      required:
+        - summary
+        - memberCountsByRole
+        - memberCountsByStatus
+        - owners
+        - latestAction
+      properties:
+        summary:
+          $ref: "#/components/schemas/AdminTenantSummary"
+        memberCountsByRole:
+          type: object
+          additionalProperties: *a3
+        memberCountsByStatus:
+          type: object
+          additionalProperties: *a3
+        owners:
+          type: array
+          items:
+            type: object
+            required:
+              - email
+              - displayName
+            properties:
+              email:
+                type: string
+                format: email
+              displayName:
+                type:
+                  - string
+                  - "null"
+            additionalProperties: false
+        latestAction:
+          anyOf:
+            - $ref: "#/components/schemas/PlatformAdminAction"
+            - type: "null"
+      additionalProperties: false
     PublishAssessmentRequest:
       type: object
       required:

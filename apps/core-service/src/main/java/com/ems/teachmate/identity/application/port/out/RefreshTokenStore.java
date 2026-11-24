@@ -8,6 +8,9 @@ import java.util.UUID;
 public interface RefreshTokenStore {
   RefreshToken save(RefreshToken token);
 
+  /** Unlocked lookup of a token's owner, so callers can lock the account row before the token. */
+  Optional<UUID> findAccountIdByHash(String tokenHash);
+
   Optional<RefreshToken> findByHashForUpdate(String tokenHash);
 
   void markRotated(UUID tokenId, Instant usedAt, UUID replacementId);

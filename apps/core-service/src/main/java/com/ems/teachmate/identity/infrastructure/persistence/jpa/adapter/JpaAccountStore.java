@@ -33,6 +33,14 @@ class JpaAccountStore implements AccountStore {
   }
 
   @Override
+  public void lockForSessionRotation(UUID id) {
+    entityManager
+        .createNativeQuery("SELECT id FROM identity.accounts WHERE id = :id FOR SHARE")
+        .setParameter("id", id)
+        .getResultList();
+  }
+
+  @Override
   public Optional<Account> findByEmail(String email) {
     return repository.findByEmail(email).map(mapper::toDomain);
   }

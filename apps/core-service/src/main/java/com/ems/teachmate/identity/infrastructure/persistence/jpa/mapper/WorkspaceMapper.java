@@ -9,5 +9,6 @@ import org.mapstruct.ReportingPolicy;
 public interface WorkspaceMapper {
   WorkspaceProfile toDomain(WorkspaceEntity entity);
 
+  @org.mapstruct.Mapping(target = "status", ignore = true)
   WorkspaceEntity toEntity(WorkspaceProfile workspace);
 }
