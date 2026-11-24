@@ -49,6 +49,8 @@ const idempotencyExceptions = new Set([
   "POST /subscription/workspaces/{workspaceId}/subscriptions",
   // TM-108: expectedRevision is compare-and-set; repeated transitions return 409.
   "POST /subscription/subscriptions/{subscriptionId}/transitions",
+  // TM-107: expectedRevision is compare-and-set; repeated revisions return 409.
+  "POST /subscription/workspaces/{workspaceId}/active-students/{month}/revisions",
   // TM-108: invoice actions only accept PENDING; repeated payment/void returns 409.
   "POST /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/payment",
   "POST /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/void",

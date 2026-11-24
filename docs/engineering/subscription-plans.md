@@ -44,3 +44,21 @@ Lỗi feature có extension `feature`; lỗi quota có `quota`, `limit`, `used`.
 - `UNMEASURED`: chưa có số đo; `used` và `measuredAt` là null. ACTIVE_STUDENTS giữ trạng thái này và không enforcement cho đến TM-107/D23, kể cả khi gói đặt hạn mức 0.
 
 Index `(workspace_id, status, created_at)` đã tồn tại từ migration V202609250003, không cần thêm migration hoặc quyền mới cho TM-106. Backend không thay đổi frontend; giao diện có thể dùng trực tiếp `usageStatus` và hiển thị `detail` của lỗi.
+
+## Đếm học sinh hoạt động
+
+Chu kỳ tính theo tháng dương lịch tại Việt Nam (`Asia/Ho_Chi_Minh`), từ 00:00 ngày 1 đến ngay trước 00:00 ngày 1 tháng sau. Quy tắc áp dụng cho mỗi workspace có ghi danh, kể cả khi dùng gói mặc định.
+
+Một học sinh được tính một lần trong workspace nếu có ít nhất một lượt ghi danh hợp lệ chồng lấn chu kỳ. Ghi danh lại hoặc chuyển lớp trong cùng workspace vẫn chỉ tính một lần. Nếu học sinh đủ điều kiện ở hai workspace, mỗi workspace tính riêng.
+
+Lượt ghi danh kết thúc tại mốc sớm hơn giữa lúc rời lớp và lúc lớp được lưu trữ. Nếu có một mốc thì dùng mốc đó. Nếu chưa có mốc nào thì lượt ghi danh vẫn mở. Lượt đã kết thúc trước khi đủ 24 giờ được miễn ở mọi tháng. Lượt kéo dài đúng 24 giờ đủ điều kiện tính. Để chồng lấn chu kỳ, lượt ghi danh phải bắt đầu trước khi tháng kết thúc và còn mở hoặc kết thúc sau khi tháng bắt đầu.
+
+- Học sinh vào lớp ngày 15/11 và vẫn còn học được tính trong tháng 11.
+- Học sinh vào lúc 09:00 ngày 15/11 và rút lúc 08:59 ngày 16/11 được miễn. Nếu rút lúc 09:00 thì được tính trong tháng 11.
+- Học sinh ghi danh từ 28/11 trong lớp được lưu trữ lúc 00:00 ngày 1/12 được tính trong tháng 11. Lượt đó kết thúc ngay đầu tháng 12 nên không được tính trong tháng 12.
+
+Lúc 02:00 ngày 1 theo giờ Việt Nam, job chốt tháng trước cho các workspace có lượt ghi danh chồng lấn. Bản chốt đầu tiên có revision 1 và lưu phiên bản quy tắc (`RULE_VERSION = 1`). Job chạy lại không tạo bản chốt trùng.
+
+Tháng hiện tại hiển thị số tạm tính (`PROVISIONAL`). Tháng đã qua có bản chốt hiển thị revision mới nhất (`CLOSED`). Tháng đã qua chưa có bản chốt (`MISSING`) hiển thị số tính trực tiếp.
+
+Quản trị viên hệ thống có thể đối soát tháng đã qua để xem số đã chốt, số tính lại và học sinh thêm hoặc bớt. Khi xác nhận, quản trị viên nhập lý do từ 1 đến 500 ký tự và gửi revision đang xem, hoặc 0 nếu chưa có bản chốt. Hệ thống nối một revision mới và giữ nguyên lịch sử. Nếu tập học sinh và phiên bản quy tắc đều giữ nguyên, hệ thống từ chối tạo revision.
