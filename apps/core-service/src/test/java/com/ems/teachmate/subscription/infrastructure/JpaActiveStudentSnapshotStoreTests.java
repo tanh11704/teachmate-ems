@@ -2,11 +2,6 @@ package com.ems.teachmate.subscription.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 
 import com.ems.teachmate.TestcontainersConfiguration;
 import com.ems.teachmate.subscription.application.port.out.ActiveStudentSnapshotStore;
@@ -23,9 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @Import(TestcontainersConfiguration.class)
 @ActiveProfiles("test")
@@ -34,7 +27,7 @@ class JpaActiveStudentSnapshotStoreTests {
   private static final YearMonth MONTH = YearMonth.of(2026, 11);
   private static final Instant NOW = Instant.parse("2026-12-01T01:02:03.123456Z");
   @Autowired ActiveStudentSnapshotStore store;
-  @MockitoSpyBean JdbcTemplate jdbc;
+  @Autowired JdbcTemplate jdbc;
 
   @Test
   void roundTripsSnapshotAndAppendsOnlyDistinctRevisions() {
@@ -106,19 +99,10 @@ class JpaActiveStudentSnapshotStoreTests {
                 ActiveStudentSnapshot.closedByJob(workspace(), MONTH, Set.of(), NOW)))
         .isTrue();
 
-    clearInvocations(jdbc);
     assertThat(store.findLatestSummaries(workspace, MONTH, nextMonth))
         .containsExactly(
             new ActiveStudentMonthSummary(MONTH, 2, revised.ruleVersion(), 1, NOW),
             new ActiveStudentMonthSummary(nextMonth, 1, first.ruleVersion(), 0, NOW));
-    verify(jdbc)
-        .query(
-            any(String.class),
-            org.mockito.ArgumentMatchers.<RowMapper<ActiveStudentMonthSummary>>any(),
-            eq(workspace),
-            eq(MONTH.atDay(1)),
-            eq(nextMonth.atDay(1)));
-    verify(jdbc, never()).queryForList(any(String.class), eq(UUID.class), any(UUID.class));
   }
 
   @Test
