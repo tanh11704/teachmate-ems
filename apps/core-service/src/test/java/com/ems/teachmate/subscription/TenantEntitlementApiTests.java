@@ -224,12 +224,17 @@ class TenantEntitlementApiTests {
     try {
       store.assignDefault(SubscriberKind.PERSONAL, limited.id(), teacher.id(), Instant.now());
       String boundary = "tm106Boundary";
-      String upload =
-          "--"
-              + boundary
-              + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"test.docx\"\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document\r\n\r\nblocked-before-storage\r\n--"
-              + boundary
-              + "--\r\n";
+      // A valid DOCX, so the rejection proves the plan gate rather than file validation.
+      java.io.ByteArrayOutputStream upload = new java.io.ByteArrayOutputStream();
+      upload.write(
+          ("--"
+                  + boundary
+                  + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"test.docx\"\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document\r\n\r\n")
+              .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      upload.write(
+          com.ems.teachmate.questionbank.DocxQuestionExtractorTests.docx("Câu 1. Bị chặn"));
+      upload.write(
+          ("\r\n--" + boundary + "--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
       HttpResponse<String> response =
           client.send(
               HttpRequest.newBuilder(
@@ -238,7 +243,7 @@ class TenantEntitlementApiTests {
                   .header("X-Tenant-Id", teacher.workspace().toString())
                   .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                   .header("Idempotency-Key", UUID.randomUUID().toString())
-                  .POST(HttpRequest.BodyPublishers.ofString(upload))
+                  .POST(HttpRequest.BodyPublishers.ofByteArray(upload.toByteArray()))
                   .build(),
               HttpResponse.BodyHandlers.ofString());
       JsonNode problem = expect(response, 403);

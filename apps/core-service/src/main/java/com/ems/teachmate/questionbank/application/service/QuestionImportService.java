@@ -49,7 +49,6 @@ public class QuestionImportService implements QuestionImportUseCase {
   public QuestionImportView extract(
       TenantContext tenant, byte[] bytes, String name, String type, UUID key) {
     authorize(tenant);
-    planFeatures.requireIncluded(tenant.tenantId());
     if (bytes == null || bytes.length == 0 || bytes.length > 10 * 1024 * 1024)
       throw new QuestionImportException(
           "FILE_INVALID", "Tệp phải có nội dung và không vượt quá 10 MB.");
@@ -68,6 +67,9 @@ public class QuestionImportService implements QuestionImportUseCase {
       if (!old.get().sourceHash().equals(hash)) throw new QuestionImportConflictException();
       return view(old.get());
     }
+    // Gate only new imports: an idempotent replay of an accepted upload creates no new usage and
+    // must keep returning the stored import after a plan downgrade.
+    planFeatures.requireIncluded(tenant.tenantId());
     if (imports.activeCount(tenant.tenantId(), tenant.accountId()) >= 5)
       throw new QuestionImportException(
           "IMPORT_QUOTA_EXCEEDED", "Bạn đang có 5 tệp chờ xử lý. Vui lòng đợi trước khi tải thêm.");

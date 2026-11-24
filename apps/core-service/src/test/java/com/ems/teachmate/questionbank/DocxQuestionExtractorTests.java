@@ -25,7 +25,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
-class DocxQuestionExtractorTests {
+public class DocxQuestionExtractorTests {
   final DocxQuestionExtractor extractor = new DocxQuestionExtractor();
 
   @Test
@@ -351,7 +351,7 @@ class DocxQuestionExtractorTests {
     doc.createParagraph().createRun().setText(text);
   }
 
-  static byte[] docx(String text) throws IOException {
+  public static byte[] docx(String text) throws IOException {
     try (XWPFDocument doc = new XWPFDocument()) {
       for (String line : text.split("\n")) paragraph(doc, line);
       return bytes(doc);

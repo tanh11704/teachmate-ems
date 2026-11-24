@@ -24,7 +24,7 @@ Quyền dùng được phân giải theo workspace và phiên bản gói đã c�
 | Thao tác | Quyền dùng | Lỗi |
 | --- | --- | --- |
 | Tạo lớp, cả endpoint legacy; sao chép lớp | CLASSROOMS | 409 PLAN_QUOTA_REACHED |
-| Bắt đầu nhập câu hỏi Word | QUESTION_IMPORT | 403 PLAN_FEATURE_NOT_INCLUDED |
+| Bắt đầu nhập câu hỏi Word mới (replay cùng Idempotency-Key của upload đã nhận vẫn trả import cũ) | QUESTION_IMPORT | 403 PLAN_FEATURE_NOT_INCLUDED |
 | Lưu ma trận; sinh đề từ ma trận, kể cả replay | ASSESSMENT_BLUEPRINT | 403 PLAN_FEATURE_NOT_INCLUDED |
 | Chấp nhận lời mời thêm staff mới; đổi REVIEWER sang staff; kích hoạt lại staff | TEACHER_SEATS | 409 PLAN_QUOTA_REACHED |
 
