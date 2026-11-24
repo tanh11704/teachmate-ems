@@ -38,7 +38,7 @@ Repo dùng hai nhánh dài hạn. Mỗi nhánh chỉ cho phép một cách merge
 Cả hai nhánh đều bắt buộc qua ba CI check `Compose contracts`, `Frontend quality`, `Backend quality`. Rebase merge bị tắt cho cả repo.
 
 - **Release:** mở PR thẳng từ `develop` vào `main` và chọn _Create a merge commit_. Không tạo nhánh `release/*`, không cần đồng bộ `main` ngược về `develop` sau khi release. Không squash PR release: squash sẽ làm `main` và `develop` lệch lịch sử, và lần release sau sẽ bị conflict giả.
-- **Hotfix:** tạo `hotfix/TM-123-mo-ta` từ `main`, mở PR vào `main`. Sau khi merge, đưa thay đổi về `develop`: tạo nhánh mới từ `develop`, `git cherry-pick <sha hotfix>`, rồi mở PR vào `develop` và squash. Ở lần release tiếp theo, Git nhận ra hai thay đổi giống nhau nên thường merge không bị conflict.
+- **Hotfix:** tạo `hotfix/TM-123-mo-ta` từ `main`, mở PR vào `main`. Sau khi merge, đưa thay đổi về `develop`: tạo nhánh mới từ `develop`, chạy `git cherry-pick -m 1 <sha merge commit của PR hotfix trên main>`, rồi mở PR vào `develop` và squash. Ở lần release tiếp theo, Git nhận ra hai thay đổi giống nhau nên thường merge không bị conflict. PR hotfix vào `main` tạo ra merge commit, mà Git không cherry-pick được merge commit nếu thiếu `-m 1`. Tuỳ chọn này lấy parent thứ nhất (`main`) làm gốc, nên toàn bộ thay đổi của hotfix được gom vào một commit.
 - Nhánh feature được phép rebase rồi `git push --force-with-lease` để cập nhật theo `develop`. Không force push lên `develop` hay `main`.
 
 > **Reset develop ngày 2026-11-24.** Sau release #82, `develop` đã được đặt lại bằng `main` (`a3ef014`). SHA cũ của `develop` là `ee4a9c9`. Nếu nhánh local của bạn tạo trước thời điểm này, cập nhật như sau:
