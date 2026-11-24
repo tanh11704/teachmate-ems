@@ -2,6 +2,7 @@ package com.ems.teachmate.subscription.presentation.exception;
 
 import com.ems.teachmate.observability.CorrelationIdFilter;
 import com.ems.teachmate.subscription.application.exception.InvalidPlanChangeQueryException;
+import com.ems.teachmate.subscription.domain.exception.ActiveStudentSnapshotConflictException;
 import com.ems.teachmate.subscription.domain.exception.InvalidEffectiveDateException;
 import com.ems.teachmate.subscription.domain.exception.InvalidPlanCodeException;
 import com.ems.teachmate.subscription.domain.exception.InvalidPlanTermsException;
@@ -19,6 +20,7 @@ import com.ems.teachmate.subscription.domain.exception.SubscriptionNotFoundExcep
 import com.ems.teachmate.subscription.domain.exception.SubscriptionRevisionConflictException;
 import com.ems.teachmate.subscription.domain.exception.SubscriptionTransitionException;
 import com.ems.teachmate.subscription.domain.model.QuotaCode;
+import com.ems.teachmate.subscription.presentation.controller.ActiveStudentMeterAdminController;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.List;
@@ -29,6 +31,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -52,6 +55,7 @@ public class SubscriptionExceptionHandler {
     SubscriptionAlreadyOpenException.class,
     SubscriptionTransitionException.class,
     SubscriptionRevisionConflictException.class,
+    ActiveStudentSnapshotConflictException.class,
     InvoiceTransitionException.class,
     InvalidSubscriptionDataException.class
   })
@@ -67,6 +71,8 @@ public class SubscriptionExceptionHandler {
               new Error(409, "SUBSCRIPTION_TRANSITION_INVALID", null);
           case SubscriptionRevisionConflictException ignored ->
               new Error(409, "SUBSCRIPTION_REVISION_CONFLICT", null);
+          case ActiveStudentSnapshotConflictException ignored ->
+              new Error(409, "ACTIVE_STUDENT_SNAPSHOT_CONFLICT", null);
           case InvoiceTransitionException ignored ->
               new Error(409, "INVOICE_TRANSITION_INVALID", null);
           case InvalidSubscriptionDataException data ->
@@ -138,8 +144,19 @@ public class SubscriptionExceptionHandler {
   @ExceptionHandler(MethodArgumentTypeMismatchException.class)
   ResponseEntity<ProblemDetail> parameter(
       MethodArgumentTypeMismatchException exception, HttpServletRequest request) {
+    if (exception.getParameter().getContainingClass() == ActiveStudentMeterAdminController.class) {
+      return result(
+          400, "INVALID_REQUEST", "Tham số không đúng định dạng.", exception.getName(), request);
+    }
     return result(
         422, "VALIDATION_ERROR", "Giá trị tham số không hợp lệ.", exception.getName(), request);
+  }
+
+  @ExceptionHandler(MissingServletRequestParameterException.class)
+  ResponseEntity<ProblemDetail> missingParameter(
+      MissingServletRequestParameterException exception, HttpServletRequest request) {
+    return result(
+        400, "INVALID_REQUEST", "Thiếu tham số bắt buộc.", exception.getParameterName(), request);
   }
 
   private ResponseEntity<ProblemDetail> problem(
