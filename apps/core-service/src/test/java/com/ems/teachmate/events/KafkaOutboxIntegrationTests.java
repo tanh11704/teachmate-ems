@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
 import com.ems.teachmate.events.application.port.out.DomainEventPublisher;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +25,7 @@ import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
@@ -60,31 +62,35 @@ class KafkaOutboxIntegrationTests {
 
   @Autowired ObjectMapper json;
 
+  @Autowired TransactionTemplate transactions;
+
   @Test
   void publishesCommittedOutboxEventToKafkaWithTenantPartitionKey() throws Exception {
     UUID tenantId = UUID.randomUUID();
     UUID aggregateId = UUID.randomUUID();
     UUID eventId = UUID.randomUUID();
     Instant now = Instant.now();
-    events.publish(
-        new DomainEventEnvelope(
-            eventId,
-            "classroom.created",
-            1,
-            tenantId,
-            aggregateId,
-            now,
-            now,
-            UUID.randomUUID().toString(),
-            null,
-            "core-service",
-            Map.of(
-                "classroomId",
-                aggregateId.toString(),
-                "createdBy",
-                UUID.randomUUID().toString(),
-                "name",
-                "Kafka test")));
+    transactions.executeWithoutResult(
+        status ->
+            events.publish(
+                new DomainEventEnvelope(
+                    eventId,
+                    "classroom.created",
+                    1,
+                    tenantId,
+                    aggregateId,
+                    now,
+                    now,
+                    UUID.randomUUID().toString(),
+                    null,
+                    "core-service",
+                    Map.of(
+                        "classroomId",
+                        aggregateId.toString(),
+                        "createdBy",
+                        UUID.randomUUID().toString(),
+                        "name",
+                        "Kafka test"))));
 
     Map<String, Object> properties =
         KafkaTestUtils.consumerProps(KAFKA.getBootstrapServers(), "outbox-test", true);
@@ -98,6 +104,10 @@ class KafkaOutboxIntegrationTests {
           KafkaTestUtils.getSingleRecord(consumer, TOPIC, Duration.ofSeconds(20));
       JsonNode envelope = json.readTree(record.value());
       assertThat(record.key()).isEqualTo(tenantId.toString());
+      assertThat(
+              new String(
+                  record.headers().lastHeader("correlationId").value(), StandardCharsets.UTF_8))
+          .isEqualTo(json.readTree(record.value()).path("correlationId").asString());
       assertThat(envelope.path("eventId").asString()).isEqualTo(eventId.toString());
       assertThat(envelope.path("tenantId").asString()).isEqualTo(tenantId.toString());
     }
@@ -129,8 +139,8 @@ class KafkaOutboxIntegrationTests {
         """
         INSERT INTO platform.domain_event_outbox (
           event_id, topic, partition_key, event_type, tenant_id, aggregate_id, payload,
-          status, attempts, next_attempt_at, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', 10, ?, ?)
+          status, attempts, next_attempt_at, created_at, last_error
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'FAILED', 10, ?, ?, 'Event rejected')
         """,
         eventId,
         TOPIC,
@@ -152,6 +162,12 @@ class KafkaOutboxIntegrationTests {
       consumer.subscribe(List.of(DEAD_LETTER_TOPIC));
       ConsumerRecord<String, String> record =
           KafkaTestUtils.getSingleRecord(consumer, DEAD_LETTER_TOPIC, Duration.ofSeconds(20));
+      assertThat(
+              new String(record.headers().lastHeader("dltReason").value(), StandardCharsets.UTF_8))
+          .isEqualTo("Event rejected");
+      assertThat(
+              new String(record.headers().lastHeader("attempts").value(), StandardCharsets.UTF_8))
+          .isEqualTo("10");
       assertThat(record.key()).isEqualTo(tenantId.toString());
       assertThat(json.readTree(record.value()).path("eventId").asString())
           .isEqualTo(eventId.toString());

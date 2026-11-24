@@ -6,6 +6,10 @@ export function curriculumChangeText(change: CurriculumChange): string {
   const name = `“${change.nameAfter ?? change.nameBefore ?? label}”`;
   const before = `“${change.nameBefore ?? change.nameAfter ?? label}”`;
   switch (change.action) {
+    case "PREREQUISITE_ADDED":
+      return `Thêm “${change.relatedName ?? "kiến thức"}” làm kiến thức cần học trước`;
+    case "PREREQUISITE_REMOVED":
+      return `Bỏ “${change.relatedName ?? "kiến thức"}” khỏi kiến thức cần học trước`;
     case "CREATED":
       return `Thêm ${label} ${name}${change.parentNameAfter ? ` vào “${change.parentNameAfter}”` : ""}`;
     case "RENAMED":

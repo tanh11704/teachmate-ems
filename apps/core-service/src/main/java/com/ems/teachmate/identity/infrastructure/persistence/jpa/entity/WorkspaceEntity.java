@@ -1,5 +1,6 @@
 package com.ems.teachmate.identity.infrastructure.persistence.jpa.entity;
 
+import com.ems.teachmate.identity.domain.model.WorkspaceStatus;
 import com.ems.teachmate.identity.domain.model.WorkspaceType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,6 +20,10 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class WorkspaceEntity {
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  WorkspaceStatus status = WorkspaceStatus.ACTIVE;
+
   @Id UUID id;
 
   @Column(nullable = false, length = 160)

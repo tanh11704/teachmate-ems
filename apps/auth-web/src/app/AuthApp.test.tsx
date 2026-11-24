@@ -7,6 +7,13 @@ import { AuthApp } from "./AuthApp";
 it("replaces the registration heading and intent picker with the mailbox state", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async (url: string) =>
       String(url).endsWith("/auth/refresh")
@@ -56,7 +63,7 @@ it("replaces the registration heading and intent picker with the mailbox state",
         .find((button) => button.textContent === "Quay lại đăng nhập")!
         .click();
     });
-    expect(container.querySelector("h2")?.textContent).toBe("Đăng nhập ExamTwin");
+    expect(container.querySelector("h2")?.textContent).toBe("Đăng nhập TeachMate");
     expect(window.location.pathname).toBe("/login");
   } finally {
     await act(async () => root.unmount());

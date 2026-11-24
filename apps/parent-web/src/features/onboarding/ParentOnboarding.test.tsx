@@ -21,7 +21,7 @@ it("guides parent linking with the real guardian invitation entry point", async 
     expect(container.querySelector("h1")?.textContent).toBe("Liên kết tài khoản của con");
     expect(container.textContent).toContain("Chưa có học sinh nào được liên kết");
     expect(container.querySelectorAll("ol li")).toHaveLength(2);
-    expect(container.querySelector("ol")?.textContent).toContain("ExamTwin Student");
+    expect(container.querySelector("ol")?.textContent).toContain("TeachMate Student");
     const action = container.querySelector("a");
     expect(action?.getAttribute("href")).toBe("/guardian-links/accept");
     expect(action?.textContent).toContain("Liên kết con");

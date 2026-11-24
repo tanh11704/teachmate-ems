@@ -3,7 +3,7 @@ package com.ems.teachmate.assessment.presentation.exception;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import java.util.Map;
 
-final class AssessmentPolicyMessages {
+public final class AssessmentPolicyMessages {
   private static final Map<String, String> INVALID_FIELDS =
       Map.ofEntries(
           Map.entry("type", "Vui lòng chọn loại đề."),
@@ -44,6 +44,19 @@ final class AssessmentPolicyMessages {
 
   static String of(AssessmentPolicyException exception) {
     return switch (exception.error()) {
+      case ASSESSMENT_NOT_PUBLISHABLE -> "Đề chưa đủ điều kiện phát hành.";
+      case ASSESSMENT_PUBLICATION_CONFLICT ->
+          "Mã phát hành đã được dùng với dữ liệu khác. Vui lòng tải lại.";
+      case ASSESSMENT_FEEDBACK_FROZEN ->
+          "Đề đã có bài làm; không được công bố phản hồi sớm hơn hoặc chi tiết hơn.";
+      case INVALID_ASSESSMENT_BLUEPRINT ->
+          "Ma trận đề không hợp lệ (tối đa 50 ô, tổng tối đa 200 câu, điểm từ 0,01 đến 100).";
+      case ASSESSMENT_BLUEPRINT_DUPLICATE_CELL -> "Khái niệm và mức độ này đã có trong ma trận.";
+      case ASSESSMENT_BLUEPRINT_CONCEPT_INVALID ->
+          "Không tìm thấy khái niệm hoặc bạn không có quyền dùng khái niệm này.";
+      case ASSESSMENT_BLUEPRINT_VERSION_CONFLICT ->
+          "Ma trận đề đã thay đổi. Vui lòng tải lại trước khi sinh đề.";
+      case BLUEPRINT_GENERATION_CONFLICT -> "Mã lượt sinh đề đã được dùng với dữ liệu khác.";
       case INVALID_ASSESSMENT_ITEMS ->
           "Danh sách câu hỏi không hợp lệ (tối đa 200 câu, điểm từ 0,01 đến 100).";
       case ASSESSMENT_ITEM_DUPLICATE -> "Câu hỏi đã có trong đề.";
@@ -69,6 +82,26 @@ final class AssessmentPolicyMessages {
       case ATTEMPT_DEADLINE_PASSED -> "Đã hết thời gian làm bài.";
       case RECONNECT_EXPIRED -> "Đã hết thời gian kết nối lại.";
       case FEEDBACK_NOT_AVAILABLE -> "Chưa được phép xem đáp án hoặc phản hồi.";
+    };
+  }
+
+  public static String blocker(
+      com.ems.teachmate.assessment.domain.model.PublicationBlocker.Code code) {
+    return switch (code) {
+      case ASSESSMENT_HAS_NO_ITEMS -> "Đề chưa có câu hỏi.";
+      case ITEM_NOT_FOUND -> "Không tìm thấy câu hỏi hoặc bạn không có quyền dùng câu này.";
+      case ITEM_NOT_READY -> "Câu hỏi chưa ở trạng thái Sẵn sàng hoặc thiếu đáp án hợp lệ.";
+      case ITEM_LICENSE_REQUIRED -> "Câu hỏi cần license còn hiệu lực.";
+      case ITEM_VERSION_OUTDATED ->
+          "Câu hỏi đã có phiên bản mới; hãy cập nhật trong danh sách câu.";
+      case WINDOW_ALREADY_CLOSED -> "Khung giờ làm bài đã đóng; hãy sửa lịch trước khi phát hành.";
+      case MOCK_FULL_FEEDBACK_BEFORE_CLOSE ->
+          "Thi thử không được công bố lời giải đầy đủ trước khi đóng đề.";
+      case FEEDBACK_FROZEN ->
+          "Đề đã có bài làm; không được công bố phản hồi sớm hơn hoặc chi tiết hơn.";
+      case BLUEPRINT_GENERATION_INCOMPLETE -> "Lượt sinh đề gần nhất chưa đủ câu.";
+      case BLUEPRINT_OUTDATED -> "Ma trận đã thay đổi sau lượt sinh đề.";
+      case ITEMS_CHANGED_AFTER_GENERATION -> "Danh sách câu đã chỉnh sau lượt sinh đề.";
     };
   }
 }

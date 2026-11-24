@@ -96,7 +96,7 @@ cd teachmate-ems
 make dev
 ```
 
-Lệnh này tạo `.env` với mật khẩu PostgreSQL và Redis ngẫu nhiên (chỉ khi chưa có), tạo cấu hình backend local không được Git theo dõi, cài dependency đúng phiên bản lockfile, đợi PostgreSQL và Redis sẵn sàng rồi chạy backend cùng các web. Truy cập backend tại `http://localhost:8080`, auth web tại `http://localhost:5176`, teacher web tại `http://localhost:5173`, student web tại `http://localhost:5174`, parent web tại `http://localhost:5175` và admin web tại `http://localhost:5177`. Nhấn `Ctrl+C` để dừng các ứng dụng; `make down` dừng hạ tầng local nhưng giữ dữ liệu.
+Lệnh này tạo `.env` với mật khẩu PostgreSQL, Redis và MinIO ngẫu nhiên (chỉ khi chưa có), tạo cấu hình backend local không được Git theo dõi, cài dependency đúng phiên bản lockfile, đợi PostgreSQL, Redis và MinIO sẵn sàng rồi chạy backend cùng các web. Truy cập backend tại `http://localhost:8080`, auth web tại `http://localhost:5176`, teacher web tại `http://localhost:5173`, student web tại `http://localhost:5174`, parent web tại `http://localhost:5175` và admin web tại `http://localhost:5177`. Nhấn `Ctrl+C` để dừng các ứng dụng; `make down` dừng hạ tầng local nhưng giữ dữ liệu.
 
 Yêu cầu: JDK 21, Node.js 22+, pnpm 10.17.1, Docker Compose và Docker engine đang chạy. Nếu máy chưa có pnpm, chạy `corepack enable` hoặc cài phiên bản được khai báo trong `package.json`. Các hướng dẫn kỹ thuật được tập trung tại [mục lục tài liệu](docs/README.md).
 
@@ -104,10 +104,42 @@ Yêu cầu: JDK 21, Node.js 22+, pnpm 10.17.1, Docker Compose và Docker engine 
 
 Backend có health, metrics và trace/correlation ID; cấu hình vận hành được nhóm trong [tài liệu operations](docs/operations/devops-mlops.md).
 
-`make dev` khởi động PostgreSQL và Redis; Redis lưu rate-limit counter dùng chung. Dùng `make stack`
-khi cần chạy thêm Kafka cho transactional outbox; dùng `make stack-observability` khi cần cả Kafka,
-Prometheus, Grafana và Jaeger. ClickHouse, MinIO và OpenSearch hiện bị tắt vì chưa có feature runtime
-sử dụng chúng.
+### Hạ tầng local
+
+`make dev` và `make dev-infra` khởi động PostgreSQL, Redis và MinIO. MinIO lưu ảnh câu hỏi và ảnh hồ sơ; thiếu MinIO thì upload ảnh lỗi.
+
+| Service                     | Profile         | Target bật                                                             | Dùng để làm gì                                                                           |
+| --------------------------- | --------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| PostgreSQL                  | Luôn bật        | `make dev`, `make dev-infra`, `make stack`, `make stack-observability` | Lưu dữ liệu nghiệp vụ                                                                    |
+| Redis                       | `cache`         | `make dev`, `make dev-infra`, `make stack`, `make stack-observability` | Lưu rate-limit counter dùng chung                                                        |
+| MinIO                       | `objects`       | `make dev`, `make dev-infra`, `make stack`, `make stack-observability` | Lưu ảnh câu hỏi và ảnh hồ sơ; bucket `teachmate-profile-media` tự tạo khi upload lần đầu |
+| Kafka                       | `events`        | `make stack`, `make stack-observability`                               | Transactional outbox                                                                     |
+| Prometheus, Grafana, Jaeger | `observability` | `make stack-observability`                                             | Metrics, dashboard và tracing                                                            |
+| ClickHouse                  | `analytics`     | Chưa có target bật                                                     | Chưa dùng ở runtime                                                                      |
+| OpenSearch                  | `search`        | Chưa có target bật                                                     | Chưa dùng ở runtime                                                                      |
+
+| Lệnh                               | Tác dụng                                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------- |
+| `make dev-infra`                   | Khởi động PostgreSQL, Redis và MinIO                                                         |
+| `make stack`                       | Khởi động PostgreSQL, Redis, MinIO và Kafka                                                  |
+| `make stack-observability`         | Khởi động stack có Kafka, MinIO và bộ observability                                          |
+| `make down` hoặc `make stack-down` | Dừng mọi container của project, giữ các volume dữ liệu                                       |
+| `make reset`                       | **Xóa toàn bộ volume dữ liệu local**: PostgreSQL, Redis, MinIO, Kafka, Prometheus và Grafana |
+
+**Cảnh báo:** `make reset` làm mất dữ liệu database và ảnh đã upload trong `teachmate_teachmate-minio-data`. Các volume khác bị xóa là `teachmate_teachmate-postgres-data`, `teachmate_teachmate-redis-data`, `teachmate_teachmate-kafka-data`, `teachmate_teachmate-prometheus-data` và `teachmate_teachmate-grafana-data`. Chỉ chạy khi không có dữ liệu cần giữ.
+
+Để chỉ xóa ảnh trong MinIO, xóa container MinIO rồi xóa riêng volume của nó (mọi ảnh đã upload sẽ mất):
+
+```bash
+docker compose --env-file .env -f infrastructure/compose.yaml --profile objects rm -sf minio
+docker volume rm teachmate_teachmate-minio-data
+```
+
+Chạy lại `make dev-infra` để tạo lại MinIO. Metadata ảnh trong PostgreSQL vẫn còn nếu chỉ xóa volume MinIO.
+
+MinIO console mặc định tại <http://localhost:9002>, user `teachmate-local`; lấy mật khẩu từ `MINIO_ROOT_PASSWORD` trong `.env`. Có thể dùng console để xem ảnh đã upload. Backend dùng MinIO API tại <http://localhost:9001>.
+
+Volume giữ mật khẩu cũ. Xóa `.env` nhưng giữ volume có thể khiến PostgreSQL/MinIO không đăng nhập được sau khi bootstrap sinh mật khẩu mới. Nếu muốn làm lại từ đầu và không cần giữ dữ liệu, dùng `make reset` rồi `make dev-infra`.
 
 ## Cài dependency cho từng web
 
@@ -342,9 +374,13 @@ make build-web
 make test-backend
 make format
 make check
+make dev-infra
+make stack
+make down
+make reset
 ```
 
-`make backend` chạy với profile `local` và kết nối PostgreSQL trên `localhost:5432`; `make down` dừng Compose nhưng giữ volume dữ liệu.
+`make backend` chạy với profile `local` và kết nối PostgreSQL trên `localhost:5432`; `make down` dừng Compose nhưng giữ volume dữ liệu; `make reset` xóa toàn bộ volume dữ liệu local, gồm ảnh MinIO.
 
 ## CI/CD
 

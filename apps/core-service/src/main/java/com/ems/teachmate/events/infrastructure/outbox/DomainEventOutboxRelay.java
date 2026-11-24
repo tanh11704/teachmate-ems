@@ -1,7 +1,6 @@
 package com.ems.teachmate.events.infrastructure.outbox;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,31 +14,63 @@ public class DomainEventOutboxRelay {
   private final JpaDomainEventOutboxRepository repository;
 
   @Transactional
-  public void publishBatch(int batchSize, int maxAttempts, EventSender sender, Instant now) {
+  public BatchOutcome publishBatch(
+      int batchSize, int maxAttempts, EventSender sender, Instant now) {
+    int published = 0;
+    int deadLettered = 0;
+    int failed = 0;
+    boolean brokerUnavailable = false;
     for (DomainEventOutboxEntity entity : repository.lockPendingBatch(now, batchSize)) {
-      boolean deadLetter = entity.getAttempts() >= maxAttempts;
+      boolean deadLetter = entity.getStatus() == OutboxStatus.FAILED;
       try {
         sender.send(PendingEvent.from(entity), deadLetter);
-        if (deadLetter) entity.deadLettered(now);
-        else entity.published(now);
-      } catch (InterruptedException exception) {
-        Thread.currentThread().interrupt();
-        entity.retry(nextAttempt(now, entity.getAttempts()), exception.getClass().getSimpleName());
-        return;
+        if (deadLetter) {
+          entity.deadLettered(now);
+          deadLettered++;
+        } else {
+          entity.published(now);
+          published++;
+        }
       } catch (Exception exception) {
-        entity.retry(nextAttempt(now, entity.getAttempts()), exception.getClass().getSimpleName());
+        failed++;
+        boolean unavailable =
+            exception instanceof EventDeliveryException delivery && delivery.brokerUnavailable();
+        if (exception instanceof InterruptedException) {
+          Thread.currentThread().interrupt();
+          unavailable = true;
+        }
+        String error = exception.getClass().getSimpleName() + ": " + exception.getMessage();
+        if (deadLetter) entity.deadLetterFailed(now, error);
+        else if (unavailable) entity.brokerUnavailable(error);
+        else entity.rejected(now, error, maxAttempts);
         log.warn(
             "Domain event publish failed eventId={} eventType={} attempts={}",
             entity.getEventId(),
             entity.getEventType(),
             entity.getAttempts());
+        if (unavailable) {
+          brokerUnavailable = true;
+          break;
+        }
       }
     }
+    return new BatchOutcome(published, deadLettered, failed, brokerUnavailable);
   }
 
-  private static Instant nextAttempt(Instant now, int attempts) {
-    long delaySeconds = Math.min(300, 1L << Math.min(attempts, 8));
-    return now.plus(delaySeconds, ChronoUnit.SECONDS);
+  public record BatchOutcome(
+      int published, int deadLettered, int failed, boolean brokerUnavailable) {}
+
+  public static final class EventDeliveryException extends Exception {
+    private final boolean brokerUnavailable;
+
+    public EventDeliveryException(Throwable cause, boolean brokerUnavailable) {
+      super(cause);
+      this.brokerUnavailable = brokerUnavailable;
+    }
+
+    public boolean brokerUnavailable() {
+      return brokerUnavailable;
+    }
   }
 
   @FunctionalInterface
@@ -54,7 +85,10 @@ public class DomainEventOutboxRelay {
       String eventType,
       UUID tenantId,
       UUID aggregateId,
-      String payload) {
+      String payload,
+      String correlationId,
+      int attempts,
+      String lastError) {
     static PendingEvent from(DomainEventOutboxEntity entity) {
       return new PendingEvent(
           entity.getEventId(),
@@ -63,7 +97,10 @@ public class DomainEventOutboxRelay {
           entity.getEventType(),
           entity.getTenantId(),
           entity.getAggregateId(),
-          entity.getPayload());
+          entity.getPayload(),
+          entity.getCorrelationId(),
+          entity.getAttempts(),
+          entity.getLastError());
     }
   }
 }

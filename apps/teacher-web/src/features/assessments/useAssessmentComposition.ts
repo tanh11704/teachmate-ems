@@ -7,7 +7,11 @@ import { assessmentAccess } from "./access";
 import { compositionTotals } from "./composition";
 import { searchQuestions, type QuestionFilters, type QuestionPage } from "../questions/api";
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
-export function useAssessmentComposition(assessmentId: string, editable = true) {
+export function useAssessmentComposition(
+  assessmentId: string,
+  editable = true,
+  onSaved?: () => void,
+) {
   const session = useAuthSession()?.session;
   const workspaceId = useActiveWorkspace()?.activeWorkspace?.workspaceId;
   const api = useMemo(
@@ -117,6 +121,7 @@ export function useAssessmentComposition(assessmentId: string, editable = true) 
       setServer(value);
       setItems(value.items);
       setConflict(false);
+      onSaved?.();
       setNotice(
         `Đã lưu ${new Intl.NumberFormat("vi-VN").format(value.itemCount)} câu, tổng ${new Intl.NumberFormat("vi-VN").format(value.totalPoints)} điểm.`,
       );

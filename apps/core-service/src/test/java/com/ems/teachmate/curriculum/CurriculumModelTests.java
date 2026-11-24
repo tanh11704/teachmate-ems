@@ -7,6 +7,7 @@ import com.ems.teachmate.curriculum.domain.exception.CurriculumConflictException
 import com.ems.teachmate.curriculum.domain.exception.CurriculumErrorCode;
 import com.ems.teachmate.curriculum.domain.exception.InvalidCurriculumDataException;
 import com.ems.teachmate.curriculum.domain.model.Concept;
+import com.ems.teachmate.curriculum.domain.model.ConceptPrerequisite;
 import com.ems.teachmate.curriculum.domain.model.ConceptStatus;
 import com.ems.teachmate.curriculum.domain.model.Subject;
 import com.ems.teachmate.curriculum.domain.model.SubjectStatus;
@@ -26,6 +27,15 @@ class CurriculumModelTests {
       Subject.create(WORKSPACE, "  Toán  ", " Lớp 10 ", "  ", TEACHER, NOW);
   private final Topic chapter = Topic.createChapter(subject, "Chương 1. Mệnh đề", 0, TEACHER, NOW);
   private final Topic lesson = Topic.createLesson(chapter, "Bài 1. Mệnh đề", 0, TEACHER, NOW);
+
+  @Test
+  void prerequisiteCannotReferToItself() {
+    UUID conceptId = UUID.randomUUID();
+    assertInvalid(
+        () -> new ConceptPrerequisite(WORKSPACE, subject.id(), conceptId, conceptId, TEACHER, NOW),
+        CurriculumErrorCode.PREREQUISITE_SELF,
+        "/prerequisiteId");
+  }
 
   @Test
   void createsActiveSubjectWithNormalizedText() {

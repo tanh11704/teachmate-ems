@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
   items: vi.fn(),
   saveItems: vi.fn(),
   search: vi.fn(),
+  options: vi.fn(),
 }));
+vi.mock("../questions/useConceptOptions", () => ({ useConceptOptions: mocks.options }));
 vi.mock("@teachmate/auth/react", () => ({
   useAuthSession: () => ({ session: mocks.session }),
   useActiveWorkspace: () => ({ activeWorkspace: { workspaceId: mocks.workspaceId } }),
@@ -82,7 +84,7 @@ function permissions(values: string[]) {
       avatarUrl: "",
       memberships: [
         {
-          workspaceId: "workspace-a",
+          workspaceId: mocks.workspaceId,
           workspaceName: "Test",
           workspaceType: "ORGANIZATION",
           roles: ["TEACHER"],
@@ -118,6 +120,23 @@ async function labelled(label: string) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.workspaceId = "workspace-a";
+  mocks.options.mockReturnValue({
+    subjects: [{ id: "math", name: "Toán" }],
+    selectedSubjectId: "math",
+    loading: false,
+    error: null,
+    options: [
+      {
+        conceptId: "11111111-1111-4111-8111-111111111111",
+        name: "Đạo hàm",
+        chapterName: "Giải tích",
+        lessonName: "Cực trị",
+        subjectName: "Toán",
+        source: "WORKSPACE",
+      },
+    ],
+  });
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   permissions(["ASSESSMENT_MANAGE", "CONTENT_READ"]);
@@ -154,6 +173,45 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe("assessment composer", () => {
+  it("filters by concept, clears it, and drops it when switching workspace", async () => {
+    const conceptId = "11111111-1111-4111-8111-111111111111";
+    await render();
+    await searchReady();
+    async function selectConcept() {
+      await act(async () => {
+        const select = Array.from(container.querySelectorAll("select")).find((element) =>
+          element.parentElement?.textContent?.includes("Khái niệm lọc"),
+        );
+        if (!select) throw new Error("Thiếu ô lọc khái niệm.");
+        select.value = conceptId;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await searchReady();
+    }
+    await selectConcept();
+    expect(mocks.search).toHaveBeenLastCalledWith(
+      expect.any(String),
+      mocks.session,
+      "workspace-a",
+      expect.objectContaining({ conceptId, lifecycle: "READY" }),
+    );
+    await click("Bỏ lọc khái niệm");
+    await searchReady();
+    expect(mocks.search.mock.calls.at(-1)?.[3]?.conceptId).toBeUndefined();
+    await selectConcept();
+    mocks.workspaceId = "workspace-b";
+    permissions(["ASSESSMENT_MANAGE", "CONTENT_READ"]);
+    await render();
+    await searchReady();
+    expect(mocks.search).toHaveBeenLastCalledWith(
+      expect.any(String),
+      mocks.session,
+      "workspace-b",
+      expect.objectContaining({ lifecycle: "READY" }),
+    );
+    expect(mocks.search.mock.calls.at(-1)?.[3]?.conceptId).toBeUndefined();
+    expect(container.textContent).not.toContain("Đang lọc:");
+  });
   it("adds, reorders, previews, removes and saves the ordered versioned payload", async () => {
     await render();
     expect(container.textContent).toContain("Chưa có câu hỏi trong đề");
@@ -275,7 +333,7 @@ describe("assessment composer", () => {
       expect.objectContaining({ lifecycle: "APPROVED" }),
     );
   });
-  it("keeps published assessments read-only even for managers", async () => {
+  it("allows managers to edit published working copies", async () => {
     await act(async () =>
       root.render(
         <AssessmentComposer
@@ -284,8 +342,8 @@ describe("assessment composer", () => {
       ),
     );
     await searchReady();
-    expect(mocks.search).not.toHaveBeenCalled();
-    expect(container.textContent).not.toContain("Lưu danh sách câu");
+    expect(mocks.search).toHaveBeenCalled();
+    expect(container.textContent).toContain("Lưu danh sách câu");
     expect(container.textContent).toContain("Xem trước đề");
   });
 });

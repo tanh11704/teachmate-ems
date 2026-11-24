@@ -18,6 +18,9 @@ import com.ems.teachmate.organization.domain.exception.*;
 import com.ems.teachmate.organization.domain.model.MembershipChange;
 import com.ems.teachmate.organization.domain.model.MembershipChangeType;
 import com.ems.teachmate.organization.domain.model.Organization;
+import com.ems.teachmate.subscription.application.port.in.TenantEntitlementUseCase;
+import com.ems.teachmate.subscription.domain.exception.PlanQuotaReachedException;
+import com.ems.teachmate.subscription.domain.model.QuotaCode;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Instant;
 import java.util.List;
@@ -35,8 +38,10 @@ class MemberManagementServiceTests {
   private final AccountStore accounts = mock(AccountStore.class);
   private final RbacStore rbac = mock(RbacStore.class);
   private final OrganizationStore organizations = mock(OrganizationStore.class);
+  private final TenantEntitlementUseCase entitlements = mock(TenantEntitlementUseCase.class);
   private final MemberManagementService service =
-      new MemberManagementService(memberships, changes, accounts, rbac, organizations);
+      new MemberManagementService(
+          memberships, changes, accounts, rbac, organizations, entitlements);
   private final TenantContext tenant =
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "member-test");
   private final Instant now = Instant.now();
@@ -98,6 +103,43 @@ class MemberManagementServiceTests {
   private void status(MembershipStatus status) {
     service.changeStatus(
         new ChangeMemberStatusCommand(tenant, target.id(), status, "  Tạm nghỉ  "));
+  }
+
+  @Test
+  void promotionCannotExceedStaffSeats() {
+    target("REVIEWER", MembershipStatus.ACTIVE);
+    rejectNewSeat();
+    assertThatThrownBy(() -> role("TEACHER")).isInstanceOf(PlanQuotaReachedException.class);
+    verify(memberships, never()).save(any());
+    verifyNoInteractions(changes);
+  }
+
+  @Test
+  void reactivationCannotExceedStaffSeats() {
+    target("TEACHER", MembershipStatus.SUSPENDED);
+    rejectNewSeat();
+    assertThatThrownBy(() -> status(MembershipStatus.ACTIVE))
+        .isInstanceOf(PlanQuotaReachedException.class);
+    verify(memberships, never()).save(any());
+    verifyNoInteractions(changes);
+  }
+
+  @Test
+  void existingStaffAccountDoesNotConsumeAnotherSeatOnPromotionOrReactivation() {
+    when(memberships.hasActiveStaff(targetAccount, tenant.tenantId())).thenReturn(true);
+    target("REVIEWER", MembershipStatus.ACTIVE);
+    role("TEACHER");
+    target("TEACHER", MembershipStatus.SUSPENDED);
+    status(MembershipStatus.ACTIVE);
+    verifyNoInteractions(entitlements);
+    verify(changes, times(2)).append(any());
+  }
+
+  private void rejectNewSeat() {
+    when(memberships.countActiveStaff(tenant.tenantId())).thenReturn(1L);
+    doThrow(new PlanQuotaReachedException("Test", QuotaCode.TEACHER_SEATS, 1, 1))
+        .when(entitlements)
+        .requireCapacity(tenant.tenantId(), QuotaCode.TEACHER_SEATS, 1L);
   }
 
   @Test

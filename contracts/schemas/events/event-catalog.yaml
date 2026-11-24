@@ -1,4 +1,4 @@
-version: 5
+version: 7
 events:
   - name: classroom.created
     domain: Classroom
@@ -153,3 +153,8 @@ events:
     domain: Classroom
     payload: "enrollmentId,classroomId,studentId,previousStatus,status,changedBy,changedAt"
     consumers: "Analytics (TM-79), Audit"
+
+  - name: question-import.requested
+    domain: Question Bank
+    payload: "importId,workspaceId,attempt"
+    consumers: "Question import worker (question-import-v1)"

@@ -232,7 +232,7 @@ function ensurePortalAccess(session: LoginSession, requested: Workspace) {
   if (hasPortalAccess(session, requested)) return;
   const available = availablePortals(session)[0];
   if (!available)
-    throw new Error("Tài khoản chưa được cấp quyền truy cập không gian ExamTwin nào.");
+    throw new Error("Tài khoản chưa được cấp quyền truy cập không gian TeachMate nào.");
   throw new Error(
     `Tài khoản của bạn thuộc ${portalName(available)}. Vui lòng tiếp tục tại đúng cổng.`,
   );

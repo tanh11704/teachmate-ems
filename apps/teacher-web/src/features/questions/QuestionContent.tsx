@@ -358,10 +358,11 @@ export function QuestionContent({
     <ReactMarkdown
       components={{
         img: ({ src, alt }) =>
-          src?.startsWith("/api/v1/media/question-images/") ? (
+          src?.startsWith("/api/v1/media/question-images/") ||
+          /^\/api\/v1\/question-imports\/[a-f0-9-]+\/media\/[a-f0-9]{64}$/.test(src ?? "") ? (
             <ProtectedQuestionImage
               alt={alt ?? "Hình minh họa câu hỏi"}
-              path={src}
+              path={src ?? ""}
               session={session}
               workspaceId={workspaceId}
             />

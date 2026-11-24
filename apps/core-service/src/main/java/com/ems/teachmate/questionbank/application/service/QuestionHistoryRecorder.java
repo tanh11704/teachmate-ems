@@ -1,13 +1,18 @@
 package com.ems.teachmate.questionbank.application.service;
 
+import com.ems.teachmate.questionbank.application.port.out.ConceptCatalog;
 import com.ems.teachmate.questionbank.application.port.out.QuestionAuditStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionDeletionStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionRevisionStore;
 import com.ems.teachmate.questionbank.application.query.QuestionDeletionRecord;
 import com.ems.teachmate.questionbank.domain.model.Question;
+import com.ems.teachmate.questionbank.domain.model.QuestionConceptMapping;
 import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -20,6 +25,7 @@ public class QuestionHistoryRecorder {
   private final QuestionRevisionStore revisions;
   private final QuestionAuditStore audit;
   private final QuestionDeletionStore deletions;
+  private final ConceptCatalog concepts;
 
   public void created(Question question, TenantContext tenant) {
     saved(question, tenant, "CREATED");
@@ -30,12 +36,12 @@ public class QuestionHistoryRecorder {
   }
 
   public void transitioned(Question question, TenantContext tenant, QuestionLifecycle from) {
-    revisions.append(question);
+    appendRevision(question, tenant);
     audit.appendTransition(question, tenant.accountId(), from);
   }
 
   private void saved(Question question, TenantContext tenant, String action) {
-    revisions.append(question);
+    appendRevision(question, tenant);
     audit.append(question, tenant.accountId(), action);
   }
 
@@ -48,5 +54,11 @@ public class QuestionHistoryRecorder {
             Clock.systemUTC().instant(),
             question.version(),
             tenant.correlationId()));
+  }
+
+  private void appendRevision(Question question, TenantContext tenant) {
+    List<UUID> ids =
+        question.conceptMappings().stream().map(QuestionConceptMapping::conceptId).toList();
+    revisions.append(question, ids.isEmpty() ? Map.of() : concepts.labels(tenant, ids));
   }
 }

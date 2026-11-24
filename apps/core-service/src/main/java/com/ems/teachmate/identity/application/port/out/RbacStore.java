@@ -11,6 +11,10 @@ import java.util.Set;
 import java.util.UUID;
 
 public interface RbacStore {
+  boolean hasPlatformPermission(UUID accountId, String permissionCode);
+
+  List<UUID> lockActivePlatformAdminAccounts();
+
   void lockRole(String roleCode);
 
   void lockActiveMemberships(UUID accountId, UUID workspaceId);

@@ -14,5 +14,7 @@ public record CurriculumChangeView(
     UUID parentAfter,
     String parentNameBefore,
     String parentNameAfter,
+    UUID relatedNodeId,
+    String relatedName,
     UUID actorId,
     Instant occurredAt) {}

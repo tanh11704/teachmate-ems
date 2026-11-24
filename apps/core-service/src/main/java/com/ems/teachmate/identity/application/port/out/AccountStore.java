@@ -17,7 +17,13 @@ public interface AccountStore {
 
   Optional<Account> findByGoogleSubject(String subject);
 
-  Optional<Account> findById(java.util.UUID id);
+  Optional<Account> findById(UUID id);
+
+  /**
+   * Lock the account row FOR SHARE. Session rotation takes this before locking refresh tokens so it
+   * uses the same account-then-token order as administrative account locks.
+   */
+  void lockForSessionRotation(UUID id);
 
   List<Account> findAllById(Collection<UUID> ids);
 

@@ -14,6 +14,7 @@ public record QuestionSearchCriteria(
     String query,
     String subject,
     String concept,
+    UUID conceptId,
     EmpiricalDifficulty difficulty,
     CognitiveLevel cognitiveLevel,
     QuestionLifecycle lifecycle,

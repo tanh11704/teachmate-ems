@@ -4,6 +4,7 @@ import com.ems.teachmate.questionbank.domain.model.AnswerItem;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
 import com.ems.teachmate.questionbank.domain.model.EmpiricalDifficulty;
 import com.ems.teachmate.questionbank.domain.model.Question;
+import com.ems.teachmate.questionbank.domain.model.QuestionConceptMapping;
 import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
 import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
@@ -12,7 +13,9 @@ import com.ems.teachmate.questionbank.domain.model.QuestionType;
 import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
 import com.ems.teachmate.questionbank.domain.service.QuestionDifficultyPolicyV1;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public record QuestionView(
@@ -41,6 +44,7 @@ public record QuestionView(
     Integer sourcePage,
     int version,
     List<String> concepts,
+    List<ConceptMappingView> conceptMappings,
     StatisticsView statistics,
     Instant createdAt,
     Instant updatedAt) {
@@ -48,7 +52,8 @@ public record QuestionView(
       Question question,
       String authorEmail,
       QuestionStatistics statistics,
-      QuestionDifficultyPolicyV1 policy) {
+      QuestionDifficultyPolicyV1 policy,
+      Map<UUID, QuestionConceptLabel> conceptLabels) {
     return new QuestionView(
         question.id(),
         question.workspaceId(),
@@ -79,9 +84,45 @@ public record QuestionView(
         question.sourcePage(),
         question.version(),
         question.concepts(),
+        question.conceptMappings().stream()
+            .map(
+                mapping -> ConceptMappingView.from(mapping, conceptLabels.get(mapping.conceptId())))
+            .sorted(
+                Comparator.comparing(ConceptMappingView::primary)
+                    .reversed()
+                    .thenComparing(
+                        ConceptMappingView::name, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(ConceptMappingView::conceptId))
+            .toList(),
         StatisticsView.from(statistics, policy),
         question.createdAt(),
         question.updatedAt());
+  }
+
+  /** Labels are null when the curriculum no longer exposes the concept to this workspace. */
+  public record ConceptMappingView(
+      UUID conceptId,
+      boolean primary,
+      String name,
+      String subjectName,
+      String chapterName,
+      String lessonName,
+      String source,
+      boolean selectable) {
+    static ConceptMappingView from(QuestionConceptMapping mapping, QuestionConceptLabel label) {
+      if (label == null)
+        return new ConceptMappingView(
+            mapping.conceptId(), mapping.primary(), null, null, null, null, null, false);
+      return new ConceptMappingView(
+          mapping.conceptId(),
+          mapping.primary(),
+          label.name(),
+          label.subjectName(),
+          label.chapterName(),
+          label.lessonName(),
+          label.platform() ? "PLATFORM" : "WORKSPACE",
+          label.selectable());
+    }
   }
 
   public record StatisticsView(

@@ -57,6 +57,12 @@ public class CurriculumChangeEntity {
   @Column(name = "parent_name_after", length = 160)
   private String parentNameAfter;
 
+  @Column(name = "related_node_id")
+  private UUID relatedNodeId;
+
+  @Column(name = "related_name", length = 160)
+  private String relatedName;
+
   @Column(name = "actor_id", nullable = false)
   private UUID actorId;
 

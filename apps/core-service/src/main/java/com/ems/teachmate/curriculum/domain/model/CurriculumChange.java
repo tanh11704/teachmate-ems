@@ -18,6 +18,8 @@ public record CurriculumChange(
     UUID parentAfter,
     String parentNameBefore,
     String parentNameAfter,
+    UUID relatedNodeId,
+    String relatedName,
     UUID actorId,
     Instant occurredAt) {
   public CurriculumChange {
@@ -220,6 +222,43 @@ public record CurriculumChange(
         occurredAt);
   }
 
+  public static CurriculumChange prerequisiteAdded(
+      Concept concept, Concept prerequisite, UUID actorId, Instant at) {
+    return prerequisiteChange(
+        concept, prerequisite, CurriculumChangeAction.PREREQUISITE_ADDED, actorId, at);
+  }
+
+  public static CurriculumChange prerequisiteRemoved(
+      Concept concept, Concept prerequisite, UUID actorId, Instant at) {
+    return prerequisiteChange(
+        concept, prerequisite, CurriculumChangeAction.PREREQUISITE_REMOVED, actorId, at);
+  }
+
+  private static CurriculumChange prerequisiteChange(
+      Concept concept,
+      Concept prerequisite,
+      CurriculumChangeAction action,
+      UUID actorId,
+      Instant at) {
+    return new CurriculumChange(
+        UUID.randomUUID(),
+        concept.workspaceId(),
+        concept.subjectId(),
+        CurriculumNodeType.CONCEPT,
+        concept.id(),
+        action,
+        null,
+        concept.name(),
+        null,
+        null,
+        null,
+        null,
+        prerequisite.id(),
+        prerequisite.name(),
+        actorId,
+        at);
+  }
+
   private static CurriculumChange conceptChange(
       Concept concept,
       CurriculumChangeAction action,
@@ -242,6 +281,8 @@ public record CurriculumChange(
         parentAfter == null ? null : parentAfter.id(),
         parentBefore == null ? null : parentBefore.name(),
         parentAfter == null ? null : parentAfter.name(),
+        null,
+        null,
         actorId,
         occurredAt);
   }
@@ -268,6 +309,8 @@ public record CurriculumChange(
         parentAfter == null ? null : parentAfter.id(),
         parentBefore == null ? null : parentBefore.name(),
         parentAfter == null ? null : parentAfter.name(),
+        null,
+        null,
         actorId,
         occurredAt);
   }
@@ -288,6 +331,8 @@ public record CurriculumChange(
         action,
         nameBefore,
         nameAfter,
+        null,
+        null,
         null,
         null,
         null,

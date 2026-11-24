@@ -1,5 +1,7 @@
 package com.ems.teachmate.questionbank.application.port.out;
 
+import com.ems.teachmate.questionbank.application.query.QuestionConceptLabel;
+import com.ems.teachmate.questionbank.application.query.QuestionRevisionConcept;
 import com.ems.teachmate.questionbank.application.query.QuestionUsagePage;
 import com.ems.teachmate.questionbank.domain.model.Question;
 import java.util.*;
@@ -14,7 +16,9 @@ public interface QuestionRevisionStore {
 
   QuestionUsagePage usage(UUID workspaceId, UUID questionId, int version, int page, int size);
 
-  void append(Question question);
+  void append(Question question, Map<UUID, QuestionConceptLabel> labels);
+
+  List<QuestionRevisionConcept> concepts(UUID workspaceId, UUID questionId, int version);
 
   Optional<Question> find(UUID workspaceId, UUID questionId, int version);
 

@@ -28,4 +28,6 @@ public record SaveQuestionCommand(
     String importBatch,
     Integer sourcePage,
     Integer expectedVersion,
-    List<String> concepts) {}
+    List<String> concepts,
+    List<UUID> conceptIds,
+    UUID primaryConceptId) {}

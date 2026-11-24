@@ -23,7 +23,7 @@ another account's media is rejected.
 
 ## Local environment
 
-`make setup`, `make dev-infra` and `make stack` enable the Compose `objects` profile. Required local
+`make setup`, `make dev-infra`, `make stack` and `make stack-observability` enable the Compose `objects` profile. Required local
 configuration is generated from `.env.example`:
 
 - `MINIO_ROOT_USER`

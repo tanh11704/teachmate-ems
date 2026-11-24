@@ -25,6 +25,8 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 
 - [Student and parent onboarding](engineering/student-parent-onboarding.md) — ACCOUNT contexts, legacy reclassification and guardian-consent design boundaries and rollout blockers (TM-171).
 - [Role-based access control](engineering/role-based-access-control.md)
+- [Gói dịch vụ và quyền dùng](engineering/subscription-plans.md)
+- [Cờ tính năng vận hành](engineering/feature-flags.md)
 - [Refresh token rotation](engineering/refresh-token-rotation.md)
 - [Email verification and safe Google linking](engineering/email-verification.md)
 - [Teacher personal workspace](engineering/teacher-personal-workspace.md)
@@ -39,6 +41,8 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Question metadata](engineering/question-metadata.md)
 - [Assessment policies](engineering/assessment-policies.md)
 - [Soạn đề bằng chọn câu thủ công](engineering/assessment-composition.md)
+- [Sinh đề từ ma trận (TM-56)](engineering/assessment-blueprint.md)
+- [Phát hành đề (TM-58)](engineering/assessment-publication.md)
 - [Curriculum knowledge graph](engineering/curriculum-knowledge-graph.md)
 
 ## Process
@@ -61,3 +65,5 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Research source log](research/source-log.md)
 
 Các executable contract nằm trong `contracts/`; tài liệu Jira và script đồng bộ backlog nằm trong `docs/jira/` ở môi trường quản trị dự án.
+
+- [Quản trị tenant và tài khoản (TM-109)](engineering/platform-administration.md)

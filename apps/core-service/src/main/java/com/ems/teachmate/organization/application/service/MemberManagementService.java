@@ -7,6 +7,7 @@ import com.ems.teachmate.identity.domain.exception.MembershipRoleConflictExcepti
 import com.ems.teachmate.identity.domain.model.Account;
 import com.ems.teachmate.identity.domain.model.Membership;
 import com.ems.teachmate.identity.domain.model.MembershipStatus;
+import com.ems.teachmate.identity.domain.model.StaffSeatRoles;
 import com.ems.teachmate.organization.application.command.ChangeMemberRoleCommand;
 import com.ems.teachmate.organization.application.command.ChangeMemberStatusCommand;
 import com.ems.teachmate.organization.application.port.in.MemberManagementUseCase;
@@ -22,6 +23,8 @@ import com.ems.teachmate.organization.domain.exception.MemberStateConflictExcept
 import com.ems.teachmate.organization.domain.exception.OrganizationNotFoundException;
 import com.ems.teachmate.organization.domain.model.MembershipChange;
 import com.ems.teachmate.organization.domain.model.MembershipChangeType;
+import com.ems.teachmate.subscription.application.port.in.TenantEntitlementUseCase;
+import com.ems.teachmate.subscription.domain.model.QuotaCode;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.time.Instant;
@@ -45,6 +48,7 @@ public class MemberManagementService implements MemberManagementUseCase {
   private final AccountStore accounts;
   private final RbacStore rbac;
   private final OrganizationStore organizations;
+  private final TenantEntitlementUseCase entitlements;
 
   @Override
   @Transactional(readOnly = true)
@@ -65,6 +69,7 @@ public class MemberManagementService implements MemberManagementUseCase {
     requirePermission(tenant, "MEMBERSHIP_MANAGE");
     // Acquire all owner locks in a consistent order before any target lock. Recheck the actor
     // after waiting, since a concurrent operation may have revoked their role or active status.
+    memberships.lockSeats(tenant.tenantId());
     List<Membership> owners =
         memberships.lockActiveByWorkspaceIdAndRole(tenant.tenantId(), "ORG_OWNER");
     requirePermission(tenant, "MEMBERSHIP_MANAGE");
@@ -77,6 +82,7 @@ public class MemberManagementService implements MemberManagementUseCase {
         member.accountId(), tenant.tenantId(), command.role()))
       throw new MemberAlreadyExistsException();
     protectOwner(member, owners);
+    requireNewSeat(tenant, member.accountId(), command.role());
     return persist(
         tenant,
         member,
@@ -90,6 +96,7 @@ public class MemberManagementService implements MemberManagementUseCase {
   public MemberView changeStatus(ChangeMemberStatusCommand command) {
     TenantContext tenant = command.tenant();
     requirePermission(tenant, "MEMBERSHIP_MANAGE");
+    memberships.lockSeats(tenant.tenantId());
     List<Membership> owners =
         memberships.lockActiveByWorkspaceIdAndRole(tenant.tenantId(), "ORG_OWNER");
     requirePermission(tenant, "MEMBERSHIP_MANAGE");
@@ -103,6 +110,7 @@ public class MemberManagementService implements MemberManagementUseCase {
             && command.status() == MembershipStatus.ACTIVE;
     if (!suspend && !reactivate) throw new MemberStateConflictException();
     if (suspend) protectOwner(member, owners);
+    if (reactivate) requireNewSeat(tenant, member.accountId(), member.role());
     return persist(
         tenant,
         member,
@@ -130,6 +138,15 @@ public class MemberManagementService implements MemberManagementUseCase {
                         ? directory.get(change.actorAccountId()).email()
                         : null))
         .toList();
+  }
+
+  private void requireNewSeat(TenantContext tenant, UUID accountId, String role) {
+    if (StaffSeatRoles.ALL.contains(role)
+        && !memberships.hasActiveStaff(accountId, tenant.tenantId()))
+      entitlements.requireCapacity(
+          tenant.tenantId(),
+          QuotaCode.TEACHER_SEATS,
+          memberships.countActiveStaff(tenant.tenantId()));
   }
 
   private Map<UUID, Account> accountDirectory(List<UUID> ids) {

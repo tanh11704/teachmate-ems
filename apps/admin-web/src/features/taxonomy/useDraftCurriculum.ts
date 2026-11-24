@@ -48,6 +48,7 @@ export function useDraftCurriculum(token: string, tenantId: string, chosenId: st
   }
 
   return {
+    api,
     subjects: subjects.data ?? [],
     selected,
     tree: tree.data,

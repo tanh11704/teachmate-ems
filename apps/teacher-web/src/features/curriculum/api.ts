@@ -73,6 +73,14 @@ export type PlatformTree = {
 };
 
 export type SaveSubjectInput = { name: string; gradeLevel: string; framework: string };
+export type ConceptLink = {
+  id: string;
+  name: string;
+  status: Concept["status"];
+  lessonId: string;
+  lessonName: string;
+};
+export type ConceptPrerequisites = { prerequisites: ConceptLink[]; dependents: ConceptLink[] };
 export type SubjectFilter = { q?: string; gradeLevel?: string; status?: SubjectStatus };
 
 export type CurriculumChange = {
@@ -88,7 +96,11 @@ export type CurriculumChange = {
     | "ARCHIVED"
     | "RESTORED"
     | "DELETED"
-    | "SUBJECT_UPDATED";
+    | "SUBJECT_UPDATED"
+    | "PREREQUISITE_ADDED"
+    | "PREREQUISITE_REMOVED";
+  relatedNodeId?: string | null;
+  relatedName?: string | null;
   nameBefore?: string | null;
   nameAfter?: string | null;
   parentBefore?: string | null;
@@ -129,6 +141,12 @@ export function curriculumApi(baseUrl: string, session: LoginSession, tenantId: 
     });
   }
   return {
+    getPrerequisites: (id: string, signal?: AbortSignal) =>
+      read<ConceptPrerequisites>(`/concepts/${id}/prerequisites`, signal),
+    addPrerequisite: (id: string, prerequisiteId: string) =>
+      write<void>("POST", `/concepts/${id}/prerequisites`, { prerequisiteId }),
+    removePrerequisite: (id: string, prerequisiteId: string) =>
+      write<void>("DELETE", `/concepts/${id}/prerequisites/${prerequisiteId}`),
     listSubjects(filter: SubjectFilter) {
       const query = new URLSearchParams();
       for (const [key, value] of Object.entries(filter)) if (value) query.set(key, value);

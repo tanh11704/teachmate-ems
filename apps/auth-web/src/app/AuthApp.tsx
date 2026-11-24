@@ -17,22 +17,22 @@ const pendingInvitationKey = "examtwin.pending-invitation";
 
 const portals: Record<Portal, { name: string; description: string; callback: string }> = {
   EDUCATOR: {
-    name: "ExamTwin Educator",
+    name: "TeachMate Educator",
     description: "Dạy học, quản lý lớp và đánh giá",
     callback: import.meta.env.VITE_EDUCATOR_CALLBACK ?? "http://localhost:5173/auth/callback",
   },
   STUDENT: {
-    name: "ExamTwin Student",
+    name: "TeachMate Student",
     description: "Học tập và làm bài đánh giá",
     callback: import.meta.env.VITE_STUDENT_CALLBACK ?? "http://localhost:5174/auth/callback",
   },
   PARENT: {
-    name: "ExamTwin Parent",
+    name: "TeachMate Parent",
     description: "Theo dõi hành trình học tập của con",
     callback: import.meta.env.VITE_PARENT_CALLBACK ?? "http://localhost:5175/auth/callback",
   },
   ADMIN: {
-    name: "ExamTwin Console",
+    name: "TeachMate Console",
     description: "Quản trị và vận hành hệ thống",
     callback: import.meta.env.VITE_ADMIN_CALLBACK ?? "http://localhost:5177/auth/callback",
   },
@@ -83,11 +83,11 @@ function IdentityPage({
   const session = useAuthSession()?.session;
   if (session) return <Navigate to="/choose-portal" replace />;
   return (
-    <main className="bg-app text-ink grid min-h-screen items-center gap-10 p-6 lg:grid-cols-[1fr_440px] lg:p-20">
+    <main className="bg-app text-ink grid min-h-screen items-center gap-10 p-6 lg:grid-cols-[1fr_440px] lg:px-20 lg:py-10">
       <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
         <div className="flex items-center gap-3">
           <span className="twin-signal" />
-          <strong>ExamTwin Identity</strong>
+          <strong>TeachMate Identity</strong>
         </div>
         <h1 className="my-6 max-w-3xl text-5xl font-extrabold leading-none md:text-7xl">
           Một tài khoản. Mọi hành trình học tập.
@@ -95,42 +95,57 @@ function IdentityPage({
         <p className="text-muted max-w-2xl text-xl leading-relaxed">
           Đăng nhập một lần để tiếp tục đến không gian phù hợp với vai trò của bạn.
         </p>
+        <motion.img
+          src="/auth-scene.webp"
+          alt=""
+          aria-hidden="true"
+          width={1100}
+          height={825}
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.15, duration: 0.5 }}
+          className="pointer-events-none mt-8 hidden max-h-[42vh] w-auto max-w-full select-none lg:block"
+        />
       </motion.section>
       <section className="border-line bg-paper rounded-lg border p-7 shadow-[var(--surface-shadow)]">
         <h2 className="mb-5 text-3xl font-bold">
           {mode === "login"
-            ? "Đăng nhập ExamTwin"
+            ? "Đăng nhập TeachMate"
             : registered
               ? "Kiểm tra email"
-              : "Tạo tài khoản ExamTwin"}
+              : "Tạo tài khoản TeachMate"}
         </h2>
         {mode === "register" && !registered && (
-          <div className="mb-6 grid gap-2" aria-label="Mục đích sử dụng">
-            {(["TEACHER", "STUDENT", "PARENT"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setIntent(value)}
-                className={`border-line hover:bg-brand-soft active:bg-brand/10 focus-visible:ring-brand-soft cursor-pointer rounded-md border p-3 text-left transition focus-visible:outline-none focus-visible:ring-4 ${intent === value ? "bg-brand-soft text-brand border-brand" : "bg-paper"}`}
-              >
-                {value === "TEACHER"
-                  ? "Dạy học và đánh giá"
-                  : value === "STUDENT"
-                    ? "Học tập"
-                    : "Theo dõi việc học của con"}
-                {value !== "TEACHER" && (
-                  <span className="text-muted mt-1 block text-sm">
-                    {value === "STUDENT"
-                      ? "Sau khi đăng ký, bạn sẽ nhập mã lớp do giáo viên cung cấp"
-                      : "Sau khi đăng ký, bạn sẽ được hướng dẫn liên kết tài khoản của con"}
-                  </span>
-                )}
-              </button>
-            ))}
+          <div className="mb-5" aria-label="Mục đích sử dụng">
+            <div className="grid grid-cols-3 gap-2">
+              {(["TEACHER", "STUDENT", "PARENT"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={intent === value}
+                  onClick={() => setIntent(value)}
+                  className={`border-line hover:bg-brand-soft active:bg-brand/10 focus-visible:ring-brand-soft cursor-pointer rounded-md border px-2 py-2.5 text-center text-sm font-medium transition focus-visible:outline-none focus-visible:ring-4 ${intent === value ? "bg-brand-soft text-brand border-brand" : "bg-paper"}`}
+                >
+                  {value === "TEACHER"
+                    ? "Giáo viên"
+                    : value === "STUDENT"
+                      ? "Học sinh"
+                      : "Phụ huynh"}
+                </button>
+              ))}
+            </div>
+            <p className="text-muted mt-2 min-h-10 text-sm leading-5">
+              {intent === "TEACHER"
+                ? "Dạy học và đánh giá: tạo đề, quản lý lớp và theo dõi kết quả học sinh."
+                : intent === "STUDENT"
+                  ? "Học tập: sau khi đăng ký, bạn sẽ nhập mã lớp do giáo viên cung cấp."
+                  : "Theo dõi việc học của con: sau khi đăng ký, bạn sẽ được hướng dẫn liên kết tài khoản của con."}
+            </p>
           </div>
         )}
         <AuthForm
           mode={mode}
+          switchHref={mode === "login" ? "/register" : "/login"}
           onRegistered={() => setRegistered(true)}
           onSuccess={() => {
             const pending = window.sessionStorage.getItem(pendingInvitationKey);
@@ -194,7 +209,7 @@ function InvitationAcceptPage() {
           </span>
           <h1 className="mt-3 text-3xl font-bold">Đăng nhập để nhận lời mời</h1>
           <p className="text-muted mt-3 leading-7">
-            Hãy dùng đúng email đã nhận thư mời. ExamTwin sẽ kiểm tra email trước khi thêm bạn vào
+            Hãy dùng đúng email đã nhận thư mời. TeachMate sẽ kiểm tra email trước khi thêm bạn vào
             workspace.
           </p>
           <div className="mt-7 grid gap-3 sm:grid-cols-2">
@@ -238,7 +253,7 @@ function InvitationAcceptPage() {
               onClick={() => navigate("/choose-portal")}
               type="button"
             >
-              Tiếp tục vào ExamTwin
+              Tiếp tục vào TeachMate
             </button>
           </>
         ) : (
@@ -309,7 +324,7 @@ function PortalChooser() {
   return (
     <main className="bg-app text-ink grid min-h-screen place-items-center p-6">
       <section className="w-full max-w-2xl">
-        <span className="text-brand font-semibold">ExamTwin Identity</span>
+        <span className="text-brand font-semibold">TeachMate Identity</span>
         <h1 className="my-3 text-4xl font-extrabold">Bạn muốn tiếp tục ở đâu?</h1>
         <p className="text-muted mb-8">{session.user.email}</p>
         <div className="grid gap-3">
@@ -341,7 +356,7 @@ function PortalChooser() {
               .catch(() => setError("Không thể đăng xuất. Vui lòng thử lại."))
           }
         >
-          Đăng xuất hoàn toàn khỏi ExamTwin
+          Đăng xuất hoàn toàn khỏi TeachMate
         </button>
       </section>
     </main>
@@ -370,7 +385,9 @@ function LogoutPage() {
       <section className="border-line bg-paper w-full max-w-md rounded-2xl border p-8 text-center shadow-sm">
         <span className="twin-signal mx-auto" aria-hidden="true" />
         <h1 className="mt-6 text-2xl font-bold">Đang đăng xuất…</h1>
-        <p className="text-muted mt-2">ExamTwin đang đóng phiên trên tất cả không gian làm việc.</p>
+        <p className="text-muted mt-2">
+          TeachMate đang đóng phiên trên tất cả không gian làm việc.
+        </p>
         {error && <p className="text-danger mt-5">{error}</p>}
       </section>
     </main>

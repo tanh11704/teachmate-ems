@@ -12,7 +12,7 @@ interface JpaDomainEventOutboxRepository extends JpaRepository<DomainEventOutbox
       value =
           """
           SELECT * FROM platform.domain_event_outbox
-          WHERE status = 'PENDING' AND next_attempt_at <= :now
+          WHERE status IN ('PENDING', 'FAILED') AND next_attempt_at <= :now
           ORDER BY created_at
           LIMIT :batchSize
           FOR UPDATE SKIP LOCKED

@@ -8,9 +8,9 @@ EP05 (TM-5) gắn câu hỏi và đề thi với khung chương trình để ph�
 | ------ | ---------------------------------------------------------------------- | ------------------------------------------------ |
 | TM-42  | Cây Môn → Chương → Bài → Concept: tạo, sửa, sắp xếp, xóa, tìm theo môn | Đã triển khai backend                            |
 | TM-44  | Ẩn/hiện concept, nhật ký thay đổi chương trình                         | Đã có backend và UI teacher; chờ nghiệm thu      |
-| TM-43  | Quan hệ tiên quyết giữa concept, không chu trình                       | Chốt bảng; model chọn khi làm story              |
+| TM-43  | Quan hệ tiên quyết giữa concept, không chu trình                       | Đã có backend, UI teacher và admin; chờ nghiệm thu |
 | TM-160 | Taxonomy nền tảng, seed và phát hành có phiên bản                      | Đã có backend, UI admin và teacher; Sinh 12 chờ rà |
-| TM-45  | Gắn câu hỏi với concept có ID ổn định                                  | Chốt ràng buộc FK                                |
+| TM-45  | Gắn câu hỏi với concept có ID ổn định                                  | Đã triển khai backend và teacher-web             |
 | TM-58  | Publish đề và snapshot nhãn concept                                    | Thuộc assessment, ngoài TM-44                    |
 | TM-161 | Duyệt hàng loạt gợi ý concept do AI đề xuất                            | Chốt hướng mở rộng                               |
 
@@ -163,15 +163,32 @@ Seed không phát hành. Giáo viên chỉ thấy nội dung sau khi admin phát
 - **admin-web `/curriculum`**: ba bước *Soạn nội dung → Kiểm tra thay đổi → Phát hành*. Soạn: chọn/thêm môn, thêm, đổi tên tại chỗ (Enter/Esc), lên/xuống, ẩn/hiện, xóa có xác nhận. Kiểm tra: tóm tắt và câu tiếng Việt nhóm theo môn. Phát hành: ghi chú bắt buộc và hộp xác nhận. Có lịch sử phát hành. Tài khoản thiếu workspace nền tảng thấy hướng dẫn xin quyền.
 - **teacher-web**: tab *Chương trình chuẩn* chỉ đọc cạnh *Chương trình của tôi*; chọn môn, cây gập mở, “Phiên bản N”, tìm bài/khái niệm không phân biệt dấu.
 
+## Quan hệ tiên quyết (TM-43)
+
+Cạnh "A là tiên quyết của B" lưu ở `curriculum.concept_prerequisites` (`prerequisite_id` = A, `concept_id` = B). Chỉ có một loại quan hệ, không trọng số.
+
+- **Cùng môn:** A và B phải cùng môn. Môn gắn khối lớp, nên tiên quyết khác môn/khác khối chưa hỗ trợ. FK ghép `(concept_id | prerequisite_id, workspace_id, subject_id)` → `concepts(id, workspace_id, subject_id)` để DB chặn cạnh khác môn hoặc khác workspace. Concept không chuyển môn được nên cạnh luôn hợp lệ.
+- **Từ chối kèm lý do:** tự trỏ, thiếu `prerequisiteId`, khác môn (422); tạo chu trình ở mọi độ dài, trùng, vượt 20 tiên quyết trực tiếp, A hoặc B đã ẩn (409); concept khác workspace (404). Subject phải `ACTIVE`.
+- **Đồng thời:** mọi cạnh cùng môn nên thao tác ghi khóa row subject qua `CurriculumAccess`, đủ để hai request A→B và B→A không cùng lọt qua kiểm tra chu trình.
+- **Truy vấn:** recursive CTE luôn lọc workspace và subject. Kiểm tra chu trình dùng `UNION`, truy vấn chuỗi có trần độ sâu 10, nên luôn dừng kể cả khi dữ liệu có chu trình.
+- **Ẩn và xóa:** concept bị ẩn sau khi đã nối vẫn giữ cạnh, vẫn xóa cạnh được. Concept có cạnh không xóa được (FK `NO ACTION` → `CURRICULUM_CONCEPT_IN_USE`).
+- **Lịch sử:** mỗi lần thêm/xóa ghi `PREREQUISITE_ADDED` / `PREREQUISITE_REMOVED` trên concept B, `related_node_id` / `related_name` giữ id và tên A.
+- **API** (`/api/v1/curriculum`): `GET /concepts/{id}/prerequisites` (trực tiếp hai chiều), `GET /concepts/{id}/prerequisite-chain?direction=UPSTREAM|DOWNSTREAM&depth=1..10` (`CONTENT_READ`); `POST /concepts/{id}/prerequisites`, `DELETE /concepts/{id}/prerequisites/{prerequisiteId}` (`CONTENT_AUTHOR`, trả 204).
+- **UI:** nút *Tiên quyết* trên dòng concept ở teacher-web (cây môn) và admin-web (bản nháp taxonomy). Panel *Cần học trước* / *Mở khóa*, picker nhóm theo bài, bấm tên để chuyển concept.
+- **Chưa làm:** tiên quyết khác môn; đưa cạnh vào bản phát hành taxonomy nền tảng; giáo viên dùng concept nền tảng làm tiên quyết.
+
 ## Quy ước cho module dùng curriculum
 
-- Tham chiếu `concept_id` tới `curriculum.concepts(id)` bằng FK `RESTRICT`/`NO ACTION`, không `CASCADE`. Adapter dịch vi phạm FK khi xóa thành `CURRICULUM_CONCEPT_IN_USE`; người dùng có thể ẩn concept thay cho xóa.
-- Luồng tạo mapping mới chỉ cho chọn concept `ACTIVE`. Tham chiếu cũ vẫn giữ nguyên khi concept bị ẩn; module sử dụng phải kiểm tra điều kiện chọn qua public port phù hợp.
+- `questionbank.question_concept_mappings` tham chiếu `concept_id` tới `curriculum.concepts(id)` bằng FK `NO ACTION`, không `CASCADE`. Concept đang được tham chiếu không xóa được: adapter dịch vi phạm FK thành `CURRICULUM_CONCEPT_IN_USE` (`CONCEPT_IN_USE`); chỉ có thể ẩn concept thay cho xóa.
+- Module dùng public port `ConceptReferenceUseCase`, cần quyền `CONTENT_READ` hiện hành và tối đa 100 ID khác nhau mỗi lần gọi; không đọc bảng nội bộ curriculum.
+- `selectable` bắt buộc chạy trong transaction của caller (`MANDATORY`), giữ khóa `FOR SHARE` trên concept workspace tới khi lưu mapping. Nguồn chọn được là concept workspace `ACTIVE` thuộc môn `ACTIVE`, hoặc concept `ACTIVE` trong bản phát hành nền tảng mới nhất. Tham chiếu cũ vẫn giữ khi concept bị ẩn, nhưng không gắn mới được.
+- `labels` trả nhãn concept nhìn thấy được, kể cả concept không còn chọn được. Nhãn nền tảng lấy từ bản phát hành mới nhất có chứa node đó, không lấy từ bản nháp; ID lạ hoặc khác workspace bị bỏ qua.
 - Snapshot cần giữ nghĩa lịch sử phải chép `conceptId`, dấu concept chính, tên concept và đường dẫn Chương › Bài tại thời điểm chụp; không dựng lại nhãn lịch sử từ cây hiện tại.
-- TM-45 tiếp nhận mapping câu hỏi với ID concept ổn định và migration tag tự do trong `questionbank.question_concepts`; mapping không phụ thuộc bảng phiên bản của TM-44. TM-43 tiếp nhận cạnh tiên quyết giữa concept cùng môn, không tự trỏ và không có chu trình; invariant chu trình thuộc đồ thị của môn.
+- TM-45 đã triển khai mapping câu hỏi trong `questionbank.question_concept_mappings`; migration chuyển tag khớp duy nhất thành mapping, tag còn lại giữ trong `questionbank.question_concepts`. Mapping không phụ thuộc bảng phiên bản của TM-44. TM-43 tiếp nhận cạnh tiên quyết giữa concept cùng môn, không tự trỏ và không có chu trình; invariant chu trình thuộc đồ thị của môn.
 - TM-160 cung cấp taxonomy nền tảng có phiên bản (mục bên dưới); TM-58 tiếp nhận snapshot nhãn concept khi publish đề.
 - TM-161 bổ sung nguồn, độ tin cậy, phiên bản model và người duyệt cho gợi ý mapping; gợi ý độ tin cậy thấp không tự xác nhận.
 
 ## Giới hạn hiện tại
 
+- Tài khoản có `CONTENT_AUTHOR` nhưng thiếu `CONTENT_READ` nhận 403 khi lưu mapping; quyền tác giả không thay thế quyền đọc mà `ConceptReferenceUseCase` yêu cầu.
 - `Idempotency-Key` mới được khai báo trong contract như các endpoint khác của repo; server chưa xử lý.

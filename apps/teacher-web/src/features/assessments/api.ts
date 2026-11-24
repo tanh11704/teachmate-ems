@@ -66,6 +66,42 @@ export function assessmentApi(baseUrl: string, session: LoginSession, workspaceI
     "Content-Type": "application/json",
   };
   return {
+    get: (id: string) => requestApi<Assessment>(baseUrl, `/api/v1/assessments/${id}`, { headers }),
+    readiness: (id: string) =>
+      requestApi<PublicationReadiness>(baseUrl, `/api/v1/assessments/${id}/publication-readiness`, {
+        headers,
+      }),
+    publish: (id: string, publicationId: string, body: PublishAssessmentRequest) =>
+      requestApi<AssessmentPublication>(
+        baseUrl,
+        `/api/v1/assessments/${id}/publications/${publicationId}`,
+        { method: "PUT", headers, body: JSON.stringify(body) },
+      ),
+    publication: (id: string, publicationId: string) =>
+      requestApi<AssessmentPublication>(
+        baseUrl,
+        `/api/v1/assessments/${id}/publications/${publicationId}`,
+        { headers },
+      ),
+    blueprint: (id: string) =>
+      requestApi<AssessmentBlueprint>(baseUrl, `/api/v1/assessments/${id}/blueprint`, { headers }),
+    saveBlueprint: (
+      id: string,
+      expectedBlueprintVersion: number,
+      pointsPerItem: number,
+      cells: BlueprintCellInput[],
+    ) =>
+      requestApi<AssessmentBlueprint>(baseUrl, `/api/v1/assessments/${id}/blueprint`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ expectedBlueprintVersion, pointsPerItem, cells }),
+      }),
+    generate: (id: string, generationId: string, body: GenerateAssessmentRequest) =>
+      requestApi<BlueprintGeneration>(
+        baseUrl,
+        `/api/v1/assessments/${id}/blueprint-generations/${generationId}`,
+        { method: "PUT", headers, body: JSON.stringify(body) },
+      ),
     items: (id: string) =>
       requestApi<AssessmentItems>(baseUrl, `/api/v1/assessments/${id}/items`, { headers }),
     saveItems: (id: string, expectedItemsVersion: number, items: AssessmentItemInput[]) =>
@@ -105,8 +141,9 @@ export function assessmentApi(baseUrl: string, session: LoginSession, workspaceI
 export function fromVietnamTime(value: string): string {
   return new Date(`${value}${value.length === 16 ? ":00" : ""}+07:00`).toISOString();
 }
+/** Minute precision: schedule inputs use step=60, so a seconds part would fail step validation. */
 export function toVietnamTime(value: string): string {
-  return new Date(new Date(value).getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 19);
+  return new Date(new Date(value).getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16);
 }
 
 export type AssessmentItemEligibility =
@@ -135,4 +172,115 @@ export type AssessmentItems = {
   totalPoints: number;
   totalExpectedTimeSeconds: number;
   items: AssessmentItem[];
+};
+
+export type BlueprintLevel = CognitiveLevel;
+export type BlueprintConcept = {
+  name: string;
+  subjectName: string | null;
+  chapterName: string | null;
+  lessonName: string | null;
+};
+export type BlueprintCellInput = {
+  conceptId: string;
+  cognitiveLevel: BlueprintLevel;
+  questionCount: number;
+};
+export type BlueprintCell = BlueprintCellInput & {
+  position: number;
+  concept: BlueprintConcept | null;
+  availableCount: number | null;
+};
+export type BlueprintCoverageCell = {
+  position: number;
+  conceptId: string;
+  concept: BlueprintConcept | null;
+  cognitiveLevel: BlueprintLevel;
+  requested: number;
+  available: number;
+  selected: number;
+  shortfall: number;
+};
+export type BlueprintGeneration = {
+  id: string;
+  blueprintVersion: number;
+  seed: number;
+  seedSource: "CLIENT" | "SERVER";
+  algorithm: "SEEDED_SHUFFLE_V1";
+  status: "APPLIED" | "INCOMPLETE";
+  requestedCount: number;
+  selectedCount: number;
+  shortfall: number;
+  candidateFingerprint: string;
+  baseItemsVersion: number;
+  resultItemsVersion: number | null;
+  generatedBy: string;
+  generatedAt: string;
+  cells: BlueprintCoverageCell[];
+  items: { position: number; cellPosition: number; questionId: string; questionVersion: number }[];
+};
+export type AssessmentBlueprint = {
+  assessmentId: string;
+  blueprintVersion: number;
+  itemsVersion: number;
+  pointsPerItem: number;
+  totalQuestionCount: number;
+  cells: BlueprintCell[];
+  latestGeneration: BlueprintGeneration | null;
+};
+export type GenerateAssessmentRequest = {
+  blueprintVersion: number;
+  expectedItemsVersion: number;
+  seed: number | null;
+};
+
+export type PublicationBlockerCode =
+  | "ASSESSMENT_HAS_NO_ITEMS"
+  | "ITEM_NOT_FOUND"
+  | "ITEM_NOT_READY"
+  | "ITEM_LICENSE_REQUIRED"
+  | "ITEM_VERSION_OUTDATED"
+  | "WINDOW_ALREADY_CLOSED"
+  | "MOCK_FULL_FEEDBACK_BEFORE_CLOSE"
+  | "FEEDBACK_FROZEN"
+  | "BLUEPRINT_GENERATION_INCOMPLETE"
+  | "BLUEPRINT_OUTDATED"
+  | "ITEMS_CHANGED_AFTER_GENERATION";
+export type PublicationBlocker = { code: PublicationBlockerCode; field: string; message: string };
+export type AssessmentPublicationSummary = {
+  id: string;
+  revisionNumber: number;
+  policyVersion: number;
+  itemsVersion: number;
+  publishedBy: string;
+  publishedAt: string;
+};
+export type AssessmentPublication = AssessmentPublicationSummary & {
+  assessmentId: string;
+  title: string;
+  type: AssessmentType;
+  policy: AssessmentPolicy;
+  itemCount: number;
+  totalPoints: number;
+  items: (AssessmentItemInput & { position: number })[];
+  warnings: PolicyWarning[];
+};
+export type PublicationReadiness = {
+  assessmentId: string;
+  policyVersion: number;
+  itemsVersion: number;
+  itemCount: number;
+  totalPoints: number;
+  serverTime: string;
+  availabilityStatus: PolicyPreview["availabilityStatus"];
+  opensAt: string;
+  closesAt: string;
+  blockers: PublicationBlocker[];
+  warnings: PolicyWarning[];
+  latestPublication: AssessmentPublicationSummary | null;
+  hasUnpublishedChanges: boolean;
+};
+export type PublishAssessmentRequest = {
+  expectedPolicyVersion: number;
+  expectedItemsVersion: number;
 };
