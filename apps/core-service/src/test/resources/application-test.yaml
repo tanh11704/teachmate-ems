@@ -2,6 +2,8 @@ teachmate:
   subscription:
     expiry:
       enabled: false
+  feature-flags:
+    environment: TEST
   media:
     storage:
       provider: memory

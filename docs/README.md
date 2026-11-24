@@ -26,6 +26,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Student and parent onboarding](engineering/student-parent-onboarding.md) — ACCOUNT contexts, legacy reclassification and guardian-consent design boundaries and rollout blockers (TM-171).
 - [Role-based access control](engineering/role-based-access-control.md)
 - [Gói dịch vụ và quyền dùng](engineering/subscription-plans.md)
+- [Cờ tính năng vận hành](engineering/feature-flags.md)
 - [Refresh token rotation](engineering/refresh-token-rotation.md)
 - [Email verification and safe Google linking](engineering/email-verification.md)
 - [Teacher personal workspace](engineering/teacher-personal-workspace.md)

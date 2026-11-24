@@ -11,6 +11,7 @@ import { TaxonomyPage } from "../features/taxonomy/TaxonomyPage";
 import { PlansPage } from "../features/plans/PlansPage";
 import { SubscriptionsPage } from "../features/subscriptions/SubscriptionsPage";
 import { PlatformAdminPage } from "../features/platform-admin/PlatformAdminPage";
+import { FeatureFlagsPage } from "../features/feature-flags/FeatureFlagsPage";
 import { AuditPage } from "./AuditPage";
 import { AccountsPage } from "./AccountsPage";
 import { AdminLayout } from "./AdminLayout";
@@ -37,6 +38,7 @@ export function App() {
               <Route path="curriculum" element={<CurriculumRoute />} />
               <Route path="plans" element={<TokenPage page="plans" />} />
               <Route path="subscriptions" element={<TokenPage page="subscriptions" />} />
+              <Route path="feature-flags" element={<TokenPage page="feature-flags" />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -63,7 +65,7 @@ function CurriculumRoute() {
 function TokenPage({
   page,
 }: {
-  page: "roles" | "accounts" | "subscriptions" | "tenants" | "audit" | "plans";
+  page: "roles" | "accounts" | "subscriptions" | "tenants" | "audit" | "plans" | "feature-flags";
 }) {
   const session = useAuthSession()?.session;
   const token = session?.accessToken;
@@ -72,6 +74,7 @@ function TokenPage({
   if (page === "tenants")
     return <PlatformAdminPage token={token} currentAccountId={session.user.id} />;
   if (page === "plans") return <PlansPage key={token} token={token} />;
+  if (page === "feature-flags") return <FeatureFlagsPage key={token} token={token} />;
   if (page === "audit") return <AuditPage token={token} />;
   return page === "roles" ? <RolesPage token={token} /> : <AccountsPage token={token} />;
 }

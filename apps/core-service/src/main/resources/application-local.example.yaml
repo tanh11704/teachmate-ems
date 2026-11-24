@@ -4,6 +4,8 @@ spring:
     username: ${DB_USERNAME:teachmate}
     password: ${POSTGRES_PASSWORD}
 teachmate:
+  feature-flags:
+    environment: ${FEATURE_FLAG_ENVIRONMENT:LOCAL}
   curriculum:
     taxonomy-seed:
       enabled: true

@@ -41,6 +41,8 @@ const idempotencyExceptions = new Set([
   "POST /curriculum/platform/releases",
   // Plan codes are unique; retries return 409 PLAN_CODE_TAKEN.
   "POST /subscription/plans",
+  // Flag keys are unique; retries return 409 FEATURE_FLAG_KEY_TAKEN.
+  "POST /feature-flags",
   // expectedLatestVersion is compare-and-set; retries return 409 PLAN_VERSION_CONFLICT.
   "POST /subscription/plans/{planCode}/versions",
   // TM-108: the unique open subscription rejects repeated creation with 409.

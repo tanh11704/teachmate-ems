@@ -4577,3 +4577,166 @@ cases:
           code: ENTITLEMENT_UNAVAILABLE,
           correlationId: tm106,
         }
+
+  - name: createFeatureFlag
+    operationId: createFeatureFlag
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/featureflag/presentation/controller/FeatureFlagAdminController.java
+      symbol: "@PostMapping"
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          key: TEST_FLAG
+          name: Cờ thử nghiệm
+          description: null
+          revision: 1
+          currentEnvironment: TEST
+          rules: []
+          createdBy: 00000000-0000-4000-8000-000000000002
+          createdAt: 2026-11-23T00:00:00Z
+        meta:
+          timestamp: 2026-11-23T00:00:00Z
+          correlationId: tm110
+    request:
+      mediaType: application/json
+      body:
+        key: TEST_FLAG
+        name: Cờ thử nghiệm
+        reason: Thử nghiệm rollout
+  - name: setFeatureFlagRule
+    operationId: setFeatureFlagRule
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/featureflag/presentation/controller/FeatureFlagAdminController.java
+      symbol: '@PutMapping("/{flagKey}/rules")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          key: TEST_FLAG
+          name: Cờ thử nghiệm
+          revision: 2
+          currentEnvironment: TEST
+          rules:
+            - environment: TEST
+              tenantId: null
+              enabled: true
+              updatedBy: 00000000-0000-4000-8000-000000000002
+              updatedAt: 2026-11-23T00:00:00Z
+        meta:
+          timestamp: 2026-11-23T00:00:00Z
+          correlationId: tm110
+    request:
+      mediaType: application/json
+      body:
+        expectedRevision: 1
+        environment: TEST
+        state: ON
+        reason: Bật thử nghiệm
+  - name: evaluateFeatureFlag
+    operationId: evaluateFeatureFlag
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/featureflag/presentation/controller/FeatureFlagAdminController.java
+      symbol: '@GetMapping("/{flagKey}/evaluation")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          key: TEST_FLAG
+          enabled: true
+          source: ENVIRONMENT_RULE
+          environment: TEST
+        meta:
+          timestamp: 2026-11-23T00:00:00Z
+          correlationId: tm110
+  - name: listFeatureFlags
+    operationId: listFeatureFlags
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/featureflag/presentation/controller/FeatureFlagAdminController.java
+      symbol: "@GetMapping"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - key: TEST_FLAG
+            name: Cờ thử nghiệm
+            description: null
+            revision: 1
+            currentEnvironment: TEST
+            currentEnvironmentEnabled: false
+            environmentRuleCount: 0
+            tenantRuleCount: 0
+        meta:
+          timestamp: 2026-11-23T00:00:00Z
+          correlationId: tm110
+  - name: getFeatureFlag
+    operationId: getFeatureFlag
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/featureflag/presentation/controller/FeatureFlagAdminController.java
+      symbol: '@GetMapping("/{flagKey}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          key: TEST_FLAG
+          name: Cờ thử nghiệm
+          description: null
+          revision: 1
+          currentEnvironment: TEST
+          rules: []
+          createdBy: 00000000-0000-4000-8000-000000000002
+          createdAt: 2026-11-23T00:00:00Z
+        meta:
+          timestamp: 2026-11-23T00:00:00Z
+          correlationId: tm110
+  - name: listFeatureFlagChanges
+    operationId: listFeatureFlagChanges
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/featureflag/presentation/controller/FeatureFlagAdminController.java
+      symbol: '@GetMapping("/changes")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          items:
+            - id: 00000000-0000-4000-8000-000000000110
+              actorAccountId: 00000000-0000-4000-8000-000000000002
+              changeType: FLAG_CREATED
+              flagKey: TEST_FLAG
+              environment: null
+              tenantId: null
+              previousValue: null
+              newValue:
+                key: TEST_FLAG
+                enabled: false
+              reason: Thử nghiệm rollout
+              changedAt: 2026-11-23T00:00:00Z
+          nextCursor: null
+          hasMore: false
+        meta:
+          timestamp: 2026-11-23T00:00:00Z
+          correlationId: tm110

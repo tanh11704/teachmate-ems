@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.41.0
+  version: 0.42.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -4696,6 +4696,208 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /feature-flags:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    get:
+      operationId: listFeatureFlags
+      summary: list Feature Flags
+      description: Requires SYSTEM_MANAGE. Flags start OFF. Tenant rule overrides
+        environment rule; absent rules evaluate OFF. Writes require a reason and
+        expectedRevision for rules; stale revision returns FEATURE_FLAG_CONFLICT.
+        Evaluation uses configured environment, last-known-good on store errors,
+        otherwise FAIL_SAFE OFF.
+      responses:
+        "200":
+          $ref: "#/components/responses/FeatureFlagList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createFeatureFlag
+      summary: create Feature Flag
+      description: Requires SYSTEM_MANAGE. Flags start OFF. Tenant rule overrides
+        environment rule; absent rules evaluate OFF. Writes require a reason and
+        expectedRevision for rules; stale revision returns FEATURE_FLAG_CONFLICT.
+        Evaluation uses configured environment, last-known-good on store errors,
+        otherwise FAIL_SAFE OFF.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFeatureFlagRequest"
+      responses:
+        "201":
+          $ref: "#/components/responses/FeatureFlagDetail"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /feature-flags/{flagKey}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: flagKey
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/FlagKey"
+    get:
+      operationId: getFeatureFlag
+      summary: get Feature Flag
+      description: Requires SYSTEM_MANAGE. Flags start OFF. Tenant rule overrides
+        environment rule; absent rules evaluate OFF. Writes require a reason and
+        expectedRevision for rules; stale revision returns FEATURE_FLAG_CONFLICT.
+        Evaluation uses configured environment, last-known-good on store errors,
+        otherwise FAIL_SAFE OFF.
+      responses:
+        "200":
+          $ref: "#/components/responses/FeatureFlagDetail"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /feature-flags/{flagKey}/rules:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: flagKey
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/FlagKey"
+    put:
+      operationId: setFeatureFlagRule
+      summary: set Feature Flag Rule
+      description: Requires SYSTEM_MANAGE. Flags start OFF. Tenant rule overrides
+        environment rule; absent rules evaluate OFF. Writes require a reason and
+        expectedRevision for rules; stale revision returns FEATURE_FLAG_CONFLICT.
+        Evaluation uses configured environment, last-known-good on store errors,
+        otherwise FAIL_SAFE OFF.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetFeatureFlagRuleRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/FeatureFlagDetail"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /feature-flags/changes:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    get:
+      operationId: listFeatureFlagChanges
+      summary: list Feature Flag Changes
+      description: Requires SYSTEM_MANAGE. Flags start OFF. Tenant rule overrides
+        environment rule; absent rules evaluate OFF. Writes require a reason and
+        expectedRevision for rules; stale revision returns FEATURE_FLAG_CONFLICT.
+        Evaluation uses configured environment, last-known-good on store errors,
+        otherwise FAIL_SAFE OFF.
+      parameters:
+        - name: flagKey
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/FlagKey"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/FeatureFlagChangePage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /feature-flags/{flagKey}/evaluation:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: flagKey
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/FlagKey"
+    get:
+      operationId: evaluateFeatureFlag
+      summary: evaluate Feature Flag
+      description: Requires SYSTEM_MANAGE. Flags start OFF. Tenant rule overrides
+        environment rule; absent rules evaluate OFF. Writes require a reason and
+        expectedRevision for rules; stale revision returns FEATURE_FLAG_CONFLICT.
+        Evaluation uses configured environment, last-known-good on store errors,
+        otherwise FAIL_SAFE OFF.
+      parameters:
+        - name: tenantId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          $ref: "#/components/responses/FeatureFlagEvaluation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4756,6 +4958,234 @@ components:
         cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    FlagKey:
+      type: string
+      pattern: ^[A-Z][A-Z0-9_]{2,63}$
+      minLength: 3
+      maxLength: 64
+    FlagEnvironment:
+      type: string
+      enum:
+        - LOCAL
+        - TEST
+        - DEMO
+        - PRODUCTION
+    FlagState:
+      type: string
+      enum:
+        - ON
+        - OFF
+        - INHERIT
+    CreateFeatureFlagRequest:
+      type: object
+      required:
+        - key
+        - name
+        - reason
+      properties:
+        key:
+          $ref: "#/components/schemas/FlagKey"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 500
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    SetFeatureFlagRuleRequest:
+      type: object
+      required:
+        - expectedRevision
+        - environment
+        - state
+        - reason
+      properties:
+        expectedRevision:
+          type: integer
+          minimum: 1
+        environment:
+          $ref: "#/components/schemas/FlagEnvironment"
+        tenantId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        state:
+          $ref: "#/components/schemas/FlagState"
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    FeatureFlagRule:
+      type: object
+      properties:
+        environment:
+          $ref: "#/components/schemas/FlagEnvironment"
+        tenantId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        enabled:
+          type: boolean
+        updatedBy:
+          type: string
+          format: uuid
+        updatedAt:
+          type: string
+          format: date-time
+    FeatureFlagSummary:
+      type: object
+      properties:
+        key:
+          $ref: "#/components/schemas/FlagKey"
+        name:
+          type: string
+        description:
+          type:
+            - string
+            - "null"
+        revision:
+          type: integer
+          minimum: 1
+        currentEnvironment:
+          type:
+            - string
+            - "null"
+          enum:
+            - LOCAL
+            - TEST
+            - DEMO
+            - PRODUCTION
+            - null
+        currentEnvironmentEnabled:
+          type: boolean
+        environmentRuleCount:
+          type: integer
+          minimum: 0
+        tenantRuleCount:
+          type: integer
+          minimum: 0
+    FeatureFlagDetail:
+      type: object
+      properties:
+        key:
+          $ref: "#/components/schemas/FlagKey"
+        name:
+          type: string
+        description:
+          type:
+            - string
+            - "null"
+        revision:
+          type: integer
+          minimum: 1
+        currentEnvironment:
+          type:
+            - string
+            - "null"
+          enum:
+            - LOCAL
+            - TEST
+            - DEMO
+            - PRODUCTION
+            - null
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeatureFlagRule"
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+    FeatureFlagEvaluation:
+      type: object
+      properties:
+        key:
+          $ref: "#/components/schemas/FlagKey"
+        enabled:
+          type: boolean
+        source:
+          type: string
+          enum:
+            - TENANT_RULE
+            - ENVIRONMENT_RULE
+            - DEFAULT_OFF
+            - FAIL_SAFE
+        environment:
+          type:
+            - string
+            - "null"
+          enum:
+            - LOCAL
+            - TEST
+            - DEMO
+            - PRODUCTION
+            - null
+    FeatureFlagChange:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        actorAccountId:
+          type: string
+          format: uuid
+        changeType:
+          type: string
+          enum:
+            - FLAG_CREATED
+            - RULE_SET
+            - RULE_CLEARED
+        flagKey:
+          $ref: "#/components/schemas/FlagKey"
+        environment:
+          type:
+            - string
+            - "null"
+          enum:
+            - LOCAL
+            - TEST
+            - DEMO
+            - PRODUCTION
+            - null
+        tenantId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        previousValue:
+          type:
+            - object
+            - "null"
+          additionalProperties: true
+        newValue:
+          type: object
+          additionalProperties: true
+        reason:
+          type: string
+        changedAt:
+          type: string
+          format: date-time
+    FeatureFlagChangePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeatureFlagChange"
+        nextCursor:
+          type:
+            - string
+            - "null"
+        hasMore:
+          type: boolean
     AdminAccountSummary:
       type: object
       required:
@@ -8062,6 +8492,60 @@ components:
             - "null"
           format: uuid
   responses:
+    FeatureFlagList:
+      description: Thành công
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FeatureFlagSummary"
+    FeatureFlagDetail:
+      description: Thành công
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+            properties:
+              data:
+                $ref: "#/components/schemas/FeatureFlagDetail"
+    FeatureFlagEvaluation:
+      description: Thành công
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+            properties:
+              data:
+                $ref: "#/components/schemas/FeatureFlagEvaluation"
+    FeatureFlagChangePage:
+      description: Thành công
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+            properties:
+              data:
+                $ref: "#/components/schemas/FeatureFlagChangePage"
     SubscriptionDetail:
       description: Thành công
       headers:
