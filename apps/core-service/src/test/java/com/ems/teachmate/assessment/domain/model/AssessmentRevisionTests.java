@@ -129,7 +129,7 @@ class AssessmentRevisionTests {
   }
 
   @Test
-  void publishedAssessmentRejectsEditsIncludingIdenticalRetries() {
+  void publishedAssessmentKeepsStatusAndOldSnapshotWhenRevised() {
     PolicySnapshot snapshot = new PolicySnapshot(id, workspace, 1, policy, teacher, now);
     Assessment published =
         new Assessment(
@@ -140,13 +140,13 @@ class AssessmentRevisionTests {
             AssessmentStatus.PUBLISHED,
             teacher,
             snapshot);
-    for (int version : new int[] {0, 1}) {
-      assertThatThrownBy(
-              () -> published.revise("Đề", AssessmentType.QUIZ, version, policy, teacher, now))
-          .isInstanceOfSatisfying(
-              AssessmentPolicyException.class,
-              exception -> assertThat(exception.code()).isEqualTo("ASSESSMENT_NOT_EDITABLE"));
-    }
+    assertThat(published.revise("Đề", AssessmentType.QUIZ, 0, policy, teacher, now).changed())
+        .isFalse();
+    Assessment revised =
+        published.revise("Đề sửa", AssessmentType.QUIZ, 1, policy, teacher, now).assessment();
+    assertThat(revised.status()).isEqualTo(AssessmentStatus.PUBLISHED);
+    assertThat(revised.policySnapshot().version()).isEqualTo(2);
+    assertThat(published.policySnapshot()).isEqualTo(snapshot);
   }
 
   @Test

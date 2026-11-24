@@ -27,6 +27,30 @@ vi.mock("./api", async (importOriginal) => ({
     configure: mocks.configure,
     preview: mocks.preview,
     items: mocks.items,
+    readiness: () =>
+      Promise.resolve({
+        assessmentId: "assessment-a",
+        policyVersion: 3,
+        itemsVersion: 0,
+        itemCount: 0,
+        totalPoints: 0,
+        opensAt: "2026-10-18T01:00:00Z",
+        closesAt: "2026-10-18T03:00:00Z",
+        blockers: [],
+        warnings: [],
+        latestPublication: null,
+        hasUnpublishedChanges: true,
+      }),
+    blueprint: () =>
+      Promise.resolve({
+        assessmentId: "assessment-a",
+        blueprintVersion: 0,
+        itemsVersion: 0,
+        pointsPerItem: 1,
+        totalQuestionCount: 0,
+        cells: [],
+        latestGeneration: null,
+      }),
   }),
 }));
 
@@ -340,7 +364,7 @@ describe("assessment types and draft lifecycle", () => {
     );
   });
 
-  it("disables a published assessment and blocks even a programmatic submit", async () => {
+  it("allows editing a published working copy", async () => {
     mocks.list.mockResolvedValueOnce({
       items: [{ ...assessment, status: "PUBLISHED" }],
       hasMore: false,
@@ -348,12 +372,11 @@ describe("assessment types and draft lifecycle", () => {
     });
     await render();
     await selectSavedPolicy();
-    expect(container.querySelector("fieldset")!.disabled).toBe(true);
-    expect(container.querySelector('button[value="save"]')).toBeNull();
-    expect(container.querySelector('[role="status"]')!.textContent).toContain("Chỉ đọc");
-    expect(container.textContent).toContain("Đề đã phát hành, không thể sửa trực tiếp.");
+    expect(container.querySelector("fieldset")!.disabled).toBe(false);
+    expect(container.querySelector('button[value="save"]')).not.toBeNull();
+    expect(container.textContent).toContain("chỉ áp dụng khi phát hành lại");
     await submitForm();
-    expect(mocks.configure).not.toHaveBeenCalled();
+    expect(mocks.configure).toHaveBeenCalled();
   });
 
   it("rejects an invalid availability window before sending a draft", async () => {

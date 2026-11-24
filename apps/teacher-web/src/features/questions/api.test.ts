@@ -1,6 +1,11 @@
 import type { LoginSession } from "@teachmate/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  extractQuestions,
+  getQuestionImport,
+  verifyImportedQuestion,
+  downloadImportSource,
+  importFields,
   createQuestion,
   transitionQuestionLifecycle,
   deleteQuestion,
@@ -70,6 +75,35 @@ const question: Question = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("question metadata API", () => {
+  it.each([undefined, [], ["concept-1"]])(
+    "sends mappings only when supplied: %j",
+    async (conceptIds) => {
+      const fetchMock = successfulFetch(question);
+      const primaryConceptId = conceptIds?.[0] ?? null;
+      const mapped = { ...input, conceptIds, primaryConceptId };
+      await createQuestion("http://localhost:8080", session, "workspace-1", mapped);
+      await updateQuestion("http://localhost:8080", session, "workspace-1", "question-1", mapped);
+      const body = JSON.stringify(
+        conceptIds === undefined
+          ? input
+          : {
+              ...input,
+              conceptIds,
+              primaryConceptId,
+              concepts: [],
+            },
+      );
+      for (const call of [1, 2]) {
+        expect(fetchMock).toHaveBeenNthCalledWith(
+          call,
+          expect.any(String),
+          expect.objectContaining({ body }),
+        );
+      }
+      expect(mapped.concepts).toEqual(input.concepts);
+    },
+  );
+
   it("transitions separately with expected version and an idempotency key", async () => {
     const fetchMock = successfulFetch(question);
     const input = { targetLifecycle: "READY" as const, expectedVersion: 1 };
@@ -129,7 +163,7 @@ describe("question metadata API", () => {
       searchQuestions("http://localhost:8080", session, "workspace-1", {
         query: "đạo hàm",
         subject: "Toán",
-        concept: "Đạo hàm",
+        conceptId: "11111111-1111-4111-8111-111111111111",
         difficulty: "INSUFFICIENT_DATA",
         cognitiveLevel: "VAN_DUNG",
         lifecycle: "READY",
@@ -139,7 +173,7 @@ describe("question metadata API", () => {
       }),
     ).resolves.toEqual(page);
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:8080/api/v1/questions?q=%C4%91%E1%BA%A1o+h%C3%A0m&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PRIVATE&page=0&size=20",
+      "http://localhost:8080/api/v1/questions?q=%C4%91%E1%BA%A1o+h%C3%A0m&subject=To%C3%A1n&conceptId=11111111-1111-4111-8111-111111111111&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PRIVATE&page=0&size=20",
       {
         headers: {
           Authorization: "Bearer test-access-token",
@@ -327,5 +361,188 @@ it("preserves published-question conflict details for the archive guidance", asy
     code: "QUESTION_ALREADY_PUBLISHED",
     status: 409,
     message: "Vui lòng chuyển sang Lưu trữ.",
+  });
+});
+
+describe("question import review API", () => {
+  it("uploads a binary document with current tenant and authorization, without auto-saving questions", async () => {
+    const result = { id: "import-1", candidates: [{ unresolved: ["answer"] }] };
+    const fetchMock = successfulFetch(result);
+    const file = new File(["document"], "questions.docx", {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    await expect(
+      extractQuestions("http://localhost:8080", session, "workspace-1", file),
+    ).resolves.toEqual(result);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8080/api/v1/question-imports");
+    expect(options.headers).toMatchObject({
+      Authorization: "Bearer test-access-token",
+      "X-Tenant-Id": "workspace-1",
+      "Idempotency-Key": expect.any(String),
+    });
+    expect(options.headers).not.toHaveProperty("Content-Type");
+    expect((options.body as FormData).get("file")).toBe(file);
+  });
+  it("resumes review with tenant authorization", async () => {
+    const fetchMock = successfulFetch({ id: "import-1" });
+    await getQuestionImport("http://localhost:8080", session, "workspace-1", "import-1");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/v1/question-imports/import-1",
+      { headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" } },
+    );
+  });
+  it("sends corrected fields and explicit teacher and duplicate acknowledgements", async () => {
+    const fetchMock = successfulFetch(question);
+    await verifyImportedQuestion(
+      "http://localhost:8080",
+      session,
+      "workspace-1",
+      "import-1",
+      2,
+      input,
+      [...importFields],
+      true,
+    );
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      "http://localhost:8080/api/v1/question-imports/import-1/candidates/2/verification",
+    );
+    expect(JSON.parse(String(options.body))).toEqual({
+      question: input,
+      verifiedFields: importFields,
+      allowDuplicate: true,
+    });
+    expect(options.headers).toMatchObject({
+      Authorization: "Bearer test-access-token",
+      "X-Tenant-Id": "workspace-1",
+    });
+  });
+  it("surfaces server rejection when an answer is unresolved", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 422,
+        headers: new Headers({ "content-type": "application/problem+json" }),
+        json: async () => ({
+          code: "INVALID_QUESTION_ANSWER",
+          detail: "Câu trắc nghiệm phải có đúng một đáp án đúng.",
+        }),
+      }),
+    );
+    await expect(
+      verifyImportedQuestion(
+        "http://localhost:8080",
+        session,
+        "workspace-1",
+        "import-1",
+        0,
+        input,
+        [...importFields],
+        false,
+      ),
+    ).rejects.toThrow("Câu trắc nghiệm phải có đúng một đáp án đúng.");
+  });
+  it("downloads source with authorization and denies failed downloads", async () => {
+    const blob = new Blob(["DOCX"], {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: async () => blob });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      downloadImportSource("http://localhost:8080", session, "workspace-1", "import-1"),
+    ).resolves.toBe(blob);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/v1/question-imports/import-1/source",
+      { headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" } },
+    );
+    fetchMock.mockResolvedValueOnce({ ok: false });
+    await expect(
+      downloadImportSource("http://localhost:8080", session, "workspace-1", "import-1"),
+    ).rejects.toThrow("Không thể tải tài liệu gốc");
+  });
+});
+
+describe("DOCX job and bulk review API", () => {
+  it("lists owner imports with status and page", async () => {
+    const { listQuestionImports } = await import("./api");
+    const fetchMock = successfulFetch([]);
+    await listQuestionImports("http://localhost:8080", session, "workspace-1", "FAILED", 2);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/v1/question-imports?page=2&status=FAILED",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer test-access-token",
+          "X-Tenant-Id": "workspace-1",
+        }),
+      }),
+    );
+  });
+  it("sends state-based import actions without unused idempotency keys", async () => {
+    const api = await import("./api");
+    const fetchMock = successfulFetch({});
+    await api.retryQuestionImport("http://localhost:8080", session, "workspace-1", "import-1");
+    await api.discardImportedQuestion(
+      "http://localhost:8080",
+      session,
+      "workspace-1",
+      "import-1",
+      2,
+    );
+    const taxonomy = {
+      candidateIndexes: [0, 2],
+      subject: "toan-12",
+      cognitiveLevel: "NHAN_BIET" as const,
+      concepts: ["Số học"],
+    };
+    await api.assignImportTaxonomy(
+      "http://localhost:8080",
+      session,
+      "workspace-1",
+      "import-1",
+      taxonomy,
+    );
+    await api.verifyImportedQuestions(
+      "http://localhost:8080",
+      session,
+      "workspace-1",
+      "import-1",
+      [0, 2],
+    );
+    expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(
+      ["retry", "candidates/2/discard", "taxonomy", "verifications"].map(
+        (path) => `http://localhost:8080/api/v1/question-imports/import-1/${path}`,
+      ),
+    );
+    for (const call of fetchMock.mock.calls) {
+      expect(call[1]).toMatchObject({
+        method: "POST",
+        headers: { "X-Tenant-Id": "workspace-1" },
+      });
+      expect((call[1] as RequestInit).headers).not.toHaveProperty("Idempotency-Key");
+    }
+    expect(JSON.parse((fetchMock.mock.calls[2][1] as RequestInit).body as string)).toEqual(
+      taxonomy,
+    );
+    expect(JSON.parse((fetchMock.mock.calls[3][1] as RequestInit).body as string)).toEqual({
+      candidateIndexes: [0, 2],
+    });
+  });
+  it("loads temporary import media with tenant and authorization headers", async () => {
+    const { loadQuestionImage } = await import("./api");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, blob: () => Promise.resolve(new Blob(["image"])) });
+    vi.stubGlobal("fetch", fetchMock);
+    const path = `/api/v1/question-imports/import-1/media/${"a".repeat(64)}`;
+    await loadQuestionImage("http://localhost:8080", session, "workspace-1", path);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://localhost:8080${path}`,
+      expect.objectContaining({
+        headers: expect.objectContaining({ "X-Tenant-Id": "workspace-1" }),
+      }),
+    );
   });
 });

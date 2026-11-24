@@ -15,6 +15,7 @@ import { CurriculumNodeDialog } from "./CurriculumNodeDialog";
 import { LEVELS, type CurriculumNode, type ParentOption } from "./nodeLabels";
 import { useSubjectTree } from "./useSubjectTree";
 import { CurriculumHistory } from "./CurriculumHistory";
+import { ConceptPrerequisites } from "./ConceptPrerequisites";
 import type { CurriculumHistoryTarget } from "./useCurriculumChanges";
 
 type Level = CurriculumNode["level"];
@@ -41,6 +42,7 @@ export function SubjectTree({
   const [deleting, setDeleting] = useState<Deleting | null>(null);
   const [suggestArchive, setSuggestArchive] = useState(false);
   const [history, setHistory] = useState<CurriculumHistoryTarget | null>(null);
+  const [prerequisites, setPrerequisites] = useState<{ id: string; name: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const archiveFilter = useRef<HTMLInputElement>(null);
@@ -197,6 +199,15 @@ export function SubjectTree({
             </span>
           )}
         </div>
+        {node.level === "CONCEPT" && (
+          <ActionButton
+            ariaLabel={`Tiên quyết “${node.name}”`}
+            disabled={busy}
+            onClick={() => setPrerequisites({ id: node.id, name: node.name })}
+          >
+            Tiên quyết
+          </ActionButton>
+        )}
         {node.level === "CONCEPT" && (
           <ActionButton
             ariaLabel={`Lịch sử thay đổi “${node.name}”`}
@@ -401,6 +412,20 @@ export function SubjectTree({
         </ol>
       )}
       {tree && addArea("CHAPTER", null)}
+      <AnimatePresence>
+        {prerequisites && tree && (
+          <ConceptPrerequisites
+            key={`${tenantId}:${session.user.id}:${prerequisites.id}`}
+            session={session}
+            tenantId={tenantId}
+            target={prerequisites}
+            lessons={tree.chapters.flatMap((c) => c.lessons)}
+            canAuthor={editable}
+            onNavigate={setPrerequisites}
+            onClose={() => setPrerequisites(null)}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {history && (
           <CurriculumHistory

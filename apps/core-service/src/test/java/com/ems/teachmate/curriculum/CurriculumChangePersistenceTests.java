@@ -45,6 +45,21 @@ class CurriculumChangePersistenceTests extends CurriculumPersistenceTestSupport 
             Subject.create(teacher.tenantId(), "Toán", "Lớp 10", null, teacher.accountId(), NOW));
   }
 
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void roundTripsRelatedNodeSnapshots(boolean added) {
+    Topic chapter = Topic.createChapter(subject, "Chương", 0, teacher.accountId(), NOW);
+    Topic lesson = Topic.createLesson(chapter, "Bài", 0, teacher.accountId(), NOW);
+    Concept concept = Concept.create(lesson, "B", null, 0, teacher.accountId(), NOW);
+    Concept prerequisite = Concept.create(lesson, "A", null, 1, teacher.accountId(), NOW);
+    CurriculumChange change =
+        added
+            ? CurriculumChange.prerequisiteAdded(concept, prerequisite, teacher.accountId(), NOW)
+            : CurriculumChange.prerequisiteRemoved(concept, prerequisite, teacher.accountId(), NOW);
+    store.append(teacher, List.of(change));
+    assertThat(store.findByNode(teacher, concept.id(), 0, 20).items()).containsExactly(change);
+  }
+
   @Test
   void roundTripsAllColumnsWithoutRequiringTheNodeOrParentsToStillExist() {
     Topic chapter = Topic.createChapter(subject, "Chương 1", 0, teacher.accountId(), NOW);

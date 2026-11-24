@@ -111,3 +111,88 @@ it.each(["login", "register"] as const)(
     else expect(helper).toBeNull();
   },
 );
+
+it("uses matching navigation links and omits Google separation when Google is unavailable", async () => {
+  const onSwitch = vi.fn();
+  await act(async () =>
+    root.render(
+      <AuthContext.Provider value={auth}>
+        <AuthForm mode="login" onSuccess={vi.fn()} onSwitch={onSwitch} switchHref="/register" />
+      </AuthContext.Provider>,
+    ),
+  );
+  const verify = container.querySelector<HTMLAnchorElement>('a[href="/verify-email"]')!;
+  const register = container.querySelector<HTMLAnchorElement>('a[href="/register"]')!;
+  expect(verify.textContent).toBe("Gửi lại email");
+  expect(register.textContent).toBe("Đăng ký");
+  expect(verify.className).toBe(register.className);
+  expect(container.textContent).not.toContain("hoặc");
+  await act(async () => register.click());
+  expect(onSwitch).toHaveBeenCalledOnce();
+  const modified = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
+  register.href = "#register";
+  register.dispatchEvent(modified);
+  expect(modified.defaultPrevented).toBe(false);
+  expect(onSwitch).toHaveBeenCalledOnce();
+});
+
+it("resizes the Google button with its container and releases the observer", async () => {
+  let resize: () => void = () => {};
+  const disconnect = vi.fn();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resize = callback;
+      }
+      observe() {}
+      disconnect = disconnect;
+    },
+  );
+  let width = 280;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({
+    width,
+    height: 44,
+    x: 0,
+    y: 0,
+    top: 0,
+    left: 0,
+    right: width,
+    bottom: 44,
+    toJSON: () => ({}),
+  }));
+  const renderButton = vi.fn();
+  window.google = { accounts: { id: { initialize: vi.fn(), renderButton } } };
+  auth.googleClientId = "test-client-id";
+  try {
+    await act(async () =>
+      root.render(
+        <AuthContext.Provider value={auth}>
+          <AuthForm mode="login" onSuccess={vi.fn()} onSwitch={vi.fn()} />
+        </AuthContext.Provider>,
+      ),
+    );
+    expect(renderButton).toHaveBeenLastCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ width: 280 }),
+    );
+    width = 382;
+    resize();
+    expect(renderButton).toHaveBeenLastCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ width: 382 }),
+    );
+    width = 600;
+    resize();
+    expect(renderButton).toHaveBeenLastCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ width: 400 }),
+    );
+    await act(async () => root.render(null));
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    delete window.google;
+    document.querySelector("script[data-google-identity]")?.remove();
+    vi.restoreAllMocks();
+  }
+});

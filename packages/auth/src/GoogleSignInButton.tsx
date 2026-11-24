@@ -26,6 +26,7 @@ export function GoogleSignInButton({
 
   useEffect(() => {
     if (!auth?.googleClientId || !container.current) return;
+    let lastWidth = 0;
     const render = () => {
       if (!window.google || !container.current) return;
       window.google.accounts.id.initialize({
@@ -39,26 +40,38 @@ export function GoogleSignInButton({
           }
         },
       });
+      const width = Math.min(400, Math.floor(container.current.getBoundingClientRect().width));
+      if (width <= 0 || width === lastWidth) return;
+      lastWidth = width;
+      container.current.replaceChildren();
       window.google.accounts.id.renderButton(container.current, {
         theme: "outline",
         size: "large",
-        width: 320,
+        width,
+        shape: "rectangular",
+        locale: "vi",
         text: "continue_with",
       });
     };
-    const script = document.querySelector<HTMLScriptElement>("script[data-google-identity]");
-    if (script) {
-      if (window.google) render();
-      else script.addEventListener("load", render, { once: true });
-      return;
+    const observer = new ResizeObserver(render);
+    observer.observe(container.current);
+    let script = document.querySelector<HTMLScriptElement>("script[data-google-identity]");
+    if (!script) {
+      script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.dataset.googleIdentity = "true";
+      document.head.appendChild(script);
     }
-    const next = document.createElement("script");
-    next.src = "https://accounts.google.com/gsi/client";
-    next.async = true;
-    next.dataset.googleIdentity = "true";
-    next.onload = render;
-    document.head.appendChild(next);
+    script.addEventListener("load", render);
+    render();
+    return () => {
+      observer.disconnect();
+      script.removeEventListener("load", render);
+    };
   }, [auth, onError, onSuccess]);
 
-  return auth?.googleClientId ? <div className="flex justify-center" ref={container} /> : null;
+  return auth?.googleClientId ? (
+    <div className="flex min-h-11 w-full justify-center" ref={container} />
+  ) : null;
 }

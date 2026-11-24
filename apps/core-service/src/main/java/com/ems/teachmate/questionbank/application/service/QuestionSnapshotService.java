@@ -7,10 +7,12 @@ import com.ems.teachmate.questionbank.application.port.out.*;
 import com.ems.teachmate.questionbank.application.query.AttemptQuestionContent;
 import com.ems.teachmate.questionbank.application.query.PublishedQuestionReference;
 import com.ems.teachmate.questionbank.application.query.QuestionGradingKey;
+import com.ems.teachmate.questionbank.application.query.QuestionRevisionConcept;
 import com.ems.teachmate.questionbank.application.query.QuestionUsagePage;
 import com.ems.teachmate.questionbank.domain.exception.*;
 import com.ems.teachmate.questionbank.domain.model.*;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,6 +41,14 @@ public class QuestionSnapshotService implements QuestionSnapshotUseCase {
             .orElseThrow(QuestionNotFoundException::new);
     visible(tenant, result);
     return result;
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<QuestionRevisionConcept> revisionConcepts(
+      TenantContext tenant, UUID questionId, int version) {
+    revision(tenant, questionId, version);
+    return revisions.concepts(tenant.tenantId(), questionId, version);
   }
 
   @Override

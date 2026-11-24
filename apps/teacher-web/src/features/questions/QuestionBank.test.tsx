@@ -6,7 +6,16 @@ import { ApiError } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
 import { QuestionBank } from "./QuestionBank";
 import * as api from "./api";
-import { questionInput } from "./questionForm";
+import {
+  questionInput,
+  sameQuestionInput,
+  questionFieldChanged,
+  questionEditKeys,
+  conceptValidationMessage,
+} from "./questionForm";
+
+const options = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock("./useConceptOptions", () => ({ useConceptOptions: options.read }));
 
 const context = vi.hoisted(() => ({
   session: {
@@ -33,6 +42,7 @@ vi.mock("@teachmate/auth/react", () => ({
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
+  listQuestionImports: vi.fn(),
   searchQuestions: vi.fn(),
   getQuestion: vi.fn(),
   createQuestion: vi.fn(),
@@ -86,9 +96,31 @@ const question: api.Question = {
 const latest = { ...question, version: 2, content: "Nội dung từ tab khác", subject: "Vật lý" };
 const conflict = () =>
   new ApiError(409, { code: "QUESTION_VERSION_CONFLICT", detail: "Phiên bản đã thay đổi." });
+const concept: api.QuestionConceptMapping = {
+  conceptId: "concept-1",
+  name: "Đạo hàm",
+  subjectName: "Toán",
+  chapterName: "Giải tích",
+  lessonName: "Cực trị",
+  source: "WORKSPACE",
+  selectable: true,
+  primary: true,
+};
+const secondConcept = { ...concept, conceptId: "concept-2", name: "Tích phân", primary: false };
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(api.listQuestionImports).mockResolvedValue([]);
+  context.workspace = { workspaceId: "workspace-1", workspaceName: "Lớp thử nghiệm" };
+  options.read.mockReturnValue({
+    subjects: [{ id: "math", name: "Toán" }],
+    selectedSubjectId: "math",
+    options: [concept, secondConcept],
+    loading: false,
+    error: null,
+    empty: false,
+    retry: vi.fn(),
+  });
   HTMLElement.prototype.scrollIntoView = vi.fn();
   context.canAuthor = true;
   context.canReview = false;
@@ -134,7 +166,498 @@ async function changeAndSave(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
 }
 
-describe("teacher question version flows", () => {
+function listQuestion(value: api.Question) {
+  vi.mocked(api.searchQuestions).mockResolvedValue({
+    items: [value],
+    page: 0,
+    size: 20,
+    totalItems: 1,
+    totalPages: 1,
+    hasNext: false,
+  });
+}
+const selectedConcepts = () => within(screen.getByRole("list", { name: "Khái niệm đã chọn" }));
+
+describe("concept question filter", () => {
+  const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  it.each([true, false])(
+    "loads a shareable URL and resolves the label from results: named=%s",
+    async (named) => {
+      window.history.replaceState(
+        null,
+        "",
+        `/questions?conceptId=${named ? id.toUpperCase() : id}`,
+      );
+      if (named) listQuestion({ ...question, conceptMappings: [{ ...concept, conceptId: id }] });
+      render(<QuestionBank />);
+      await screen.findByText(`Đang lọc: ${named ? "Đạo hàm" : "Khái niệm đã chọn"}`);
+      expect(api.searchQuestions).toHaveBeenCalledWith(
+        expect.any(String),
+        context.session,
+        "workspace-1",
+        expect.objectContaining({ conceptId: id }),
+      );
+      expect(window.location.search).toContain(`conceptId=${id}`);
+      expect(screen.getByRole("group", { name: "Lọc theo khái niệm" }).textContent).not.toContain(
+        id,
+      );
+    },
+  );
+  it.each(["conceptId=not-a-uuid", "concept=Đạo%20hàm"])(
+    "ignores invalid or deprecated URL filters: %s",
+    async (query) => {
+      window.history.replaceState(null, "", `/questions?${query}`);
+      render(<QuestionBank />);
+      await screen.findByRole("button", { name: /Nội dung ban đầu/ });
+      expect(vi.mocked(api.searchQuestions).mock.calls[0][3]?.conceptId).toBeUndefined();
+      expect(vi.mocked(api.searchQuestions).mock.calls[0][3]).not.toHaveProperty("concept");
+      expect(window.location.search).toBe("");
+    },
+  );
+  it("finds by unaccented text, applies one concept and clears it", async () => {
+    options.read.mockReturnValue({
+      subjects: [{ id: "math", name: "Toán" }],
+      selectedSubjectId: "math",
+      options: [{ ...concept, conceptId: id }],
+      loading: false,
+      error: null,
+    });
+    const user = userEvent.setup();
+    render(<QuestionBank />);
+    await screen.findByRole("button", { name: /Nội dung ban đầu/ });
+    await user.click(screen.getByText("Bộ lọc nâng cao"));
+    await user.selectOptions(screen.getByLabelText("Nguồn khái niệm"), "PLATFORM");
+    expect(options.read).toHaveBeenLastCalledWith(context.session, "workspace-1", "PLATFORM", "");
+    await user.selectOptions(screen.getByLabelText("Môn trong chương trình"), "math");
+    expect(options.read).toHaveBeenLastCalledWith(
+      context.session,
+      "workspace-1",
+      "PLATFORM",
+      "math",
+    );
+    await user.type(screen.getByLabelText("Tìm khái niệm để lọc"), "DAO HAM");
+    await user.selectOptions(screen.getByLabelText("Khái niệm lọc"), id);
+    await screen.findByText("Đang lọc: Đạo hàm");
+    expect(vi.mocked(api.searchQuestions).mock.calls.at(-1)?.[3]?.conceptId).toBe(id);
+    await user.click(screen.getByRole("button", { name: "Bỏ lọc khái niệm" }));
+    await waitFor(() => expect(window.location.search).toBe(""));
+    expect(vi.mocked(api.searchQuestions).mock.calls.at(-1)?.[3]?.conceptId).toBeUndefined();
+  });
+  it("shows a clear empty result and allows clearing the concept", async () => {
+    window.history.replaceState(null, "", `/questions?conceptId=${id}`);
+    vi.mocked(api.searchQuestions).mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 20,
+      totalItems: 0,
+      totalPages: 0,
+      hasNext: false,
+    });
+    const user = userEvent.setup();
+    render(<QuestionBank />);
+    await screen.findByText(/Không có câu hỏi thuộc khái niệm đã chọn/);
+    await user.click(screen.getByRole("button", { name: "Bỏ lọc khái niệm" }));
+    await screen.findByText("Chưa có câu hỏi phù hợp với bộ lọc.");
+  });
+  it("drops the previous workspace filter and ignores its late response", async () => {
+    window.history.replaceState(null, "", `/questions?conceptId=${id}`);
+    let resolveLate!: (page: api.QuestionPage) => void;
+    vi.mocked(api.searchQuestions).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveLate = resolve;
+      }),
+    );
+    const view = render(<QuestionBank />);
+    context.workspace = { workspaceId: "workspace-2", workspaceName: "Không gian mới" };
+    view.rerender(<QuestionBank />);
+    await screen.findByRole("button", { name: /Nội dung ban đầu/ });
+    expect(vi.mocked(api.searchQuestions).mock.calls.at(-1)?.[2]).toBe("workspace-2");
+    expect(vi.mocked(api.searchQuestions).mock.calls.at(-1)?.[3]?.conceptId).toBeUndefined();
+    await act(async () =>
+      resolveLate({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0, hasNext: false }),
+    );
+    expect(window.location.search).toBe("");
+    expect(screen.queryByText(/Đang lọc:/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Nội dung ban đầu/ })).toBeTruthy();
+  });
+  it.each(["loading", "subjects", "concepts", "retry", "forbidden"])(
+    "handles concept browsing state: %s",
+    async (mode) => {
+      const retry = vi.fn();
+      options.read.mockReturnValue({
+        subjects: mode === "subjects" ? [] : [{ id: "math", name: "Toán" }],
+        selectedSubjectId: "math",
+        options: [],
+        loading: mode === "loading",
+        retry,
+        error: ["retry", "forbidden"].includes(mode)
+          ? { message: "Không thể tải chương trình.", canRetry: mode === "retry" }
+          : null,
+      });
+      const user = userEvent.setup();
+      render(<QuestionBank />);
+      await screen.findByRole("button", { name: /Nội dung ban đầu/ });
+      await user.click(screen.getByText("Bộ lọc nâng cao"));
+      if (mode === "loading") expect(screen.getByText("Đang tải khái niệm để lọc…")).toBeTruthy();
+      if (mode === "subjects")
+        expect(screen.getByText(/Chưa có môn. Hãy vào mục Chương trình/)).toBeTruthy();
+      if (mode === "concepts") expect(screen.getByText("Môn này chưa có khái niệm.")).toBeTruthy();
+      if (mode === "forbidden")
+        expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+      if (mode === "retry") {
+        await user.click(screen.getByRole("button", { name: "Thử lại" }));
+        expect(retry).toHaveBeenCalledOnce();
+      }
+    },
+  );
+});
+
+describe("question concept presentation and validation", () => {
+  it("renders primary first, archived and missing labels, paths and legacy tags", async () => {
+    listQuestion({
+      ...question,
+      concepts: ["Di sản"],
+      conceptMappings: [
+        secondConcept,
+        concept,
+        {
+          ...concept,
+          conceptId: "hidden",
+          primary: false,
+          selectable: false,
+          name: null,
+          subjectName: null,
+          chapterName: null,
+          lessonName: null,
+        },
+      ],
+    });
+    const { card } = await detail();
+    expect(card.textContent?.indexOf("Đạo hàm (chính)")).toBeLessThan(
+      card.textContent?.indexOf("Tích phân") ?? -1,
+    );
+    const modal = within(screen.getByRole("dialog", { name: "Chi tiết câu hỏi" }));
+    for (const view of [within(card), modal]) {
+      expect(view.getByText("Đạo hàm (chính)")).toBeTruthy();
+      expect(view.getByText(/Khái niệm không còn hiển thị — Đã ẩn/)).toBeTruthy();
+      expect(view.getByText(/Tag cũ: Di sản/)).toBeTruthy();
+    }
+    expect(modal.getAllByText("Toán › Giải tích › Cực trị")).toHaveLength(2);
+    expect(modal.getByText(Array(3).fill("Khái niệm không còn hiển thị").join(" › "))).toBeTruthy();
+  });
+  it.each([false, true])("renders empty or legacy-only questions: legacy=%s", async (legacy) => {
+    listQuestion({ ...question, concepts: legacy ? ["Di sản"] : [] });
+    const { card } = await detail();
+    const text = legacy ? "Tag cũ: Di sản" : "Chưa gắn khái niệm";
+    expect(within(card).getByText(text)).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByText(text)).toBeTruthy();
+  });
+  it("compares selection as a set plus primary and treats removing then reselecting as unchanged", async () => {
+    const value = {
+      ...question,
+      conceptMappings: [
+        { ...concept, primary: false },
+        { ...secondConcept, primary: true },
+      ],
+    };
+    const base = questionInput(value);
+    const reordered = { ...base, conceptIds: [...(base.conceptIds ?? [])].reverse() };
+    expect(sameQuestionInput(base, reordered)).toBe(true);
+    expect(questionFieldChanged(base, reordered, "conceptSelection")).toBe(false);
+    expect(sameQuestionInput(base, { ...reordered, primaryConceptId: "concept-1" })).toBe(false);
+    expect(
+      questionFieldChanged(base, { ...reordered, primaryConceptId: null }, "conceptSelection"),
+    ).toBe(true);
+    expect(questionEditKeys(base)).not.toContain("concepts");
+    listQuestion(value);
+    const user = await editor();
+    await user.click(selectedConcepts().getByRole("button", { name: "Gỡ Đạo hàm" }));
+    await user.click(screen.getByRole("checkbox", { name: "Đạo hàm" }));
+    await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+    await screen.findByText(/Không có thay đổi/);
+    expect(api.updateQuestion).not.toHaveBeenCalled();
+  });
+  it("omits the legacy concept field from the copyable draft", async () => {
+    listQuestion({ ...question, conceptMappings: [concept] });
+    vi.mocked(api.updateQuestion).mockRejectedValue(
+      new ApiError(403, { detail: "Không có quyền." }),
+    );
+    const user = await editor();
+    await changeAndSave(user);
+    const text = await screen.findByRole("textbox", { name: "Bản nháp để sao chép" });
+    expect(text instanceof HTMLTextAreaElement && text.value).toContain(
+      "Khái niệm trong chương trình: Đạo hàm (chính)",
+    );
+    expect(text instanceof HTMLTextAreaElement && text.value).not.toMatch(/(^|\n)Khái niệm:/);
+  });
+  it.each([
+    ["/conceptIds/1", "Tích phân"],
+    ["/primaryConceptId", "Khái niệm chính"],
+    ["/concepts", "tag cũ"],
+    ["/conceptIds/99", "Khái niệm không còn chọn được."],
+    ["/conceptIds/-1", "Khái niệm không còn chọn được."],
+  ])("explains %s safely at the picker and retains selection", async (field, message) => {
+    listQuestion({ ...question, conceptMappings: [concept] });
+    vi.mocked(api.updateQuestion).mockRejectedValueOnce(
+      new ApiError(422, {
+        code: "QUESTION_CONCEPT_INVALID",
+        errors: [{ field, code: "INVALID", message: "Không hợp lệ." }],
+      }),
+    );
+    const user = await editor();
+    await user.click(screen.getByRole("checkbox", { name: "Tích phân" }));
+    await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+    const alert = await within(
+      screen.getByRole("group", { name: "Khái niệm trong chương trình" }),
+    ).findByRole("alert");
+    expect(alert.textContent).toContain(message);
+    expect(alert.textContent).not.toContain(field);
+    expect(selectedConcepts().getAllByRole("listitem")).toHaveLength(2);
+    expect(selectedConcepts().getByText("Đạo hàm — Khái niệm chính")).toBeTruthy();
+    if (field === "/conceptIds/1") {
+      await user.click(selectedConcepts().getByRole("button", { name: "Gỡ Tích phân" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "Nội dung soạn thảo" }), {
+        target: { value: "Đã sửa" },
+      });
+      await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+      await screen.findByText("Đã lưu câu hỏi v3.");
+      expect(vi.mocked(api.updateQuestion).mock.calls[1][4].conceptIds).toEqual(["concept-1"]);
+    }
+  });
+  it("uses a generic message when the submitted concept has no label", () => {
+    const message = conceptValidationMessage(
+      {
+        input: questionInput({ ...question, conceptMappings: [concept] }),
+        concepts: [{ ...concept, name: null }],
+      },
+      [{ field: "/conceptIds/0", code: "INVALID", message: "Không hợp lệ." }],
+    );
+    expect(message).toBe("Khái niệm không còn chọn được. Vui lòng kiểm tra và chọn lại.");
+  });
+  it("reports multiple names in submitted order rather than label order", () => {
+    const message = conceptValidationMessage(
+      {
+        input: { ...questionInput(question), conceptIds: ["concept-2", "concept-1"] },
+        concepts: [concept, secondConcept],
+      },
+      [0, 1].map((index) => ({
+        field: `/conceptIds/${index}`,
+        code: "INVALID",
+        message: "Không hợp lệ.",
+      })),
+    );
+    expect(message).toContain("“Tích phân”");
+    expect(message).toContain("“Đạo hàm”");
+    expect(message.indexOf("Tích phân")).toBeLessThan(message.indexOf("Đạo hàm"));
+  });
+  it("shows both subject and concept metadata errors", async () => {
+    listQuestion({ ...question, concepts: ["Di sản"] });
+    vi.mocked(api.updateQuestion).mockRejectedValue(
+      new ApiError(422, {
+        code: "QUESTION_METADATA_INCOMPLETE",
+        errors: [
+          { field: "/subject", code: "REQUIRED", message: "Cần chọn môn học." },
+          { field: "/concepts", code: "REQUIRED", message: "Thiếu khái niệm." },
+        ],
+      }),
+    );
+    const user = await editor();
+    await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+    expect(screen.getByText("Cần chọn môn học.")).toBeTruthy();
+    expect(
+      within(screen.getByRole("group", { name: "Khái niệm trong chương trình" })).getByRole("alert")
+        .textContent,
+    ).toContain("Cần chọn ít nhất một khái niệm");
+  });
+});
+
+describe("question curriculum mapping", () => {
+  it.each(["mapping", "legacy"])("opens a %s question without marking it dirty", async (mode) => {
+    listQuestion({
+      ...question,
+      conceptMappings: mode === "mapping" ? [concept] : [],
+      concepts: mode === "legacy" ? ["Tag trước đây"] : [],
+    });
+    const user = await editor();
+    if (mode === "mapping")
+      expect(selectedConcepts().getByText(/Đạo hàm — Khái niệm chính/)).toBeTruthy();
+    else {
+      expect(within(screen.getByRole("dialog")).getByText("Tag cũ: Tag trước đây")).toBeTruthy();
+      expect(screen.getByText(/Các tag này sẽ được gỡ khi lưu/)).toBeTruthy();
+      expect(document.querySelector('input[name="concepts"]')).toBeNull();
+    }
+    await user.click(screen.getByRole("button", { name: "Hủy" }));
+    expect(screen.queryByText("Bỏ thay đổi chưa lưu?")).toBeNull();
+    expect(api.updateQuestion).not.toHaveBeenCalled();
+  });
+  it.each(["selection", "primary"])("marks a change to %s dirty", async (mode) => {
+    listQuestion({ ...question, conceptMappings: [concept] });
+    const user = await editor();
+    if (mode === "selection") await user.click(screen.getByRole("checkbox", { name: "Tích phân" }));
+    else
+      await user.click(
+        selectedConcepts().getByRole("button", { name: "Bỏ khái niệm chính: Đạo hàm" }),
+      );
+    await user.click(screen.getByRole("button", { name: "Hủy" }));
+    expect(screen.getByText("Bỏ thay đổi chưa lưu?")).toBeTruthy();
+  });
+  it.each([false, true])(
+    "creates with explicit mapping fields and no label metadata: selected=%s",
+    async (selected) => {
+      vi.mocked(api.createQuestion).mockResolvedValue({ ...question, conceptMappings: [concept] });
+      const user = userEvent.setup();
+      render(<QuestionBank />);
+      await screen.findByRole("button", { name: /Nội dung ban đầu/ });
+      await user.click(screen.getByRole("button", { name: "Tạo câu hỏi" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "Nội dung soạn thảo" }), {
+        target: { value: "Câu mới" },
+      });
+      fireEvent.change(screen.getByPlaceholderText("Toán, Ngữ văn, Vật lý..."), {
+        target: { value: "Toán" },
+      });
+      for (const key of ["A", "B", "C", "D"])
+        fireEvent.change(screen.getByPlaceholderText(`Phương án ${key}`), {
+          target: { value: key },
+        });
+      if (selected) {
+        await user.click(screen.getByRole("checkbox", { name: "Đạo hàm" }));
+        await user.click(
+          selectedConcepts().getByRole("button", { name: "Đặt làm khái niệm chính: Đạo hàm" }),
+        );
+      }
+      await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+      await waitFor(() => expect(api.createQuestion).toHaveBeenCalledOnce());
+      const payload = vi.mocked(api.createQuestion).mock.calls[0][3];
+      expect(payload).toMatchObject({
+        conceptIds: selected ? ["concept-1"] : [],
+        primaryConceptId: selected ? "concept-1" : null,
+        concepts: [],
+      });
+      expect(payload).not.toHaveProperty("conceptMappings");
+      expect(payload).not.toHaveProperty("input");
+    },
+  );
+  it("saves an unchanged legacy DRAFT to remove tags and clears the warning on reopening", async () => {
+    listQuestion({ ...question, lifecycle: "DRAFT", concepts: ["Tag trước đây"] });
+    const saved = { ...question, lifecycle: "DRAFT" as const, version: 2, conceptMappings: [] };
+    vi.mocked(api.updateQuestion).mockImplementation(async () => {
+      listQuestion(saved);
+      return saved;
+    });
+    const user = await editor();
+    await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+    await screen.findByText("Đã lưu câu hỏi v2.");
+    expect(vi.mocked(api.updateQuestion).mock.calls[0][4]).toMatchObject({
+      conceptIds: [],
+      primaryConceptId: null,
+      concepts: [],
+    });
+    await user.click(screen.getByRole("button", { name: "Chỉnh sửa" }));
+    expect(screen.queryByText(/Các tag này sẽ được gỡ khi lưu/)).toBeNull();
+  });
+  it.each<api.QuestionLifecycle>(["READY", "REVIEW", "APPROVED"])(
+    "warns a legacy %s before saving and shows the backend field error without losing the draft",
+    async (lifecycle) => {
+      listQuestion({ ...question, lifecycle, concepts: ["Tag trước đây"] });
+      vi.mocked(api.updateQuestion).mockRejectedValue(
+        new ApiError(422, {
+          code: "QUESTION_METADATA_INCOMPLETE",
+          detail: "Thiếu khái niệm.",
+          errors: [{ field: "/concepts", code: "REQUIRED", message: "Thiếu khái niệm." }],
+        }),
+      );
+      const user = await editor();
+      expect(screen.getByText(/Câu hỏi này cần chọn ít nhất một khái niệm/)).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+      const alert = await within(
+        screen.getByRole("group", { name: "Khái niệm trong chương trình" }),
+      ).findByRole("alert");
+      expect(alert.textContent).toContain(
+        "Cần chọn ít nhất một khái niệm trong chương trình để lưu.",
+      );
+      const content = screen.getByRole("textbox", { name: "Nội dung soạn thảo" });
+      expect(content instanceof HTMLTextAreaElement && content.value).toBe(question.content);
+      expect(within(screen.getByRole("dialog")).getByText("Tag cũ: Tag trước đây")).toBeTruthy();
+      expect(screen.getByText("Chưa chọn khái niệm.")).toBeTruthy();
+      expect(api.updateQuestion).toHaveBeenCalledOnce();
+    },
+  );
+  it.each(["unchanged", "primary", "selection"])(
+    "merges the complete concept group and labels from the correct side: %s",
+    async (mode) => {
+      const local = mode !== "unchanged";
+      listQuestion({ ...question, conceptMappings: [concept] });
+      const remote = {
+        ...latest,
+        conceptMappings: [{ ...concept, conceptId: "remote-id", name: "Khái niệm mới nhất" }],
+      };
+      vi.mocked(api.getQuestion).mockResolvedValue(remote);
+      vi.mocked(api.updateQuestion).mockRejectedValueOnce(conflict());
+      const user = await editor();
+      if (mode === "selection") {
+        await user.click(screen.getByRole("checkbox", { name: "Tích phân" }));
+      } else if (mode === "primary") {
+        await user.click(
+          selectedConcepts().getByRole("button", { name: "Bỏ khái niệm chính: Đạo hàm" }),
+        );
+      }
+      await changeAndSave(user);
+      await user.click(await screen.findByText("Xem khác biệt rồi sửa lại"));
+      expect(
+        screen.getByText(
+          local
+            ? "Khái niệm trong chương trình · Cả hai sửa"
+            : "Khái niệm trong chương trình · Người khác sửa",
+        ),
+      ).toBeTruthy();
+      expect(
+        within(screen.getByRole("dialog")).getByText("Khái niệm mới nhất (chính)"),
+      ).toBeTruthy();
+      expect(screen.getByRole("dialog").textContent).not.toContain("remote-id");
+      await user.click(screen.getByRole("button", { name: "Áp dụng bản nháp lên v2" }));
+      expect(
+        selectedConcepts().getByText(
+          mode === "primary"
+            ? "Đạo hàm"
+            : local
+              ? "Đạo hàm — Khái niệm chính"
+              : "Khái niệm mới nhất — Khái niệm chính",
+        ),
+      ).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+      await waitFor(() => expect(api.updateQuestion).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(api.updateQuestion).mock.calls[1][4]).toEqual({
+        ...questionInput(remote),
+        content: "Bản đang sửa",
+        conceptIds:
+          mode === "primary" ? ["concept-1"] : local ? ["concept-1", "concept-2"] : ["remote-id"],
+        primaryConceptId: mode === "primary" ? null : local ? "concept-1" : "remote-id",
+      });
+    },
+  );
+  it("keeps selection and primary when QUESTION_CONCEPT_INVALID is returned", async () => {
+    listQuestion({ ...question, conceptMappings: [concept] });
+    vi.mocked(api.updateQuestion).mockRejectedValue(
+      new ApiError(422, {
+        code: "QUESTION_CONCEPT_INVALID",
+        detail: "Khái niệm không còn chọn được.",
+      }),
+    );
+    const user = await editor();
+    await user.click(screen.getByRole("checkbox", { name: "Tích phân" }));
+    await user.click(screen.getByRole("button", { name: "Lưu câu hỏi" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Khái niệm không còn chọn được.",
+    );
+    expect(selectedConcepts().getByText("Đạo hàm — Khái niệm chính")).toBeTruthy();
+    expect(selectedConcepts().getByText("Tích phân")).toBeTruthy();
+  });
+});
+
+// These flows drive many user-event keystrokes through the full editor; each takes 1–2 s alone
+// but exceeded Vitest's 5 s default when the whole monorepo suite ran in parallel (make check).
+describe("teacher question version flows", { timeout: 20_000 }, () => {
   it("shows validation errors inside the editor and retains the draft", async () => {
     vi.mocked(api.updateQuestion).mockRejectedValue(
       new ApiError(422, { code: "VALIDATION_ERROR", detail: "Đáp án chưa hợp lệ." }),
@@ -774,4 +1297,213 @@ describe("teacher question version flows", () => {
     expect(screen.queryByRole("button", { name: "Xoá câu hỏi" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Tạo câu hỏi" })).toBeNull();
   });
+});
+
+it("keeps import closed until the author opens the dedicated dialog", async () => {
+  render(<QuestionBank />);
+  await screen.findByRole("button", { name: "Nhập từ Word" });
+  expect(screen.queryByLabelText("Nhập câu hỏi từ tài liệu")).toBeNull();
+  expect(api.listQuestionImports).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Nhập từ Word" }));
+  expect(screen.getByRole("dialog", { name: "Nhập từ Word" })).toBeTruthy();
+  expect(screen.getByLabelText("Tài liệu Word")).toBeTruthy();
+  await waitFor(() => expect(api.listQuestionImports).toHaveBeenCalled());
+});
+
+it("keeps a real import editor private and submits explicit field acknowledgement", async () => {
+  const imported: api.QuestionImport = {
+    id: "import-review",
+    fileName: "sample.docx",
+    extractorVersion: "docx-parser-v1",
+    status: "REVIEW_REQUIRED",
+    errorCode: null,
+    attempts: 1,
+    manualRetries: 0,
+    pageCount: 1,
+    pageEstimated: true,
+    subject: "Toán",
+    checkpoint: "{}",
+    createdAt: question.createdAt,
+    updatedAt: question.updatedAt,
+    candidates: [
+      {
+        ...question,
+        concepts: ["Số học"],
+        confidence: { content: 1, type: 1, options: 1, mediaFormula: 1, answer: 1, taxonomy: 1 },
+        unresolved: [],
+        duplicateOf: null,
+        savedQuestionId: null,
+        sourceRef: "I:1",
+        section: "I",
+        pageStart: 1,
+        pageEnd: 1,
+        pageEstimated: true,
+        status: "PENDING",
+      },
+    ],
+  };
+  vi.mocked(api.listQuestionImports).mockResolvedValue([imported]);
+  vi.spyOn(api, "getQuestionImport").mockResolvedValue(imported);
+  const verify = vi.spyOn(api, "verifyImportedQuestion").mockResolvedValue(question);
+  render(<QuestionBank />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nhập từ Word" }));
+  fireEvent.click(await screen.findByRole("button", { name: "sample.docx · Cần duyệt" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt câu 1" }));
+  const review = within(screen.getByRole("dialog", { name: "Duyệt câu 1" }));
+  const visibility = review.getByRole("combobox", { name: /Phạm vi sở hữu/ }) as HTMLSelectElement;
+  expect(visibility.disabled).toBe(true);
+  expect(visibility.options).toHaveLength(1);
+  expect(visibility.value).toBe("PRIVATE");
+  fireEvent.click(review.getByRole("button", { name: "Đã kiểm tra tất cả" }));
+  fireEvent.click(review.getByRole("button", { name: "Lưu câu hỏi" }));
+  await waitFor(() =>
+    expect(verify).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      "workspace-1",
+      "import-review",
+      0,
+      expect.objectContaining({ visibility: "PRIVATE" }),
+      api.importFields,
+      false,
+    ),
+  );
+});
+
+it("explains unresolved answer and taxonomy fields and blocks saving until they are filled", async () => {
+  const imported: api.QuestionImport = {
+    id: "import-unresolved",
+    fileName: "de-thi.docx",
+    extractorVersion: "docx-parser-v1",
+    status: "REVIEW_REQUIRED",
+    errorCode: null,
+    attempts: 1,
+    manualRetries: 0,
+    pageCount: 1,
+    pageEstimated: true,
+    subject: "toan-12",
+    checkpoint: "{}",
+    createdAt: question.createdAt,
+    updatedAt: question.updatedAt,
+    candidates: [
+      {
+        ...question,
+        answerItems: question.answerItems.map((item) => ({ ...item, correct: false })),
+        concepts: [],
+        cognitiveLevel: null,
+        confidence: {
+          content: 1,
+          type: 1,
+          options: 1,
+          mediaFormula: 1,
+          answer: 0.4,
+          taxonomy: 0.4,
+        },
+        unresolved: ["answer", "taxonomy"],
+        duplicateOf: null,
+        savedQuestionId: null,
+        sourceRef: "I:1",
+        section: "I",
+        pageStart: 1,
+        pageEnd: 1,
+        pageEstimated: true,
+        status: "PENDING",
+      },
+    ],
+  };
+  vi.mocked(api.listQuestionImports).mockResolvedValue([imported]);
+  vi.spyOn(api, "getQuestionImport").mockResolvedValue(imported);
+  const verify = vi.spyOn(api, "verifyImportedQuestion").mockResolvedValue(question);
+  render(<QuestionBank />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nhập từ Word" }));
+  fireEvent.click(await screen.findByRole("button", { name: "de-thi.docx · Cần duyệt" }));
+  expect(await screen.findByText("Cần xử lý: Đáp án, Phân loại")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Duyệt câu 1" }));
+  const review = within(screen.getByRole("dialog", { name: "Duyệt câu 1" }));
+  const answerCheck = review.getByRole("button", { name: /Đáp án \/ hướng dẫn chấm/ });
+  await waitFor(() => expect((answerCheck as HTMLButtonElement).disabled).toBe(true));
+  expect(review.getAllByText(/Chưa có đáp án đúng/).length).toBeGreaterThan(0);
+  expect(review.getAllByText(/Chưa có ít nhất một khái niệm/).length).toBeGreaterThan(0);
+  fireEvent.click(review.getByRole("button", { name: "Đã kiểm tra tất cả" }));
+  const save = review.getByRole("button", { name: "Lưu câu hỏi" }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.click(review.getAllByRole("radio", { name: "Đúng" })[1]);
+  fireEvent.change(review.getByRole("textbox", { name: /Khái niệm/ }), {
+    target: { value: "Vectơ" },
+  });
+  await waitFor(() => expect((answerCheck as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(review.getByRole("button", { name: "Đã kiểm tra tất cả" }));
+  await waitFor(() => expect(save.disabled).toBe(false));
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(verify).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      "workspace-1",
+      "import-unresolved",
+      0,
+      expect.objectContaining({ concepts: ["Vectơ"] }),
+      api.importFields,
+      false,
+    ),
+  );
+});
+
+describe("duplicate question deep links", () => {
+  it("keeps an off-page detail open when the slower list finishes and preserves its URL", async () => {
+    let finish!: (page: api.QuestionPage) => void;
+    vi.mocked(api.searchQuestions).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    window.history.replaceState(null, "", "/questions?questionId=question-1");
+    render(<QuestionBank />);
+    await screen.findByRole("dialog", { name: "Chi tiết câu hỏi" });
+    await act(async () =>
+      finish({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0, hasNext: false }),
+    );
+    expect(screen.getByRole("dialog", { name: "Chi tiết câu hỏi" })).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get("questionId")).toBe("question-1");
+    fireEvent.click(screen.getByRole("button", { name: "Đóng chi tiết câu hỏi" }));
+    expect(new URLSearchParams(window.location.search).has("questionId")).toBe(false);
+  });
+  it.each([403, 404])(
+    "shows a safe Vietnamese error for inaccessible detail (%s)",
+    async (status) => {
+      vi.mocked(api.getQuestion).mockRejectedValue(
+        new ApiError(status, { code: "QUESTION_NOT_FOUND", detail: "fixture error" }),
+      );
+      window.history.replaceState(null, "", "/questions?questionId=hidden");
+      render(<QuestionBank />);
+      await screen.findByText("Không thể mở câu hỏi. Bạn có thể không có quyền xem câu này.");
+      expect(screen.queryByRole("dialog", { name: "Chi tiết câu hỏi" })).toBeNull();
+    },
+  );
+});
+
+it("keeps upload outcomes mounted on Escape/backdrop while busy and clears importId on close", async () => {
+  let rejectUpload!: (reason: Error) => void;
+  vi.spyOn(api, "extractQuestions").mockReturnValue(
+    new Promise((_, reject) => {
+      rejectUpload = reject;
+    }),
+  );
+  render(<QuestionBank />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nhập từ Word" }));
+  window.history.replaceState(null, "", "/questions?importId=upload-workspace");
+  fireEvent.change(screen.getByLabelText("Tài liệu Word"), {
+    target: { files: [new File(["word"], "upload.docx")] },
+  });
+  const close = screen.getByRole("button", { name: "Đóng nhập từ word" }) as HTMLButtonElement;
+  await waitFor(() => expect(close.disabled).toBe(true));
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByRole("dialog", { name: "Nhập từ Word" }));
+  expect(screen.getByRole("dialog", { name: "Nhập từ Word" })).toBeTruthy();
+  rejectUpload(new Error("Không thể nhận tệp thử nghiệm."));
+  await screen.findByText("Không thể nhận tệp thử nghiệm.");
+  expect(screen.getByText("upload.docx")).toBeTruthy();
+  await waitFor(() => expect(close.disabled).toBe(false));
+  fireEvent.click(close);
+  expect(new URLSearchParams(window.location.search).has("importId")).toBe(false);
 });

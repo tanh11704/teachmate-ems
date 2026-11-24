@@ -7,6 +7,8 @@ import type { Classroom } from "./api";
 import { useTeacherClassrooms } from "./useTeacherClassrooms";
 import { ClassroomShare, EnrollmentCount } from "./ClassroomShare";
 import { ClassroomPanel } from "./ClassroomPanel";
+import { QuotaNotice } from "../subscription/QuotaNotice";
+import { useEntitlement } from "../subscription/useEntitlement";
 import {
   academicYearOptions,
   filterByAcademicYear,
@@ -45,6 +47,10 @@ function WorkspaceClassrooms({
     refreshOne,
   } = useTeacherClassrooms(session, workspace.workspaceId);
   const canManage = hasPermission(session, "CLASSROOM_MANAGE", workspace.workspaceId);
+  const entitlement = useEntitlement(session, workspace.workspaceId);
+  const classroomQuota = entitlement.quotaFor("CLASSROOMS");
+  // The server stays authoritative; the UI only pre-empts a create it already knows will fail.
+  const quotaReached = classroomQuota?.usageStatus === "REACHED";
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Classroom | null>(null);
   const [selectedId, setSelectedId] = useState("");
@@ -64,7 +70,10 @@ function WorkspaceClassrooms({
     const form = new FormData(formElement);
     if (!valid(form)) return;
     if (!event.currentTarget.reportValidity()) return;
-    if (await create(input(form))) formElement.reset();
+    const created = await create(input(form));
+    if (created) formElement.reset();
+    // Refresh usage either way: a 409 PLAN_QUOTA_REACHED means the cached count is stale.
+    entitlement.reload();
   }
   async function saveEdit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
@@ -74,7 +83,9 @@ function WorkspaceClassrooms({
     if (editing && (await update(editing.id, input(form)))) setEditing(null);
   }
   function clone(item: Classroom) {
-    void cloneItem(item);
+    void cloneItem(item).then((success) => {
+      if (success) entitlement.reload();
+    });
   }
   return (
     <section>
@@ -89,13 +100,16 @@ function WorkspaceClassrooms({
             type="button"
             aria-expanded={createOpen}
             aria-controls="create-classroom-panel"
+            aria-describedby={quotaReached ? "classroom-quota-notice" : undefined}
+            disabled={quotaReached && !createOpen}
             onClick={() => setCreateOpen((open) => !open)}
-            className="bg-brand rounded-md px-4 py-3 font-semibold text-white no-underline shadow-sm hover:shadow-md hover:brightness-95 active:scale-[0.98]"
+            className="bg-brand cursor-pointer rounded-md px-4 py-3 font-semibold text-white no-underline shadow-sm enabled:hover:shadow-md enabled:hover:brightness-95 enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {createOpen ? "Đóng form tạo" : "Tạo lớp mới"}
           </button>
         )}
       </div>
+      {canManage && <QuotaNotice id="classroom-quota-notice" quota={classroomQuota} />}
       {error && (
         <p className="bg-danger-soft text-danger mt-5 rounded-md p-3" role="alert">
           {error}
@@ -216,8 +230,9 @@ function WorkspaceClassrooms({
                 </p>
               )}
               <button
-                className="bg-brand mt-7 w-full cursor-pointer rounded-md px-5 py-3 font-semibold text-white shadow-sm enabled:hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
-                disabled={creating}
+                aria-describedby={quotaReached ? "classroom-quota-notice" : undefined}
+                className={`bg-brand mt-7 w-full cursor-pointer rounded-md px-5 py-3 font-semibold text-white shadow-sm enabled:hover:brightness-95 disabled:opacity-60 ${creating ? "disabled:cursor-wait" : "disabled:cursor-not-allowed"}`}
+                disabled={creating || quotaReached}
                 type="submit"
               >
                 {creating ? "Đang tạo lớp…" : classrooms.length ? "Tạo lớp" : "Tạo lớp đầu tiên"}
@@ -278,7 +293,10 @@ function WorkspaceClassrooms({
             onCancel={() => setArchiving(null)}
             onConfirm={() =>
               void archiveItem(archiving).then((success) => {
-                if (success) setArchiving(null);
+                if (success) {
+                  setArchiving(null);
+                  entitlement.reload();
+                }
               })
             }
           />

@@ -7,6 +7,13 @@ import java.util.*;
 import org.springframework.data.jpa.repository.*;
 
 public interface AssessmentRepository extends JpaRepository<AssessmentEntity, UUID> {
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE assessment.assessments SET status='PUBLISHED' WHERE workspace_id=:workspaceId AND id=:id",
+      nativeQuery = true)
+  int markPublished(UUID workspaceId, UUID id);
+
   @Query(
       value =
           """
@@ -30,6 +37,11 @@ public interface AssessmentRepository extends JpaRepository<AssessmentEntity, UU
   @Query(
       "update AssessmentEntity a set a.itemsVersion = :version where a.id = :id and a.workspaceId = :workspaceId and a.itemsVersion = :previousVersion")
   int advanceItems(UUID id, UUID workspaceId, int version, int previousVersion);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      "update AssessmentEntity a set a.blueprintVersion = :next where a.id = :id and a.workspaceId = :workspaceId and a.blueprintVersion = :previous")
+  int advanceBlueprint(UUID id, UUID workspaceId, int next, int previous);
 
   Optional<AssessmentEntity> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
 

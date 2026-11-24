@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import com.ems.teachmate.TestcontainersConfiguration;
 import com.ems.teachmate.support.RecordingAccountMailer;
 import com.ems.teachmate.support.TestAccounts;
+import com.ems.teachmate.support.TestConcepts;
 import java.net.URI;
 import java.net.http.*;
 import java.util.*;
@@ -59,8 +60,11 @@ class AssessmentItemsApiTests {
             "/api/v1/questions",
             """
  {"content":"Tính 1+1", "type":"SHORT_ANSWER", "answerItems":[], "shortAnswer":"2", "shortAnswerMaxLength":4,
- "subject":"Toán", "expectedTimeSeconds":60, "cognitiveLevel":"NHAN_BIET",  "visibility":"PRIVATE", "concepts":["addition"]}
- """,
+ "subject":"Toán", "expectedTimeSeconds":60, "cognitiveLevel":"NHAN_BIET",  "visibility":"PRIVATE", "concepts":[],"conceptIds":["%s"]}
+ """
+                .formatted(
+                    TestConcepts.concept(
+                        jdbc, UUID.fromString(teacher.tenant()), "addition", "ACTIVE")),
             teacher);
     assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
     String id = data(response).path("id").asString();
@@ -133,6 +137,51 @@ class AssessmentItemsApiTests {
     assertThat(stale.statusCode()).isEqualTo(409);
     assertThat(json.readTree(stale.body()).path("code").asString())
         .isEqualTo("ASSESSMENT_ITEMS_VERSION_CONFLICT");
+  }
+
+  @Test
+  void previewKeepsCapturedConceptNameAfterCurriculumRename() throws Exception {
+    Session teacher = register("TEACHING");
+    UUID concept =
+        TestConcepts.concept(
+            jdbc, UUID.fromString(teacher.tenant()), "Captured addition", "ACTIVE");
+    HttpResponse<String> created =
+        request(
+            "POST",
+            "/api/v1/questions",
+            """
+        {"content":"Calculate 1+1","type":"SHORT_ANSWER","answerItems":[],"shortAnswer":"2",\
+        "shortAnswerMaxLength":4,"subject":"Math","expectedTimeSeconds":60,\
+        "cognitiveLevel":"NHAN_BIET","visibility":"PRIVATE","conceptIds":["%s"],"primaryConceptId":"%s"}
+        """
+                .formatted(concept, concept),
+            teacher);
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    assertThat(data(created).path("concepts")).isEmpty();
+    String id = data(created).path("id").asString();
+    HttpResponse<String> ready =
+        request(
+            "POST",
+            "/api/v1/questions/" + id + "/lifecycle-transitions",
+            "{\"targetLifecycle\":\"READY\",\"expectedVersion\":1}",
+            teacher);
+    assertThat(ready.statusCode()).as(ready.body()).isEqualTo(200);
+    questionVersions.put(id, 2);
+    String path = assessment(teacher);
+    HttpResponse<String> saved = request("PUT", path, body(0, item(id, "1")), teacher);
+    assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+    assertThat(
+            jdbc.update(
+                "UPDATE curriculum.concepts SET name = 'Renamed addition' WHERE id = ?", concept))
+        .isEqualTo(1);
+    HttpResponse<String> preview = request("GET", path, null, teacher);
+    assertThat(preview.statusCode()).as(preview.body()).isEqualTo(200);
+    JsonNode selected = data(preview).path("items").get(0);
+    assertThat(selected.path("questionId").asString()).isEqualTo(id);
+    assertThat(selected.path("questionVersion").asInt()).isEqualTo(2);
+    assertThat(selected.path("question").path("concepts").valueStream().map(JsonNode::asString))
+        .containsExactly("Captured addition");
+    assertThat(preview.body()).doesNotContain("Renamed addition");
   }
 
   @Test
@@ -301,7 +350,7 @@ class AssessmentItemsApiTests {
   }
 
   @Test
-  void publishedAssessmentsAreReadOnly() throws Exception {
+  void publishedAssessmentsRemainEditable() throws Exception {
     Session teacher = register("TEACHING");
     String path = assessment(teacher);
     jdbc.update(
@@ -309,9 +358,8 @@ class AssessmentItemsApiTests {
         path.split("/")[4]);
     assertThat(request("GET", path, null, teacher).statusCode()).isEqualTo(200);
     HttpResponse<String> denied = request("PUT", path, body(0), teacher);
-    assertThat(denied.statusCode()).as(denied.body()).isEqualTo(409);
-    assertThat(json.readTree(denied.body()).path("code").asString())
-        .isEqualTo("ASSESSMENT_NOT_EDITABLE");
+    assertThat(denied.statusCode()).as(denied.body()).isEqualTo(200);
+    assertThat(data(denied).path("itemsVersion").asInt()).isEqualTo(1);
   }
 
   private JsonNode data(HttpResponse<String> response) {

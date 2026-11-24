@@ -8,8 +8,12 @@ const items = [
   ["/", "Tổng quan"],
   ["/roles", "Vai trò & quyền"],
   ["/accounts", "Tài khoản"],
+  ["/tenants", "Tenant & tài khoản"],
   ["/audit", "Nhật ký quyền"],
   ["/curriculum", "Chương trình chuẩn"],
+  ["/plans", "Gói dịch vụ"],
+  ["/subscriptions", "Đăng ký dịch vụ"],
+  ["/feature-flags", "Cờ tính năng"],
 ] as const;
 
 export function AdminLayout() {
@@ -21,7 +25,7 @@ export function AdminLayout() {
             href="/"
             className="font-display flex items-center gap-3 rounded-lg text-xl font-bold no-underline hover:opacity-80"
           >
-            <span className="twin-signal" aria-hidden="true" /> ExamTwin
+            <span className="twin-signal" aria-hidden="true" /> TeachMate
           </a>
           <AccountAvatarButton baseUrl={apiBaseUrl} />
         </div>

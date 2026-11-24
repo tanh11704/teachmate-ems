@@ -3,6 +3,7 @@ package com.ems.teachmate.questionbank.infrastructure.persistence.jpa.adapter;
 import com.ems.teachmate.questionbank.application.port.out.QuestionPage;
 import com.ems.teachmate.questionbank.application.port.out.QuestionSearchCriteria;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
+import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionConceptSelectionException;
 import com.ems.teachmate.questionbank.domain.model.EmpiricalDifficulty;
 import com.ems.teachmate.questionbank.domain.model.Question;
 import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
@@ -16,10 +17,13 @@ import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -29,9 +33,46 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 class JpaQuestionStore implements QuestionStore {
+  private static final String CONCEPT_REFERENCE = "fk_question_concept_mappings_concept";
   private final JpaQuestionRepository repository;
   private final QuestionMapper mapper;
   private final QuestionDifficultyPolicyV1 difficultyPolicy;
+
+  @Override
+  public List<Question> findDistributableCandidates(
+      UUID workspaceId,
+      UUID accountId,
+      UUID conceptId,
+      com.ems.teachmate.questionbank.domain.model.CognitiveLevel level,
+      int limit) {
+    Specification<QuestionEntity> specification =
+        (root, query, builder) -> {
+          query.distinct(true);
+          return builder.and(
+              builder.equal(root.get("workspaceId"), workspaceId),
+              builder.notEqual(root.get("visibility"), QuestionVisibility.LICENSED),
+              builder.or(
+                  builder.notEqual(root.get("visibility"), QuestionVisibility.PRIVATE),
+                  builder.equal(root.get("authorId"), accountId)),
+              builder.or(
+                  builder.and(
+                      builder.equal(root.get("visibility"), QuestionVisibility.PRIVATE),
+                      builder.equal(
+                          root.get("lifecycle"),
+                          com.ems.teachmate.questionbank.domain.model.QuestionLifecycle.READY)),
+                  builder.and(
+                      root.get("visibility")
+                          .in(QuestionVisibility.ORGANIZATION, QuestionVisibility.PLATFORM),
+                      builder.equal(
+                          root.get("lifecycle"),
+                          com.ems.teachmate.questionbank.domain.model.QuestionLifecycle.APPROVED))),
+              builder.equal(root.join("conceptMappings").get("conceptId"), conceptId),
+              builder.equal(root.get("cognitiveLevel"), level));
+        };
+    return repository.findAll(specification, PageRequest.of(0, limit, Sort.by("id"))).stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
 
   @Override
   public void delete(Question question) {
@@ -41,7 +82,16 @@ class JpaQuestionStore implements QuestionStore {
 
   @Override
   public Question save(Question question) {
-    return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(question)));
+    try {
+      return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(question)));
+    } catch (DataIntegrityViolationException exception) {
+      // A platform draft concept is not locked while it is checked, so it can vanish before the
+      // save.
+      if (exception.getCause() instanceof ConstraintViolationException violation
+          && CONCEPT_REFERENCE.equals(violation.getConstraintName()))
+        throw new InvalidQuestionConceptSelectionException(List.of("/conceptIds"));
+      throw exception;
+    }
   }
 
   @Override
@@ -52,6 +102,11 @@ class JpaQuestionStore implements QuestionStore {
   @Override
   public Optional<Question> findForUpdate(UUID workspaceId, UUID questionId) {
     return repository.findForUpdate(workspaceId, questionId).map(mapper::toDomain);
+  }
+
+  @Override
+  public Optional<UUID> findDuplicate(UUID workspaceId, String normalizedContent) {
+    return repository.findDuplicate(workspaceId, normalizedContent);
   }
 
   @Override
@@ -90,6 +145,15 @@ class JpaQuestionStore implements QuestionStore {
                 return builder.equal(
                     builder.lower(root.join("concepts")),
                     criteria.concept().toLowerCase(Locale.ROOT));
+              });
+    }
+    if (criteria.conceptId() != null) {
+      specification =
+          specification.and(
+              (root, query, builder) -> {
+                query.distinct(true);
+                return builder.equal(
+                    root.join("conceptMappings").get("conceptId"), criteria.conceptId());
               });
     }
     if (criteria.cognitiveLevel() != null) {

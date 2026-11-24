@@ -5,6 +5,8 @@ spring:
   flyway:
     clean-disabled: true
 teachmate:
+  feature-flags:
+    environment: TEST
   auth:
     refresh-cookie:
       secure: false

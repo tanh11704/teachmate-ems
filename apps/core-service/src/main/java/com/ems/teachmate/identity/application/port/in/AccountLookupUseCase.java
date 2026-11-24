@@ -1,8 +1,11 @@
 package com.ems.teachmate.identity.application.port.in;
 
+import com.ems.teachmate.identity.domain.model.WorkspaceType;
 import java.util.*;
 
 public interface AccountLookupUseCase {
+  long countActiveStaff(UUID workspaceId);
+
   record AccountSummary(UUID id, String email, String displayName) {}
 
   Optional<AccountSummary> activeAccount(UUID accountId);
@@ -12,5 +15,9 @@ public interface AccountLookupUseCase {
   boolean hasActiveRoleAndPermission(
       UUID accountId, UUID workspaceId, String role, String permission);
 
+  boolean hasEffectivePermission(UUID accountId, UUID workspaceId, String permission);
+
   boolean isOrganizationWorkspace(UUID workspaceId);
+
+  Optional<WorkspaceType> workspaceType(UUID workspaceId);
 }

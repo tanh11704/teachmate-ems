@@ -54,6 +54,8 @@ class CurriculumChangeViewMapperTests {
                 newLesson.id(),
                 "Bài 1",
                 "Bài 2",
+                null,
+                null,
                 actor,
                 NOW));
     assertApprovedFields(json.valueToTree(view));
@@ -116,6 +118,8 @@ class CurriculumChangeViewMapperTests {
             "parentAfter",
             "parentNameBefore",
             "parentNameAfter",
+            "relatedNodeId",
+            "relatedName",
             "actorId",
             "occurredAt");
     assertThat(item.size()).isEqualTo(fields.size());

@@ -219,7 +219,10 @@ class AssessmentPolicyTests {
     rejects(
         "FEEDBACK_NOT_AVAILABLE",
         () -> runtime(OPEN).feedback(manual, new FeedbackFacts(OPEN, OPEN, OPEN.plusSeconds(1))));
-    runtime(OPEN).feedback(manual, new FeedbackFacts(OPEN, OPEN, OPEN));
+    rejects(
+        "FEEDBACK_NOT_AVAILABLE",
+        () -> runtime(OPEN).feedback(manual, new FeedbackFacts(OPEN, OPEN, OPEN)));
+    runtime(CLOSE).feedback(manual, new FeedbackFacts(OPEN, OPEN, OPEN));
   }
 
   @Test

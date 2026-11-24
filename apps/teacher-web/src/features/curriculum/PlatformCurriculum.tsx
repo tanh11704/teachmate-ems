@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { LoginSession } from "@teachmate/auth";
 import type { PlatformSubject, PlatformTree } from "./api";
+import { plain } from "./searchText";
 import { usePlatformCurriculum, type PlatformProblem } from "./usePlatformCurriculum";
 
 export function PlatformCurriculum({
@@ -253,16 +254,6 @@ function Problem({ problem, onRetry }: { problem: PlatformProblem; onRetry: () =
 
 function subjectDetails(subject: PlatformSubject) {
   return [subject.gradeLevel, subject.framework].filter(Boolean).join(" · ");
-}
-
-/** Accent-insensitive text, so “dao ham” finds “đạo hàm” for teachers typing without marks. */
-function plain(text: string) {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/đ/g, "d")
-    .trim();
 }
 
 const primaryButton =

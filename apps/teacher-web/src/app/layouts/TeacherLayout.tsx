@@ -22,6 +22,11 @@ export function TeacherLayout() {
     workspace?.activeWorkspace?.workspaceType === "ORGANIZATION" &&
     hasPermission(session, "MEMBERSHIP_READ", workspace.activeWorkspace.workspaceId),
   );
+  const canReadSubscription = Boolean(
+    session &&
+    workspace?.activeWorkspace &&
+    hasPermission(session, "SUBSCRIPTION_READ", workspace.activeWorkspace.workspaceId),
+  );
   const canReadQuestions = Boolean(
     session &&
     workspace?.activeWorkspace &&
@@ -48,7 +53,11 @@ export function TeacherLayout() {
     <div className="bg-app text-ink grid min-h-screen md:grid-cols-[240px_1fr]">
       <aside className="border-line bg-paper sticky top-0 hidden h-screen min-w-0 flex-col self-start overflow-hidden border-r px-5 py-7 md:flex">
         <LayoutGroup id="teacher-desktop-navigation">
-          <TeacherNavigation canReadMembers={canReadMembers} canReadQuestions={canReadQuestions} />
+          <TeacherNavigation
+            canReadMembers={canReadMembers}
+            canReadQuestions={canReadQuestions}
+            canReadSubscription={canReadSubscription}
+          />
         </LayoutGroup>
       </aside>
       <div className="min-w-0">
@@ -67,7 +76,7 @@ export function TeacherLayout() {
             className="font-display text-ink hidden items-center gap-2 rounded-lg text-lg font-semibold no-underline hover:opacity-80 sm:flex md:hidden"
             href="/"
           >
-            <span className="twin-signal" aria-hidden="true" /> ExamTwin
+            <span className="twin-signal" aria-hidden="true" /> TeachMate
             <small className="sr-only">Educator</small>
           </a>
           <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
@@ -121,6 +130,7 @@ export function TeacherLayout() {
                 <TeacherNavigation
                   canReadMembers={canReadMembers}
                   canReadQuestions={canReadQuestions}
+                  canReadSubscription={canReadSubscription}
                 />
               </LayoutGroup>
             </motion.aside>
@@ -134,9 +144,11 @@ export function TeacherLayout() {
 function TeacherNavigation({
   canReadMembers,
   canReadQuestions,
+  canReadSubscription,
 }: {
   canReadMembers: boolean;
   canReadQuestions: boolean;
+  canReadSubscription: boolean;
 }) {
   const links = [
     { label: "Tổng quan", to: "/", end: true },
@@ -146,6 +158,7 @@ function TeacherNavigation({
     ...(canReadMembers ? [{ label: "Thành viên", to: "/members" }] : []),
     ...(canReadQuestions ? [{ label: "Chương trình học", to: "/curriculum" }] : []),
     ...(canReadQuestions ? [{ label: "Ngân hàng câu hỏi", to: "/questions" }] : []),
+    ...(canReadSubscription ? [{ label: "Gói & hạn mức", to: "/usage" }] : []),
   ];
   return (
     <>
@@ -153,7 +166,7 @@ function TeacherNavigation({
         className="font-display text-ink flex min-w-0 items-center gap-3 rounded-lg pr-12 text-xl font-semibold no-underline hover:opacity-80 md:pr-0"
         href="/"
       >
-        <span className="twin-signal" aria-hidden="true" /> ExamTwin
+        <span className="twin-signal" aria-hidden="true" /> TeachMate
         <small className="sr-only">Educator</small>
       </a>
       <nav className="mt-10 grid min-h-0 flex-1 content-start gap-2 overflow-y-auto">

@@ -236,13 +236,24 @@ describe("first demo release compatibility", () => {
       },
     },
   };
-  const after = YAML.parse(readFileSync("contracts/openapi/openapi-skeleton.yaml", "utf8"));
+  // Historical approval is for exactly 0.33.0; future additive stories must not change this fixture.
+  const after = JSON.parse(
+    readFileSync(new URL("./fixtures/assessment-first-demo-0.33.0.json", import.meta.url), "utf8"),
+  );
 
   it("accepts only the skeleton creation replacement in the initial release", () => {
     expect(checkOpenApiCompatibility(before, after, releasePolicy.migrations)).toEqual({
       failures: [],
       appliedMigrations: [{ id: "first-demo-release", changes: 1 }],
     });
+  });
+
+  it("does not extend the initial approval to a later additive release", () => {
+    const changed = structuredClone(after);
+    changed.info.version = "0.34.0";
+    const result = checkOpenApiCompatibility(before, changed, releasePolicy.migrations);
+    expect(result.appliedMigrations).toEqual([]);
+    expect(result.failures).toContain("Breaking OpenAPI change removed POST /assessments");
   });
 
   it("rejects a changed replacement operation", () => {

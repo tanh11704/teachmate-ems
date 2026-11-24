@@ -2,7 +2,7 @@ version: 1
 migrations:
   - id: first-demo-release
     fromVersion: 0.1.0
-    toVersion: 0.31.0
+    toVersion: 0.33.0
     decision: "First deployment releases the implemented assessment creation API
       from develop in place of main's unimplemented skeleton POST operation."
     plan: docs/engineering/assessment-policies.md

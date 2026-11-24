@@ -27,8 +27,31 @@ const publicPaths = new Set([
   "GET /media/{mediaId}/content",
 ]);
 const idempotencyExceptions = new Set([
+  // Platform locks use row locks and strict status transitions; replay returns 409 without another audit.
+  "POST /admin/accounts/{accountId}/lock",
+  "POST /admin/accounts/{accountId}/unlock",
+  "POST /admin/tenants/{workspaceId}/lock",
+  "POST /admin/tenants/{workspaceId}/unlock",
+  // Import actions use locked candidate/job state, without header-keyed replay.
+  "POST /question-imports/{importId}/retry",
+  "POST /question-imports/{importId}/candidates/{candidateIndex}/discard",
+  "POST /question-imports/{importId}/taxonomy",
+  "POST /question-imports/{importId}/verifications",
   // expectedVersion is compare-and-set; retries return STALE without another release.
   "POST /curriculum/platform/releases",
+  // Plan codes are unique; retries return 409 PLAN_CODE_TAKEN.
+  "POST /subscription/plans",
+  // Flag keys are unique; retries return 409 FEATURE_FLAG_KEY_TAKEN.
+  "POST /feature-flags",
+  // expectedLatestVersion is compare-and-set; retries return 409 PLAN_VERSION_CONFLICT.
+  "POST /subscription/plans/{planCode}/versions",
+  // TM-108: the unique open subscription rejects repeated creation with 409.
+  "POST /subscription/workspaces/{workspaceId}/subscriptions",
+  // TM-108: expectedRevision is compare-and-set; repeated transitions return 409.
+  "POST /subscription/subscriptions/{subscriptionId}/transitions",
+  // TM-108: invoice actions only accept PENDING; repeated payment/void returns 409.
+  "POST /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/payment",
+  "POST /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/void",
   // Guardian revocation retains history; a repeated transition returns 409.
   "POST /guardian-links/{linkId}/revoke",
   // Preview is read-only; join uses a unique student/class enrollment, without header-keyed replay.

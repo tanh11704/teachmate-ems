@@ -20,6 +20,14 @@ export type DraftConcept = {
 export type DraftLesson = { id: string; name: string; sortOrder: number; concepts: DraftConcept[] };
 export type DraftChapter = { id: string; name: string; sortOrder: number; lessons: DraftLesson[] };
 export type DraftTree = { subject: DraftSubject; chapters: DraftChapter[] };
+export type ConceptLink = {
+  id: string;
+  name: string;
+  status: DraftConcept["status"];
+  lessonId: string;
+  lessonName: string;
+};
+export type ConceptPrerequisites = { prerequisites: ConceptLink[]; dependents: ConceptLink[] };
 
 export type NodeType = "SUBJECT" | "CHAPTER" | "LESSON" | "CONCEPT";
 export type ChangeType =
@@ -75,6 +83,12 @@ export function draftApi(token: string, tenantId: string) {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   return {
+    getPrerequisites: (id: string, signal: AbortSignal) =>
+      read<ConceptPrerequisites>(`/concepts/${id}/prerequisites`, signal),
+    addPrerequisite: (id: string, prerequisiteId: string) =>
+      write<void>("POST", `/concepts/${id}/prerequisites`, { prerequisiteId }),
+    removePrerequisite: (id: string, prerequisiteId: string) =>
+      write<void>("DELETE", `/concepts/${id}/prerequisites/${prerequisiteId}`),
     listSubjects: (signal: AbortSignal) => read<DraftSubject[]>("/subjects?status=ACTIVE", signal),
     getTree: (subjectId: string, signal: AbortSignal) =>
       read<DraftTree>(`/subjects/${subjectId}/tree`, signal),

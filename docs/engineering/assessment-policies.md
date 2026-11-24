@@ -13,7 +13,7 @@ Giáo viên mở **Bài đánh giá** (`/assessments`) để tạo đề nháp, 
   - ID thuộc workspace khác: **404**, không ghi đè.
   - Sửa với phiên bản hiện tại: **200**, gắn phiên bản mới.
   - `type`: `QUIZ`, `HOMEWORK`, `DIAGNOSTIC`, `MOCK`, `DRILL`. Có thể đổi loại Draft; policy đã nhập được giữ nguyên, không tự áp lại preset. Type tham gia so sánh retry và cập nhật cùng version.
-  - `status`: tạo mới luôn `DRAFT`. Mọi sửa trực tiếp đề `PUBLISHED`, kể cả retry giống hệt, trả **409 `ASSESSMENT_NOT_EDITABLE`**. Chưa có API phát hành; TM-58 sở hữu chuyển trạng thái và snapshot phát hành. Guard được kiểm chứng qua domain và API với hàng PUBLISHED seed trong test.
+  - `status`: tạo mới luôn `DRAFT`. Đề `PUBLISHED` vẫn sửa được như working copy; chỉ phát hành lại mới tạo publication bất biến. Xem [TM-58](assessment-publication.md).
   - `ownerId` lấy từ tài khoản tạo đề ở `TenantContext`, bất biến khi sửa; `workspaceId` và owner không nhận từ request. Giữ nguyên phân quyền theo `ASSESSMENT_MANAGE`.
   - Response có `warnings`; cảnh báo không chặn lưu nháp.
 - `previewAssessmentPolicy`: validate cấu hình, trả `serverTime`, `availabilityStatus` (`NOT_OPEN_YET` / `OPEN` / `CLOSED`), `canStartNow`, `hypotheticalStartAt` / `hypotheticalDeadlineAt` (bắt đầu ngay khi đang mở, tại `opensAt` khi chưa mở, `null` khi đã đóng), `latestFullDurationStartAt` và `warnings`. Giá trị giả định không phải deadline của attempt thật. Không lưu dữ liệu, không tạo bài làm.
@@ -70,7 +70,7 @@ Soạn danh sách câu thủ công: [Assessment composition](assessment-composit
 2. TM-65 / TM-66 / TM-67: tải đúng snapshot đã lưu; lấy thời điểm mất kết nối, `receivedAt`, trạng thái nộp/chấm/công bố từ server rồi gọi gate tương ứng.
 3. Khi dựng đề, áp dụng cờ shuffle và lưu thứ tự vào snapshot bài làm; reconnect giữ nguyên thứ tự.
 
-Còn mở cho TM-58: chặn phát hành khi `WINDOW_ALREADY_CLOSED`, đóng băng policy/chế độ công bố khi đã có attempt, ràng buộc assignment với revision đã phát hành, quy tắc `maxAttempts` theo assignment và loại assessment (benchmark không cho công bố đáp án sớm).
+[Phát hành và bàn giao TM-58](assessment-publication.md) quy định blocker, revision, quyền và phần AC8 chuyển TM-61.
 
 Kiểm thử: `AssessmentPolicyTests` kiểm tra timing/limit/reconnect/feedback/preview/authorization/race tạo đề bằng Clock cố định; `AssessmentPolicyApiTests` chạy HTTP + PostgreSQL thật, kiểm tra 201/200/409, tạo đồng thời cùng ID (gồm test giữ transaction tạo đề mở bằng latch để request cạnh tranh chắc chắn chờ khóa rồi đi nhánh thua cuộc), phân trang, version, immutability, validation, tenant, REVIEWER, học sinh và revocation. Contract examples và Vitest kiểm tra payload, timezone và lỗi field.
 
@@ -91,7 +91,7 @@ Nhãn loại: Quiz, Bài tập, Khảo sát đầu vào, Thi thử, Luyện tậ
 
 `opensAt`/`closesAt` để trống trong preset để giáo viên nhập lịch thực tế, theo kế hoạch ban đầu; không tự đặt lịch ngày/giờ chưa được duyệt. Bắt buộc giờ đóng sau giờ mở ở UI, domain và database. Không giới hạn thời lượng không bỏ giới hạn cửa sổ mở đề. Reconnect grace chỉ kiểm soát quyền kết nối lại, **không dừng đồng hồ, không tự gia hạn deadline**.
 
-Đề PUBLISHED không sửa được, snapshot policy cũ không update/delete được và attempt integration tiếp tục đọc đúng version đã gắn. Việc tạo published assessment/attempt snapshot thuộc TM-58/TM-61; TM-54 không thêm publish hoặc attempt flow.
+Đề PUBLISHED sửa được như working copy; snapshot policy cũ không update/delete được và attempt integration tiếp tục đọc đúng version đã gắn. Việc tạo published assessment/attempt snapshot thuộc TM-58/TM-61; TM-54 không thêm publish hoặc attempt flow.
 
 Đã bỏ POST /assessments stub chưa triển khai khỏi OpenAPI; PUT là luồng tạo/sửa duy nhất. Request hiện yêu cầu type nên backend và teacher web cần phát hành đồng bộ; client cũ thiếu type nhận 422. Số 0 mở rộng miền giá trị durationSeconds, client tính deadline phải tuân thủ quy ước trên.
 

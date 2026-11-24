@@ -45,6 +45,7 @@ services:
     mem_limit: 1536m
     env_file: .env
     environment:
+      FEATURE_FLAG_ENVIRONMENT: ${FEATURE_FLAG_ENVIRONMENT:-}
       # application.yaml has no datasource; DB_URL only exists in the local profile.
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}

@@ -48,7 +48,7 @@ class SmtpInvitationMailer implements InvitationMailer {
       helper.setFrom(from);
       helper.setTo(recipient);
       helper.setSubject(
-          "Lời mời tham gia " + organizationName.replaceAll("[\\r\\n]", " ") + " trên ExamTwin");
+          "Lời mời tham gia " + organizationName.replaceAll("[\\r\\n]", " ") + " trên TeachMate");
       helper.setText(
           html(
               organizationName,
@@ -75,7 +75,7 @@ class SmtpInvitationMailer implements InvitationMailer {
         <!doctype html>
         <html lang="vi"><body style="margin:0;background:#f6f7fb;font-family:Arial,sans-serif;color:#172033">
           <div style="max-width:600px;margin:32px auto;padding:32px;background:#fff;border:1px solid #e3e6ef;border-radius:20px">
-            <p style="color:#5b67ed;font-weight:700;letter-spacing:.12em">EXAMTWIN</p>
+            <p style="color:#5b67ed;font-weight:700;letter-spacing:.12em">TeachMate</p>
             <h1 style="font-size:28px;margin:16px 0">Bạn được mời tham gia %s</h1>
             <p style="line-height:1.7;color:#697386">Vai trò của bạn: <strong style="color:#172033">%s</strong></p>
             <a href="%s" style="display:inline-block;margin:20px 0;padding:14px 22px;background:#5b67ed;color:#fff;text-decoration:none;border-radius:12px;font-weight:700">Chấp nhận lời mời</a>

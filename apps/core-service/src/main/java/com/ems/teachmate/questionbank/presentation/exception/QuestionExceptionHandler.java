@@ -1,20 +1,26 @@
 package com.ems.teachmate.questionbank.presentation.exception;
 
 import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionAnswerException;
+import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionConceptSelectionException;
+import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionConceptsException;
 import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionTransitionException;
 import com.ems.teachmate.questionbank.domain.exception.PlatformVisibilityForbiddenException;
 import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionHasAttemptHistoryException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionImportConflictException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionImportException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionLifecycleConflictException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionMetadataIncompleteException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotReadyException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibilityException;
+import com.ems.teachmate.questionbank.presentation.controller.QuestionImportController;
 import com.ems.teachmate.questionbank.presentation.controller.QuestionMetadataController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import java.util.List;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -27,9 +33,43 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
-@RestControllerAdvice(assignableTypes = QuestionMetadataController.class)
+@RestControllerAdvice(
+    assignableTypes = {QuestionMetadataController.class, QuestionImportController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class QuestionExceptionHandler {
+  @ExceptionHandler(QuestionImportConflictException.class)
+  ResponseEntity<ProblemDetail> importConflict(
+      QuestionImportConflictException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.CONFLICT,
+        "QUESTION_IMPORT_CONFLICT",
+        "Yêu cầu nhập bị xung đột",
+        exception.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(QuestionImportException.class)
+  ResponseEntity<ProblemDetail> invalidImport(
+      QuestionImportException exception, HttpServletResponse response) {
+    ResponseEntity<ProblemDetail> result =
+        problem(
+            exception.code().equals("UNSUPPORTED_FORMAT")
+                ? HttpStatus.UNSUPPORTED_MEDIA_TYPE
+                : exception.code().equals("IMPORT_QUOTA_EXCEEDED")
+                    ? HttpStatus.TOO_MANY_REQUESTS
+                    : HttpStatus.UNPROCESSABLE_CONTENT,
+            exception.code(),
+            "Không thể duyệt bản trích xuất",
+            exception.getMessage(),
+            response);
+    result
+        .getBody()
+        .setProperty(
+            "errors",
+            List.of(new FieldViolation("/import", "INVALID_VALUE", exception.getMessage())));
+    return result;
+  }
+
   @ExceptionHandler(InvalidQuestionTransitionException.class)
   ResponseEntity<ProblemDetail> invalidTransition(
       InvalidQuestionTransitionException exception, HttpServletResponse response) {
@@ -88,6 +128,34 @@ class QuestionExceptionHandler {
                                 : "Gắn ít nhất một khái niệm trước khi chuyển trạng thái."))
                 .toList());
     return result;
+  }
+
+  @ExceptionHandler(InvalidQuestionConceptSelectionException.class)
+  ResponseEntity<ProblemDetail> conceptSelection(
+      InvalidQuestionConceptSelectionException exception, HttpServletResponse response) {
+    ResponseEntity<ProblemDetail> result = invalidConcepts(exception, response);
+    result
+        .getBody()
+        .setProperty(
+            "errors",
+            exception.fields().stream()
+                .map(
+                    field ->
+                        new FieldViolation(
+                            field, "INVALID_VALUE", "Concept không tồn tại hoặc không chọn được."))
+                .toList());
+    return result;
+  }
+
+  @ExceptionHandler(InvalidQuestionConceptsException.class)
+  ResponseEntity<ProblemDetail> invalidConcepts(
+      RuntimeException exception, HttpServletResponse response) {
+    return problem(
+        HttpStatus.UNPROCESSABLE_CONTENT,
+        "QUESTION_CONCEPT_INVALID",
+        "Concept gắn cho câu hỏi không hợp lệ",
+        exception.getMessage(),
+        response);
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)

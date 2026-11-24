@@ -26,6 +26,7 @@ const change: CurriculumChange = {
   nameAfter: "B",
   parentNameBefore: "Bài 3",
   parentNameAfter: "Bài 4",
+  relatedName: "Phân số",
   actorId: "actor-1",
   occurredAt: "2026-11-02T03:00:00Z",
 };
@@ -64,6 +65,8 @@ afterEach(() => {
 
 it.each<[CurriculumChange["action"], string]>([
   ["CREATED", "Thêm khái niệm “B” vào “Bài 4”"],
+  ["PREREQUISITE_ADDED", "Thêm “Phân số” làm kiến thức cần học trước"],
+  ["PREREQUISITE_REMOVED", "Bỏ “Phân số” khỏi kiến thức cần học trước"],
   ["RENAMED", "Đổi tên “A” thành “B”"],
   ["DESCRIPTION_CHANGED", "Sửa mô tả “B”"],
   ["MOVED", "Chuyển “B” từ “Bài 3” sang “Bài 4”"],

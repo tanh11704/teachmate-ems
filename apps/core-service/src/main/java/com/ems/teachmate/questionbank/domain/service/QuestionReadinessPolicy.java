@@ -16,7 +16,7 @@ public final class QuestionReadinessPolicy {
         || question.subject().isBlank()
         || UNCLASSIFIED_SUBJECT.equalsIgnoreCase(question.subject().trim()))
       missing.add("/subject");
-    if (question.concepts().isEmpty()) missing.add("/concepts");
+    if (question.conceptMappings().isEmpty()) missing.add("/concepts");
     return List.copyOf(missing);
   }
 }

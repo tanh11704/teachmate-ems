@@ -1,26 +1,42 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { Assessment } from "./api";
 import { useAssessmentComposition } from "./useAssessmentComposition";
 import { addItem, moveItem, removeItem } from "./composition";
 import { QuestionContent } from "../questions/QuestionContent";
 import { QuestionTypePreview } from "../questions/QuestionTypePreview";
+import { ConceptFilter } from "../questions/ConceptFilter";
 import type { CognitiveLevel, EmpiricalDifficulty } from "../questions/api";
 const number = new Intl.NumberFormat("vi-VN");
 const button = "assessment-button";
 export function AssessmentComposer({
   assessment,
+  onSaved,
+  onDraftCountChange,
 }: {
   assessment: Assessment;
   canManage?: boolean;
+  onSaved?: () => void;
+  onDraftCountChange?: (count: number) => void;
 }) {
-  const state = useAssessmentComposition(assessment.id, assessment.status === "DRAFT");
+  const state = useAssessmentComposition(
+    assessment.id,
+    ["DRAFT", "PUBLISHED"].includes(assessment.status),
+    onSaved,
+  );
+  useEffect(() => {
+    if (state.loaded) onDraftCountChange?.(state.items.length);
+  }, [state.loaded, state.items.length, onDraftCountChange]);
   const [preview, setPreview] = useState(false);
   const previewId = useId();
   if (state.loading) return <p role="status">Đang tải danh sách câu…</p>;
   const { session, workspaceId } = state;
   if (!session || !workspaceId) return null;
   return (
-    <section aria-label="Soạn câu hỏi" className="assessment-composer">
+    <section
+      id="assessment-items"
+      aria-label="Soạn câu hỏi"
+      className="assessment-composer scroll-mt-6"
+    >
       <h2 className="text-xl font-bold">Câu hỏi trong đề</h2>
       <div className="composition-totals" aria-live="polite">
         {number.format(state.totals.itemCount)} câu · {number.format(state.totals.totalPoints)} điểm
@@ -43,7 +59,11 @@ export function AssessmentComposer({
           {!state.items.length && <p>Chưa có câu hỏi trong đề. Tìm và thêm câu từ ngân hàng.</p>}
           <ol className="grid gap-4">
             {state.items.map((item, index) => (
-              <li className="border-line rounded-xl border p-4" key={item.questionId}>
+              <li
+                id={`assessment-item-${assessment.id}-${index}`}
+                className="border-line scroll-mt-40 rounded-xl border p-4"
+                key={item.questionId}
+              >
                 <h3 className="font-semibold">
                   Câu {index + 1} · v{item.questionVersion}
                 </h3>
@@ -167,11 +187,17 @@ export function AssessmentComposer({
           ) : (
             <>
               <div className="assessment-grid">
+                <ConceptFilter
+                  key={workspaceId}
+                  session={session}
+                  tenantId={workspaceId}
+                  value={state.filters.conceptId}
+                  onChange={(conceptId) => state.filter({ conceptId })}
+                />
                 {(
                   [
                     ["query", "Tìm câu hỏi"],
                     ["subject", "Môn học"],
-                    ["concept", "Concept"],
                   ] as const
                 ).map(([name, label]) => (
                   <label key={name}>

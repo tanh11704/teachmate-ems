@@ -34,9 +34,9 @@ class SmtpAccountMailer implements AccountMailer {
   public void sendVerification(String recipient, String verifyUrl, Instant expiresAt) {
     send(
         recipient,
-        "Xác minh email ExamTwin",
+        "Xác minh email TeachMate",
         """
-      <h1>Xác minh email ExamTwin</h1>
+      <h1>Xác minh email TeachMate</h1>
       <p>Nhập mật khẩu bạn đã dùng khi đăng ký để hoàn tất xác minh.</p>
       <a href="%s" style="display:inline-block;padding:14px 22px;background:#5b67ed;color:#fff;text-decoration:none;border-radius:12px">Xác minh email</a>
       <p>Liên kết hết hạn lúc %s.</p>
@@ -50,11 +50,11 @@ class SmtpAccountMailer implements AccountMailer {
   public void sendRegistrationNotice(String recipient, String loginUrl) {
     send(
         recipient,
-        "Thông báo đăng ký ExamTwin",
+        "Thông báo đăng ký TeachMate",
         """
-      <h1>Thông báo đăng ký ExamTwin</h1>
-      <p>Có người vừa dùng email này để đăng ký ExamTwin. Bạn đã có tài khoản — hãy đăng nhập tại
-      <a href="%s">ExamTwin</a>; nếu không phải bạn, không cần làm gì.</p>
+      <h1>Thông báo đăng ký TeachMate</h1>
+      <p>Có người vừa dùng email này để đăng ký TeachMate. Bạn đã có tài khoản — hãy đăng nhập tại
+      <a href="%s">TeachMate</a>; nếu không phải bạn, không cần làm gì.</p>
       """
             .formatted(HtmlUtils.htmlEscape(loginUrl)));
   }
@@ -68,7 +68,7 @@ class SmtpAccountMailer implements AccountMailer {
       helper.setTo(recipient);
       helper.setSubject(subject);
       helper.setText(
-          "<!doctype html><html lang=\"vi\"><body style=\"margin:0;background:#f6f7fb;font-family:Arial,sans-serif;color:#172033\"><div style=\"max-width:600px;margin:32px auto;padding:32px;background:#fff;border:1px solid #e3e6ef;border-radius:20px\"><p>EXAMTWIN</p>"
+          "<!doctype html><html lang=\"vi\"><body style=\"margin:0;background:#f6f7fb;font-family:Arial,sans-serif;color:#172033\"><div style=\"max-width:600px;margin:32px auto;padding:32px;background:#fff;border:1px solid #e3e6ef;border-radius:20px\"><p>TeachMate</p>"
               + content
               + "</div></body></html>",
           true);

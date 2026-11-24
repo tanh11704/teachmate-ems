@@ -14,6 +14,7 @@ import { TeacherClassrooms } from "../../features/classrooms/TeacherClassrooms";
 import { CurriculumPage } from "../../features/curriculum/CurriculumPage";
 import { OrganizationMembers } from "../../features/members/OrganizationMembers";
 import { OrganizationProfileManager } from "../../features/organization/OrganizationProfileManager";
+import { UsageOverview } from "../../features/subscription/UsageOverview";
 import { TeacherLayout } from "../layouts/TeacherLayout";
 
 const QuestionBank = lazy(() =>
@@ -48,6 +49,7 @@ export function AppRouter() {
               <Route path="curriculum" element={<CurriculumPage />} />
               <Route path="organization" element={<OrganizationProfileManager />} />
               <Route path="members" element={<OrganizationMembers />} />
+              <Route path="usage" element={<UsageOverview />} />
               <Route
                 path="questions"
                 element={

@@ -9,13 +9,38 @@ const session: LoginSession = {
 };
 const api = curriculumApi("http://localhost:8080", session, "workspace-1");
 
+it("reads prerequisites with cancellation and writes with no response body", async () => {
+  const fetchMock = stubFetch(200, { success: true, data: { prerequisites: [], dependents: [] } });
+  const controller = new AbortController();
+  await expect(api.getPrerequisites("b", controller.signal)).resolves.toEqual({
+    prerequisites: [],
+    dependents: [],
+  });
+  expect(fetchMock).toHaveBeenCalledWith(
+    "http://localhost:8080/api/v1/curriculum/concepts/b/prerequisites",
+    {
+      headers: { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" },
+      signal: controller.signal,
+    },
+  );
+  const write = stubFetch(204, null);
+  await api.addPrerequisite("b", "a");
+  expect(write.mock.calls[0]?.[1]).toMatchObject({
+    method: "POST",
+    body: JSON.stringify({ prerequisiteId: "a" }),
+  });
+  await api.removePrerequisite("b", "a");
+  expect(write.mock.calls[1]?.[0]).toContain("/concepts/b/prerequisites/a");
+  expect(write.mock.calls[1]?.[1]).toMatchObject({ method: "DELETE" });
+});
+
 afterEach(() => vi.unstubAllGlobals());
 
 function stubFetch(status: number, body: unknown) {
   const fetchMock = vi.fn().mockResolvedValue(
     new Response(status === 204 ? null : JSON.stringify(body), {
       status,
-      headers: { "Content-Type": "application/json" },
+      headers: status === 204 ? {} : { "Content-Type": "application/json" },
     }),
   );
   vi.stubGlobal("fetch", fetchMock);
