@@ -45,6 +45,35 @@ class JpaRbacStore implements RbacStore {
   private final JpaMembershipRepository memberships;
   private final JpaWorkspaceRepository workspaces;
   private final RbacMapper mapper;
+  private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+  @Override
+  public boolean hasPlatformPermission(UUID accountId, String permissionCode) {
+    return permissions.existsPlatformPermission(accountId, permissionCode);
+  }
+
+  @Override
+  public List<UUID> lockActivePlatformAdminAccounts() {
+    // Serialize all account-lock operations before reading current account statuses.
+    List<UUID> ids =
+        jdbc.query(
+            """
+      SELECT m.account_id FROM identity.memberships m
+      JOIN organization.workspaces w ON w.id=m.workspace_id AND w.type='PLATFORM'
+      WHERE m.role='SYSTEM_ADMIN' AND m.status='ACTIVE' ORDER BY m.id FOR UPDATE OF m
+      """,
+            (rs, row) -> rs.getObject(1, UUID.class));
+    return ids.stream()
+        .distinct()
+        .filter(
+            id ->
+                Boolean.TRUE.equals(
+                    jdbc.queryForObject(
+                        "SELECT status='ACTIVE' FROM identity.accounts WHERE id=?",
+                        Boolean.class,
+                        id)))
+        .toList();
+  }
 
   @Override
   public void lockRole(String roleCode) {

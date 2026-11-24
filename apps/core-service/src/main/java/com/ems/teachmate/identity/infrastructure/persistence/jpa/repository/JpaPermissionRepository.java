@@ -17,8 +17,9 @@ public interface JpaPermissionRepository extends JpaRepository<PermissionEntity,
       value =
           """
           WITH active_memberships AS (
-            SELECT workspace_id, role FROM identity.memberships
-            WHERE account_id = :accountId AND status = 'ACTIVE'
+            SELECT m.workspace_id, m.role FROM identity.memberships m
+            JOIN organization.workspaces w ON w.id = m.workspace_id AND w.status = 'ACTIVE'
+            WHERE m.account_id = :accountId AND m.status = 'ACTIVE'
           ), effective AS (
             SELECT m.workspace_id, rp.permission_code
             FROM active_memberships m JOIN identity.role_permissions rp ON rp.role = m.role
@@ -45,6 +46,7 @@ public interface JpaPermissionRepository extends JpaRepository<PermissionEntity,
           SELECT EXISTS (
             SELECT 1
             FROM identity.memberships m
+            JOIN organization.workspaces w ON w.id = m.workspace_id AND w.status = 'ACTIVE'
             JOIN identity.role_permissions rp
               ON rp.role = m.role AND rp.permission_code = :permissionCode
             WHERE m.account_id = :accountId AND m.workspace_id = :workspaceId
@@ -61,6 +63,7 @@ public interface JpaPermissionRepository extends JpaRepository<PermissionEntity,
               AND o.permission_code = :permissionCode AND o.effect = 'GRANT'
               AND EXISTS (
                 SELECT 1 FROM identity.memberships m
+                JOIN organization.workspaces w ON w.id = m.workspace_id AND w.status = 'ACTIVE'
                 WHERE m.account_id = :accountId AND m.workspace_id = :workspaceId
                   AND m.status = 'ACTIVE'
               )
@@ -68,4 +71,32 @@ public interface JpaPermissionRepository extends JpaRepository<PermissionEntity,
           """,
       nativeQuery = true)
   boolean existsEffective(UUID accountId, UUID workspaceId, String permissionCode);
+
+  @Query(
+      value =
+          """
+          SELECT EXISTS (
+            SELECT 1 FROM identity.memberships m
+            JOIN identity.accounts a ON a.id = m.account_id AND a.status = 'ACTIVE'
+            JOIN organization.workspaces w
+              ON w.id = m.workspace_id AND w.type = 'PLATFORM' AND w.status = 'ACTIVE'
+            WHERE m.account_id = :accountId AND m.status = 'ACTIVE' AND m.role = 'SYSTEM_ADMIN'
+              AND NOT EXISTS (
+                SELECT 1 FROM identity.account_permission_overrides o
+                WHERE o.account_id = m.account_id AND o.workspace_id = m.workspace_id
+                  AND o.permission_code = :permissionCode AND o.effect = 'DENY'
+              )
+              AND (
+                EXISTS (SELECT 1 FROM identity.role_permissions rp
+                        WHERE rp.role = m.role AND rp.permission_code = :permissionCode)
+                OR EXISTS (
+                  SELECT 1 FROM identity.account_permission_overrides o
+                  WHERE o.account_id = m.account_id AND o.workspace_id = m.workspace_id
+                    AND o.permission_code = :permissionCode AND o.effect = 'GRANT'
+                )
+              )
+          )
+          """,
+      nativeQuery = true)
+  boolean existsPlatformPermission(UUID accountId, String permissionCode);
 }

@@ -8,6 +8,7 @@ const items = [
   ["/", "Tổng quan"],
   ["/roles", "Vai trò & quyền"],
   ["/accounts", "Tài khoản"],
+  ["/tenants", "Tenant & tài khoản"],
   ["/audit", "Nhật ký quyền"],
   ["/curriculum", "Chương trình chuẩn"],
   ["/plans", "Gói dịch vụ"],
