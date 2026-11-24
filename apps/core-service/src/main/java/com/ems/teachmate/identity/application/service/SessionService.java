@@ -44,10 +44,14 @@ public class SessionService implements SessionUseCase {
   public IssuedAuthSession refresh(String rawToken) {
     if (rawToken == null || rawToken.isBlank()) throw new InvalidRefreshTokenException();
     Instant now = clock.instant();
+    String hash = OpaqueTokens.hash(rawToken);
+    // Lock order account -> token, same as admin account locks: the replacement token insert takes
+    // a key-share lock on the account row, so locking the token first could deadlock with them.
+    UUID accountId =
+        refreshTokens.findAccountIdByHash(hash).orElseThrow(InvalidRefreshTokenException::new);
+    accounts.lockForSessionRotation(accountId);
     RefreshToken current =
-        refreshTokens
-            .findByHashForUpdate(OpaqueTokens.hash(rawToken))
-            .orElseThrow(InvalidRefreshTokenException::new);
+        refreshTokens.findByHashForUpdate(hash).orElseThrow(InvalidRefreshTokenException::new);
     // Nhiều tab/portal dùng chung cookie có thể refresh cùng lúc: request đến sau trong khoảng
     // grace chỉ bị từ chối tạm thời, không bị coi là đánh cắp token và không thu hồi cả family.
     if (!current.isRevoked() && current.wasRotatedWithin(reuseGrace, now))

@@ -10,6 +10,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -21,6 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -46,6 +50,7 @@ class PlatformAdministrationTests {
 
   @Autowired RecordingAccountMailer accountMail;
   @Autowired JdbcTemplate jdbc;
+  @Autowired DataSource dataSource;
   @Autowired ObjectMapper json;
   @Autowired JwtEncoder jwtEncoder;
   @Autowired com.ems.teachmate.identity.application.port.out.RbacStore rbac;
@@ -483,6 +488,80 @@ class PlatformAdministrationTests {
                     "UPDATE organization.workspaces SET status='SUSPENDED' WHERE id=?",
                     accountWorkspace))
         .isInstanceOf(DataAccessException.class);
+  }
+
+  @Test
+  void refreshWaitsForAccountBeforeLockingToken() throws Exception {
+    Session target = session(false);
+    try (ExecutorService pool = Executors.newSingleThreadExecutor();
+        Connection connection = dataSource.getConnection()) {
+      connection.setAutoCommit(false);
+      Future<HttpResponse<String>> refresh;
+      try {
+        int blockerPid;
+        try (PreparedStatement statement = connection.prepareStatement("SELECT pg_backend_pid()");
+            ResultSet result = statement.executeQuery()) {
+          result.next();
+          blockerPid = result.getInt(1);
+        }
+        try (PreparedStatement statement =
+            connection.prepareStatement("SELECT id FROM identity.accounts WHERE id=? FOR UPDATE")) {
+          statement.setObject(1, target.id());
+          statement.executeQuery().close();
+        }
+        refresh =
+            pool.submit(
+                () ->
+                    client.send(
+                        HttpRequest.newBuilder(
+                                URI.create("http://localhost:" + port + "/api/v1/auth/refresh"))
+                            .header("Cookie", target.cookie())
+                            .timeout(java.time.Duration.ofSeconds(15))
+                            .POST(HttpRequest.BodyPublishers.noBody())
+                            .build(),
+                        HttpResponse.BodyHandlers.ofString()));
+        boolean waitingOnAccount = false;
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline && !waitingOnAccount) {
+          waitingOnAccount =
+              Boolean.TRUE.equals(
+                  jdbc.queryForObject(
+                      "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)) AND query LIKE '%identity.accounts%' AND query LIKE '%FOR SHARE%')",
+                      Boolean.class, blockerPid));
+          if (!waitingOnAccount) Thread.sleep(20);
+        }
+        assertThat(waitingOnAccount)
+            .as("refresh waits on account before acquiring token lock")
+            .isTrue();
+        // Revocation must not wait for the refresh token: the old token-first order deadlocks here.
+        try (PreparedStatement statement =
+            connection.prepareStatement("SET LOCAL lock_timeout = '2s'")) {
+          statement.execute();
+        }
+        try (PreparedStatement statement =
+            connection.prepareStatement(
+                "UPDATE identity.accounts SET status='SUSPENDED' WHERE id=?")) {
+          statement.setObject(1, target.id());
+          statement.executeUpdate();
+        }
+        try (PreparedStatement statement =
+            connection.prepareStatement(
+                "UPDATE identity.refresh_tokens SET revoked_at=now() WHERE account_id=? AND revoked_at IS NULL")) {
+          statement.setObject(1, target.id());
+          assertThat(statement.executeUpdate()).isPositive();
+        }
+        connection.commit();
+      } finally {
+        connection.rollback();
+      }
+      assertThat(refresh.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(401);
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT count(*) FROM identity.refresh_tokens WHERE account_id=? AND revoked_at IS NULL",
+                  Integer.class,
+                  target.id()))
+          .isZero();
+    }
   }
 
   @Test

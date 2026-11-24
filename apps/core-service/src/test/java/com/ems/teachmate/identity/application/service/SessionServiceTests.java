@@ -19,6 +19,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 class SessionServiceTests {
   private static final Instant NOW = Instant.parse("2026-10-17T08:00:00Z");
@@ -46,6 +47,10 @@ class SessionServiceTests {
     when(issuer.rotate(account, current, NOW)).thenReturn(issued);
 
     assertThat(service.refresh(RAW)).isSameAs(issued);
+    InOrder order = inOrder(accounts, refreshTokens);
+    order.verify(refreshTokens).findAccountIdByHash(OpaqueTokens.hash(RAW));
+    order.verify(accounts).lockForSessionRotation(accountId);
+    order.verify(refreshTokens).findByHashForUpdate(OpaqueTokens.hash(RAW));
     verify(refreshTokens, never()).revokeFamily(any(), any());
   }
 
@@ -103,6 +108,8 @@ class SessionServiceTests {
             revokedAt,
             usedAt == null ? null : UUID.randomUUID(),
             NOW.minusSeconds(60));
+    when(refreshTokens.findAccountIdByHash(OpaqueTokens.hash(RAW)))
+        .thenReturn(Optional.of(accountId));
     when(refreshTokens.findByHashForUpdate(OpaqueTokens.hash(RAW))).thenReturn(Optional.of(token));
     return token;
   }
