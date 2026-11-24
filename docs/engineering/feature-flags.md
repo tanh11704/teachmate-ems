@@ -58,7 +58,7 @@ thêm khóa mới vượt giới hạn; restart mất fallback. Cờ từng ON c
 đây là policy last-known-good, không bảo đảm rollback trong lúc DB ngừng hoạt động. Không fallback
 sang môi trường hoặc tenant khác. WARN chỉ chứa key đã validate và loại lỗi, không log tenant/token.
 
-Migration `V202611230001` tạo schema `feature_flag`, không sửa migration cũ. PostgreSQL >=15
+Migration `V202611240001` tạo schema `feature_flag`, không sửa migration cũ. PostgreSQL >=15
 cần thiết cho UNIQUE NULLS NOT DISTINCT; Compose local và demo hiện dùng PostgreSQL 17.10.
 Quyền admin theo authority JWT khớp subscription precedent; cần review cơ chế thu hồi claim theo D24
 ở tầng bảo mật platform. Không thêm endpoint công khai cho teacher/student/parent trong TM-110.
