@@ -3,6 +3,8 @@ import { MemberDirectory } from "./MemberDirectory";
 import { useEffect, useState, type SyntheticEvent } from "react";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
 import { motion } from "framer-motion";
+import { QuotaNotice } from "../subscription/QuotaNotice";
+import { useEntitlement } from "../subscription/useEntitlement";
 import {
   createInvitation,
   listInvitations,
@@ -32,6 +34,10 @@ export function OrganizationMembers() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
+  const entitlement = useEntitlement(
+    session,
+    workspace?.workspaceType === "ORGANIZATION" ? workspace.workspaceId : undefined,
+  );
 
   useEffect(() => {
     setInvitations([]);
@@ -116,6 +122,7 @@ export function OrganizationMembers() {
         sau 7 ngày.
       </p>
 
+      {canManage && <QuotaNotice quota={entitlement.quotaFor("TEACHER_SEATS")} />}
       {error && <Notice>{error}</Notice>}
       {issued && <IssuedCard issued={issued} onClose={() => setIssued(null)} />}
 

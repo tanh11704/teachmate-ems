@@ -27,6 +27,10 @@ public class AccountLookupService implements AccountLookupUseCase {
     this.workspaces = workspaces;
   }
 
+  public long countActiveStaff(UUID workspaceId) {
+    return memberships.countActiveStaff(workspaceId);
+  }
+
   @Override
   public boolean hasEffectivePermission(UUID accountId, UUID workspaceId, String permission) {
     return permissions.hasEffectivePermission(accountId, workspaceId, permission);

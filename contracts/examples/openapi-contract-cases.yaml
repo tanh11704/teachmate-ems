@@ -3883,6 +3883,7 @@ cases:
               version: 1,
               effectiveFrom: 2026-10-31T17:00:00Z,
               source: DEFAULT_PLAN,
+              measuredAt: 2026-11-23T10:00:00Z,
               features:
                 [
                   { code: QUESTION_IMPORT, name: Nhập câu hỏi từ file Word, granted: true },
@@ -3894,13 +3895,27 @@ cases:
                   {
                     code: ACTIVE_STUDENTS,
                     name: Học sinh hoạt động trong chu kỳ,
+                    used: null,
+                    measuredAt: null,
+                    usageStatus: UNMEASURED,
                     limit: 500,
                     unlimited: false,
                   },
-                  { code: CLASSROOMS, name: Lớp đang mở, limit: 50, unlimited: false },
+                  {
+                    code: CLASSROOMS,
+                    name: Lớp đang mở,
+                    limit: 50,
+                    unlimited: false,
+                    used: 40,
+                    measuredAt: 2026-11-23T10:00:00Z,
+                    usageStatus: NEAR_LIMIT,
+                  },
                   {
                     code: TEACHER_SEATS,
                     name: Giáo viên trong không gian làm việc,
+                    used: 1,
+                    measuredAt: 2026-11-23T10:00:00Z,
+                    usageStatus: REACHED,
                     limit: 1,
                     unlimited: false,
                   },
@@ -4504,3 +4519,61 @@ cases:
           - field: /workspaceId
             code: INVALID_VALUE
             message: Giá trị không hợp lệ.
+
+  - name: workspace entitlement rejects createClassroom
+    operationId: createClassroom
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomController.java
+      symbol: create(
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        {
+          status: 409,
+          title: Yêu cầu không hợp lệ,
+          detail: Gói hiện tại chưa cho phép thao tác này.,
+          type: https://teachmate.example/problems/plan_quota_reached,
+          code: PLAN_QUOTA_REACHED,
+          correlationId: tm106,
+          quota: CLASSROOMS,
+          limit: 1,
+          used: 1,
+        }
+
+  - name: workspace entitlement rejects startQuestionImport
+    operationId: startQuestionImport
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: QuestionImportView extract(
+    response:
+      status: 403
+      mediaType: application/problem+json
+      body:
+        {
+          status: 403,
+          title: Yêu cầu không hợp lệ,
+          detail: Gói hiện tại chưa cho phép thao tác này.,
+          type: https://teachmate.example/problems/plan_feature_not_included,
+          code: PLAN_FEATURE_NOT_INCLUDED,
+          correlationId: tm106,
+          feature: QUESTION_IMPORT,
+        }
+
+  - name: tenant entitlement temporarily unavailable
+    operationId: currentSubscriptionEntitlement
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/EntitlementController.java
+      symbol: View current(
+    response:
+      status: 503
+      mediaType: application/problem+json
+      body:
+        {
+          status: 503,
+          title: Yêu cầu không hợp lệ,
+          detail: Chưa thể xác định quyền dùng của không gian làm việc. Vui lòng thử lại sau.,
+          type: https://teachmate.example/problems/entitlement_unavailable,
+          code: ENTITLEMENT_UNAVAILABLE,
+          correlationId: tm106,
+        }

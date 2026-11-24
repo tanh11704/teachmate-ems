@@ -23,6 +23,25 @@ import org.springframework.stereotype.Repository;
 class JpaClassroomStore implements ClassroomStore {
   private final JpaClassroomRepository repository;
   private final ClassroomMapper mapper;
+  private final jakarta.persistence.EntityManager entityManager;
+
+  public long countActive(UUID workspaceId) {
+    return ((Number)
+            entityManager
+                .createNativeQuery(
+                    "SELECT count(*) FROM classroom.classrooms WHERE workspace_id=:workspace AND status='ACTIVE'")
+                .setParameter("workspace", workspaceId)
+                .getSingleResult())
+        .longValue();
+  }
+
+  public void lockQuota(TenantContext tenant) {
+    entityManager
+        .createNativeQuery(
+            "SELECT pg_advisory_xact_lock(hashtextextended(cast(:workspace as text),106))")
+        .setParameter("workspace", tenant.tenantId().toString())
+        .getSingleResult();
+  }
 
   @Override
   public Classroom create(TenantContext tenant, Classroom classroom) {

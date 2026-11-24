@@ -34,9 +34,60 @@ class QuestionImportServiceTests {
   final PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
   final TenantContext tenant = new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test");
   final UUID id = UUID.randomUUID();
+  final PlanFeatures planFeatures = mock(PlanFeatures.class);
   final QuestionImportService service =
       new QuestionImportService(
-          rbac, imports, questions, metadata, storage, media, events, new ObjectMapper(), tx);
+          rbac,
+          planFeatures,
+          imports,
+          questions,
+          metadata,
+          storage,
+          media,
+          events,
+          new ObjectMapper(),
+          tx);
+
+  @Test
+  void missingPlanFeatureStopsBeforeStorageAndDatabase() throws Exception {
+    denyImportFeature();
+    assertThatThrownBy(
+            () ->
+                service.extract(
+                    tenant,
+                    DocxQuestionExtractorTests.docx("Câu 1. Test"),
+                    "test.docx",
+                    DocxQuestionExtractor.DOCX,
+                    UUID.randomUUID()))
+        .isInstanceOf(
+            com.ems.teachmate.subscription.domain.exception.PlanFeatureNotIncludedException.class);
+    verify(imports, never()).save(any());
+    verifyNoInteractions(storage, events);
+  }
+
+  @Test
+  void acceptedUploadReplayStillReturnsStoredImportAfterDowngrade() throws Exception {
+    UUID key = UUID.randomUUID();
+    byte[] bytes = DocxQuestionExtractorTests.docx("Câu 1. Test");
+    service.extract(tenant, bytes, "a.docx", DocxQuestionExtractor.DOCX, key);
+    ArgumentCaptor<QuestionImport> capture = ArgumentCaptor.forClass(QuestionImport.class);
+    verify(imports).save(capture.capture());
+    when(imports.findByRequestKey(tenant.tenantId(), tenant.accountId(), key))
+        .thenReturn(Optional.of(capture.getValue()));
+    denyImportFeature();
+    assertThat(service.extract(tenant, bytes, "a.docx", DocxQuestionExtractor.DOCX, key).id())
+        .isEqualTo(capture.getValue().id());
+    verify(imports, times(1)).save(any());
+    verify(storage, times(1)).put(anyString(), any(), anyLong(), anyString());
+  }
+
+  private void denyImportFeature() {
+    doThrow(
+            new com.ems.teachmate.subscription.domain.exception.PlanFeatureNotIncludedException(
+                "Gói thử", com.ems.teachmate.subscription.domain.model.FeatureCode.QUESTION_IMPORT))
+        .when(planFeatures)
+        .requireIncluded(tenant.tenantId());
+  }
 
   @BeforeEach
   void setup() {

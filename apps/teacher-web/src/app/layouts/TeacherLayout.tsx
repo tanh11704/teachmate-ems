@@ -22,6 +22,11 @@ export function TeacherLayout() {
     workspace?.activeWorkspace?.workspaceType === "ORGANIZATION" &&
     hasPermission(session, "MEMBERSHIP_READ", workspace.activeWorkspace.workspaceId),
   );
+  const canReadSubscription = Boolean(
+    session &&
+    workspace?.activeWorkspace &&
+    hasPermission(session, "SUBSCRIPTION_READ", workspace.activeWorkspace.workspaceId),
+  );
   const canReadQuestions = Boolean(
     session &&
     workspace?.activeWorkspace &&
@@ -48,7 +53,11 @@ export function TeacherLayout() {
     <div className="bg-app text-ink grid min-h-screen md:grid-cols-[240px_1fr]">
       <aside className="border-line bg-paper sticky top-0 hidden h-screen min-w-0 flex-col self-start overflow-hidden border-r px-5 py-7 md:flex">
         <LayoutGroup id="teacher-desktop-navigation">
-          <TeacherNavigation canReadMembers={canReadMembers} canReadQuestions={canReadQuestions} />
+          <TeacherNavigation
+            canReadMembers={canReadMembers}
+            canReadQuestions={canReadQuestions}
+            canReadSubscription={canReadSubscription}
+          />
         </LayoutGroup>
       </aside>
       <div className="min-w-0">
@@ -121,6 +130,7 @@ export function TeacherLayout() {
                 <TeacherNavigation
                   canReadMembers={canReadMembers}
                   canReadQuestions={canReadQuestions}
+                  canReadSubscription={canReadSubscription}
                 />
               </LayoutGroup>
             </motion.aside>
@@ -134,9 +144,11 @@ export function TeacherLayout() {
 function TeacherNavigation({
   canReadMembers,
   canReadQuestions,
+  canReadSubscription,
 }: {
   canReadMembers: boolean;
   canReadQuestions: boolean;
+  canReadSubscription: boolean;
 }) {
   const links = [
     { label: "Tổng quan", to: "/", end: true },
@@ -146,6 +158,7 @@ function TeacherNavigation({
     ...(canReadMembers ? [{ label: "Thành viên", to: "/members" }] : []),
     ...(canReadQuestions ? [{ label: "Chương trình học", to: "/curriculum" }] : []),
     ...(canReadQuestions ? [{ label: "Ngân hàng câu hỏi", to: "/questions" }] : []),
+    ...(canReadSubscription ? [{ label: "Gói & hạn mức", to: "/usage" }] : []),
   ];
   return (
     <>

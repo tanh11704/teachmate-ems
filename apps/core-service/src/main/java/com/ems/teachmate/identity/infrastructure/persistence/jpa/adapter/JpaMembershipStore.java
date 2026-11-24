@@ -4,6 +4,7 @@ import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.domain.exception.MembershipRoleConflictException;
 import com.ems.teachmate.identity.domain.model.Membership;
 import com.ems.teachmate.identity.domain.model.MembershipStatus;
+import com.ems.teachmate.identity.domain.model.StaffSeatRoles;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.MembershipEntity;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.mapper.MembershipMapper;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaMembershipRepository;
@@ -20,6 +21,26 @@ import org.springframework.stereotype.Repository;
 class JpaMembershipStore implements MembershipStore {
   private final JpaMembershipRepository repository;
   private final MembershipMapper mapper;
+  private final jakarta.persistence.EntityManager entityManager;
+
+  public long countActiveStaff(UUID workspaceId) {
+    return entityManager
+        .createQuery(
+            "select count(distinct m.accountId) from MembershipEntity m where m.workspaceId=:workspace and m.status=:status and m.role in :roles",
+            Long.class)
+        .setParameter("workspace", workspaceId)
+        .setParameter("status", MembershipStatus.ACTIVE)
+        .setParameter("roles", StaffSeatRoles.ALL)
+        .getSingleResult();
+  }
+
+  public void lockSeats(UUID workspaceId) {
+    entityManager
+        .createNativeQuery(
+            "SELECT pg_advisory_xact_lock(hashtextextended(cast(:workspace as text),107))")
+        .setParameter("workspace", workspaceId.toString())
+        .getSingleResult();
+  }
 
   @Override
   public List<Membership> findAllByWorkspaceId(UUID workspaceId) {

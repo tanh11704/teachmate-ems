@@ -7,6 +7,7 @@ import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.identity.domain.model.Account;
 import com.ems.teachmate.identity.domain.model.Membership;
+import com.ems.teachmate.identity.domain.model.StaffSeatRoles;
 import com.ems.teachmate.organization.application.command.CreateInvitationCommand;
 import com.ems.teachmate.organization.application.port.in.InvitationUseCase;
 import com.ems.teachmate.organization.application.port.out.InvitationMailer;
@@ -24,6 +25,8 @@ import com.ems.teachmate.organization.domain.exception.OrganizationNotFoundExcep
 import com.ems.teachmate.organization.domain.model.Invitation;
 import com.ems.teachmate.organization.domain.model.InvitationStatus;
 import com.ems.teachmate.organization.domain.model.Organization;
+import com.ems.teachmate.subscription.application.port.in.TenantEntitlementUseCase;
+import com.ems.teachmate.subscription.domain.model.QuotaCode;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -58,6 +61,7 @@ public class InvitationService implements InvitationUseCase {
   private final MembershipStore memberships;
   private final RbacStore rbac;
   private final DomainEventPublisher events;
+  private final TenantEntitlementUseCase entitlements;
   private final SecureRandom random = new SecureRandom();
 
   @Value("${teachmate.invitations.ttl:P7D}")
@@ -148,6 +152,14 @@ public class InvitationService implements InvitationUseCase {
     if (!account.email().equalsIgnoreCase(invitation.email()))
       throw new InvitationEmailMismatchException();
 
+    if (StaffSeatRoles.ALL.contains(invitation.role())) {
+      memberships.lockSeats(invitation.workspaceId());
+      if (!memberships.hasActiveStaff(accountId, invitation.workspaceId()))
+        entitlements.requireCapacity(
+            invitation.workspaceId(),
+            QuotaCode.TEACHER_SEATS,
+            memberships.countActiveStaff(invitation.workspaceId()));
+    }
     Membership membership =
         memberships.activate(
             account.id(),

@@ -40,7 +40,8 @@ class AssessmentBlueprintServiceTests {
           labels,
           new AssessmentAuthorization(permissions),
           clock,
-          seeds);
+          seeds,
+          mock(PlanFeatures.class));
   private final BlueprintCell cell = new BlueprintCell(conceptId, BlueprintLevel.NHAN_BIET, 1);
 
   private AssessmentBlueprint blueprint(int count) {
@@ -220,7 +221,8 @@ class AssessmentBlueprintServiceTests {
             labels,
             new AssessmentAuthorization(permissions),
             nanos,
-            seeds);
+            seeds,
+            mock(PlanFeatures.class));
     precise.generate(tenant, id, generationId, 1, 0, 42L);
     assertThat(saved().generatedAt()).isEqualTo(Instant.parse("2026-11-13T01:00:00.123456Z"));
   }

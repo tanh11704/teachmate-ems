@@ -4,6 +4,8 @@ import com.ems.teachmate.identity.domain.model.WorkspaceType;
 import java.util.*;
 
 public interface AccountLookupUseCase {
+  long countActiveStaff(UUID workspaceId);
+
   record AccountSummary(UUID id, String email, String displayName) {}
 
   Optional<AccountSummary> activeAccount(UUID accountId);

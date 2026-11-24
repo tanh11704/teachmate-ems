@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import type { LoginSession } from "@teachmate/auth";
 import { QuestionContent } from "./QuestionContent";
+import { useEntitlement } from "../subscription/useEntitlement";
 import {
   downloadImportSource,
   extractQuestions,
@@ -97,6 +98,9 @@ const fieldInput =
   "border-line focus:border-brand mt-1 block w-full rounded-xl border bg-transparent px-3 py-2";
 type UploadOutcome = { fileName: string; ok: boolean; message: string };
 type Filter = "all" | "unresolved" | "ready" | "VERIFIED" | "DISCARDED";
+const importLockedMessage =
+  "Gói hiện tại chưa bao gồm nhập câu hỏi từ file Word. Bạn vẫn có thể soạn câu hỏi thủ công.";
+
 export function QuestionImportReview({
   baseUrl,
   session,
@@ -113,6 +117,8 @@ export function QuestionImportReview({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const [batches, setBatches] = useState<QuestionImport[]>([]);
+  // Existing imports stay readable; only new uploads depend on the plan (server is authoritative).
+  const importGranted = useEntitlement(session, workspaceId).isFeatureGranted("QUESTION_IMPORT");
   const [batchId, setBatchId] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get("importId"),
   );
@@ -366,6 +372,7 @@ export function QuestionImportReview({
           e.preventDefault();
           setDragOver(false);
           if (busy) setError("Đang xử lý tệp, vui lòng đợi.");
+          else if (!importGranted) setError(importLockedMessage);
           else void upload(Array.from(e.dataTransfer.files));
         }}
       >
@@ -376,7 +383,9 @@ export function QuestionImportReview({
               ? "Thả tệp Word để tải lên."
               : "Kéo thả tệp .docx vào đây"}
         </p>
-        <label className="bg-brand focus-within:outline-brand mt-4 inline-block cursor-pointer rounded-md px-4 py-2 font-semibold text-white focus-within:outline-2 hover:brightness-95">
+        <label
+          className={`bg-brand focus-within:outline-brand mt-4 inline-block rounded-md px-4 py-2 font-semibold text-white focus-within:outline-2 ${importGranted ? "cursor-pointer hover:brightness-95" : "cursor-not-allowed opacity-50"}`}
+        >
           <span aria-hidden="true">Chọn tệp Word</span>
           <span className="sr-only">Tài liệu Word</span>
           <input
@@ -384,9 +393,9 @@ export function QuestionImportReview({
             type="file"
             accept=".docx"
             multiple
-            disabled={busy}
+            disabled={busy || !importGranted}
             className="sr-only"
-            aria-describedby="import-help"
+            aria-describedby={importGranted ? "import-help" : "import-help import-locked"}
             onChange={(e) => {
               const files = Array.from(e.target.files ?? []);
               e.target.value = "";
@@ -397,6 +406,11 @@ export function QuestionImportReview({
         <p id="import-help" className="text-muted mt-3 text-sm">
           Tối đa 20 tệp · 10 MB/tệp · 100 câu/tệp
         </p>
+        {!importGranted && (
+          <p id="import-locked" className="mt-2 text-sm font-semibold text-amber-800">
+            {importLockedMessage}
+          </p>
+        )}
       </div>
       <details className="mt-3 text-sm">
         <summary className="text-brand cursor-pointer font-semibold">Hướng dẫn định dạng</summary>

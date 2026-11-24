@@ -34,6 +34,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class QuestionImportService implements QuestionImportUseCase {
   private final RbacStore rbac;
+  private final PlanFeatures planFeatures;
   private final QuestionImportStore imports;
   private final QuestionStore questions;
   private final QuestionMetadataUseCase metadata;
@@ -66,6 +67,9 @@ public class QuestionImportService implements QuestionImportUseCase {
       if (!old.get().sourceHash().equals(hash)) throw new QuestionImportConflictException();
       return view(old.get());
     }
+    // Gate only new imports: an idempotent replay of an accepted upload creates no new usage and
+    // must keep returning the stored import after a plan downgrade.
+    planFeatures.requireIncluded(tenant.tenantId());
     if (imports.activeCount(tenant.tenantId(), tenant.accountId()) >= 5)
       throw new QuestionImportException(
           "IMPORT_QUOTA_EXCEEDED", "Bạn đang có 5 tệp chờ xử lý. Vui lòng đợi trước khi tải thêm.");

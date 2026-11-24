@@ -86,6 +86,16 @@ class EntitlementApiTests {
     assertThat(initial.path("planCode").asString()).isEqualTo("TEACHER_FREE");
     assertThat(initial.path("features").size()).isEqualTo(3);
     assertThat(initial.path("quotas").size()).isEqualTo(3);
+    assertThat(initial.path("measuredAt").asString()).endsWith("Z");
+    for (JsonNode quota : initial.path("quotas")) {
+      if (quota.path("code").asString().equals("ACTIVE_STUDENTS")) {
+        assertThat(quota.path("usageStatus").asString()).isEqualTo("UNMEASURED");
+        assertThat(quota.path("used").isNull()).isTrue();
+      } else {
+        assertThat(quota.path("used").asLong()).isGreaterThanOrEqualTo(0);
+        assertThat(quota.path("measuredAt").asString()).endsWith("Z");
+      }
+    }
     Map<QuotaCode, QuotaLimit> quotas = new EnumMap<>(QuotaCode.class);
     for (QuotaCode code : QuotaCode.values()) quotas.put(code, QuotaLimit.of(1));
     Plan plan =
@@ -196,7 +206,8 @@ class EntitlementApiTests {
       TenantContext tenant = new TenantContext(org, teacher.id(), "override-query");
       if (status == 200) {
         assertThat(response.path("data").path("planCode").asString()).isEqualTo("CENTER_STANDARD");
-        assertThat(query.current(tenant).planCode().value()).isEqualTo("CENTER_STANDARD");
+        assertThat(query.current(tenant).entitlement().planCode().value())
+            .isEqualTo("CENTER_STANDARD");
       } else {
         assertThatThrownBy(() -> query.current(tenant))
             .isInstanceOf(SubscriptionAccessDeniedException.class);

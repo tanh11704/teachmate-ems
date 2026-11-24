@@ -17,6 +17,8 @@ import com.ems.teachmate.events.DomainEventEnvelope;
 import com.ems.teachmate.events.application.port.out.DomainEventPublisher;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
+import com.ems.teachmate.subscription.application.port.in.TenantEntitlementUseCase;
+import com.ems.teachmate.subscription.domain.model.QuotaCode;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.time.Instant;
@@ -33,13 +35,16 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
   private final RbacStore rbac;
   private final DomainEventPublisher events;
   private final JoinCodeGenerator codes;
+  private final TenantEntitlementUseCase entitlements;
 
   public ClassroomService(
       ClassroomStore classrooms,
       MembershipStore memberships,
       RbacStore rbac,
       DomainEventPublisher events,
-      JoinCodeGenerator codes) {
+      JoinCodeGenerator codes,
+      TenantEntitlementUseCase entitlements) {
+    this.entitlements = entitlements;
     this.classrooms = classrooms;
     this.memberships = memberships;
     this.rbac = rbac;
@@ -52,6 +57,9 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
   public ClassroomView create(CreateClassroomCommand command) {
     TenantContext tenant = command.tenant();
     requirePermission(tenant, "CLASSROOM_MANAGE");
+    classrooms.lockQuota(tenant);
+    entitlements.requireCapacity(
+        tenant.tenantId(), QuotaCode.CLASSROOMS, classrooms.countActive(tenant));
     Instant now = Clock.systemUTC().instant();
     Classroom classroom =
         new Classroom(
@@ -139,6 +147,9 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
   @Override
   public ClassroomView clone(TenantContext tenant, UUID classroomId, String name) {
     requirePermission(tenant, "CLASSROOM_MANAGE");
+    classrooms.lockQuota(tenant);
+    entitlements.requireCapacity(
+        tenant.tenantId(), QuotaCode.CLASSROOMS, classrooms.countActive(tenant));
     Classroom source = find(tenant, classroomId);
     Instant now = Clock.systemUTC().instant();
     Classroom cloned =
