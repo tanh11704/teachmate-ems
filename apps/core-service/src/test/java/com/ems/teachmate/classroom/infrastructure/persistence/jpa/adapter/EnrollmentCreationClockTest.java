@@ -34,7 +34,8 @@ class EnrollmentCreationClockTest {
             clock,
             Mappers.getMapper(EnrollmentMapper.class),
             periods,
-            mock(JpaEnrollmentPeriodRepository.class));
+            mock(JpaEnrollmentPeriodRepository.class),
+            mock(org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate.class));
     UUID workspace = UUID.randomUUID();
     UUID classroom = UUID.randomUUID();
     UUID student = UUID.randomUUID();

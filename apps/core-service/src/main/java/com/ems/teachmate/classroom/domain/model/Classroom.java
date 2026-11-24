@@ -15,7 +15,8 @@ public record Classroom(
     String joinCode,
     ClassroomStatus status,
     Instant createdAt,
-    Instant updatedAt) {
+    Instant updatedAt,
+    Instant archivedAt) {
   public Classroom update(
       String nextName,
       String nextSubject,
@@ -33,7 +34,8 @@ public record Classroom(
         joinCode,
         status,
         createdAt,
-        now);
+        now,
+        archivedAt);
   }
 
   public static String normalizeAcademicYear(String value) {
@@ -59,6 +61,7 @@ public record Classroom(
         joinCode,
         ClassroomStatus.ARCHIVED,
         createdAt,
+        now,
         now);
   }
 }

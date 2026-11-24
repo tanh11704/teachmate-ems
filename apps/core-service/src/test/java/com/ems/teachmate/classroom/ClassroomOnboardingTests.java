@@ -331,11 +331,12 @@ class ClassroomOnboardingTests {
         id);
     assertJoinProblem(student, body, 404, "CLASSROOM_JOIN_CODE_INVALID");
     jdbc.update(
-        "UPDATE classroom.classrooms SET join_code_expires_at = NULL, status = 'ARCHIVED' WHERE id = ?::uuid",
+        "UPDATE classroom.classrooms SET join_code_expires_at = NULL, status = 'ARCHIVED', archived_at = now() WHERE id = ?::uuid",
         id);
     assertJoinProblem(student, body, 409, "CLASSROOM_ARCHIVED");
     jdbc.update(
-        "UPDATE classroom.classrooms SET status = 'ACTIVE', capacity = 1 WHERE id = ?::uuid", id);
+        "UPDATE classroom.classrooms SET status = 'ACTIVE', archived_at = NULL, capacity = 1 WHERE id = ?::uuid",
+        id);
     jdbc.update(
         "INSERT INTO classroom.enrollments(id, workspace_id, classroom_id, student_id, status) VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 'ACTIVE')",
         UUID.randomUUID().toString(),
