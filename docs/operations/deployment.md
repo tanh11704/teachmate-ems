@@ -175,3 +175,9 @@ docker compose start core-service
 | Lỗi CORS hoặc redirect khi đăng nhập | `AUTH_ALLOWED_ORIGINS` và `AUTH_*_CALLBACK` trong `.env`                   |
 | Không gửi được email                | Domain trên Resend đã Verified chưa, `nc -vz smtp.resend.com 587` từ VPS   |
 | `deploy.sh` không healthy           | `docker compose logs core-service`; Flyway lỗi thì xử lý migration trước   |
+
+### Cờ tính năng vận hành
+
+Đặt `FEATURE_FLAG_ENVIRONMENT=DEMO` trên VPS demo, `PRODUCTION` trên production.
+Bỏ trống hoặc giá trị không hợp lệ kích hoạt fail-safe OFF. Mỗi deployment chỉ thay đổi DB của nó.
+Xem [policy feature flags](../engineering/feature-flags.md).

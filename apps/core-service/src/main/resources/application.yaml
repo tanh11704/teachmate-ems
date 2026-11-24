@@ -65,6 +65,8 @@ teachmate:
     expiry:
       enabled: true
       sweep-delay: 60000
+  feature-flags:
+    environment: ${FEATURE_FLAG_ENVIRONMENT:}
   curriculum:
     taxonomy-seed:
       enabled: false

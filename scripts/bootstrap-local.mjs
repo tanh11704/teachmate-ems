@@ -33,6 +33,10 @@ if (!existsSync(envPath)) {
     throw new Error("Set a non-empty POSTGRES_PASSWORD in the existing .env before continuing.");
   }
   let added = false;
+  if (!/^FEATURE_FLAG_ENVIRONMENT=/m.test(content)) {
+    content = `${content.trimEnd()}\nFEATURE_FLAG_ENVIRONMENT=LOCAL\n`;
+    added = true;
+  }
   for (const key of [
     "REDIS_PASSWORD",
     "MINIO_ROOT_PASSWORD",
