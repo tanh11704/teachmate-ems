@@ -8,9 +8,11 @@ import com.ems.teachmate.audit.domain.model.AuditAction;
 import com.ems.teachmate.audit.domain.model.AuditEntry;
 import com.ems.teachmate.audit.domain.model.AuditTarget;
 import java.util.UUID;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+@Service
 public class AuditTrailRecorderService implements AuditTrailRecorder {
   private final AuditEntryStore store;
   private final CurrentCorrelation correlation;
