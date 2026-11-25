@@ -68,6 +68,23 @@ export type TransitionInput = {
   termEndsAt?: string;
 };
 export type PaymentInput = { paymentReference: string; amountVnd?: number; note?: string };
+export type ActiveStudentMeterStatus = "CLOSED" | "PROVISIONAL" | "MISSING";
+export type ActiveStudentMonth = {
+  cycle: string;
+  status: ActiveStudentMeterStatus;
+  revision: number | null;
+  ruleVersion: number | null;
+  studentCount: number;
+  computedAt: string;
+};
+export type ActiveStudentPage = {
+  cycle: string;
+  status: ActiveStudentMeterStatus;
+  items: { studentId: string; displayName: string | null }[];
+  page: number;
+  size: number;
+  total: number;
+};
 export function subscriptionsApi(token: string) {
   const request = <T>(path: string, body?: unknown) =>
     requestApi<T>(
@@ -82,6 +99,14 @@ export function subscriptionsApi(token: string) {
           },
     );
   return {
+    activeStudentMonths: (workspaceId: string, from: string, to: string) =>
+      request<{ items: ActiveStudentMonth[] }>(
+        `/workspaces/${encodeURIComponent(workspaceId)}/active-students?${new URLSearchParams({ from, to })}`,
+      ),
+    activeStudents: (workspaceId: string, month: string, page: number) =>
+      request<ActiveStudentPage>(
+        `/workspaces/${encodeURIComponent(workspaceId)}/active-students/${encodeURIComponent(month)}/students?${new URLSearchParams({ page: String(page) })}`,
+      ),
     workspaceSubscriptions: (id: string) =>
       request<WorkspaceSubscriptions>(`/workspaces/${encodeURIComponent(id)}/subscriptions`),
     subscription: (id: string) =>

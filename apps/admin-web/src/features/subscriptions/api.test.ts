@@ -2,6 +2,27 @@ import { afterEach, expect, it, vi } from "vitest";
 import { subscriptionsApi } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
+it("reads active student months and pages with encoded parameters", async () => {
+  const fetchMock = vi.fn().mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ success: true, data: { items: [] } }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const api = subscriptionsApi("token");
+  await api.activeStudentMonths("w/a", "2026-07", "2026-12");
+  await api.activeStudents("w/a", "2026-12", 2);
+  expect(
+    fetchMock.mock.calls.map(([url]) => {
+      const target = new URL(String(url));
+      return [target.pathname, Object.fromEntries(target.searchParams)];
+    }),
+  ).toEqual([
+    ["/api/v1/subscription/workspaces/w%2Fa/active-students", { from: "2026-07", to: "2026-12" }],
+    ["/api/v1/subscription/workspaces/w%2Fa/active-students/2026-12/students", { page: "2" }],
+  ]);
+});
 it("posts encoded start/transition bodies with bearer authentication", async () => {
   const fetchMock = vi.fn().mockImplementation(() =>
     Promise.resolve(
