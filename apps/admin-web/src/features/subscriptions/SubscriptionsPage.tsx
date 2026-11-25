@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { searchAccounts, type AccountTarget } from "../rbac/api";
 import { SubscriptionActions } from "./SubscriptionActions";
 import { InvoiceList } from "./InvoiceList";
+import { ActiveStudentPanel } from "./ActiveStudentPanel";
 import {
   subscriptionsApi,
   type SubscriptionDetail,
@@ -158,6 +159,9 @@ function Browser({ token }: { token: string }) {
       )}
       {selected && !data && !error && <p role="status">Đang tải đăng ký dịch vụ…</p>}
       {notice && <p role="status">{notice}</p>}
+      {selected && !neutral && (
+        <ActiveStudentPanel key={selected.id} workspaceId={selected.id} api={api} />
+      )}
       {data && data.workspace.id === selected?.id && (
         <>
           <SubscriptionActions

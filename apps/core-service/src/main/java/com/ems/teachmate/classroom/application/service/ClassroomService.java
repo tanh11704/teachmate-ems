@@ -73,7 +73,8 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
             codes.generate(tenant),
             ClassroomStatus.ACTIVE,
             now,
-            now);
+            now,
+            null);
     Classroom created = classrooms.create(tenant, classroom);
     events.publish(
         new DomainEventEnvelope(
@@ -164,7 +165,8 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
             codes.generate(tenant),
             ClassroomStatus.ACTIVE,
             now,
-            now);
+            now,
+            null);
     return view(tenant, classrooms.create(tenant, cloned));
   }
 

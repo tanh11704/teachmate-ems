@@ -62,6 +62,9 @@ spring:
       max-request-size: ${API_UPLOAD_MAX_REQUEST_SIZE:16MB}
 teachmate:
   subscription:
+    meter:
+      enabled: true
+      cron: "0 0 2 1 * *"
     expiry:
       enabled: true
       sweep-delay: 60000

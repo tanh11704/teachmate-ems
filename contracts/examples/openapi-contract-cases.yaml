@@ -4740,3 +4740,145 @@ cases:
         meta:
           timestamp: 2026-11-23T00:00:00Z
           correlationId: tm110
+  - name: listWorkspaceActiveStudentMonths from HTTP
+    operationId: listWorkspaceActiveStudentMonths
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/ActiveStudentMeterAdminController.java
+      symbol: '@GetMapping("/workspaces/{workspaceId}/active-students")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: "REQUEST_SUCCEEDED"
+        message: "Yêu cầu đã được xử lý thành công."
+        data:
+          {
+            "items":
+              [
+                {
+                  "cycle": "2026-09",
+                  "status": "CLOSED",
+                  "revision": 1,
+                  "ruleVersion": 1,
+                  "studentCount": 2,
+                  "computedAt": "2026-11-24T15:10:04.203678Z",
+                },
+                {
+                  "cycle": "2026-10",
+                  "status": "MISSING",
+                  "revision": null,
+                  "ruleVersion": null,
+                  "studentCount": 1,
+                  "computedAt": "2026-11-24T15:10:04.242189Z",
+                },
+                {
+                  "cycle": "2026-11",
+                  "status": "PROVISIONAL",
+                  "revision": null,
+                  "ruleVersion": null,
+                  "studentCount": 1,
+                  "computedAt": "2026-11-24T15:10:04.242189Z",
+                },
+              ],
+          }
+        meta:
+          {
+            "timestamp": "2026-11-24T15:10:04.269665200Z",
+            "correlationId": "a2b321a0-3a9e-4281-80dc-2fb8c972a27a",
+          }
+  - name: listWorkspaceActiveStudents from HTTP
+    operationId: listWorkspaceActiveStudents
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/ActiveStudentMeterAdminController.java
+      symbol: '@GetMapping("/workspaces/{workspaceId}/active-students/{month}/students")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: "REQUEST_SUCCEEDED"
+        message: "Yêu cầu đã được xử lý thành công."
+        data:
+          {
+            "cycle": "2026-09",
+            "status": "CLOSED",
+            "items":
+              [
+                {
+                  "studentId": "2cfa9596-3bc7-4c3d-8be2-5c51158e1dff",
+                  "displayName": "Học sinh B",
+                },
+              ],
+            "page": 1,
+            "size": 1,
+            "total": 2,
+          }
+        meta:
+          {
+            "timestamp": "2026-11-24T15:10:04.332078600Z",
+            "correlationId": "2fe0544f-6a52-46c7-972b-7d0bb3fadede",
+          }
+  - name: reconcileWorkspaceActiveStudents from HTTP
+    operationId: reconcileWorkspaceActiveStudents
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/ActiveStudentMeterAdminController.java
+      symbol: '@GetMapping("/workspaces/{workspaceId}/active-students/{month}/reconciliation")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: "REQUEST_SUCCEEDED"
+        message: "Yêu cầu đã được xử lý thành công."
+        data:
+          {
+            "cycle": "2026-10",
+            "latestRevision": 0,
+            "recordedCount": null,
+            "recomputedCount": 1,
+            "added":
+              [
+                {
+                  "studentId": "4d641178-14a6-4a71-945c-140b895235b8",
+                  "displayName": "Học sinh đối soát",
+                },
+              ],
+            "removed": [],
+          }
+        meta:
+          {
+            "timestamp": "2026-11-24T15:10:04.398074800Z",
+            "correlationId": "c646fc0f-b039-4ea6-a26f-be553040a2a0",
+          }
+  - name: reviseWorkspaceActiveStudentSnapshot from HTTP
+    operationId: reviseWorkspaceActiveStudentSnapshot
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/ActiveStudentMeterAdminController.java
+      symbol: '@PostMapping("/workspaces/{workspaceId}/active-students/{month}/revisions")'
+    request:
+      mediaType: application/json
+      body:
+        expectedRevision: 0
+        reason: Đối soát
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: "RESOURCE_CREATED"
+        message: "Tạo dữ liệu thành công."
+        data:
+          {
+            "cycle": "2026-10",
+            "status": "CLOSED",
+            "revision": 1,
+            "ruleVersion": 1,
+            "studentCount": 1,
+            "computedAt": "2026-11-24T15:10:04.588403Z",
+          }
+        meta:
+          {
+            "timestamp": "2026-11-24T15:10:04.604486Z",
+            "correlationId": "c8cb68ff-25b8-4f4d-9998-811a4175f847",
+          }

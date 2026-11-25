@@ -68,6 +68,32 @@ export type TransitionInput = {
   termEndsAt?: string;
 };
 export type PaymentInput = { paymentReference: string; amountVnd?: number; note?: string };
+export type ActiveStudentMeterStatus = "CLOSED" | "PROVISIONAL" | "MISSING";
+export type ActiveStudentMonth = {
+  cycle: string;
+  status: ActiveStudentMeterStatus;
+  revision: number | null;
+  ruleVersion: number | null;
+  studentCount: number;
+  computedAt: string;
+};
+export type ActiveStudentItem = { studentId: string; displayName: string | null };
+export type ActiveStudentReconciliation = {
+  cycle: string;
+  latestRevision: number;
+  recordedCount: number | null;
+  recomputedCount: number;
+  added: ActiveStudentItem[];
+  removed: ActiveStudentItem[];
+};
+export type ActiveStudentPage = {
+  cycle: string;
+  status: ActiveStudentMeterStatus;
+  items: ActiveStudentItem[];
+  page: number;
+  size: number;
+  total: number;
+};
 export function subscriptionsApi(token: string) {
   const request = <T>(path: string, body?: unknown) =>
     requestApi<T>(
@@ -82,6 +108,27 @@ export function subscriptionsApi(token: string) {
           },
     );
   return {
+    reconcileActiveStudents: (workspaceId: string, month: string) =>
+      request<ActiveStudentReconciliation>(
+        `/workspaces/${encodeURIComponent(workspaceId)}/active-students/${encodeURIComponent(month)}/reconciliation`,
+      ),
+    reviseActiveStudents: (
+      workspaceId: string,
+      month: string,
+      input: { expectedRevision: number; reason: string },
+    ) =>
+      request<ActiveStudentMonth>(
+        `/workspaces/${encodeURIComponent(workspaceId)}/active-students/${encodeURIComponent(month)}/revisions`,
+        input,
+      ),
+    activeStudentMonths: (workspaceId: string, from: string, to: string) =>
+      request<{ items: ActiveStudentMonth[] }>(
+        `/workspaces/${encodeURIComponent(workspaceId)}/active-students?${new URLSearchParams({ from, to })}`,
+      ),
+    activeStudents: (workspaceId: string, month: string, page: number) =>
+      request<ActiveStudentPage>(
+        `/workspaces/${encodeURIComponent(workspaceId)}/active-students/${encodeURIComponent(month)}/students?${new URLSearchParams({ page: String(page) })}`,
+      ),
     workspaceSubscriptions: (id: string) =>
       request<WorkspaceSubscriptions>(`/workspaces/${encodeURIComponent(id)}/subscriptions`),
     subscription: (id: string) =>

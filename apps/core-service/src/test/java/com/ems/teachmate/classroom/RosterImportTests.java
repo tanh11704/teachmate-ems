@@ -554,7 +554,7 @@ class RosterImportTests {
       assertThat(waiting).as("import is waiting after the pre-lock authorization lookup").isTrue();
       try (java.sql.PreparedStatement archive =
           held.prepareStatement(
-              "update classroom.classrooms set status='ARCHIVED' where id=?::uuid")) {
+              "update classroom.classrooms set status='ARCHIVED', archived_at=now() where id=?::uuid")) {
         archive.setString(1, classId);
         archive.executeUpdate();
       }
