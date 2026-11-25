@@ -77,10 +77,19 @@ export type ActiveStudentMonth = {
   studentCount: number;
   computedAt: string;
 };
+export type ActiveStudentItem = { studentId: string; displayName: string | null };
+export type ActiveStudentReconciliation = {
+  cycle: string;
+  latestRevision: number;
+  recordedCount: number | null;
+  recomputedCount: number;
+  added: ActiveStudentItem[];
+  removed: ActiveStudentItem[];
+};
 export type ActiveStudentPage = {
   cycle: string;
   status: ActiveStudentMeterStatus;
-  items: { studentId: string; displayName: string | null }[];
+  items: ActiveStudentItem[];
   page: number;
   size: number;
   total: number;
@@ -99,6 +108,19 @@ export function subscriptionsApi(token: string) {
           },
     );
   return {
+    reconcileActiveStudents: (workspaceId: string, month: string) =>
+      request<ActiveStudentReconciliation>(
+        `/workspaces/${encodeURIComponent(workspaceId)}/active-students/${encodeURIComponent(month)}/reconciliation`,
+      ),
+    reviseActiveStudents: (
+      workspaceId: string,
+      month: string,
+      input: { expectedRevision: number; reason: string },
+    ) =>
+      request<ActiveStudentMonth>(
+        `/workspaces/${encodeURIComponent(workspaceId)}/active-students/${encodeURIComponent(month)}/revisions`,
+        input,
+      ),
     activeStudentMonths: (workspaceId: string, from: string, to: string) =>
       request<{ items: ActiveStudentMonth[] }>(
         `/workspaces/${encodeURIComponent(workspaceId)}/active-students?${new URLSearchParams({ from, to })}`,

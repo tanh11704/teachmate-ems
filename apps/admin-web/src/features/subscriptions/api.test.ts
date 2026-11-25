@@ -2,6 +2,27 @@ import { afterEach, expect, it, vi } from "vitest";
 import { subscriptionsApi } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
+it("reads a reconciliation and posts the expected revision and reason", async () => {
+  const fetchMock = vi.fn().mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ success: true, data: {} }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const api = subscriptionsApi("token");
+  const body = { expectedRevision: 0, reason: "Đối soát" };
+  await api.reconcileActiveStudents("w/a", "2026-11");
+  await api.reviseActiveStudents("w/a", "2026-11", body);
+  const [[getUrl, getInit], [postUrl, postInit]] = fetchMock.mock.calls as [string, RequestInit][];
+  const base = "/api/v1/subscription/workspaces/w%2Fa/active-students/2026-11";
+  expect(new URL(getUrl).pathname).toBe(`${base}/reconciliation`);
+  expect(getInit.method ?? "GET").toBe("GET");
+  expect(getInit.body).toBeUndefined();
+  expect(new URL(postUrl).pathname).toBe(`${base}/revisions`);
+  expect(postInit.method).toBe("POST");
+  expect(JSON.parse(String(postInit.body))).toEqual(body);
+});
 it("reads active student months and pages with encoded parameters", async () => {
   const fetchMock = vi.fn().mockImplementation(
     async () =>
