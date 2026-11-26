@@ -40,7 +40,6 @@ display `error.message` and may map `fieldErrors` to individual inputs.
   at startup. Credentials are enabled because refresh tokens use HttpOnly cookies.
 - The server generates a correlation ID for each request. A valid client-supplied
   `X-Correlation-ID` contributes up to 91 characters as a reference prefix before the fresh UUID.
-
 - Allowed methods and headers are explicit. `X-Correlation-ID`, rate-limit information and
   `Retry-After` are exposed to browser clients.
 - API responses set a deny-by-default Content Security Policy, `frame-ancestors 'none'`,
