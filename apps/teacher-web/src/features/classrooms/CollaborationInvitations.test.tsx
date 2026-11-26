@@ -96,7 +96,7 @@ it("accepts with a pending label, reloads the class list and announces the new r
     }),
   );
   await render();
-  expect(mocks.inbox).toHaveBeenCalledWith(expect.any(String), session, "workspace");
+  expect(mocks.inbox).toHaveBeenCalledWith(expect.any(String), session, "workspace", 0, 20);
   expect(container.textContent).toContain("Lời mời cộng tác lớp");
   expect(container.textContent).toContain("Mời bởi Cô Lan");
   const [accept, decline] = buttonsOf("Toán 12A");
@@ -138,4 +138,49 @@ it("shows the backend reason when the invitation has expired", async () => {
   );
   expect(onAccepted).not.toHaveBeenCalled();
   expect(buttonsOf("Toán 12A")[0].disabled).toBe(false);
+});
+
+const many = (from: number, count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    ...invitation,
+    id: `grant-${from + index}`,
+    classroomName: `Lớp ${from + index}`,
+  }));
+
+it("loads later invitation pages so every invitation can be answered", async () => {
+  mocks.inbox
+    .mockResolvedValueOnce({ ...page(many(0, 20)), totalItems: 21, totalPages: 2, hasNext: true })
+    .mockResolvedValueOnce({
+      ...page(many(1, 20)),
+      page: 0,
+      totalItems: 20,
+      totalPages: 1,
+      hasNext: false,
+    });
+  mocks.decline.mockResolvedValue({});
+  await render();
+  expect(container.querySelector("section span.rounded-full:last-child")!.textContent).toBe("21");
+  // Answering a row shifts later rows forward on the server, so the next request
+  // re-reads the page that now holds our next unseen offset and de-duplicates it.
+  await act(async () => buttonsOf("Lớp 0")[1].click());
+  const more = [...container.querySelectorAll("button")].find((button) =>
+    button.textContent?.startsWith("Xem thêm lời mời"),
+  )!;
+  expect(more.textContent).toBe("Xem thêm lời mời (19/20)");
+  await act(async () => more.click());
+  expect(mocks.inbox).toHaveBeenLastCalledWith(expect.any(String), session, "workspace", 0, 20);
+  expect(container.querySelectorAll("article")).toHaveLength(20);
+  expect(buttonsOf("Lớp 20")).toHaveLength(2);
+  expect(container.textContent).not.toContain("Xem thêm lời mời");
+});
+
+it("surfaces an inbox load failure with a retry instead of looking empty", async () => {
+  mocks.inbox.mockRejectedValueOnce(new Error("")).mockResolvedValueOnce(page([invitation]));
+  await render();
+  const alert = container.querySelector('[role="alert"]')!;
+  expect(alert.textContent).toContain("Không thể tải lời mời cộng tác. Vui lòng thử lại.");
+  await act(async () => alert.querySelector("button")!.click());
+  expect(mocks.inbox).toHaveBeenCalledTimes(2);
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(buttonsOf("Toán 12A")).toHaveLength(2);
 });

@@ -15,22 +15,60 @@ export function CollaborationInvitations({
   onAccepted: () => void;
 }) {
   const [announcement, setAnnouncement] = useState("");
-  const { items, loading, error, busy, accept, decline } = useCollaborationInvitations(
-    session,
-    tenantId,
-    (invitation) => {
-      onAccepted();
-      setAnnouncement(
-        `Bạn đã tham gia lớp ${invitation.classroomName} với vai trò ${roleLabel(invitation.role).toLowerCase()}.`,
-      );
-    },
-  );
+  const {
+    items,
+    total,
+    hasMore,
+    loading,
+    loadingMore,
+    loadError,
+    error,
+    busy,
+    reload,
+    loadMore,
+    accept,
+    decline,
+  } = useCollaborationInvitations(session, tenantId, (invitation) => {
+    onAccepted();
+    setAnnouncement(
+      `Bạn đã tham gia lớp ${invitation.classroomName} với vai trò ${roleLabel(invitation.role).toLowerCase()}.`,
+    );
+  });
   const status = (
     <p role="status" className="text-success mt-5 text-sm font-semibold empty:hidden">
       {announcement}
     </p>
   );
-  if (loading || !items.length) return status;
+  const retryClass =
+    "border-line focus-visible:outline-brand enabled:hover:bg-app inline-flex cursor-pointer items-center justify-center rounded-md border px-3 py-1.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60";
+  const loadAlert = loadError && (
+    <div
+      role="alert"
+      className="bg-danger-soft text-danger mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md p-3 text-sm"
+    >
+      <span>{loadError}</span>
+      <button
+        type="button"
+        disabled={loading || loadingMore}
+        onClick={() => (items.length ? void loadMore() : reload())}
+        className={`${retryClass} bg-paper text-ink`}
+      >
+        Thử lại
+      </button>
+    </div>
+  );
+  if (loading) return status;
+  if (!items.length) {
+    if (!loadAlert) return status;
+    return (
+      <>
+        {status}
+        <section aria-label="Lời mời cộng tác lớp" className="mt-5">
+          {loadAlert}
+        </section>
+      </>
+    );
+  }
   return (
     <>
       {status}
@@ -46,7 +84,7 @@ export function CollaborationInvitations({
             Lời mời cộng tác lớp
           </h2>
           <span className="bg-attention/20 rounded-full px-2.5 py-0.5 text-xs font-semibold">
-            {items.length}
+            {Math.max(total, items.length)}
           </span>
         </div>
         {error && (
@@ -98,6 +136,19 @@ export function CollaborationInvitations({
             );
           })}
         </div>
+        {loadAlert}
+        {hasMore && !loadError && (
+          <div className="mt-4 flex justify-center">
+            <button
+              type="button"
+              disabled={loadingMore || Boolean(busy)}
+              onClick={() => void loadMore()}
+              className={retryClass}
+            >
+              {loadingMore ? "Đang tải…" : `Xem thêm lời mời (${items.length}/${total})`}
+            </button>
+          </div>
+        )}
       </section>
     </>
   );
