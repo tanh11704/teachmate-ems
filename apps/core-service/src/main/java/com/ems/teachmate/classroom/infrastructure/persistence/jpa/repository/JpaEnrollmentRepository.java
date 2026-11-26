@@ -1,8 +1,11 @@
 package com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository;
 
+import com.ems.teachmate.classroom.application.query.CurrentEnrollment;
 import com.ems.teachmate.classroom.application.query.StudentEnrollmentView;
 import com.ems.teachmate.classroom.domain.model.EnrollmentStatus;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.entity.EnrollmentEntity;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -29,6 +32,32 @@ public interface JpaEnrollmentRepository extends JpaRepository<EnrollmentEntity,
 
   @Query(
       """
+      select new com.ems.teachmate.classroom.application.query.CurrentEnrollment(e.id,e.studentId) from EnrollmentEntity e
+      join ClassroomEntity c on c.workspaceId = e.workspaceId and c.id = e.classroomId
+      join EnrollmentPeriodEntity p on p.workspaceId = e.workspaceId and p.enrollmentId = e.id
+      where e.workspaceId = :workspaceId and c.id = :classroomId
+        and e.status = com.ems.teachmate.classroom.domain.model.EnrollmentStatus.ACTIVE
+        and c.status = com.ems.teachmate.classroom.domain.model.ClassroomStatus.ACTIVE
+        and p.endedAt is null
+      order by e.joinedAt, e.id
+      """)
+  List<CurrentEnrollment> currentEnrollments(UUID workspaceId, UUID classroomId);
+
+  @Query(
+      """
+      select new com.ems.teachmate.classroom.application.query.CurrentEnrollment(e.id,e.studentId) from EnrollmentEntity e
+      join ClassroomEntity c on c.workspaceId = e.workspaceId and c.id = e.classroomId
+      join EnrollmentPeriodEntity p on p.workspaceId = e.workspaceId and p.enrollmentId = e.id
+      where e.workspaceId = :workspaceId and c.id = :classroomId and e.id in :enrollmentIds
+        and e.status = com.ems.teachmate.classroom.domain.model.EnrollmentStatus.ACTIVE
+        and c.status = com.ems.teachmate.classroom.domain.model.ClassroomStatus.ACTIVE
+        and p.endedAt is null
+      """)
+  List<CurrentEnrollment> currentEnrollmentsByIds(
+      UUID workspaceId, UUID classroomId, Collection<UUID> enrollmentIds);
+
+  @Query(
+      """
       select e.studentId from EnrollmentEntity e
       join ClassroomEntity c on c.workspaceId = e.workspaceId and c.id = e.classroomId
       join EnrollmentPeriodEntity p on p.workspaceId = e.workspaceId and p.enrollmentId = e.id
@@ -42,8 +71,8 @@ public interface JpaEnrollmentRepository extends JpaRepository<EnrollmentEntity,
   Optional<EnrollmentEntity> findByWorkspaceIdAndClassroomIdAndStudentId(
       UUID workspaceId, UUID classroomId, UUID studentId);
 
-  java.util.List<EnrollmentEntity> findByWorkspaceIdAndClassroomIdAndStudentIdIn(
-      UUID workspaceId, UUID classroomId, java.util.Collection<UUID> studentIds);
+  List<EnrollmentEntity> findByWorkspaceIdAndClassroomIdAndStudentIdIn(
+      UUID workspaceId, UUID classroomId, Collection<UUID> studentIds);
 
   long countByWorkspaceIdAndClassroomIdAndStatus(
       UUID workspaceId, UUID classroomId, EnrollmentStatus status);

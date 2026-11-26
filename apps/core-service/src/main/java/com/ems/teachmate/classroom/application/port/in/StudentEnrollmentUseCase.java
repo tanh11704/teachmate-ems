@@ -1,13 +1,23 @@
 package com.ems.teachmate.classroom.application.port.in;
 
+import com.ems.teachmate.classroom.application.query.CurrentEnrollment;
 import com.ems.teachmate.classroom.application.query.StudentEnrollmentPage;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface StudentEnrollmentUseCase {
-  java.util.Optional<UUID> currentStudentOfEnrollment(
+  Optional<UUID> currentStudentOfEnrollment(
       TenantContext tenant, UUID classroomId, UUID enrollmentId);
+
+  List<CurrentEnrollment> currentEnrollments(TenantContext tenant, UUID classroomId);
+
+  Map<UUID, UUID> currentStudentsOfEnrollments(
+      TenantContext tenant, UUID classroomId, Collection<UUID> enrollmentIds);
 
   boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
 

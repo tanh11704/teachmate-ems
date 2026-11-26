@@ -2,6 +2,7 @@ package com.ems.teachmate.classroom.application.service;
 
 import com.ems.teachmate.classroom.application.port.in.StudentEnrollmentUseCase;
 import com.ems.teachmate.classroom.application.port.out.EnrollmentLifecycleStore;
+import com.ems.teachmate.classroom.application.query.CurrentEnrollment;
 import com.ems.teachmate.classroom.application.query.StudentEnrollmentPage;
 import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
 import com.ems.teachmate.classroom.domain.exception.EnrollmentRejectedException;
@@ -13,6 +14,10 @@ import com.ems.teachmate.identity.application.port.in.StudentAccessUseCase;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -55,13 +60,26 @@ public class StudentEnrollmentService implements StudentEnrollmentUseCase {
 
   @Override
   @Transactional(readOnly = true)
+  public List<CurrentEnrollment> currentEnrollments(TenantContext tenant, UUID classroomId) {
+    return store.currentEnrollments(tenant, classroomId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Map<UUID, UUID> currentStudentsOfEnrollments(
+      TenantContext tenant, UUID classroomId, Collection<UUID> ids) {
+    return store.currentStudentsOfEnrollments(tenant, classroomId, ids);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public boolean hasCurrentEnrollment(UUID studentId, UUID classroomId) {
     return store.hasCurrentEnrollment(studentId, classroomId);
   }
 
   @Override
   @Transactional(readOnly = true)
-  public java.util.Optional<UUID> currentStudentOfEnrollment(
+  public Optional<UUID> currentStudentOfEnrollment(
       TenantContext tenant, UUID classroomId, UUID enrollmentId) {
     return store.currentStudentOfEnrollment(tenant, classroomId, enrollmentId);
   }

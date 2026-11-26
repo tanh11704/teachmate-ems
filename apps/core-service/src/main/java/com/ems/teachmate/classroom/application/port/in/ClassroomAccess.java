@@ -9,5 +9,10 @@ public interface ClassroomAccess {
 
   ClassroomAccessLevel requireReadable(TenantContext tenant, UUID classroomId);
 
+  void requireWorkspaceReadable(TenantContext tenant, UUID classroomId);
+
+  /** Internal tenant-scoped lookup; callers must authorize their operation before invoking. */
+  String classroomStatus(TenantContext tenant, UUID classroomId);
+
   void requireManageable(TenantContext tenant, UUID classroomId);
 }

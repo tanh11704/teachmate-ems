@@ -43,6 +43,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Soạn đề bằng chọn câu thủ công](engineering/assessment-composition.md)
 - [Sinh đề từ ma trận (TM-56)](engineering/assessment-blueprint.md)
 - [Phát hành đề (TM-58)](engineering/assessment-publication.md)
+- [Giao bài bất biến (TM-59)](engineering/assessment-assignment.md)
 - [Curriculum knowledge graph](engineering/curriculum-knowledge-graph.md)
 
 ## Process

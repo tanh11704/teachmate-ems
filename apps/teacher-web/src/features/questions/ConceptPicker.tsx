@@ -11,6 +11,8 @@ export type ConceptPickerProps = {
   selected: readonly SelectedConcept[];
   primaryConceptId: string | null;
   error?: string;
+  /** Assignment scopes have no primary concept; question tagging keeps the default. */
+  allowPrimary?: boolean;
   onChange: (selected: SelectedConcept[], primaryConceptId: string | null) => void;
 };
 const sourceLabels = { WORKSPACE: "Chương trình của tôi", PLATFORM: "Chương trình chuẩn" };
@@ -31,6 +33,7 @@ function PickerContent({
   selected,
   primaryConceptId,
   error,
+  allowPrimary = true,
   onChange,
 }: ConceptPickerProps) {
   const id = useId();
@@ -193,15 +196,17 @@ function PickerContent({
                   {item.source ? sourceLabels[item.source] : "Nguồn không còn hiển thị"}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <button
-                    className={button}
-                    type="button"
-                    aria-label={`${primary ? "Bỏ khái niệm chính" : "Đặt làm khái niệm chính"}: ${name}`}
-                    aria-pressed={primary}
-                    onClick={() => onChange([...selected], primary ? null : item.conceptId)}
-                  >
-                    {primary ? "Bỏ đặt chính" : "Đặt làm chính"}
-                  </button>
+                  {allowPrimary && (
+                    <button
+                      className={button}
+                      type="button"
+                      aria-label={`${primary ? "Bỏ khái niệm chính" : "Đặt làm khái niệm chính"}: ${name}`}
+                      aria-pressed={primary}
+                      onClick={() => onChange([...selected], primary ? null : item.conceptId)}
+                    >
+                      {primary ? "Bỏ đặt chính" : "Đặt làm chính"}
+                    </button>
+                  )}
                   <button
                     className={button}
                     type="button"
