@@ -1,5 +1,8 @@
 package com.ems.teachmate.featureflag.application.service;
 
+import com.ems.teachmate.audit.application.command.RecordAuditCommand;
+import com.ems.teachmate.audit.application.port.in.AuditTrailRecorder;
+import com.ems.teachmate.audit.domain.model.AuditSource;
 import com.ems.teachmate.featureflag.application.command.*;
 import com.ems.teachmate.featureflag.application.exception.InvalidFlagChangeQueryException;
 import com.ems.teachmate.featureflag.application.port.in.*;
@@ -25,6 +28,7 @@ public class FeatureFlagAdministrationService implements FeatureFlagAdministrati
   private final FeatureFlagQueryUseCase query;
   private final FlagEnvironmentProvider environment;
   private final Clock clock;
+  private final AuditTrailRecorder recorder;
 
   public FeatureFlagAdministrationService(
       FeatureFlagStore store,
@@ -32,13 +36,15 @@ public class FeatureFlagAdministrationService implements FeatureFlagAdministrati
       AccountLookupUseCase accounts,
       FeatureFlagQueryUseCase query,
       FlagEnvironmentProvider environment,
-      Clock clock) {
+      Clock clock,
+      AuditTrailRecorder recorder) {
     this.store = store;
     this.log = log;
     this.accounts = accounts;
     this.query = query;
     this.environment = environment;
     this.clock = clock;
+    this.recorder = recorder;
   }
 
   @Transactional(readOnly = true)
@@ -57,7 +63,7 @@ public class FeatureFlagAdministrationService implements FeatureFlagAdministrati
     FeatureFlag flag =
         FeatureFlag.create(UUID.randomUUID(), c.key(), c.name(), c.description(), c.actor(), now);
     store.insert(flag);
-    log.record(
+    recordChange(
         flag.id(),
         c.actor(),
         FeatureFlagChangeType.FLAG_CREATED,
@@ -94,7 +100,7 @@ public class FeatureFlagAdministrationService implements FeatureFlagAdministrati
             .findFirst()
             .map(r -> Map.<String, Object>of("enabled", r.enabled()))
             .orElse(null);
-    log.record(
+    recordChange(
         old.id(),
         c.actor(),
         c.state() == FlagState.INHERIT
@@ -134,5 +140,30 @@ public class FeatureFlagAdministrationService implements FeatureFlagAdministrati
   private void reason(String reason) {
     if (reason == null || reason.isBlank() || reason.length() > 500)
       throw new InvalidFlagRuleException();
+  }
+
+  private void recordChange(
+      UUID id,
+      UUID actor,
+      FeatureFlagChangeType type,
+      FlagEnvironment env,
+      UUID tenant,
+      Map<String, Object> before,
+      Map<String, Object> after,
+      String reason,
+      Instant now) {
+    log.record(id, actor, type, env, tenant, before, after, reason, now);
+    recorder.record(
+        new RecordAuditCommand(
+            AuditSource.FEATURE_FLAG,
+            type.name(),
+            actor,
+            tenant,
+            "FEATURE_FLAG",
+            id.toString(),
+            reason,
+            before,
+            after,
+            now));
   }
 }

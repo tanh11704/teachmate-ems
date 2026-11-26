@@ -82,7 +82,7 @@ class MemberManagementServiceTests {
           new AuditTrailRecorderService(audit, () -> "test-correlation"));
   private final TenantContext tenant =
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "member-test");
-  private final Instant now = Instant.now();
+  private final Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
   private final UUID targetAccount = UUID.randomUUID();
   private Membership target;
 
