@@ -27,6 +27,10 @@ const publicPaths = new Set([
   "GET /media/{mediaId}/content",
 ]);
 const idempotencyExceptions = new Set([
+  // Group names are unique per classroom; retries return 409 STUDENT_GROUP_NAME_TAKEN
+  "POST /classrooms/{classroomId}/groups",
+  // Adding members is state-idempotent under the class lock
+  "POST /classrooms/{classroomId}/groups/{groupId}/members",
   // Platform locks use row locks and strict status transitions; replay returns 409 without another audit.
   "POST /admin/accounts/{accountId}/lock",
   "POST /admin/accounts/{accountId}/unlock",

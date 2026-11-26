@@ -169,3 +169,50 @@ The lifecycle hook does not independently authorize an actor. Every caller, incl
 Decline retains the same archive gate as acceptance: an archived class returns `409 CLASSROOM_ARCHIVED`, leaving a PENDING row until its original TTL expires. The inbox hides archived classes; an owner/admin may still revoke the row.
 
 Small supporting cleanups remain in this PR: normal imports replace fully qualified references, and membership audit timestamps use the injected Clock truncated to MICROS (including changeStatus), consistently with grant audit timestamps. They do not alter the membership transition rules.
+## TM-40 — student groups
+
+API 0.44.0 bổ sung nhóm do giáo viên quản lý, trong từng workspace và lớp:
+
+| Endpoint | Quyền | Kết quả |
+| --- | --- | --- |
+| `GET /classrooms/{classroomId}/groups` | CLASSROOM_READ | Danh sách, số thành viên đang học |
+| `POST /classrooms/{classroomId}/groups` | CLASSROOM_MANAGE | Tạo nhóm, 201 |
+| `GET /classrooms/{classroomId}/groups/{groupId}` | CLASSROOM_READ | Chi tiết và thành viên |
+| `PATCH /classrooms/{classroomId}/groups/{groupId}` | CLASSROOM_MANAGE | Đổi tên, giữ nguyên ID |
+| `POST /classrooms/{classroomId}/groups/{groupId}/members` | CLASSROOM_MANAGE | Thêm enrollmentIds, tối đa 100/request |
+| `DELETE /classrooms/{classroomId}/groups/{groupId}/members/{enrollmentId}` | CLASSROOM_MANAGE | Bỏ thành viên, 204; lặp lại không gây lỗi |
+
+Tên được trim và chuẩn hoá Unicode NFC trước khi kiểm tra 1–100 code point,
+không chứa ký tự điều khiển và duy nhất trong lớp, không phân biệt hoa thường
+(PostgreSQL lower). Không gộp khoảng trắng giữa các từ. Tên không hợp lệ trả
+422 STUDENT_GROUP_NAME_INVALID, trùng tên trả 409 STUDENT_GROUP_NAME_TAKEN.
+Đổi tên giống hệt tên đã chuẩn hoá là no-op, giữ updated_by/updated_at.
+
+Chỉ thêm enrollment ACTIVE cùng lớp và workspace; request có bất kỳ enrollment
+không hợp lệ bị từ chối toàn bộ với 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM.
+Một học sinh được thuộc nhiều nhóm, chỉ cấm trùng active membership trong cùng
+nhóm. Thêm lại là state-idempotent; class row lock đồng bộ với luồng gỡ học sinh.
+Bỏ khỏi nhóm giữ lịch sử bằng removed_at/removed_by; thêm lại tạo dòng mới.
+Không giới hạn số nhóm hay số thành viên ngoài sĩ số lớp.
+
+Enrollment REMOVED/WITHDRAWN vẫn hiện trong chi tiết nhóm (enrollmentStatus),
+không tính vào memberCount và không nhận bài giao cho nhóm. UI dùng nhãn
+“Đã gỡ khỏi lớp”/“Đã rời lớp” và gợi ý “Không nhận bài giao cho nhóm”.
+Khôi phục enrollment tự đưa học sinh trở lại nhóm cũ, không cần thêm lại.
+Lớp ARCHIVED chỉ đọc; mọi ghi nhóm trả 409 CLASSROOM_ARCHIVED.
+Email đầy đủ do AccountDirectoryUseCase kiểm tra CLASSROOM_ROSTER_EMAIL_READ và
+membership hiện hành; thiếu quyền thì studentEmail=null, dùng studentMaskedEmail.
+Học sinh không có endpoint xem nhóm; không phát event mới.
+
+StudentGroupRecipientQuery dành cho TM-59: currentRecipientStudentIds chỉ lấy
+membership active, enrollment ACTIVE, period mở và lớp ACTIVE. Nhóm trống trả
+list rỗng. memberStudentIdsAt lấy lịch sử membership ở thời điểm T, không chứng
+minh điều kiện enrollment lúc đó. TM-59 phải tự lưu snapshot người nhận cùng
+groupId lúc xuất bản và vẫn kiểm tra StudentEnrollmentUseCase.hasCurrentEnrollment.
+TM-40 cung cấp ID ổn định và lịch sử, chưa triển khai xuất bản/giao bài.
+
+Migration mới V202611260001 tạo student_groups, student_group_members, composite
+FK chống sai tenant/lớp và partial unique index uq_student_group_active_member.
+created_by, updated_by, added_by/added_at, removed_by/removed_at truy vết thao tác;
+FK cascade chỉ khi chính lớp bị xoá (không có API xoá lớp).
+Xoá/lưu trữ nhóm chưa hỗ trợ; nếu cần sẽ làm soft-archive sau khi thống nhất với TM-59.

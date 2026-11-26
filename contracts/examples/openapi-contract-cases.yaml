@@ -5046,3 +5046,186 @@ cases:
           invitedAt: 2026-11-25T00:00:00Z
           expiresAt: 2026-12-02T00:00:00Z
           respondedAt: null
+  - {
+      "name": "listStudentGroups succeeds",
+      "operationId": "listStudentGroups",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@GetMapping("/{classroomId}/groups")',
+        },
+      "response":
+        {
+          "status": 200,
+          "mediaType": "application/json",
+          "body":
+            {
+              "success": true,
+              "code": "REQUEST_SUCCEEDED",
+              "message": "Yêu cầu đã được xử lý thành công.",
+              "data":
+                [
+                  {
+                    "id": "44444444-4444-4444-8444-444444444444",
+                    "classroomId": "33333333-3333-4333-8333-333333333333",
+                    "name": "Nhóm 1",
+                    "memberCount": 0,
+                    "members": [],
+                  },
+                ],
+              "meta": { "timestamp": "2026-11-26T00:00:00Z", "correlationId": "contract-tm40" },
+            },
+        },
+    }
+  - {
+      "name": "createStudentGroup succeeds",
+      "operationId": "createStudentGroup",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@PostMapping("/{classroomId}/groups")',
+        },
+      "response":
+        {
+          "status": 201,
+          "mediaType": "application/json",
+          "body":
+            {
+              "success": true,
+              "code": "REQUEST_SUCCEEDED",
+              "message": "Yêu cầu đã được xử lý thành công.",
+              "data":
+                {
+                  "id": "44444444-4444-4444-8444-444444444444",
+                  "classroomId": "33333333-3333-4333-8333-333333333333",
+                  "name": "Nhóm 1",
+                  "memberCount": 0,
+                  "members": [],
+                },
+              "meta": { "timestamp": "2026-11-26T00:00:00Z", "correlationId": "contract-tm40" },
+            },
+        },
+      "request": { "mediaType": "application/json", "body": { "name": "Nhóm 1" } },
+    }
+  - {
+      "name": "getStudentGroup succeeds",
+      "operationId": "getStudentGroup",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@GetMapping("/{classroomId}/groups/{groupId}")',
+        },
+      "response":
+        {
+          "status": 200,
+          "mediaType": "application/json",
+          "body":
+            {
+              "success": true,
+              "code": "REQUEST_SUCCEEDED",
+              "message": "Yêu cầu đã được xử lý thành công.",
+              "data":
+                {
+                  "id": "44444444-4444-4444-8444-444444444444",
+                  "classroomId": "33333333-3333-4333-8333-333333333333",
+                  "name": "Nhóm 1",
+                  "memberCount": 0,
+                  "members": [],
+                },
+              "meta": { "timestamp": "2026-11-26T00:00:00Z", "correlationId": "contract-tm40" },
+            },
+        },
+    }
+  - {
+      "name": "renameStudentGroup succeeds",
+      "operationId": "renameStudentGroup",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@PatchMapping("/{classroomId}/groups/{groupId}")',
+        },
+      "response":
+        {
+          "status": 200,
+          "mediaType": "application/json",
+          "body":
+            {
+              "success": true,
+              "code": "REQUEST_SUCCEEDED",
+              "message": "Yêu cầu đã được xử lý thành công.",
+              "data":
+                {
+                  "id": "44444444-4444-4444-8444-444444444444",
+                  "classroomId": "33333333-3333-4333-8333-333333333333",
+                  "name": "Nhóm 1",
+                  "memberCount": 0,
+                  "members": [],
+                },
+              "meta": { "timestamp": "2026-11-26T00:00:00Z", "correlationId": "contract-tm40" },
+            },
+        },
+      "request": { "mediaType": "application/json", "body": { "name": "Nhóm 1" } },
+    }
+  - {
+      "name": "addStudentGroupMembers succeeds",
+      "operationId": "addStudentGroupMembers",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@PostMapping("/{classroomId}/groups/{groupId}/members")',
+        },
+      "response":
+        {
+          "status": 200,
+          "mediaType": "application/json",
+          "body":
+            {
+              "success": true,
+              "code": "REQUEST_SUCCEEDED",
+              "message": "Yêu cầu đã được xử lý thành công.",
+              "data":
+                {
+                  "id": "44444444-4444-4444-8444-444444444444",
+                  "classroomId": "33333333-3333-4333-8333-333333333333",
+                  "name": "Nhóm 1",
+                  "memberCount": 0,
+                  "members": [],
+                },
+              "meta": { "timestamp": "2026-11-26T00:00:00Z", "correlationId": "contract-tm40" },
+            },
+        },
+      "request":
+        {
+          "mediaType": "application/json",
+          "body": { "enrollmentIds": ["55555555-5555-4555-8555-555555555555"] },
+        },
+    }
+  - {
+      "name": "removeStudentGroupMember succeeds",
+      "operationId": "removeStudentGroupMember",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@DeleteMapping("/{classroomId}/groups/{groupId}/members/{enrollmentId}")',
+        },
+      "response": { "status": 204 },
+    }
+  - name: addStudentGroupMembers rejects foreign enrollment
+    operationId: addStudentGroupMembers
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java
+      symbol: '@PostMapping("/{classroomId}/groups/{groupId}/members")'
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/student_group_member_not_in_classroom
+        title: Không thể cập nhật nhóm
+        status: 422
+        code: STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM
+        detail: Chỉ có thể thêm học sinh đang học trong lớp này.
+        correlationId: contract-tm40
+        errors:
+          - field: /enrollmentIds
+            code: STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM
+            message: Chỉ có thể thêm học sinh đang học trong lớp này.

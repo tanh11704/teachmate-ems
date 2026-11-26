@@ -9,6 +9,7 @@ import { RosterContent } from "./Roster";
 import { ClassroomShare, EnrollmentCount } from "./ClassroomShare";
 import { ClassroomCollaborators } from "./ClassroomCollaborators";
 import { CollaboratorRoleBadge } from "./CollaboratorRoleBadge";
+import { StudentGroups } from "./StudentGroups";
 export function ClassroomPanel({
   classroom,
   session,
@@ -41,6 +42,7 @@ export function ClassroomPanel({
   const [tab, setTab] = useState<TabKey>("students");
   const tabs: Array<[TabKey, string]> = [
     ["students", "Học sinh"],
+    ["groups", "Nhóm"],
     ["join", "Tham gia lớp"],
     ["collaborators", "Giáo viên"],
   ];
@@ -153,6 +155,24 @@ export function ClassroomPanel({
       </div>
       <div
         role="tabpanel"
+        id="classroom-panel-groups"
+        aria-labelledby="classroom-tab-groups"
+        hidden={selected !== "groups"}
+        className="pt-4"
+      >
+        {selected === "groups" && (
+          <TabContent>
+            <StudentGroups
+              session={session}
+              tenantId={tenantId}
+              classroom={classroom}
+              canManage={canManageClass}
+            />
+          </TabContent>
+        )}
+      </div>
+      <div
+        role="tabpanel"
         id="classroom-panel-join"
         aria-labelledby="classroom-tab-join"
         hidden={selected !== "join"}
@@ -218,7 +238,7 @@ export function ClassroomPanel({
     </Dialog>
   );
 }
-type TabKey = "students" | "join" | "collaborators" | "import";
+type TabKey = "groups" | "students" | "join" | "collaborators" | "import";
 const actionButton =
   "border-line text-brand enabled:hover:border-brand enabled:hover:bg-brand-soft focus-visible:outline-brand cursor-pointer rounded-md border px-3 py-2 text-sm font-semibold focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50";
 function TabContent({ children }: { children: ReactNode }) {

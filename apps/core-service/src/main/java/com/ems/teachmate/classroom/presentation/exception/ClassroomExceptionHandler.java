@@ -32,6 +32,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 
 @RestControllerAdvice(
     assignableTypes = {
+      com.ems.teachmate.classroom.presentation.controller.StudentGroupController.class,
       ClassroomController.class,
       ClassroomCollaboratorController.class,
       EnrollmentController.class,
@@ -40,6 +41,41 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
       ClassroomInvitationController.class
     })
 class ClassroomExceptionHandler {
+  @ExceptionHandler(
+      com.ems.teachmate.classroom.domain.exception.StudentGroupRejectedException.class)
+  ResponseEntity<ProblemDetail> groupRejected(
+      com.ems.teachmate.classroom.domain.exception.StudentGroupRejectedException exception,
+      HttpServletResponse response) {
+    HttpStatus status =
+        exception.reason()
+                == com.ems.teachmate.classroom.domain.exception.StudentGroupRejection.NAME_TAKEN
+            ? HttpStatus.CONFLICT
+            : HttpStatus.UNPROCESSABLE_CONTENT;
+    ResponseEntity<ProblemDetail> result =
+        problem(
+            status, exception.code(), "Không thể cập nhật nhóm", exception.getMessage(), response);
+    result
+        .getBody()
+        .setProperty(
+            "errors",
+            List.of(
+                new FieldViolation(exception.field(), exception.code(), exception.getMessage())));
+    return result;
+  }
+
+  @ExceptionHandler(
+      com.ems.teachmate.classroom.domain.exception.StudentGroupNotFoundException.class)
+  ResponseEntity<ProblemDetail> groupNotFound(
+      com.ems.teachmate.classroom.domain.exception.StudentGroupNotFoundException exception,
+      HttpServletResponse response) {
+    return problem(
+        HttpStatus.NOT_FOUND,
+        "STUDENT_GROUP_NOT_FOUND",
+        "Không tìm thấy nhóm học sinh",
+        exception.getMessage(),
+        response);
+  }
+
   @ExceptionHandler({PessimisticLockingFailureException.class, QueryTimeoutException.class})
   ResponseEntity<ProblemDetail> joinBusy(Exception exception, HttpServletResponse response) {
     return problem(
