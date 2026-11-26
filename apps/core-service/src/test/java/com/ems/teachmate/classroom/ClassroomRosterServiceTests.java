@@ -8,6 +8,7 @@ import com.ems.teachmate.classroom.application.port.in.ClassroomAccess;
 import com.ems.teachmate.classroom.application.port.out.EnrollmentStore;
 import com.ems.teachmate.classroom.application.service.ClassroomRosterService;
 import com.ems.teachmate.classroom.domain.exception.ClassroomAccessDeniedException;
+import com.ems.teachmate.classroom.domain.model.ClassroomAccessLevel;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
 import com.ems.teachmate.classroom.domain.model.EnrollmentPage;
 import com.ems.teachmate.identity.application.port.in.AccountDirectoryUseCase;
@@ -83,6 +84,29 @@ class ClassroomRosterServiceTests {
     assertThatThrownBy(() -> service.roster(tenant, classroomId, 0, 20))
         .isInstanceOf(ClassroomAccessDeniedException.class);
     verifyNoInteractions(enrollments, directory);
+  }
+
+  @Test
+  void assistantNeverReceivesFullEmailEvenWhenDirectoryAllowsWorkspaceEmailRead() {
+    Enrollment item = enrollment();
+    when(enrollments.roster(tenant.tenantId(), classroomId, 0, 20))
+        .thenReturn(new EnrollmentPage(List.of(item), 0, 20, 1, 1, false));
+    when(directory.studentsByIds(tenant, List.of(item.studentId())))
+        .thenReturn(
+            Map.of(
+                item.studentId(),
+                new AccountDirectoryUseCase.StudentIdentity(
+                    "Tên", "st***@example.test", "student@example.test")));
+    when(classrooms.requireReadable(tenant, classroomId))
+        .thenReturn(ClassroomAccessLevel.ASSISTANT);
+    assertThat(service.roster(tenant, classroomId, 0, 20).items().get(0).studentEmail()).isNull();
+    assertThat(service.roster(tenant, classroomId, 0, 20).items().get(0).studentMaskedEmail())
+        .isEqualTo("st***@example.test");
+    verify(classrooms, times(2)).requireReadable(tenant, classroomId);
+    when(classrooms.requireReadable(tenant, classroomId))
+        .thenReturn(ClassroomAccessLevel.CO_TEACHER);
+    assertThat(service.roster(tenant, classroomId, 0, 20).items().get(0).studentEmail())
+        .isEqualTo("student@example.test");
   }
 
   private Enrollment enrollment() {

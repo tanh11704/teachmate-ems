@@ -116,3 +116,5 @@ failed/denied event, correlation ID, lý do bắt buộc hoặc audit invitation
 Các API `/admin/*` kiểm tra SYSTEM_ADMIN PLATFORM ACTIVE và quyền hiện hành ở mỗi request,
 cùng guard tự khóa/admin cuối cùng và audit append-only. Xem [quản trị nền tảng](platform-administration.md)
 để tích hợp API và hiểu giới hạn khóa tenant.
+
+TM-41 class roles (OWNER, CO_TEACHER, ASSISTANT) are resource relationships, not workspace RBAC roles. Current workspace membership/permission and the class relationship must both authorize every request; see [classroom collaborators](classroom-enrollment.md#tm-41--classroom-collaborators).

@@ -6,6 +6,7 @@ import com.ems.teachmate.classroom.application.port.out.EnrollmentStore;
 import com.ems.teachmate.classroom.application.query.EnrollmentPageView;
 import com.ems.teachmate.classroom.application.query.EnrollmentPeriodView;
 import com.ems.teachmate.classroom.application.query.EnrollmentView;
+import com.ems.teachmate.classroom.domain.model.ClassroomAccessLevel;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
 import com.ems.teachmate.classroom.domain.model.EnrollmentPage;
 import com.ems.teachmate.classroom.domain.model.EnrollmentPeriod;
@@ -28,13 +29,14 @@ public class ClassroomRosterService implements ClassroomRosterUseCase {
   @Override
   @Transactional(readOnly = true)
   public EnrollmentPageView roster(TenantContext tenant, UUID classroomId, int page, int size) {
-    classrooms.requireReadable(tenant, classroomId);
+    ClassroomAccessLevel level = classrooms.requireReadable(tenant, classroomId);
     EnrollmentPage result = enrollments.roster(tenant.tenantId(), classroomId, page, size);
     Map<UUID, AccountDirectoryUseCase.StudentIdentity> identities =
         accounts.studentsByIds(tenant, result.items().stream().map(Enrollment::studentId).toList());
     Map<UUID, List<EnrollmentPeriod>> periods =
         enrollments.periods(
             tenant.tenantId(), result.items().stream().map(Enrollment::id).toList());
+    boolean maskOnly = level == ClassroomAccessLevel.ASSISTANT;
     List<EnrollmentView> items =
         result.items().stream()
             .map(
@@ -44,7 +46,8 @@ public class ClassroomRosterService implements ClassroomRosterUseCase {
                         identities.getOrDefault(
                             item.studentId(),
                             new AccountDirectoryUseCase.StudentIdentity(null, null, null)),
-                        periods.getOrDefault(item.id(), List.of())))
+                        periods.getOrDefault(item.id(), List.of()),
+                        maskOnly))
             .toList();
     return new EnrollmentPageView(
         items,
@@ -58,14 +61,15 @@ public class ClassroomRosterService implements ClassroomRosterUseCase {
   private EnrollmentView toView(
       Enrollment item,
       AccountDirectoryUseCase.StudentIdentity identity,
-      List<EnrollmentPeriod> periods) {
+      List<EnrollmentPeriod> periods,
+      boolean maskOnly) {
     return new EnrollmentView(
         item.id(),
         item.classroomId(),
         item.studentId(),
         identity.displayName(),
         identity.maskedEmail(),
-        identity.email(),
+        maskOnly ? null : identity.email(),
         item.status().name(),
         item.joinedAt(),
         item.statusChangedAt(),

@@ -11,6 +11,8 @@ public interface MembershipStore {
 
   void lockSeats(UUID workspaceId);
 
+  void lockSeats(UUID workspaceId, int timeoutMillis);
+
   default boolean hasActiveStaff(UUID accountId, UUID workspaceId) {
     return StaffSeatRoles.ALL.stream()
         .anyMatch(role -> hasActiveRole(accountId, workspaceId, role));

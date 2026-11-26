@@ -75,6 +75,26 @@ class DatabaseMigrationTests {
   }
 
   @Test
+  void collaboratorMigrationHasTenantForeignKeyAndLiveUniqueness() {
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from public.flyway_schema_history where version='202611250001' and success=true",
+                Integer.class))
+        .isEqualTo(1);
+    String index =
+        jdbcTemplate.queryForObject(
+            "select indexdef from pg_indexes where schemaname='classroom' and indexname='uq_classroom_live_collaborator'",
+            String.class);
+    assertThat(index)
+        .contains("UNIQUE", "workspace_id", "classroom_id", "account_id", "PENDING", "ACTIVE");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from information_schema.table_constraints where table_schema='classroom' and table_name='collaborators' and constraint_type='FOREIGN KEY'",
+                Integer.class))
+        .isEqualTo(4);
+  }
+
+  @Test
   void migrationCanRunAgainWithoutChangingSchema() {
     assertThat(flyway.migrate().migrationsExecuted).isZero();
   }

@@ -7,6 +7,8 @@ import type { Classroom } from "./api";
 import { useTeacherClassrooms } from "./useTeacherClassrooms";
 import { ClassroomShare, EnrollmentCount } from "./ClassroomShare";
 import { ClassroomPanel } from "./ClassroomPanel";
+import { CollaborationInvitations } from "./CollaborationInvitations";
+import { CollaboratorRoleBadge } from "./CollaboratorRoleBadge";
 import { QuotaNotice } from "../subscription/QuotaNotice";
 import { useEntitlement } from "../subscription/useEntitlement";
 import {
@@ -45,6 +47,7 @@ function WorkspaceClassrooms({
     archive: archiveItem,
     clone: cloneItem,
     refreshOne,
+    reload,
   } = useTeacherClassrooms(session, workspace.workspaceId);
   const canManage = hasPermission(session, "CLASSROOM_MANAGE", workspace.workspaceId);
   const entitlement = useEntitlement(session, workspace.workspaceId);
@@ -115,6 +118,11 @@ function WorkspaceClassrooms({
           {error}
         </p>
       )}
+      <CollaborationInvitations
+        session={session}
+        tenantId={workspace.workspaceId}
+        onAccepted={reload}
+      />
       <div
         className={`mt-8 grid items-start gap-6 ${canManage && createOpen ? "xl:grid-cols-[1.3fr_.7fr]" : ""}`}
       >
@@ -148,9 +156,12 @@ function WorkspaceClassrooms({
                   className={`border-line bg-paper hover:border-brand/40 flex min-w-0 flex-col rounded-xl border p-5 transition-[border-color,box-shadow] duration-200 hover:shadow-[var(--surface-shadow)] ${classroom.status === "ARCHIVED" ? "bg-app/60" : ""}`}
                   key={classroom.id}
                 >
-                  <p className="text-brand truncate text-sm">
-                    {classroom.subject} {classroom.gradeLevel}
-                  </p>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <p className="text-brand min-w-0 truncate text-sm">
+                      {classroom.subject} {classroom.gradeLevel}
+                    </p>
+                    <CollaboratorRoleBadge role={classroom.myRole} />
+                  </div>
                   {/* One-line title keeps the share block and action aligned across cards. */}
                   <h2 className="mt-2 truncate text-xl font-bold" title={classroom.name}>
                     {classroom.name}

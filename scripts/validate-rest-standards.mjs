@@ -64,6 +64,12 @@ const idempotencyExceptions = new Set([
   "POST /classrooms/my-invitations/{invitationId}/accept",
   "POST /classrooms/join-preview",
   "POST /classrooms/join",
+  // TM-41: class-row serialization and live-row uniqueness protect invitation retries.
+  // Retries are safe by state: accept/revoke return existing state; duplicate invite/decline return 409.
+  "POST /classrooms/{classroomId}/collaborators",
+  "POST /classrooms/{classroomId}/collaborators/{collaboratorId}/revoke",
+  "POST /classrooms/collaboration-invitations/{collaboratorId}/accept",
+  "POST /classrooms/collaboration-invitations/{collaboratorId}/decline",
   // Controls are state-idempotent. Rotation intentionally issues a new code on every call.
   "POST /classrooms/{classroomId}/join-code/rotate",
   "POST /classrooms/{classroomId}/enrollments/{enrollmentId}/remove",

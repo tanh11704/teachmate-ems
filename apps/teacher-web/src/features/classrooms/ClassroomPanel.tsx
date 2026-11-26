@@ -7,6 +7,8 @@ import { RosterImport } from "./RosterImport";
 import { ControlsForm } from "./JoinControls";
 import { RosterContent } from "./Roster";
 import { ClassroomShare, EnrollmentCount } from "./ClassroomShare";
+import { ClassroomCollaborators } from "./ClassroomCollaborators";
+import { CollaboratorRoleBadge } from "./CollaboratorRoleBadge";
 export function ClassroomPanel({
   classroom,
   session,
@@ -32,12 +34,17 @@ export function ClassroomPanel({
   onArchive: () => void;
   onChanged: () => void;
 }) {
-  const [tab, setTab] = useState<"students" | "join" | "import">("students");
-  const tabs: Array<["students" | "join" | "import", string]> = [
+  // Workspace permission gates the action; the per-class role narrows it. Older responses
+  // without the fields fall back to the workspace gate, and the server still enforces both.
+  const canManageClass = canManage && (classroom.canManage ?? true);
+  const canAdminister = canManage && (classroom.canManageCollaborators ?? true);
+  const [tab, setTab] = useState<TabKey>("students");
+  const tabs: Array<[TabKey, string]> = [
     ["students", "Học sinh"],
     ["join", "Tham gia lớp"],
+    ["collaborators", "Giáo viên"],
   ];
-  if (canManage && classroom.status === "ACTIVE") tabs.push(["import", "Nhập danh sách"]);
+  if (canManageClass && classroom.status === "ACTIVE") tabs.push(["import", "Nhập danh sách"]);
   const selected = tabs.some(([value]) => value === tab) ? tab : "students";
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -54,9 +61,12 @@ export function ClassroomPanel({
   }
   return (
     <Dialog title={classroom.name} panel onClose={onClose} busy={busy}>
-      <p className="text-muted">
-        {classroom.subject} {classroom.gradeLevel}
-      </p>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <p className="text-muted min-w-0 break-words">
+          {classroom.subject} {classroom.gradeLevel}
+        </p>
+        <CollaboratorRoleBadge role={classroom.myRole} />
+      </div>
       <p className="text-muted mt-2">
         {classroom.academicYear ? `Năm học ${classroom.academicYear}` : "Chưa gán năm học"}
       </p>
@@ -66,22 +76,26 @@ export function ClassroomPanel({
           {error}
         </p>
       )}
-      {canManage && (
+      {(canManageClass || canAdminister) && (
         <div className="my-5 flex flex-wrap gap-3">
-          <button
-            className={actionButton}
-            type="button"
-            disabled={busy || classroom.status === "ARCHIVED"}
-            onClick={onEdit}
-          >
-            Chỉnh sửa lớp
-          </button>
-          <button className={actionButton} type="button" disabled={busy} onClick={onClone}>
-            Nhân bản lớp
-          </button>
-          {classroom.status === "ACTIVE" && (
+          {canManageClass && (
             <button
-              className="border-line text-danger enabled:hover:border-danger/40 enabled:hover:bg-danger-soft rounded-md border px-3 py-2 text-sm font-semibold disabled:opacity-50"
+              className={actionButton}
+              type="button"
+              disabled={busy || classroom.status === "ARCHIVED"}
+              onClick={onEdit}
+            >
+              Chỉnh sửa lớp
+            </button>
+          )}
+          {canAdminister && (
+            <button className={actionButton} type="button" disabled={busy} onClick={onClone}>
+              Nhân bản lớp
+            </button>
+          )}
+          {canAdminister && classroom.status === "ACTIVE" && (
+            <button
+              className="border-line text-danger enabled:hover:border-danger/40 enabled:hover:bg-danger-soft focus-visible:outline-danger cursor-pointer rounded-md border px-3 py-2 text-sm font-semibold focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
               type="button"
               disabled={busy}
               onClick={onArchive}
@@ -110,7 +124,7 @@ export function ClassroomPanel({
             onKeyDown={(event) => navigate(event, index)}
             type="button"
             onClick={() => setTab(value)}
-            className={`relative isolate rounded-md px-4 py-2 font-semibold ${selected === value ? "text-brand" : "text-muted hover:bg-app hover:text-ink"}`}
+            className={`focus-visible:outline-brand relative isolate cursor-pointer rounded-md px-4 py-2 font-semibold focus-visible:outline-2 ${selected === value ? "text-brand" : "text-muted hover:bg-app hover:text-ink"}`}
           >
             {selected === value && <ActiveIndicator layoutId={`classroom-${classroom.id}-tab`} />}
             {label}
@@ -131,6 +145,7 @@ export function ClassroomPanel({
               tenantId={tenantId}
               classroomId={classroom.id}
               summary={classroom}
+              canManage={canManageClass}
               onChanged={onChanged}
             />
           </TabContent>
@@ -146,7 +161,7 @@ export function ClassroomPanel({
         {selected === "join" && (
           <TabContent>
             <ClassroomShare classroom={classroom} />
-            {canManage && classroom.status === "ACTIVE" ? (
+            {canManageClass && classroom.status === "ACTIVE" ? (
               <ControlsForm
                 session={session}
                 tenantId={tenantId}
@@ -164,7 +179,25 @@ export function ClassroomPanel({
           </TabContent>
         )}
       </div>
-      {canManage && classroom.status === "ACTIVE" && (
+      <div
+        role="tabpanel"
+        id="classroom-panel-collaborators"
+        aria-labelledby="classroom-tab-collaborators"
+        hidden={selected !== "collaborators"}
+        className="pt-4"
+      >
+        {selected === "collaborators" && (
+          <TabContent>
+            <ClassroomCollaborators
+              session={session}
+              tenantId={tenantId}
+              classroom={classroom}
+              canAdminister={canAdminister}
+            />
+          </TabContent>
+        )}
+      </div>
+      {canManageClass && classroom.status === "ACTIVE" && (
         <div
           role="tabpanel"
           id="classroom-panel-import"
@@ -185,8 +218,9 @@ export function ClassroomPanel({
     </Dialog>
   );
 }
+type TabKey = "students" | "join" | "collaborators" | "import";
 const actionButton =
-  "border-line text-brand enabled:hover:border-brand enabled:hover:bg-brand-soft rounded-md border px-3 py-2 text-sm font-semibold disabled:opacity-50";
+  "border-line text-brand enabled:hover:border-brand enabled:hover:bg-brand-soft focus-visible:outline-brand cursor-pointer rounded-md border px-3 py-2 text-sm font-semibold focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50";
 function TabContent({ children }: { children: ReactNode }) {
   return (
     <motion.div
