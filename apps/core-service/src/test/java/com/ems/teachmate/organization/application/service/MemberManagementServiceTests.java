@@ -3,6 +3,7 @@ package com.ems.teachmate.organization.application.service;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.ems.teachmate.classroom.application.port.in.ClassroomCollaboratorUseCase;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
@@ -22,7 +23,9 @@ import com.ems.teachmate.subscription.application.port.in.TenantEntitlementUseCa
 import com.ems.teachmate.subscription.domain.exception.PlanQuotaReachedException;
 import com.ems.teachmate.subscription.domain.model.QuotaCode;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,9 +42,12 @@ class MemberManagementServiceTests {
   private final RbacStore rbac = mock(RbacStore.class);
   private final OrganizationStore organizations = mock(OrganizationStore.class);
   private final TenantEntitlementUseCase entitlements = mock(TenantEntitlementUseCase.class);
+  private final ClassroomCollaboratorUseCase collaborators =
+      mock(ClassroomCollaboratorUseCase.class);
+  private final Clock clock = mock(Clock.class);
   private final MemberManagementService service =
       new MemberManagementService(
-          memberships, changes, accounts, rbac, organizations, entitlements);
+          memberships, changes, accounts, rbac, organizations, entitlements, collaborators, clock);
   private final TenantContext tenant =
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "member-test");
   private final Instant now = Instant.now();
@@ -50,6 +56,7 @@ class MemberManagementServiceTests {
 
   @BeforeEach
   void setup() {
+    when(clock.instant()).thenAnswer(invocation -> Instant.now());
     when(organizations.findById(tenant.tenantId()))
         .thenReturn(
             Optional.of(
@@ -306,5 +313,34 @@ class MemberManagementServiceTests {
     when(organizations.findById(tenant.tenantId())).thenReturn(Optional.empty());
     assertThatThrownBy(() -> role("REVIEWER")).isInstanceOf(OrganizationNotFoundException.class);
     verifyNoInteractions(rbac);
+  }
+
+  @Test
+  void endingTeacherRoleRevokesMemberGrantsWithCurrentActorAndMicrosecondClock() {
+    Instant changed = Instant.parse("2026-11-26T00:00:00.123456789Z");
+    when(clock.instant()).thenReturn(changed);
+    role("REVIEWER");
+    verify(collaborators)
+        .revokeAllForMember(
+            tenant.tenantId(),
+            targetAccount,
+            tenant.accountId(),
+            changed.truncatedTo(ChronoUnit.MICROS));
+    verifyNoMoreInteractions(collaborators);
+  }
+
+  @Test
+  void suspensionAndReactivationPreserveClassroomGrants() {
+    status(MembershipStatus.SUSPENDED);
+    target("TEACHER", MembershipStatus.SUSPENDED);
+    status(MembershipStatus.ACTIVE);
+    verifyNoInteractions(collaborators);
+  }
+
+  @Test
+  void assigningTeacherRoleDoesNotReviveOrRevokeClassroomGrants() {
+    target("REVIEWER", MembershipStatus.ACTIVE);
+    role("TEACHER");
+    verifyNoInteractions(collaborators);
   }
 }

@@ -4882,3 +4882,167 @@ cases:
             "timestamp": "2026-11-24T15:10:04.604486Z",
             "correlationId": "c8cb68ff-25b8-4f4d-9998-811a4175f847",
           }
+  - name: listClassroomCollaborators succeeds
+    operationId: listClassroomCollaborators
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@GetMapping("/{classroomId}/collaborators")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          owner:
+            displayName: Chủ lớp
+            maskedEmail: ow***@example.test
+          items:
+            - id: 66666666-6666-4666-8666-666666666666
+              classroomId: 33333333-3333-4333-8333-333333333333
+              role: CO_TEACHER
+              status: PENDING
+              displayName: Giáo viên thử nghiệm
+              maskedEmail: te***@example.test
+              invitedAt: 2026-11-25T00:00:00Z
+              expiresAt: 2026-12-02T00:00:00Z
+              respondedAt: null
+  - name: inviteClassroomCollaborator succeeds
+    operationId: inviteClassroomCollaborator
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@PostMapping("/{classroomId}/collaborators")'
+    request:
+      mediaType: application/json
+      body:
+        email: teacher@example.test
+        role: CO_TEACHER
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          id: 66666666-6666-4666-8666-666666666666
+          classroomId: 33333333-3333-4333-8333-333333333333
+          role: CO_TEACHER
+          status: PENDING
+          displayName: Giáo viên thử nghiệm
+          maskedEmail: te***@example.test
+          invitedAt: 2026-11-25T00:00:00Z
+          expiresAt: 2026-12-02T00:00:00Z
+          respondedAt: null
+  - name: revokeClassroomCollaborator succeeds
+    operationId: revokeClassroomCollaborator
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@PostMapping("/{classroomId}/collaborators/{collaboratorId}/revoke")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          id: 66666666-6666-4666-8666-666666666666
+          classroomId: 33333333-3333-4333-8333-333333333333
+          role: CO_TEACHER
+          status: REVOKED
+          displayName: Giáo viên thử nghiệm
+          maskedEmail: te***@example.test
+          invitedAt: 2026-11-25T00:00:00Z
+          expiresAt: 2026-12-02T00:00:00Z
+          respondedAt: null
+  - name: listMyCollaborationInvitations succeeds
+    operationId: listMyCollaborationInvitations
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@GetMapping("/collaboration-invitations")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          items:
+            - id: 66666666-6666-4666-8666-666666666666
+              classroomId: 33333333-3333-4333-8333-333333333333
+              classroomName: Lớp thử nghiệm
+              subject: Toán
+              role: CO_TEACHER
+              invitedByDisplayName: Chủ lớp
+              invitedAt: 2026-11-25T00:00:00Z
+              expiresAt: 2026-12-02T00:00:00Z
+          page: 0
+          size: 20
+          totalItems: 1
+          totalPages: 1
+          hasNext: false
+  - name: acceptCollaborationInvitation succeeds
+    operationId: acceptCollaborationInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@PostMapping("/collaboration-invitations/{collaboratorId}/accept")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          id: 66666666-6666-4666-8666-666666666666
+          classroomId: 33333333-3333-4333-8333-333333333333
+          role: CO_TEACHER
+          status: ACTIVE
+          displayName: Giáo viên thử nghiệm
+          maskedEmail: te***@example.test
+          invitedAt: 2026-11-25T00:00:00Z
+          expiresAt: 2026-12-02T00:00:00Z
+          respondedAt: null
+  - name: declineCollaborationInvitation succeeds
+    operationId: declineCollaborationInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@PostMapping("/collaboration-invitations/{collaboratorId}/decline")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          id: 66666666-6666-4666-8666-666666666666
+          classroomId: 33333333-3333-4333-8333-333333333333
+          role: CO_TEACHER
+          status: DECLINED
+          displayName: Giáo viên thử nghiệm
+          maskedEmail: te***@example.test
+          invitedAt: 2026-11-25T00:00:00Z
+          expiresAt: 2026-12-02T00:00:00Z
+          respondedAt: null

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.43.0
+  version: 0.44.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -2194,7 +2194,7 @@ paths:
         schema: { type: string, format: uuid }
     put:
       operationId: changeOrganizationMemberRole
-      description: Adding an active staff seat requires capacity; HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used.
+      description: Adding an active staff seat requires capacity; HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used. Changing TEACHER to another role atomically revokes all PENDING/ACTIVE class grants for that account in this workspace, recording the actor and UTC time. Returning to TEACHER requires new class invitations.
       summary: Change a membership role with a required reason
       requestBody:
         required: true
@@ -2220,7 +2220,7 @@ paths:
         schema: { type: string, format: uuid }
     put:
       operationId: changeOrganizationMemberStatus
-      description: Adding an active staff seat requires capacity; HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used.
+      description: Adding an active staff seat requires capacity; HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used. Suspension preserves class grants but D24 immediately denies access. Reactivation restores ACTIVE class access; PENDING invitation expiry is not extended.
       summary: Suspend or reactivate a membership with a required reason
       requestBody:
         required: true
@@ -3869,6 +3869,236 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /classrooms/{classroomId}/collaborators:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema: &a1
+          type: string
+          format: uuid
+    get:
+      operationId: listClassroomCollaborators
+      summary: listClassroomCollaborators
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404.
+      responses:
+        "200":
+          $ref: "#/components/responses/ClassroomCollaboratorList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: inviteClassroomCollaborator
+      summary: inviteClassroomCollaborator
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404. Unknown/ineligible accounts and workspace-admin targets share 422 CLASSROOM_COLLABORATOR_NOT_ELIGIBLE to avoid revealing workspace roles, intentionally differing from the original INVALID_TARGET proposal. Only self/owner targets use CLASSROOM_COLLABORATOR_INVALID_TARGET.
+      responses:
+        "201":
+          $ref: "#/components/responses/ClassroomCollaborator"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CollaboratorInviteRequest"
+  /classrooms/{classroomId}/collaborators/{collaboratorId}/revoke:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema: *a1
+      - name: collaboratorId
+        in: path
+        required: true
+        schema: *a1
+    post:
+      operationId: revokeClassroomCollaborator
+      summary: revokeClassroomCollaborator
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404.
+      responses:
+        "200":
+          $ref: "#/components/responses/ClassroomCollaborator"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /classrooms/collaboration-invitations:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listMyCollaborationInvitations
+      summary: listMyCollaborationInvitations
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404.
+      responses:
+        "200":
+          $ref: "#/components/responses/CollaborationInvitationPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+  /classrooms/collaboration-invitations/{collaboratorId}/accept:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: collaboratorId
+        in: path
+        required: true
+        schema: *a1
+    post:
+      operationId: acceptCollaborationInvitation
+      summary: acceptCollaborationInvitation
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404.
+      responses:
+        "200":
+          $ref: "#/components/responses/ClassroomCollaborator"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /classrooms/collaboration-invitations/{collaboratorId}/decline:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: collaboratorId
+        in: path
+        required: true
+        schema: *a1
+    post:
+      operationId: declineCollaborationInvitation
+      summary: declineCollaborationInvitation
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404.
+      responses:
+        "200":
+          $ref: "#/components/responses/ClassroomCollaborator"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /classrooms/my-invitations:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -5064,6 +5294,138 @@ components:
         cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    ClassroomCollaborator:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - classroomId
+        - role
+        - status
+        - displayName
+        - maskedEmail
+        - invitedAt
+        - expiresAt
+        - respondedAt
+      properties:
+        id: &a1
+          type: string
+          format: uuid
+        classroomId: *a1
+        role: &a4
+          type: string
+          enum:
+            - CO_TEACHER
+            - ASSISTANT
+        status:
+          type: string
+          enum:
+            - PENDING
+            - ACTIVE
+            - DECLINED
+            - REVOKED
+            - EXPIRED
+        displayName: &a2
+          type:
+            - string
+            - "null"
+        maskedEmail: *a2
+        invitedAt: &a3
+          type: string
+          format: date-time
+        expiresAt: *a3
+        respondedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+    CollaboratorIdentity:
+      type: object
+      additionalProperties: false
+      required:
+        - displayName
+        - maskedEmail
+      properties:
+        displayName: *a2
+        maskedEmail: *a2
+    ClassroomCollaboratorList:
+      type: object
+      additionalProperties: false
+      required:
+        - owner
+        - items
+      properties:
+        owner:
+          $ref: "#/components/schemas/CollaboratorIdentity"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClassroomCollaborator"
+    CollaboratorInviteRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - role
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          minLength: 1
+        role: *a4
+    CollaborationInvitation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - classroomId
+        - classroomName
+        - subject
+        - role
+        - invitedByDisplayName
+        - invitedAt
+        - expiresAt
+      properties:
+        id: *a1
+        classroomId: *a1
+        classroomName: &a5
+          type: string
+        subject: *a5
+        role: *a4
+        invitedByDisplayName: *a2
+        invitedAt: *a3
+        expiresAt: *a3
+    CollaborationInvitationPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - totalItems
+        - totalPages
+        - hasNext
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CollaborationInvitation"
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalItems:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+        hasNext:
+          type: boolean
     FlagKey:
       type: string
       pattern: ^[A-Z][A-Z0-9_]{2,63}$
@@ -7668,6 +8030,17 @@ components:
       additionalProperties: false
       required: [id, workspaceId, name, subject, joinCode, status, createdAt]
       properties:
+        myRole:
+          type: string
+          enum:
+            - WORKSPACE_ADMIN
+            - OWNER
+            - CO_TEACHER
+            - ASSISTANT
+        canManage:
+          type: boolean
+        canManageCollaborators:
+          type: boolean
         academicYear:
           type: [string, "null"]
           pattern: "^[0-9]{4}-[0-9]{4}$"
@@ -8661,6 +9034,54 @@ components:
             - "null"
           format: uuid
   responses:
+    ClassroomCollaborator:
+      description: Kết quả cộng tác theo lớp
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ClassroomCollaborator"
+    ClassroomCollaboratorList:
+      description: Kết quả cộng tác theo lớp
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ClassroomCollaboratorList"
+    CollaborationInvitationPage:
+      description: Kết quả cộng tác theo lớp
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CollaborationInvitationPage"
     FeatureFlagList:
       description: Thành công
       headers:

@@ -26,10 +26,22 @@ cd apps/core-service
 | Missing or malformed `X-Tenant-Id` | `400 TENANT_CONTEXT_REQUIRED` |
 | Authenticated account forges a workspace membership | `403 CROSS_TENANT_ACCESS_DENIED` |
 | Resource ID belongs to another selected tenant | `404 CLASSROOM_NOT_FOUND`, without leaked tenant/resource data |
-| Active co-teacher reads a class in the shared workspace | Allowed |
+| Active co-teacher with an accepted grant reads the assigned class | Allowed |
+| Active unassigned TEACHER reads a colleague's class | `404 CLASSROOM_NOT_FOUND`; absent from list |
+| Owner revokes collaborator while the collaborator retains the same access token | Next class request returns `404 CLASSROOM_NOT_FOUND` |
+| ASSISTANT reads assigned class/roster/settings/collaborators | Allowed with current CLASSROOM_READ; masked roster email |
+| ASSISTANT edits class/settings, imports roster, removes/restores, rotates, archives/clones or manages collaborators | `403 CLASSROOM_ACCESS_DENIED` |
+| CO_TEACHER archives/clones or invites/revokes collaborators | `403 CLASSROOM_ACCESS_DENIED` |
+| Another account accepts an invitation; another class's collaborator ID is revoked | `404 CLASSROOM_COLLABORATOR_NOT_FOUND` |
+| Request attempts role OWNER | `422 VALIDATION_ERROR` |
+| Accept races with revoke | Serialized class lock; revoked row cannot be resurrected |
+| ORG_OWNER/ORG_MANAGER reads an unassigned class | Workspace-wide access retained |
 | Co-teacher uses a shared class ID under another workspace | Hidden with `404` |
 | Permission is denied in workspace A but granted in workspace B | Workspace A remains denied |
-| Co-teacher membership is suspended after token issuance | Application service rejects access |
+| Co-teacher membership is suspended after token issuance | Existing token gets 403; ACTIVE/PENDING grants stay unchanged; reactivation restores ACTIVE access |
+| TEACHER membership changes to another role | Same transaction revokes that account's PENDING/ACTIVE grants only in that workspace, with actor/time; terminal rows unchanged |
+| Reassign TEACHER after role termination | Class remains hidden (404) until a new invitation is accepted |
+| Membership change transaction rolls back | Membership, membership audit and collaborator grants all roll back |
 | Parent without a valid teacher/class relationship | Rejected even if an action permission is granted |
 | Teacher, student or parent calls system RBAC administration | `403 ACCESS_DENIED` |
 

@@ -62,6 +62,12 @@ class JpaClassroomStore implements ClassroomStore {
     return mapper.toDomain(repository.saveAndFlush(entity));
   }
 
+  public List<Classroom> findVisible(TenantContext tenant, UUID accountId) {
+    return repository.findVisible(tenant.tenantId(), accountId).stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
+
   @Override
   public List<Classroom> findAll(TenantContext tenant) {
     return repository.findByWorkspaceIdOrderByCreatedAtDesc(tenant.tenantId()).stream()

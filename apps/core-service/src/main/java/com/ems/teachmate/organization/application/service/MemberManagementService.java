@@ -1,5 +1,6 @@
 package com.ems.teachmate.organization.application.service;
 
+import com.ems.teachmate.classroom.application.port.in.ClassroomCollaboratorUseCase;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
@@ -27,7 +28,7 @@ import com.ems.teachmate.subscription.application.port.in.TenantEntitlementUseCa
 import com.ems.teachmate.subscription.domain.model.QuotaCode;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
-import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,6 +50,8 @@ public class MemberManagementService implements MemberManagementUseCase {
   private final RbacStore rbac;
   private final OrganizationStore organizations;
   private final TenantEntitlementUseCase entitlements;
+  private final ClassroomCollaboratorUseCase collaborators;
+  private final Clock clock;
 
   @Override
   @Transactional(readOnly = true)
@@ -83,12 +86,21 @@ public class MemberManagementService implements MemberManagementUseCase {
       throw new MemberAlreadyExistsException();
     protectOwner(member, owners);
     requireNewSeat(tenant, member.accountId(), command.role());
-    return persist(
-        tenant,
-        member,
-        member.withRole(command.role()),
-        MembershipChangeType.ROLE_CHANGED,
-        command.reason());
+    MemberView result =
+        persist(
+            tenant,
+            member,
+            member.withRole(command.role()),
+            MembershipChangeType.ROLE_CHANGED,
+            command.reason());
+    if (member.role().equals("TEACHER") && !command.role().equals("TEACHER")) {
+      collaborators.revokeAllForMember(
+          tenant.tenantId(),
+          member.accountId(),
+          tenant.accountId(),
+          clock.instant().truncatedTo(ChronoUnit.MICROS));
+    }
+    return result;
   }
 
   @Override
@@ -207,7 +219,7 @@ public class MemberManagementService implements MemberManagementUseCase {
             before.status(),
             saved.status(),
             reason.trim(),
-            Instant.now(Clock.systemUTC())));
+            clock.instant().truncatedTo(ChronoUnit.MICROS)));
     return MemberView.from(
         saved, accounts.findById(saved.accountId()).orElseThrow(MemberNotFoundException::new));
   }

@@ -14,6 +14,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 
 public interface JpaClassroomRepository extends JpaRepository<ClassroomEntity, UUID> {
+  @Query(
+      "select c from ClassroomEntity c where c.workspaceId=:ws and (c.createdBy=:acc or exists (select 1 from ClassroomCollaboratorEntity k where k.workspaceId=c.workspaceId and k.classroomId=c.id and k.accountId=:acc and k.status=com.ems.teachmate.classroom.domain.model.CollaboratorStatus.ACTIVE)) order by c.createdAt desc")
+  List<ClassroomEntity> findVisible(UUID ws, UUID acc);
+
   List<ClassroomEntity> findByWorkspaceIdOrderByCreatedAtDesc(UUID workspaceId);
 
   Optional<ClassroomEntity> findByIdAndWorkspaceId(UUID id, UUID workspaceId);

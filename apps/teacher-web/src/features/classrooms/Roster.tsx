@@ -11,6 +11,8 @@ type RosterProps = {
   tenantId: string;
   classroomId: string;
   summary?: Classroom;
+  /** Per-class management right; defaults to the workspace permission. */
+  canManage?: boolean;
   onChanged?: () => void;
 };
 export function Roster(props: RosterProps) {
@@ -32,7 +34,14 @@ export function Roster(props: RosterProps) {
     </details>
   );
 }
-export function RosterContent({ session, tenantId, classroomId, summary, onChanged }: RosterProps) {
+export function RosterContent({
+  session,
+  tenantId,
+  classroomId,
+  summary,
+  canManage: canManageClass,
+  onChanged,
+}: RosterProps) {
   const { data, page, error, loading, refresh, nextPage, previousPage, remove, restore, removing } =
     useClassroomRoster(session, tenantId, classroomId, onChanged);
   const [action, setAction] = useState<{ student: ClassroomStudent; restore: boolean } | null>(
@@ -40,7 +49,9 @@ export function RosterContent({ session, tenantId, classroomId, summary, onChang
   );
   const [inviteStudent, setInviteStudent] = useState<ClassroomStudent | null>(null);
   const canInvite = hasPermission(session, "GUARDIAN_LINK_SCHOOL_INVITE", tenantId);
-  const canManage = hasPermission(session, "CLASSROOM_MANAGE", tenantId);
+  const canManage =
+    hasPermission(session, "CLASSROOM_MANAGE", tenantId) &&
+    (canManageClass ?? summary?.canManage ?? true);
   const active = data?.items.filter((item) => item.status === "ACTIVE") ?? [];
   const inactive = data?.items.filter((item) => item.status !== "ACTIVE") ?? [];
   function rows(items: ClassroomStudent[]) {

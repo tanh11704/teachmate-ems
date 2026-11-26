@@ -17,6 +17,7 @@ export function useTeacherClassrooms(session: LoginSession, tenantId: string) {
   const [creating, setCreating] = useState(false);
   const [busyClassroomId, setBusyClassroomId] = useState("");
   const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -34,7 +35,7 @@ export function useTeacherClassrooms(session: LoginSession, tenantId: string) {
     return () => {
       active = false;
     };
-  }, [session, tenantId]);
+  }, [session, tenantId, refresh]);
   function replaceClassroom(item: Classroom) {
     setClassrooms((current) =>
       current.map((existing) => (existing.id === item.id ? item : existing)),
@@ -98,6 +99,7 @@ export function useTeacherClassrooms(session: LoginSession, tenantId: string) {
     archive,
     clone,
     refreshOne,
+    reload: () => setRefresh((value) => value + 1),
   };
 }
 function messageOf(reason: unknown) {

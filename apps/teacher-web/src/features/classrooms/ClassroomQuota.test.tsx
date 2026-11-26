@@ -25,6 +25,8 @@ vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
   listClassrooms: mocks.list,
   createClassroom: mocks.create,
+  listCollaborationInvitations: () =>
+    Promise.resolve({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0, hasNext: false }),
 }));
 vi.mock("../subscription/api", async (original) => ({
   ...(await original<typeof import("../subscription/api")>()),

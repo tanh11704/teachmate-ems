@@ -5,13 +5,18 @@ import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.identity.domain.model.Account;
+import com.ems.teachmate.identity.domain.model.AccountStatus;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -21,6 +26,12 @@ public class AccountDirectoryService implements AccountDirectoryUseCase {
 
   private final RbacStore permissions;
   private final MembershipStore memberships;
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void lockClassroomMemberships(TenantContext tenant) {
+    memberships.lockSeats(tenant.tenantId(), 3000);
+  }
 
   @Override
   @Transactional(readOnly = true)
@@ -57,10 +68,10 @@ public class AccountDirectoryService implements AccountDirectoryUseCase {
     boolean includeEmail =
         permissions.hasEffectivePermission(
             tenant.accountId(), tenant.tenantId(), "CLASSROOM_ROSTER_EMAIL_READ");
-    java.util.List<Account> matched = accounts.findAllByEmailIn(normalizedEmails);
-    java.util.List<UUID> ids = matched.stream().map(Account::id).toList();
-    java.util.Set<UUID> eligible = memberships.eligibleClassroomStudents(ids);
-    java.util.Set<UUID> suspended = memberships.suspendedAccounts(tenant.tenantId(), ids);
+    List<Account> matched = accounts.findAllByEmailIn(normalizedEmails);
+    List<UUID> ids = matched.stream().map(Account::id).toList();
+    Set<UUID> eligible = memberships.eligibleClassroomStudents(ids);
+    Set<UUID> suspended = memberships.suspendedAccounts(tenant.tenantId(), ids);
     return matched.stream()
         .collect(
             Collectors.toMap(
@@ -71,10 +82,64 @@ public class AccountDirectoryService implements AccountDirectoryUseCase {
                         account.displayName(),
                         maskEmail(account.email()),
                         includeEmail ? account.email() : null,
-                        account.status()
-                                == com.ems.teachmate.identity.domain.model.AccountStatus.ACTIVE
-                            && eligible.contains(account.id()),
+                        account.status() == AccountStatus.ACTIVE && eligible.contains(account.id()),
                         suspended.contains(account.id()))));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public boolean canCollaborate(TenantContext tenant) {
+    return canReadStaff(tenant)
+        && memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "TEACHER")
+        && accounts.findAllById(List.of(tenant.accountId())).stream()
+            .anyMatch(a -> a.status() == AccountStatus.ACTIVE);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public boolean canReadClassrooms(TenantContext tenant) {
+    return canReadStaff(tenant)
+        && (memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "TEACHER")
+            || memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "ORG_OWNER")
+            || memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "ORG_MANAGER"));
+  }
+
+  private boolean canReadStaff(TenantContext tenant) {
+    return permissions.hasEffectivePermission(
+            tenant.accountId(), tenant.tenantId(), "CLASSROOM_READ")
+        && memberships.findActiveByAccountId(tenant.accountId()).stream()
+            .anyMatch(m -> m.workspaceId().equals(tenant.tenantId()));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<StaffCandidate> teacherByEmail(TenantContext tenant, String normalizedEmail) {
+    if (!canReadStaff(tenant)) return Optional.empty();
+    return accounts.findAllByEmailIn(List.of(normalizedEmail)).stream()
+        .findFirst()
+        .map(
+            account ->
+                new StaffCandidate(
+                    account.id(),
+                    account.displayName(),
+                    maskEmail(account.email()),
+                    account.status() == AccountStatus.ACTIVE
+                        && memberships.hasActiveRole(account.id(), tenant.tenantId(), "TEACHER")
+                        && permissions.hasEffectivePermission(
+                            account.id(), tenant.tenantId(), "CLASSROOM_READ"),
+                    memberships.hasActiveRole(account.id(), tenant.tenantId(), "ORG_OWNER")
+                        || memberships.hasActiveRole(
+                            account.id(), tenant.tenantId(), "ORG_MANAGER")));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Map<UUID, StaffIdentity> staffByIds(TenantContext tenant, Collection<UUID> ids) {
+    if (ids.isEmpty() || !canReadStaff(tenant)) return Map.of();
+    return accounts.findAllById(ids).stream()
+        .collect(
+            Collectors.toMap(
+                Account::id, a -> new StaffIdentity(a.displayName(), maskEmail(a.email()))));
   }
 
   private static String maskEmail(String email) {

@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   restore: vi.fn(),
   copy: vi.fn(),
+  collaborators: vi.fn(),
+  inbox: vi.fn(),
   session: null as LoginSession | null,
 }));
 vi.mock("@teachmate/auth/react", async (original) => ({
@@ -39,6 +41,8 @@ vi.mock("./api", async (original) => ({
   rotateJoinCode: mocks.rotate,
   removeStudent: mocks.remove,
   restoreStudent: mocks.restore,
+  listCollaborators: mocks.collaborators,
+  listCollaborationInvitations: mocks.inbox,
 }));
 let container: HTMLDivElement;
 let root: Root;
@@ -132,6 +136,18 @@ beforeEach(() => {
     joinCode: "WXYZ2345",
     capacity: 40,
     joinCodeExpiresAt: null,
+  });
+  mocks.collaborators.mockResolvedValue({
+    owner: { displayName: "Cô Lan", maskedEmail: "la***@example.test" },
+    items: [],
+  });
+  mocks.inbox.mockResolvedValue({
+    items: [],
+    page: 0,
+    size: 20,
+    totalItems: 0,
+    totalPages: 0,
+    hasNext: false,
   });
   container = document.createElement("div");
   document.body.append(container);
@@ -339,27 +355,39 @@ it("validates and submits the optional year in create and edit forms", async () 
   expect(mocks.update.mock.calls[0][4].academicYear).toBe("2026-2027");
 });
 
-it("navigates all three visible tabs by keyboard and mounts import only when selected", async () => {
+it("navigates all four visible tabs by keyboard and mounts import and collaborators lazily", async () => {
   await render();
   await click("Chi tiết lớp");
   const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-  expect(tabs).toHaveLength(3);
+  expect(tabs.map((tab) => tab.textContent)).toEqual([
+    "Học sinh",
+    "Tham gia lớp",
+    "Giáo viên",
+    "Nhập danh sách",
+  ]);
   expect(container.querySelector('[type="file"]')).toBeNull();
+  expect(mocks.collaborators).not.toHaveBeenCalled();
   await act(async () =>
     tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })),
   );
-  expect(tabs[2].getAttribute("aria-selected")).toBe("true");
-  expect(document.activeElement).toBe(tabs[2]);
+  expect(tabs[3].getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tabs[3]);
   expect(container.querySelector('[type="file"]')).not.toBeNull();
   await act(async () =>
-    tabs[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
+    tabs[3].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
   );
   expect(tabs[0].getAttribute("aria-selected")).toBe("true");
   expect(container.querySelector('[type="file"]')).toBeNull();
   await act(async () =>
     tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })),
   );
+  expect(tabs[3].getAttribute("aria-selected")).toBe("true");
+  await act(async () =>
+    tabs[3].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })),
+  );
   expect(tabs[2].getAttribute("aria-selected")).toBe("true");
+  expect(mocks.collaborators).toHaveBeenCalledOnce();
+  expect(container.textContent).toContain("Giáo viên cộng tác");
   await act(async () =>
     tabs[2].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })),
   );
@@ -380,4 +408,45 @@ it("hides import without classroom management permission", async () => {
   expect(
     [...container.querySelectorAll('[role="tab"]')].map((item) => item.textContent),
   ).not.toContain("Nhập danh sách");
+});
+
+it("narrows management controls to the per-class role even with workspace CLASSROOM_MANAGE", async () => {
+  mocks.list.mockResolvedValue([
+    { ...classroom, myRole: "ASSISTANT", canManage: false, canManageCollaborators: false },
+  ]);
+  await render();
+  expect(container.querySelector("article")!.textContent).toContain("Trợ giảng");
+  await click("Chi tiết lớp");
+  const dialog = container.querySelector("dialog")!;
+  const labels = [...dialog.querySelectorAll("button")].map((item) => item.textContent);
+  for (const hidden of ["Chỉnh sửa lớp", "Nhân bản lớp", "Lưu trữ lớp", "Gỡ khỏi lớp"])
+    expect(labels).not.toContain(hidden);
+  expect([...dialog.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
+    "Học sinh",
+    "Tham gia lớp",
+    "Giáo viên",
+  ]);
+  await click("Tham gia lớp");
+  expect(container.textContent).toContain("Bạn chỉ có quyền xem điều kiện tham gia.");
+  expect(container.querySelector('[name="expiry"]')).toBeNull();
+});
+
+it("lets a co-teacher manage students but not archive, clone or manage collaborators", async () => {
+  mocks.list.mockResolvedValue([
+    { ...classroom, myRole: "CO_TEACHER", canManage: true, canManageCollaborators: false },
+  ]);
+  await render();
+  await click("Chi tiết lớp");
+  const labels = [...container.querySelector("dialog")!.querySelectorAll("button")].map(
+    (item) => item.textContent,
+  );
+  expect(labels).toContain("Chỉnh sửa lớp");
+  expect(labels).toContain("Gỡ khỏi lớp");
+  expect(labels).not.toContain("Nhân bản lớp");
+  expect(labels).not.toContain("Lưu trữ lớp");
+  await click("Giáo viên");
+  expect(container.textContent).toContain(
+    "Chỉ chủ lớp hoặc quản trị tổ chức được mời và thu hồi quyền.",
+  );
+  expect(container.querySelector("#collaborator-email")).toBeNull();
 });
