@@ -197,7 +197,7 @@ class PlatformAdministrationTests {
                 "SELECT correlation_id FROM identity.platform_admin_actions WHERE target_account_id=?",
                 String.class,
                 target.id()))
-        .isEqualTo("tm109-integration");
+        .matches("tm109-integration\\.[0-9a-f-]{36}");
     int before = count();
     JsonNode scope =
         json.readTree(

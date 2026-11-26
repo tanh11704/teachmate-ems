@@ -6214,8 +6214,8 @@ components:
     CorrelationId:
       name: X-Correlation-Id
       in: header
-      description: Optional client request ID; server validates or generates it and
-        echoes the accepted value.
+      description: Optional client reference. The server always generates a correlation ID
+        and uses up to 91 characters of a valid reference as its prefix.
       schema: { type: string, minLength: 1, maxLength: 128 }
     Limit:
       name: limit
@@ -6257,7 +6257,8 @@ components:
       schema: { type: string, format: uuid }
   headers:
     CorrelationId:
-      description: Validated request ID or server-generated ID; returned on every response.
+      description: Server-generated correlation ID returned on every response. A valid client
+        reference appears only as a prefix, followed by a fresh UUID.
       schema: { type: string, minLength: 1 }
     RefreshTokenCookie:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite
