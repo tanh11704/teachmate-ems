@@ -249,6 +249,21 @@ describe("assessment assignment panel", () => {
     expect(options).not.toContain(expect.stringContaining("Lớp cũ"));
   });
 
+  it("re-seeds the schedule from a newer publication while keeping the class", async () => {
+    await render();
+    await change(container.querySelector("select")!, "classroom-a");
+    mocks.publication.mockResolvedValueOnce({
+      policy: { opensAt: "2099-02-01T00:00:00Z", closesAt: "2099-02-02T00:00:00Z" },
+    });
+    await render({ ...publication, id: "publication-b" });
+    const [opens, closes] = container.querySelectorAll<HTMLInputElement>(
+      'input[type="datetime-local"]',
+    );
+    expect(opens!.value).toBe("2099-02-01T07:00");
+    expect(closes!.value).toBe("2099-02-02T07:00");
+    expect(container.querySelector("select")!.value).toBe("classroom-a");
+  });
+
   it("shows an error with retry", async () => {
     mocks.list.mockRejectedValueOnce(new Error("Không tải được."));
     await render();

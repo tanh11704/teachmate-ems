@@ -108,6 +108,8 @@ export function useAssessmentAssignments(
   const scope = useRef("");
   const generation = useRef(0);
   const inFlight = useRef(false);
+  /** Publication whose policy window last seeded the schedule fields. */
+  const scheduleSource = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     let active = true;
@@ -148,11 +150,23 @@ export function useAssessmentAssignments(
         setAssignments(sortAssignments(list));
         setClassrooms(rooms);
         setPolicyWindow(windowValue);
-        setForm((current) =>
-          current.opensAt || current.closesAt || current.classroomId
-            ? current
-            : emptyForm(windowValue),
-        );
+        const publicationId = publication?.id ?? null;
+        if (scheduleSource.current !== publicationId) {
+          // A new revision brings a new window: re-seed the schedule so stale times from the
+          // previous publication cannot fail validation; keep recipients and scope.
+          scheduleSource.current = publicationId;
+          assignmentId.current = crypto.randomUUID();
+          setForm((current) => {
+            const defaults = emptyForm(windowValue);
+            return { ...current, opensAt: defaults.opensAt, closesAt: defaults.closesAt };
+          });
+          setFieldErrors((current) => {
+            const next = { ...current };
+            delete next.opensAt;
+            delete next.closesAt;
+            return next;
+          });
+        }
       })
       .catch((reason) => {
         if (active) setError(messageOf(reason, "Không tải được danh sách giao bài."));

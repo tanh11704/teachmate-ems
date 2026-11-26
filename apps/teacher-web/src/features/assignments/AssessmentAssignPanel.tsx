@@ -17,6 +17,7 @@ import { AssignmentList, Illustration } from "./AssignmentList";
 import { assignmentImages } from "./assets";
 import { studentName, targetHints, targetLabels, time } from "./assignmentLabels";
 import {
+  MAX_CONCEPTS,
   useAssessmentAssignments,
   type AssessmentAssignmentsState,
 } from "./useAssessmentAssignments";
@@ -333,6 +334,7 @@ function AssignForm({ state, revision }: { state: AssessmentAssignmentsState; re
               selected={form.concepts}
               primaryConceptId={null}
               allowPrimary={false}
+              maxConcepts={MAX_CONCEPTS}
               error={errors.conceptIds}
               onChange={(concepts) => state.update({ concepts })}
             />
