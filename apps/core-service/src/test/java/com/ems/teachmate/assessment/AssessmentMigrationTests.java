@@ -116,5 +116,16 @@ class AssessmentMigrationTests {
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='assessment' AND table_name IN ('assessment_publications','assessment_publication_items')",
                 Integer.class))
         .isEqualTo(2);
+
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM information_schema.tables WHERE table_schema='assessment' AND table_name IN ('assessment_assignments','assessment_assignment_recipients','assessment_assignment_concepts')",
+                Integer.class))
+        .isEqualTo(3);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM pg_trigger WHERE tgname IN ('immutable_assessment_assignments','immutable_assessment_assignment_recipients','immutable_assessment_assignment_concepts')",
+                Integer.class))
+        .isEqualTo(3);
   }
 }

@@ -11,6 +11,10 @@ export type ConceptPickerProps = {
   selected: readonly SelectedConcept[];
   primaryConceptId: string | null;
   error?: string;
+  /** Assignment scopes have no primary concept; question tagging keeps the default. */
+  allowPrimary?: boolean;
+  /** Question tagging caps at 12; assignment scopes allow more. */
+  maxConcepts?: number;
   onChange: (selected: SelectedConcept[], primaryConceptId: string | null) => void;
 };
 const sourceLabels = { WORKSPACE: "Chương trình của tôi", PLATFORM: "Chương trình chuẩn" };
@@ -18,7 +22,7 @@ const control =
   "border-line bg-paper min-h-11 rounded-md border px-3 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2";
 const button = `${control} hover:bg-brand-soft disabled:opacity-50`;
 const unavailable = "Khái niệm không còn hiển thị";
-const MAX_CONCEPTS = 12;
+const DEFAULT_MAX_CONCEPTS = 12;
 
 export function ConceptPicker(props: ConceptPickerProps) {
   // Reset browsing when moving to another account or workspace; selections belong to the caller.
@@ -31,6 +35,8 @@ function PickerContent({
   selected,
   primaryConceptId,
   error,
+  allowPrimary = true,
+  maxConcepts = DEFAULT_MAX_CONCEPTS,
   onChange,
 }: ConceptPickerProps) {
   const id = useId();
@@ -147,10 +153,10 @@ function PickerContent({
                     className="accent-brand focus-visible:outline-brand focus-visible:outline-2 focus-visible:outline-offset-2"
                     type="checkbox"
                     checked={Boolean(chosen)}
-                    disabled={hidden || (!chosen && selected.length >= MAX_CONCEPTS)}
+                    disabled={hidden || (!chosen && selected.length >= maxConcepts)}
                     onChange={() => {
                       if (chosen) remove(item.conceptId);
-                      else if (selected.length < MAX_CONCEPTS)
+                      else if (selected.length < maxConcepts)
                         onChange([...selected, { ...item, selectable: true }], primaryConceptId);
                     }}
                   />
@@ -162,13 +168,13 @@ function PickerContent({
           })}
         </ul>
       )}
-      {selected.length >= MAX_CONCEPTS && (
+      {selected.length >= maxConcepts && (
         <p role="status">
-          Đã chọn tối đa {MAX_CONCEPTS} khái niệm. Hãy bỏ chọn để thêm khái niệm khác.
+          Đã chọn tối đa {maxConcepts} khái niệm. Hãy bỏ chọn để thêm khái niệm khác.
         </p>
       )}
       <p className="font-semibold">
-        Đã chọn ({selected.length}/{MAX_CONCEPTS})
+        Đã chọn ({selected.length}/{maxConcepts})
       </p>
       {!selected.length ? (
         <p className="text-muted">Chưa chọn khái niệm.</p>
@@ -193,15 +199,17 @@ function PickerContent({
                   {item.source ? sourceLabels[item.source] : "Nguồn không còn hiển thị"}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <button
-                    className={button}
-                    type="button"
-                    aria-label={`${primary ? "Bỏ khái niệm chính" : "Đặt làm khái niệm chính"}: ${name}`}
-                    aria-pressed={primary}
-                    onClick={() => onChange([...selected], primary ? null : item.conceptId)}
-                  >
-                    {primary ? "Bỏ đặt chính" : "Đặt làm chính"}
-                  </button>
+                  {allowPrimary && (
+                    <button
+                      className={button}
+                      type="button"
+                      aria-label={`${primary ? "Bỏ khái niệm chính" : "Đặt làm khái niệm chính"}: ${name}`}
+                      aria-pressed={primary}
+                      onClick={() => onChange([...selected], primary ? null : item.conceptId)}
+                    >
+                      {primary ? "Bỏ đặt chính" : "Đặt làm chính"}
+                    </button>
+                  )}
                   <button
                     className={button}
                     type="button"

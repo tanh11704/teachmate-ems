@@ -202,6 +202,20 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
 
   @Override
   @Transactional(readOnly = true)
+  public void requireWorkspaceReadable(TenantContext tenant, UUID classroomId) {
+    if (!rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), "CLASSROOM_READ"))
+      throw new ClassroomAccessDeniedException();
+    find(tenant, classroomId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public String classroomStatus(TenantContext tenant, UUID classroomId) {
+    return find(tenant, classroomId).status().name();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public ClassroomAccessLevel requireReadable(TenantContext tenant, UUID classroomId) {
     requirePermission(tenant, "CLASSROOM_READ");
     return accessLevel(tenant, find(tenant, classroomId));

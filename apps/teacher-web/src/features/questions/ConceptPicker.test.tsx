@@ -52,9 +52,11 @@ afterEach(cleanup);
 function Harness({
   selected = [],
   primary = null,
+  maxConcepts,
 }: {
   selected?: SelectedConcept[];
   primary?: string | null;
+  maxConcepts?: number;
 }) {
   const [value, setValue] = useState({ selected, primary });
   return (
@@ -63,6 +65,7 @@ function Harness({
       tenantId="w1"
       selected={value.selected}
       primaryConceptId={value.primary}
+      maxConcepts={maxConcepts}
       onChange={(next, main) => {
         mocks.change(next, main);
         setValue({ selected: next, primary: main });
@@ -124,6 +127,22 @@ it("locks additions at twelve while allowing removal and then another selection"
   expect(checkbox.hasAttribute("disabled")).toBe(false);
   await user.click(checkbox);
   expect(chosen().getAllByRole("listitem")).toHaveLength(12);
+});
+it("honours a caller-provided limit above twelve", async () => {
+  const user = userEvent.setup();
+  render(
+    <Harness
+      maxConcepts={100}
+      selected={Array.from({ length: 12 }, (_, index) => ({
+        ...item,
+        conceptId: `old-${index}`,
+        name: `Mục ${index}`,
+      }))}
+    />,
+  );
+  await user.click(candidates().getByRole("checkbox", { name: "Đạo hàm" }));
+  expect(chosen().getAllByRole("listitem")).toHaveLength(13);
+  expect(screen.getByText("Đã chọn (13/100)")).toBeTruthy();
 });
 it("removes hidden mappings, prevents reselection even with stale options, and handles null labels", async () => {
   const user = userEvent.setup();

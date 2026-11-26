@@ -62,7 +62,29 @@ class EnrollmentHistoryTests {
     String withdrawal = "/api/v1/classrooms/my-enrollments/" + id + "/withdraw";
     String lifecycle = path + "/enrollments/" + id;
     assertThat(eligibility.hasCurrentEnrollment(studentId, UUID.fromString(classId))).isTrue();
+    com.ems.teachmate.tenancy.domain.TenantContext scope =
+        new com.ems.teachmate.tenancy.domain.TenantContext(
+            UUID.fromString(teacher.tenantId()), UUID.randomUUID(), "tm59-enrollment");
+    assertThat(eligibility.currentEnrollments(scope, UUID.fromString(classId)))
+        .extracting(com.ems.teachmate.classroom.application.query.CurrentEnrollment::studentId)
+        .containsExactly(studentId);
+    assertThat(
+            eligibility.currentStudentsOfEnrollments(
+                scope, UUID.fromString(classId), List.of(UUID.fromString(id), UUID.randomUUID())))
+        .containsOnlyKeys(UUID.fromString(id));
+    assertThat(
+            eligibility.currentEnrollments(
+                new com.ems.teachmate.tenancy.domain.TenantContext(
+                    UUID.randomUUID(), scope.accountId(), "tm59-other"),
+                UUID.fromString(classId)))
+        .isEmpty();
+
     data(post(withdrawal, "", student.token(), student.tenantId()));
+    assertThat(eligibility.currentEnrollments(scope, UUID.fromString(classId))).isEmpty();
+    assertThat(
+            eligibility.currentStudentsOfEnrollments(
+                scope, UUID.fromString(classId), List.of(UUID.fromString(id))))
+        .isEmpty();
     List<Map<String, Object>> first = closedPeriods(id);
     assertThat(first).hasSize(1);
     JsonNode rejoined =
@@ -112,6 +134,7 @@ class EnrollmentHistoryTests {
             teacher.token(),
             teacher.tenantId()));
     data(post(path + "/archive", "", teacher.token(), teacher.tenantId()));
+    assertThat(eligibility.currentEnrollments(scope, UUID.fromString(classId))).isEmpty();
     JsonNode classes = data(get("/api/v1/classrooms", teacher.token(), teacher.tenantId()));
     assertThat(classes.toString()).contains("2025-2026", "2026-2027", "ARCHIVED");
     assertThat(

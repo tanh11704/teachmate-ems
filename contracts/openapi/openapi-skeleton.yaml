@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.45.0
+  version: 0.46.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -3257,6 +3257,142 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /assessments/{assessmentId}/assignments/{assignmentId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema: *a1
+      - name: assignmentId
+        in: path
+        required: true
+        schema: *a1
+    put:
+      operationId: assignAssessment
+      summary: assignAssessment
+      description: Requires ASSESSMENT_MANAGE and CLASSROOM_MANAGE. Immutable recipient snapshot; same UUID and payload replays with 200. Duplicate students across revisions return 409 ASSIGNMENT_DUPLICATE_RECIPIENT.
+      responses:
+        "200": &assignmentSuccess
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentAssignment"
+        "201": *assignmentSuccess
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignAssessmentRequest"
+    get:
+      operationId: getAssessmentAssignment
+      summary: getAssessmentAssignment
+      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW, plus CLASSROOM_READ.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentAssignment"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /assessments/{assessmentId}/assignments:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listAssessmentAssignments
+      summary: listAssessmentAssignments
+      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW, plus CLASSROOM_READ.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AssessmentAssignmentSummary"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /assessments/{assessmentId}:
     parameters:
       - *assessmentCorrelation
@@ -5725,6 +5861,103 @@ components:
           ],
       }
 
+    AssignAssessmentRequest:
+      description: Unknown targetType or kind values are malformed input and return 400 INVALID_REQUEST without field pointers. SUPPLEMENTARY requires GROUP or STUDENTS; CLASSROOM returns 422 ASSIGNMENT_TARGET_INVALID at /targetType. STANDARD rejects concept scope with 422 ASSIGNMENT_CONCEPTS_NOT_ALLOWED at /conceptIds.
+      type: object
+      additionalProperties: false
+      required:
+        - publicationId
+        - classroomId
+        - targetType
+        - opensAt
+        - closesAt
+      properties:
+        publicationId: &assignment1
+          type: string
+          format: uuid
+        classroomId: *assignment1
+        targetType: &assignment4
+          type: string
+          enum:
+            - CLASSROOM
+            - GROUP
+            - STUDENTS
+        enrollmentIds:
+          type: array
+          items: *assignment1
+          maxItems: 500
+        groupLabel:
+          type: string
+          minLength: 1
+          maxLength: 80
+        opensAt: &assignment2
+          type: string
+          format: date-time
+        closesAt: *assignment2
+        kind:
+          type: string
+          enum: &assignment3
+            - STANDARD
+            - SUPPLEMENTARY
+          default: STANDARD
+        conceptIds:
+          type: array
+          items: *assignment1
+          maxItems: 100
+          uniqueItems: true
+        conceptsConfirmed:
+          type: boolean
+    AssessmentAssignment:
+      type: object
+      properties:
+        id: *assignment1
+        assessmentId: *assignment1
+        publicationId: *assignment1
+        classroomId: *assignment1
+        kind:
+          type: string
+          enum: *assignment3
+        targetType: *assignment4
+        groupLabel:
+          type:
+            - string
+            - "null"
+          maxLength: 80
+        opensAt: *assignment2
+        closesAt: *assignment2
+        recipientCount:
+          type: integer
+          minimum: 1
+        recipients:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssignmentRecipient"
+        conceptIds: &assignment5
+          type: array
+          items: *assignment1
+        conceptsConfirmedBy:
+          type:
+            - string
+            - "null"
+          format: uuid
+        conceptsConfirmedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        assignedBy: *assignment1
+        assignedAt: *assignment2
+        lateJoinerEnrollmentIds: *assignment5
+    AssessmentAssignmentSummary:
+      $ref: "#/components/schemas/AssessmentAssignment"
+    AssignmentRecipient:
+      type: object
+      required:
+        - enrollmentId
+        - studentId
+      properties:
+        enrollmentId: *assignment1
+        studentId: *assignment1
     FlagKey:
       type: string
       pattern: ^[A-Z][A-Z0-9_]{2,63}$
@@ -9094,8 +9327,12 @@ components:
           description: Workspace usage for PLAN_QUOTA_REACHED.
         errors:
           type: array
-          description: Field violations for validation failures only.
+          description: Field violations for validation failures and assignment recipient conflicts.
           items: { $ref: "#/components/schemas/FieldError" }
+        duplicateEnrollmentIds:
+          type: array
+          description: Enrollment IDs for ASSIGNMENT_DUPLICATE_RECIPIENT. CLASSROOM rejects the whole request and uses /classroomId; GROUP/STUDENTS also retain /enrollmentIds/i pointers. A defensive unique-constraint fallback can include all candidate IDs.
+          items: { type: string, format: uuid }
         retryAfterSeconds:
           type: integer
           minimum: 1
