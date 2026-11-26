@@ -1,0 +1,12 @@
+package com.ems.teachmate.classroom.application.query;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record StudentGroupSummaryView(
+    UUID id,
+    UUID classroomId,
+    String name,
+    long memberCount,
+    Instant createdAt,
+    Instant updatedAt) {}

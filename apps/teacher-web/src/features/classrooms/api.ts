@@ -449,3 +449,119 @@ export function declineCollaborationInvitation(
     { method: "POST", headers: tenantHeaders(session, tenantId) },
   );
 }
+
+export type StudentGroupSummary = {
+  id: string;
+  classroomId: string;
+  name: string;
+  memberCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type StudentGroupMember = {
+  enrollmentId: string;
+  studentId: string;
+  studentDisplayName?: string | null;
+  studentMaskedEmail?: string | null;
+  studentEmail: string | null;
+  enrollmentStatus: "ACTIVE" | "REMOVED" | "WITHDRAWN";
+  addedAt: string;
+};
+export type StudentGroup = StudentGroupSummary & { members: StudentGroupMember[] };
+
+function groupHeaders(session: LoginSession, tenantId: string, json = false) {
+  return {
+    Authorization: `Bearer ${session.accessToken}`,
+    "X-Tenant-Id": tenantId,
+    ...(json ? { "Content-Type": "application/json" } : {}),
+  };
+}
+const groupsPath = (classroomId: string) => `/api/v1/classrooms/${classroomId}/groups`;
+
+export function listStudentGroups(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  signal?: AbortSignal,
+) {
+  return requestApi<StudentGroupSummary[]>(baseUrl, groupsPath(classroomId), {
+    headers: groupHeaders(session, tenantId),
+    signal,
+  });
+}
+export function getStudentGroup(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  groupId: string,
+  signal?: AbortSignal,
+) {
+  return requestApi<StudentGroup>(baseUrl, `${groupsPath(classroomId)}/${groupId}`, {
+    headers: groupHeaders(session, tenantId),
+    signal,
+  });
+}
+export function createStudentGroup(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  name: string,
+  signal?: AbortSignal,
+) {
+  return requestApi<StudentGroup>(baseUrl, groupsPath(classroomId), {
+    method: "POST",
+    headers: groupHeaders(session, tenantId, true),
+    body: JSON.stringify({ name }),
+    signal,
+  });
+}
+export function renameStudentGroup(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  groupId: string,
+  name: string,
+  signal?: AbortSignal,
+) {
+  return requestApi<StudentGroup>(baseUrl, `${groupsPath(classroomId)}/${groupId}`, {
+    method: "PATCH",
+    headers: groupHeaders(session, tenantId, true),
+    body: JSON.stringify({ name }),
+    signal,
+  });
+}
+export function addStudentGroupMembers(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  groupId: string,
+  enrollmentIds: string[],
+  signal?: AbortSignal,
+) {
+  return requestApi<StudentGroup>(baseUrl, `${groupsPath(classroomId)}/${groupId}/members`, {
+    method: "POST",
+    headers: groupHeaders(session, tenantId, true),
+    body: JSON.stringify({ enrollmentIds }),
+    signal,
+  });
+}
+export function removeStudentGroupMember(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  groupId: string,
+  enrollmentId: string,
+  signal?: AbortSignal,
+) {
+  return requestApi<void>(
+    baseUrl,
+    `${groupsPath(classroomId)}/${groupId}/members/${enrollmentId}`,
+    { method: "DELETE", headers: groupHeaders(session, tenantId), signal },
+  );
+}

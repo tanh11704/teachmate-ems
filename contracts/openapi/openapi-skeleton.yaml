@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.44.0
+  version: 0.45.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -5234,6 +5234,226 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  "/classrooms/{classroomId}/groups":
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/CorrelationId" },
+          { "$ref": "#/components/parameters/TenantId" },
+          {
+            "name": "classroomId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "listStudentGroups",
+          "summary": "listStudentGroups",
+          "description": "Teacher only. Requires CLASSROOM_READ and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "200": { "$ref": "#/components/responses/StudentGroupList" },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "post":
+        {
+          "operationId": "createStudentGroup",
+          "summary": "createStudentGroup",
+          "description": "Teacher only. Requires CLASSROOM_MANAGE and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "201": { "$ref": "#/components/responses/StudentGroup" },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/StudentGroupNameRequest" } },
+                },
+            },
+        },
+    }
+  "/classrooms/{classroomId}/groups/{groupId}":
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/CorrelationId" },
+          { "$ref": "#/components/parameters/TenantId" },
+          {
+            "name": "classroomId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "getStudentGroup",
+          "summary": "getStudentGroup",
+          "description": "Teacher only. Requires CLASSROOM_READ and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "200": { "$ref": "#/components/responses/StudentGroup" },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "patch":
+        {
+          "operationId": "renameStudentGroup",
+          "summary": "renameStudentGroup",
+          "description": "Teacher only. Requires CLASSROOM_MANAGE and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "200": { "$ref": "#/components/responses/StudentGroup" },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/StudentGroupNameRequest" } },
+                },
+            },
+        },
+    }
+  "/classrooms/{classroomId}/groups/{groupId}/members":
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/CorrelationId" },
+          { "$ref": "#/components/parameters/TenantId" },
+          {
+            "name": "classroomId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "addStudentGroupMembers",
+          "summary": "addStudentGroupMembers",
+          "description": "Teacher only. Requires CLASSROOM_MANAGE and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "200": { "$ref": "#/components/responses/StudentGroup" },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/StudentGroupMembersRequest" } },
+                },
+            },
+        },
+    }
+  "/classrooms/{classroomId}/groups/{groupId}/members/{enrollmentId}":
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/CorrelationId" },
+          { "$ref": "#/components/parameters/TenantId" },
+          {
+            "name": "classroomId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "enrollmentId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "delete":
+        {
+          "operationId": "removeStudentGroupMember",
+          "summary": "removeStudentGroupMember",
+          "description": "Teacher only. Requires CLASSROOM_MANAGE and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "204":
+                {
+                  "description": "Member removed; repeated removal is a no-op.",
+                  "headers":
+                    { "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationId" } },
+                },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -5426,6 +5646,85 @@ components:
           minimum: 0
         hasNext:
           type: boolean
+    "StudentGroupSummary":
+      {
+        "type": "object",
+        "required": ["id", "classroomId"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "classroomId": { "type": "string", "format": "uuid" },
+            "name": { "type": "string" },
+            "memberCount": { "type": "integer", "minimum": 0 },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "updatedAt": { "type": "string", "format": "date-time" },
+          },
+      }
+    "StudentGroupMember":
+      {
+        "type": "object",
+        "required": ["enrollmentId", "studentId"],
+        "properties":
+          {
+            "enrollmentId": { "type": "string", "format": "uuid" },
+            "studentId": { "type": "string", "format": "uuid" },
+            "studentDisplayName": { "type": ["string", "null"] },
+            "studentMaskedEmail": { "type": ["string", "null"] },
+            "studentEmail": { "type": ["string", "null"] },
+            "enrollmentStatus": { "type": "string", "enum": ["ACTIVE", "REMOVED", "WITHDRAWN"] },
+            "addedAt": { "type": "string", "format": "date-time" },
+          },
+      }
+    "StudentGroupNameRequest":
+      {
+        "type": "object",
+        "required": ["name"],
+        "properties":
+          {
+            "name":
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "Trim then normalize NFC; 1–100 Unicode code points, no control characters. Unique case-insensitively per classroom; internal spaces preserved.",
+              },
+          },
+      }
+    "StudentGroupMembersRequest":
+      {
+        "type": "object",
+        "required": ["enrollmentIds"],
+        "properties":
+          {
+            "enrollmentIds":
+              {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "uniqueItems": true,
+                "items": { "type": "string", "format": "uuid" },
+              },
+          },
+      }
+    "StudentGroup":
+      {
+        "allOf":
+          [
+            { "$ref": "#/components/schemas/StudentGroupSummary" },
+            {
+              "type": "object",
+              "properties":
+                {
+                  "members":
+                    {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/StudentGroupMember" },
+                    },
+                },
+            },
+          ],
+      }
+
     FlagKey:
       type: string
       pattern: ^[A-Z][A-Z0-9_]{2,63}$
@@ -9082,6 +9381,58 @@ components:
                 properties:
                   data:
                     $ref: "#/components/schemas/CollaborationInvitationPage"
+    "StudentGroupList":
+      {
+        "description": "StudentGroupList",
+        "headers": { "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationId" } },
+        "content":
+          {
+            "application/json":
+              {
+                "schema":
+                  {
+                    "allOf":
+                      [
+                        { "$ref": "#/components/schemas/ApiResponse" },
+                        {
+                          "type": "object",
+                          "properties":
+                            {
+                              "data":
+                                {
+                                  "type": "array",
+                                  "items": { "$ref": "#/components/schemas/StudentGroupSummary" },
+                                },
+                            },
+                        },
+                      ],
+                  },
+              },
+          },
+      }
+    "StudentGroup":
+      {
+        "description": "StudentGroup",
+        "headers": { "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationId" } },
+        "content":
+          {
+            "application/json":
+              {
+                "schema":
+                  {
+                    "allOf":
+                      [
+                        { "$ref": "#/components/schemas/ApiResponse" },
+                        {
+                          "type": "object",
+                          "properties": { "data": { "$ref": "#/components/schemas/StudentGroup" } },
+                        },
+                      ],
+                  },
+              },
+          },
+      }
+
     FeatureFlagList:
       description: Thành công
       headers:

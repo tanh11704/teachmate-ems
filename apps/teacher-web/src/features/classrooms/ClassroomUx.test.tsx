@@ -355,12 +355,13 @@ it("validates and submits the optional year in create and edit forms", async () 
   expect(mocks.update.mock.calls[0][4].academicYear).toBe("2026-2027");
 });
 
-it("navigates all four visible tabs by keyboard and mounts import and collaborators lazily", async () => {
+it("navigates all five visible tabs by keyboard and mounts import and collaborators lazily", async () => {
   await render();
   await click("Chi tiết lớp");
   const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
   expect(tabs.map((tab) => tab.textContent)).toEqual([
     "Học sinh",
+    "Nhóm",
     "Tham gia lớp",
     "Giáo viên",
     "Nhập danh sách",
@@ -370,28 +371,39 @@ it("navigates all four visible tabs by keyboard and mounts import and collaborat
   await act(async () =>
     tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })),
   );
-  expect(tabs[3].getAttribute("aria-selected")).toBe("true");
-  expect(document.activeElement).toBe(tabs[3]);
+  expect(tabs[4].getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tabs[4]);
   expect(container.querySelector('[type="file"]')).not.toBeNull();
   await act(async () =>
-    tabs[3].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
+    tabs[4].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
   );
   expect(tabs[0].getAttribute("aria-selected")).toBe("true");
   expect(container.querySelector('[type="file"]')).toBeNull();
   await act(async () =>
     tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })),
   );
-  expect(tabs[3].getAttribute("aria-selected")).toBe("true");
+  expect(tabs[4].getAttribute("aria-selected")).toBe("true");
   await act(async () =>
-    tabs[3].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })),
+    tabs[4].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })),
   );
-  expect(tabs[2].getAttribute("aria-selected")).toBe("true");
+  expect(tabs[3].getAttribute("aria-selected")).toBe("true");
   expect(mocks.collaborators).toHaveBeenCalledOnce();
   expect(container.textContent).toContain("Giáo viên cộng tác");
   await act(async () =>
-    tabs[2].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })),
+    tabs[3].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })),
   );
   expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+});
+it("shows the groups tab to read-only teachers", async () => {
+  mocks.session!.user.memberships[0].permissions = ["CLASSROOM_READ"];
+  await render();
+  await click("Chi tiết lớp");
+  expect([...container.querySelectorAll('[role="tab"]')].map((item) => item.textContent)).toEqual([
+    "Học sinh",
+    "Nhóm",
+    "Tham gia lớp",
+    "Giáo viên",
+  ]);
 });
 it("hides import for archived classrooms", async () => {
   classroom.status = "ARCHIVED";
@@ -423,6 +435,7 @@ it("narrows management controls to the per-class role even with workspace CLASSR
     expect(labels).not.toContain(hidden);
   expect([...dialog.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
     "Học sinh",
+    "Nhóm",
     "Tham gia lớp",
     "Giáo viên",
   ]);
