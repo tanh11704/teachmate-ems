@@ -12,11 +12,9 @@ CREATE TABLE platform.audit_trail (
   changes JSONB NOT NULL,                  -- {"previous": {...} | null, "next": {...}}
   CONSTRAINT audit_trail_changes_size CHECK (octet_length(changes::text) <= 16384)
 );
-CREATE INDEX audit_trail_time_idx ON platform.audit_trail (occurred_at DESC, id DESC);
 CREATE INDEX audit_trail_correlation_idx ON platform.audit_trail (correlation_id, occurred_at, id);
 CREATE INDEX audit_trail_target_idx ON platform.audit_trail (target_id, occurred_at DESC, id DESC);
 CREATE INDEX audit_trail_tenant_idx ON platform.audit_trail (tenant_id, occurred_at DESC, id DESC) WHERE tenant_id IS NOT NULL;
-CREATE INDEX audit_trail_actor_idx ON platform.audit_trail (actor_account_id, occurred_at DESC);
 CREATE TRIGGER audit_trail_append_only BEFORE UPDATE OR DELETE ON platform.audit_trail
   FOR EACH ROW EXECUTE FUNCTION identity.reject_audit_mutation();
 CREATE INDEX domain_event_outbox_correlation_idx ON platform.domain_event_outbox (correlation_id, created_at) WHERE correlation_id IS NOT NULL;
