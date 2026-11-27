@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.47.0
+  version: 0.48.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -368,6 +368,13 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createClassroom
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       description:
         HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used when the workspace has no remaining capacity. Invalid academicYear returns 422 CLASSROOM_ACADEMIC_YEAR_INVALID or
         field validation.
@@ -516,6 +523,13 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createClassroomLegacy
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       summary: Legacy create-classroom route retained for contract compatibility
       description:
         HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used when the workspace has no remaining capacity. The classroomId path value is ignored. Use POST /classrooms for all
@@ -587,6 +601,13 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: cloneClassroom
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       description: HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used when the workspace has no remaining capacity.
       summary: Clone a classroom with a new ID and join code
       parameters:
@@ -807,6 +828,13 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createCurriculumSubject
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       summary: Create a subject as the root of a curriculum hierarchy
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -916,6 +944,13 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: createCurriculumTopic
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       summary: Create a chapter (no parentId) or a lesson under a chapter, appended last
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -1212,6 +1247,13 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: createCurriculumConcept
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       summary: Create a concept in a lesson, appended last
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -2581,6 +2623,13 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createQuestion
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       summary: Create a question with reusable metadata
       description: &questionConceptRules Sending conceptIds maps the question to curriculum
         concepts. Each must be an ACTIVE concept of an ACTIVE subject in the active workspace or
@@ -5651,7 +5700,7 @@ components:
       in: header
       required: true
       description: Client key scoped to authenticated actor, operation and request body.
-      schema: { type: string, minLength: 1, maxLength: 255 }
+      schema: { type: string, minLength: 1, maxLength: 255, pattern: '\S' }
     TenantId:
       name: X-Tenant-Id
       in: header

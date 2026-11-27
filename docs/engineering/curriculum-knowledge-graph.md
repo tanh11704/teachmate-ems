@@ -193,4 +193,4 @@ Cạnh "A là tiên quyết của B" lưu ở `curriculum.concept_prerequisites`
 ## Giới hạn hiện tại
 
 - Tài khoản có `CONTENT_AUTHOR` nhưng thiếu `CONTENT_READ` nhận 403 khi lưu mapping; quyền tác giả không thay thế quyền đọc mà `ConceptReferenceUseCase` yêu cầu.
-- `Idempotency-Key` mới được khai báo trong contract như các endpoint khác của repo; server chưa xử lý.
+- TM-180 thực thi `Idempotency-Key` cho tạo subject/topic/concept: receipt theo workspace, actor, operation (gồm ID cha), key; cùng JSON body trả lại envelope 201 đã lưu trong 24 giờ, khác body trả `409 IDEMPOTENCY_KEY_REUSED`. Hết TTL cùng key là request mới. Membership/permission hiện hành vẫn được kiểm tra. Các thao tác mapping, archive/restore và prerequisite không thuộc cơ chế receipt create này.

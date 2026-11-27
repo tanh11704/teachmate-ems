@@ -306,6 +306,13 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
         command.gradingGuide());
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public void requireCreateAccess(TenantContext tenant, QuestionVisibility visibility) {
+    requirePermission(tenant, "CONTENT_AUTHOR");
+    rejectUnauthorizedVisibility(tenant, visibility);
+  }
+
   private void rejectUnauthorizedVisibility(TenantContext tenant, QuestionVisibility visibility) {
     if (visibility == QuestionVisibility.PLATFORM
         && !rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), "CONTENT_PUBLISH")) {

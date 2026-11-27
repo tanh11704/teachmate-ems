@@ -28,7 +28,9 @@ public final class TestAccounts {
             "register",
             json.writeValueAsString(
                 Map.of("email", email, "password", password, "intent", intent)));
-    assertThat(accepted.statusCode()).isEqualTo(202);
+    assertThat(accepted.statusCode())
+        .as("Registration response: %s", accepted.body())
+        .isEqualTo(202);
     assertThat(accepted.headers().firstValue("Set-Cookie")).isEmpty();
     HttpResponse<String> verified =
         post(

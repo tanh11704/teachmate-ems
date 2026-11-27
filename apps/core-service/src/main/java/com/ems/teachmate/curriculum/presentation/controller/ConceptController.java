@@ -8,6 +8,8 @@ import com.ems.teachmate.curriculum.application.query.ConceptView;
 import com.ems.teachmate.curriculum.presentation.dto.CreateConceptRequest;
 import com.ems.teachmate.curriculum.presentation.dto.ReorderConceptsRequest;
 import com.ems.teachmate.curriculum.presentation.dto.UpdateConceptRequest;
+import com.ems.teachmate.platform.presentation.ApiResponse;
+import com.ems.teachmate.platform.presentation.IdempotentCreate;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,17 +33,26 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("${teachmate.api.prefix}/curriculum")
 @RequiredArgsConstructor
 public class ConceptController {
+  private final IdempotentCreate idempotency;
   private final ConceptUseCase concepts;
 
   @PostMapping("/topics/{lessonId}/concepts")
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
-  ConceptView create(
+  ApiResponse<?> create(
       @RequestAttribute("tenantContext") TenantContext tenant,
+      @RequestHeader("Idempotency-Key") String key,
       @PathVariable UUID lessonId,
       @RequestBody CreateConceptRequest request) {
-    return concepts.create(
-        new CreateConceptCommand(tenant, lessonId, request.name(), request.description()));
+    return idempotency.execute(
+        tenant,
+        "curriculum.concept.create" + ":" + lessonId,
+        key,
+        request,
+        "CONTENT_AUTHOR",
+        () ->
+            concepts.create(
+                new CreateConceptCommand(tenant, lessonId, request.name(), request.description())));
   }
 
   @PutMapping("/topics/{lessonId}/concepts/order")

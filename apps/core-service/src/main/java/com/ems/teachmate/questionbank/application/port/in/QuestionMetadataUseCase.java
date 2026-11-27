@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.UUID;
 
 public interface QuestionMetadataUseCase {
+  void requireCreateAccess(TenantContext tenant, QuestionVisibility visibility);
+
   QuestionView transition(TransitionQuestionCommand command);
 
   void delete(TenantContext tenant, UUID questionId, int expectedVersion);

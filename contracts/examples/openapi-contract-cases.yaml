@@ -296,7 +296,7 @@ cases:
     operationId: cloneClassroom
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomController.java
-      symbol: ClassroomView clone(
+      symbol: ApiResponse<?> clone(
     request:
       mediaType: application/json
       body:
@@ -577,7 +577,7 @@ cases:
     operationId: createQuestion
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
-      symbol: QuestionView create(
+      symbol: ApiResponse<?> create(
     request:
       mediaType: application/json
       body: &questionInput
@@ -757,7 +757,7 @@ cases:
     operationId: createQuestion
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
-      symbol: QuestionView create(
+      symbol: ApiResponse<?> create(
     request:
       mediaType: application/json
       body:
@@ -1526,7 +1526,7 @@ cases:
     operationId: createCurriculumSubject
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/SubjectController.java
-      symbol: SubjectView create(
+      symbol: ApiResponse<?> create(
     request:
       mediaType: application/json
       body:
@@ -1682,7 +1682,7 @@ cases:
     operationId: createCurriculumTopic
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/TopicController.java
-      symbol: TopicView create(
+      symbol: ApiResponse<?> create(
     request:
       mediaType: application/json
       body:
@@ -1797,7 +1797,7 @@ cases:
     operationId: createCurriculumConcept
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptController.java
-      symbol: ConceptView create(
+      symbol: ApiResponse<?> create(
     request:
       mediaType: application/json
       body:

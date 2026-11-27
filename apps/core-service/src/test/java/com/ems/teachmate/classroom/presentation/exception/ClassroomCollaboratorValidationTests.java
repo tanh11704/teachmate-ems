@@ -5,11 +5,13 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.ems.teachmate.classroom.application.port.in.ClassroomAccess;
 import com.ems.teachmate.classroom.application.port.in.ClassroomCollaboratorUseCase;
 import com.ems.teachmate.classroom.application.port.in.ClassroomUseCase;
 import com.ems.teachmate.classroom.application.query.CollaborationInvitationPage;
 import com.ems.teachmate.classroom.presentation.controller.ClassroomCollaboratorController;
 import com.ems.teachmate.classroom.presentation.controller.ClassroomController;
+import com.ems.teachmate.platform.presentation.IdempotentCreate;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.List;
 import java.util.UUID;
@@ -27,7 +29,9 @@ class ClassroomCollaboratorValidationTests {
 
   private MockMvc mvc() {
     return MockMvcBuilders.standaloneSetup(
-            new ClassroomCollaboratorController(collaborators), new ClassroomController(classrooms))
+            new ClassroomCollaboratorController(collaborators),
+            new ClassroomController(
+                mock(IdempotentCreate.class), mock(ClassroomAccess.class), classrooms))
         .addPlaceholderValue("teachmate.api.prefix", "/api/v1")
         .setControllerAdvice(
             new ClassroomCollaboratorValidationHandler(), new ClassroomExceptionHandler())
