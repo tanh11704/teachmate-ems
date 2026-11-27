@@ -53,7 +53,7 @@ Application service ghi `curriculum.change_log` sau khi lưu thành công, trong
 
 Sửa/ẩn/hiện/xóa concept dùng `PESSIMISTIC_WRITE` trước khi đọc trạng thái để xử lý nghiệp vụ. Reorder khóa các concept hiện có của bài theo ID cố định, rồi xử lý theo thứ tự hiển thị. Khóa được giữ tới cuối transaction, nên thao tác chờ sau archive đọc được trạng thái mới và không ghi đè concept về `ACTIVE` từ dữ liệu cũ. Các API đọc lịch sử/tree vẫn dùng query không khóa.
 
-`SubjectService.update` và `archive` cũng đọc môn bằng `PESSIMISTIC_WRITE`, lọc theo workspace. Update chờ sau archive bị từ chối với `CURRICULUM_SUBJECT_ARCHIVED`; archive chờ sau update giữ lại thông tin mới; archive đồng thời không ghi trùng log chuyển trạng thái.
+`SubjectService.update`, `archive` và `restore` cũng đọc môn bằng `PESSIMISTIC_WRITE`, lọc theo workspace. Update chờ sau archive bị từ chối với `CURRICULUM_SUBJECT_ARCHIVED`; archive chờ sau update giữ lại thông tin mới; archive đồng thời không ghi trùng log chuyển trạng thái.
 
 Mọi thao tác sửa cây khóa theo thứ tự **môn → node**: `CurriculumAccess` khóa dòng môn trước khi đọc hoặc khóa Chương/Bài/Concept, kể cả khi request chỉ có ID của node (khóa môn qua subquery, không nạp node trước). Vì vậy các ghi trong một môn chạy tuần tự, không deadlock và không dùng node đọc từ trước khi chờ khóa; thao tác chờ sau archive môn nhận `CURRICULUM_SUBJECT_ARCHIVED`. Code mới sửa cây phải giữ thứ tự này.
 
@@ -106,6 +106,8 @@ Prefix `${teachmate.api.prefix}/curriculum`, header `X-Tenant-Id`. Đọc cần 
 | Concept         | `POST /topics/{lessonId}/concepts`, `PUT /topics/{lessonId}/concepts/order`, `PATCH/DELETE /concepts/{id}` |
 | Ẩn/hiện concept | `POST /concepts/{id}/archive`, `POST /concepts/{id}/restore`                                               |
 | Lịch sử         | `GET /subjects/{id}/changes`, `GET /concepts/{id}/changes`                                                 |
+
+Khôi phục môn (TM-184) yêu cầu `CONTENT_AUTHOR`: `POST /subjects/{id}/restore` chuyển `ARCHIVED` → `ACTIVE`, trả 200 cùng môn học và ghi lịch sử `RESTORED` trong cùng transaction. Môn đang dùng trả 409 `CURRICULUM_SUBJECT_ACTIVE`; trùng môn đang dùng theo tên, khối và bộ chương trình trả 422 `CURRICULUM_NAME_DUPLICATE` tại `/name` nhờ unique index hiện có. Khôi phục không đổi trạng thái các concept đã ẩn. Teacher-web có nút **Khôi phục**, xác nhận, trạng thái đang xử lý và lỗi tiếng Việt; danh sách được tải lại theo bộ lọc hiện tại.
 
 Môn đã lưu trữ chỉ đọc: mọi thay đổi cây trả `409 CURRICULUM_SUBJECT_ARCHIVED`. Tài nguyên của workspace khác trả `404 CURRICULUM_NOT_FOUND`.
 

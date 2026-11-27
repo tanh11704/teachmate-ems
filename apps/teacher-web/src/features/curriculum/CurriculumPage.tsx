@@ -4,7 +4,7 @@ import { AnimatePresence } from "framer-motion";
 import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
 import type { LoginSession } from "@teachmate/auth";
 import type { ApiFieldError } from "@teachmate/api-client";
-import { ActiveIndicator, ConfirmDialog, Dialog } from "@teachmate/ui";
+import { ActiveIndicator, Button, ConfirmDialog, Dialog } from "@teachmate/ui";
 import type { SaveSubjectInput, Subject, SubjectFilter, SubjectStatus } from "./api";
 import { PlatformCurriculum } from "./PlatformCurriculum";
 import { SubjectTree } from "./SubjectTree";
@@ -110,11 +110,22 @@ function WorkspaceCurriculum({
 }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [filter, setFilter] = useState<SubjectFilter>({ status: "ACTIVE" });
-  const { subjects, loading, busy, error, fieldErrors, create, update, archive, clearErrors } =
-    useSubjects(session, workspace.workspaceId, filter);
+  const {
+    subjects,
+    loading,
+    busy,
+    error,
+    fieldErrors,
+    create,
+    update,
+    archive,
+    restore,
+    clearErrors,
+  } = useSubjects(session, workspace.workspaceId, filter);
   const canAuthor = hasPermission(session, "CONTENT_AUTHOR", workspace.workspaceId);
   const [editing, setEditing] = useState<Subject | null>(null);
   const [archiving, setArchiving] = useState<Subject | null>(null);
+  const [restoring, setRestoring] = useState<Subject | null>(null);
   const [selectedId, setSelectedId] = useState("");
   const [notice, setNotice] = useState("");
   const selected = subjects.find((subject) => subject.id === selectedId);
@@ -163,7 +174,7 @@ function WorkspaceCurriculum({
       id="curriculum-panel-mine"
       role="tabpanel"
     >
-      {error && !editing && (
+      {error && !editing && !restoring && (
         <p className="bg-danger-soft text-danger mt-5 rounded-md p-3" role="alert">
           {error}
         </p>
@@ -244,11 +255,15 @@ function WorkspaceCurriculum({
                   key={subject.id}
                 >
                   <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-lg font-bold">{subject.name}</h2>
-                    <p className="text-muted truncate text-sm">
+                    <h2 className="break-words text-lg font-bold">{subject.name}</h2>
+                    <p className="text-muted break-words text-sm">
                       {subject.gradeLevel}
                       {subject.framework && ` · ${subject.framework}`}
-                      {subject.status === "ARCHIVED" && " · Đã lưu trữ"}
+                      {subject.status === "ARCHIVED" && (
+                        <span className="bg-app text-muted ml-2 inline-block rounded-full px-2 py-0.5 text-xs font-semibold">
+                          Đã lưu trữ
+                        </span>
+                      )}
                     </p>
                   </div>
                   <button
@@ -260,6 +275,20 @@ function WorkspaceCurriculum({
                       ? "Soạn chương trình"
                       : "Xem chương trình"}
                   </button>
+                  {canAuthor && subject.status === "ARCHIVED" && (
+                    <Button
+                      className={secondaryButton}
+                      disabled={busy}
+                      onClick={() => {
+                        clearErrors();
+                        setNotice("");
+                        setRestoring(subject);
+                      }}
+                      type="button"
+                    >
+                      <span aria-hidden="true">↶ </span>Khôi phục
+                    </Button>
+                  )}
                   {canAuthor && subject.status === "ACTIVE" && (
                     <>
                       <button
@@ -347,6 +376,35 @@ function WorkspaceCurriculum({
               </div>
             </form>
           </Dialog>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {restoring && (
+          <ConfirmDialog
+            title={`Khôi phục môn “${restoring.name}”?`}
+            description="Môn sẽ trở lại mục “Môn đang dùng”. Bạn có thể tiếp tục soạn cây chương trình; các kiến thức đã ẩn vẫn giữ trạng thái hiện tại."
+            confirmLabel="Khôi phục môn"
+            busy={busy}
+            onCancel={() => {
+              setRestoring(null);
+              clearErrors();
+            }}
+            onConfirm={() =>
+              void restore(restoring.id).then((success) => {
+                if (!success) return;
+                setNotice(
+                  `Đã khôi phục môn “${restoring.name}”. Chọn “Môn đang dùng” để tiếp tục soạn chương trình.`,
+                );
+                setRestoring(null);
+              })
+            }
+          >
+            {error && (
+              <p className="bg-danger-soft text-danger mt-4 rounded-md p-3" role="alert">
+                {error}
+              </p>
+            )}
+          </ConfirmDialog>
         )}
       </AnimatePresence>
       <AnimatePresence>

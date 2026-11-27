@@ -12,6 +12,57 @@ class SubjectApiTests extends CurriculumApiTestSupport {
       "{\"name\":\"Toán\",\"gradeLevel\":\"Lớp 10\",\"framework\":\"GDPT 2018\"}";
 
   @Test
+  void restoresSubjectAndRejectsDuplicateOrAlreadyActiveState() throws Exception {
+    Account teacher = register("TEACHING");
+    String id =
+        json.readTree(send("POST", SUBJECTS, MATH_10, teacher, null).body())
+            .path("data")
+            .path("id")
+            .asString();
+    String path = SUBJECTS + "/" + id;
+    assertProblem(
+        send("POST", path + "/restore", null, teacher, null), 409, "CURRICULUM_SUBJECT_ACTIVE");
+    assertThat(send("POST", path + "/archive", null, teacher, null).statusCode()).isEqualTo(200);
+    String otherId =
+        json.readTree(
+                send(
+                        "POST",
+                        SUBJECTS,
+                        "{\"name\":\"TOÁN\",\"gradeLevel\":\"lớp 10\",\"framework\":\"gdpt 2018\"}",
+                        teacher,
+                        null)
+                    .body())
+            .path("data")
+            .path("id")
+            .asString();
+    HttpResponse<String> duplicate = send("POST", path + "/restore", null, teacher, null);
+    assertProblem(duplicate, 422, "CURRICULUM_NAME_DUPLICATE");
+    assertThat(json.readTree(duplicate.body()).path("errors").get(0).path("field").asString())
+        .isEqualTo("/name");
+    assertThat(
+            json.readTree(send("GET", path, null, teacher, null).body())
+                .path("data")
+                .path("status")
+                .asString())
+        .isEqualTo("ARCHIVED");
+    assertThat(
+            send("POST", SUBJECTS + "/" + otherId + "/archive", null, teacher, null).statusCode())
+        .isEqualTo(200);
+    HttpResponse<String> restored = send("POST", path + "/restore", null, teacher, null);
+    assertThat(restored.statusCode()).isEqualTo(200);
+    JsonNode data = json.readTree(restored.body()).path("data");
+    assertThat(data.path("id").asString()).isEqualTo(id);
+    assertThat(data.path("status").asString()).isEqualTo("ACTIVE");
+    assertThat(send("PATCH", path, MATH_10, teacher, null).statusCode()).isEqualTo(200);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM curriculum.change_log WHERE node_id = ?::uuid AND action = 'RESTORED'",
+                Integer.class,
+                id))
+        .isEqualTo(1);
+  }
+
+  @Test
   void teacherManagesSubjectsAndFindsThemBySubject() throws Exception {
     Account teacher = register("TEACHING");
 
@@ -87,6 +138,10 @@ class SubjectApiTests extends CurriculumApiTestSupport {
     assertProblem(hidden, 404, "CURRICULUM_NOT_FOUND");
     assertThat(hidden.body()).doesNotContain("Toán");
     assertProblem(
+        send("POST", SUBJECTS + "/" + subjectId + "/restore", null, other, null),
+        404,
+        "CURRICULUM_NOT_FOUND");
+    assertProblem(
         send("POST", SUBJECTS + "/" + subjectId + "/archive", null, other, null),
         404,
         "CURRICULUM_NOT_FOUND");
@@ -101,6 +156,15 @@ class SubjectApiTests extends CurriculumApiTestSupport {
     assertThat(send("GET", SUBJECTS, null, student, null).statusCode()).isEqualTo(200);
     assertThat(send("POST", SUBJECTS, MATH_10, student, null).statusCode()).isEqualTo(403);
 
+    assertThat(
+            send(
+                    "POST",
+                    SUBJECTS + "/" + java.util.UUID.randomUUID() + "/restore",
+                    null,
+                    student,
+                    null)
+                .statusCode())
+        .isEqualTo(403);
     Account owner = register("TEACHING");
     Account coTeacher = register("TEACHING");
     addMembership(coTeacher.accountId(), owner.workspaceId(), "TEACHER");
@@ -112,6 +176,15 @@ class SubjectApiTests extends CurriculumApiTestSupport {
         "UPDATE identity.memberships SET status = 'SUSPENDED' WHERE account_id = ? AND workspace_id = ?",
         coTeacher.accountId(),
         owner.workspaceId());
+    assertThat(
+            send(
+                    "POST",
+                    SUBJECTS + "/" + java.util.UUID.randomUUID() + "/restore",
+                    null,
+                    coTeacher,
+                    owner.workspaceId())
+                .statusCode())
+        .isEqualTo(403);
     assertThat(send("GET", SUBJECTS, null, coTeacher, owner.workspaceId()).statusCode())
         .isEqualTo(403);
     assertThat(

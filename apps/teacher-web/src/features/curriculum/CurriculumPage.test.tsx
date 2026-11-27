@@ -10,6 +10,7 @@ import { CurriculumPage } from "./CurriculumPage";
 const mocks = vi.hoisted(() => ({
   listSubjects: vi.fn(),
   createSubject: vi.fn(),
+  restoreSubject: vi.fn(),
   listPlatformSubjects: vi.fn(),
   session: null as LoginSession | null,
 }));
@@ -25,6 +26,7 @@ vi.mock("./api", async (original) => ({
   curriculumApi: () => ({
     listSubjects: mocks.listSubjects,
     createSubject: mocks.createSubject,
+    restoreSubject: mocks.restoreSubject,
     listPlatformSubjects: mocks.listPlatformSubjects,
   }),
 }));
@@ -76,6 +78,12 @@ function type(input: HTMLInputElement, value: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
   mocks.listSubjects.mockResolvedValue([subject]);
   container = document.createElement("div");
   document.body.append(container);
@@ -234,4 +242,70 @@ it("switches between own and standard curriculum by keyboard without losing a dr
   expect(document.activeElement).toBe(tabs[0]);
   expect(mine.hidden).toBe(false);
   expect(container.querySelector<HTMLInputElement>("#create-subject-name")!.value).toBe("Vật lý");
+});
+
+function button(label: string) {
+  return [...container.querySelectorAll<HTMLButtonElement>("button")].find((item) =>
+    item.textContent?.trim().endsWith(label),
+  )!;
+}
+
+it("confirms restoration, disables pending actions and reloads the active filter", async () => {
+  signIn(["CONTENT_READ", "CONTENT_AUTHOR"]);
+  mocks.listSubjects.mockResolvedValue([{ ...subject, status: "ARCHIVED" }]);
+  let complete!: () => void;
+  mocks.restoreSubject.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        complete = resolve;
+      }),
+  );
+  await render();
+  await act(async () => button("Khôi phục").click());
+  expect(mocks.restoreSubject).not.toHaveBeenCalled();
+  expect(container.querySelector("dialog")?.textContent).toContain("Khôi phục môn “Toán”?");
+  await act(async () => button("Khôi phục môn").click());
+  expect(mocks.restoreSubject).toHaveBeenCalledWith("subject-1");
+  expect(button("Đang xử lý…").disabled).toBe(true);
+  expect(button("Hủy").disabled).toBe(true);
+  mocks.listSubjects.mockResolvedValue([]);
+  await act(async () => complete());
+  expect(container.querySelector("dialog")).toBeNull();
+  expect(container.textContent).toContain("Đã khôi phục môn “Toán”");
+  expect(mocks.listSubjects).toHaveBeenCalledTimes(2);
+});
+
+it("allows cancellation and keeps duplicate errors in the restore dialog for retry", async () => {
+  signIn(["CONTENT_READ", "CONTENT_AUTHOR"]);
+  mocks.listSubjects.mockResolvedValue([{ ...subject, status: "ARCHIVED" }]);
+  mocks.restoreSubject.mockRejectedValue(
+    new ApiError(422, {
+      code: "CURRICULUM_NAME_DUPLICATE",
+      detail: "Tên đã tồn tại.",
+      errors: [{ field: "/name", code: "CURRICULUM_NAME_DUPLICATE", message: "Tên đã tồn tại." }],
+    }),
+  );
+  await render();
+  await act(async () => button("Khôi phục").click());
+  await act(async () => button("Hủy").click());
+  expect(mocks.restoreSubject).not.toHaveBeenCalled();
+  await act(async () => button("Khôi phục").click());
+  await act(async () => button("Khôi phục môn").click());
+  expect(container.querySelector("dialog [role=alert]")?.textContent).toContain(
+    "trùng tên, khối lớp và bộ chương trình",
+  );
+  expect(button("Khôi phục môn").disabled).toBe(false);
+});
+
+it("does not offer restore to readers or for active subjects", async () => {
+  signIn(["CONTENT_READ"]);
+  mocks.listSubjects.mockResolvedValue([{ ...subject, status: "ARCHIVED" }]);
+  await render();
+  expect(button("Khôi phục")).toBeUndefined();
+  signIn(["CONTENT_READ", "CONTENT_AUTHOR"]);
+  mocks.listSubjects.mockResolvedValue([subject]);
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await render();
+  expect(button("Khôi phục")).toBeUndefined();
 });

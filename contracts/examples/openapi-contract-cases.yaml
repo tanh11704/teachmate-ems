@@ -1635,6 +1635,29 @@ cases:
           updatedAt: "2026-10-17T08:00:00Z"
         meta: *curriculumMeta
 
+  - name: restore curriculum subject successfully
+    operationId: restoreCurriculumSubject
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/SubjectController.java
+      symbol: SubjectView restore(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 44444444-4444-4444-8444-444444444444
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          name: Toán
+          gradeLevel: Lớp 10
+          framework: GDPT 2018
+          status: ACTIVE
+          createdAt: "2026-10-17T07:00:00Z"
+          updatedAt: "2026-10-17T08:00:00Z"
+        meta: *curriculumMeta
+
   - name: duplicate curriculum subject is rejected with field details
     operationId: createCurriculumSubject
     implementation:

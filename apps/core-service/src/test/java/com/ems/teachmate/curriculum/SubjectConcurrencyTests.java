@@ -49,9 +49,10 @@ class SubjectConcurrencyTests extends CurriculumPersistenceTestSupport {
   }
 
   @ParameterizedTest
-  @CsvSource({"archive,update", "update,archive", "archive,archive"})
+  @CsvSource({"archive,update", "update,archive", "archive,archive", "restore,restore"})
   void waitingWriterUsesCommittedSubjectState(String firstOperation, String nextOperation)
       throws Exception {
+    if (firstOperation.equals("restore")) service.archive(teacher, subjectId);
     CompletableFuture<Void> locked = new CompletableFuture<>();
     CompletableFuture<Void> release = new CompletableFuture<>();
     CompletableFuture<Integer> started = new CompletableFuture<>();
@@ -89,18 +90,24 @@ class SubjectConcurrencyTests extends CurriculumPersistenceTestSupport {
       }
       first.get(10, TimeUnit.SECONDS);
       Object result = next.get(10, TimeUnit.SECONDS);
+      if (nextOperation.equals("restore"))
+        assertThat(result).isEqualTo(CurriculumErrorCode.SUBJECT_ACTIVE);
       if (nextOperation.equals("update"))
         assertThat(result).isEqualTo(CurriculumErrorCode.SUBJECT_ARCHIVED);
     }
     Subject stored = subjects.findById(teacher, subjectId).orElseThrow();
-    assertThat(stored.status()).isEqualTo(SubjectStatus.ARCHIVED);
+    assertThat(stored.status())
+        .isEqualTo(
+            firstOperation.equals("restore") ? SubjectStatus.ACTIVE : SubjectStatus.ARCHIVED);
     assertThat(stored.name()).isEqualTo(firstOperation.equals("update") ? "Đại số" : "Toán");
     assertThat(stored.gradeLevel())
         .isEqualTo(firstOperation.equals("update") ? "Lớp 11" : "Lớp 10");
     List<String> expected =
-        firstOperation.equals("update")
-            ? List.of("ARCHIVED", "SUBJECT_UPDATED", "CREATED")
-            : List.of("ARCHIVED", "CREATED");
+        firstOperation.equals("restore")
+            ? List.of("RESTORED", "ARCHIVED", "CREATED")
+            : firstOperation.equals("update")
+                ? List.of("ARCHIVED", "SUBJECT_UPDATED", "CREATED")
+                : List.of("ARCHIVED", "CREATED");
     assertThat(changes.findBySubject(teacher, subjectId, 0, 20).items())
         .extracting(change -> change.action().name())
         .containsExactlyElementsOf(expected);
@@ -114,6 +121,7 @@ class SubjectConcurrencyTests extends CurriculumPersistenceTestSupport {
   }
 
   private Object write(String operation) {
+    if (operation.equals("restore")) return service.restore(teacher, subjectId);
     return operation.equals("archive")
         ? service.archive(teacher, subjectId)
         : service.update(new SaveSubjectCommand(teacher, subjectId, "Đại số", "Lớp 11", null));

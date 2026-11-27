@@ -15,6 +15,7 @@ public enum CurriculumErrorCode {
   TAXONOMY_EXPECTED_VERSION_INVALID("Phiên bản dự kiến phải là số nguyên không âm."),
   TAXONOMY_NO_CHANGES("Chưa có thay đổi để phát hành."),
   TAXONOMY_RELEASE_STALE("Phiên bản đã thay đổi, hãy kiểm tra lại trước khi phát hành."),
+  SUBJECT_ACTIVE("Môn học đang được sử dụng, không thể khôi phục."),
   SUBJECT_ARCHIVED("Môn học đã được lưu trữ, không thể chỉnh sửa."),
   CONCEPT_ARCHIVED("Kiến thức đã được ẩn khỏi chương trình, hãy hiện lại trước khi chỉnh sửa."),
   HAS_CHILDREN("Không thể xóa vì vẫn còn bài học hoặc concept bên trong."),

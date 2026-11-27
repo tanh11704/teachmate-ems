@@ -62,6 +62,29 @@ class SubjectServiceTests {
   }
 
   @Test
+  void restoresAndLogsInTheSameWriteOrder() {
+    Subject archived = existingSubject().archive(NOW.minusSeconds(30));
+    when(subjects.findForUpdate(TEACHER, archived.id())).thenReturn(Optional.of(archived));
+    SubjectView restored = service.restore(TEACHER, archived.id());
+    assertThat(restored.status()).isEqualTo("ACTIVE");
+    assertThat(restored.updatedAt()).isEqualTo(NOW);
+    assertThat(recordedChange(archived.id()).action()).isEqualTo(CurriculumChangeAction.RESTORED);
+    InOrder writes = inOrder(subjects, changes);
+    writes.verify(subjects).findForUpdate(TEACHER, archived.id());
+    writes.verify(subjects).save(eq(TEACHER), any());
+    writes.verify(changes).append(eq(TEACHER), any());
+  }
+
+  @Test
+  void rejectsRestoringAnActiveSubjectWithoutWritingOrLogging() {
+    Subject active = existingSubject();
+    assertThatThrownBy(() -> service.restore(TEACHER, active.id()))
+        .isInstanceOf(CurriculumConflictException.class);
+    verify(subjects, never()).save(any(), any());
+    verifyNoInteractions(changes);
+  }
+
+  @Test
   void createsSubjectInCurrentWorkspaceStampedWithClockAndAuthor() {
     SubjectView created =
         service.create(new SaveSubjectCommand(TEACHER, null, " Toán ", "Lớp 10", "GDPT 2018"));
@@ -145,6 +168,8 @@ class SubjectServiceTests {
         .isInstanceOf(CurriculumNotFoundException.class);
     assertThatThrownBy(() -> service.archive(TEACHER, foreignSubject))
         .isInstanceOf(CurriculumNotFoundException.class);
+    assertThatThrownBy(() -> service.restore(TEACHER, foreignSubject))
+        .isInstanceOf(CurriculumNotFoundException.class);
     assertThatThrownBy(
             () ->
                 service.update(new SaveSubjectCommand(TEACHER, foreignSubject, "Toán", "10", null)))
@@ -169,7 +194,7 @@ class SubjectServiceTests {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"create", "update", "archive"})
+  @ValueSource(strings = {"create", "update", "archive", "restore"})
   void rejectsWritesBeforeLookupOrLoggingWhenPermissionIsRevoked(String operation) {
     when(rbac.hasEffectivePermission(TEACHER.accountId(), TEACHER.tenantId(), "CONTENT_AUTHOR"))
         .thenReturn(false);
@@ -179,9 +204,12 @@ class SubjectServiceTests {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"create", "update", "archive"})
+  @ValueSource(strings = {"create", "update", "archive", "restore"})
   void doesNotLogWhenTheSubjectWriteFails(String operation) {
     Subject existing = existingSubject();
+    if (operation.equals("restore"))
+      when(subjects.findForUpdate(TEACHER, existing.id()))
+          .thenReturn(Optional.of(existing.archive(NOW)));
     InvalidCurriculumDataException failure =
         new InvalidCurriculumDataException(CurriculumErrorCode.NAME_DUPLICATE, "/name");
     if (operation.equals("create")) when(subjects.create(eq(TEACHER), any())).thenThrow(failure);
@@ -195,6 +223,7 @@ class SubjectServiceTests {
     switch (operation) {
       case "create" -> service.create(command);
       case "update" -> service.update(command);
+      case "restore" -> service.restore(TEACHER, id);
       case "archive" -> service.archive(TEACHER, id);
       default -> throw new AssertionError(operation);
     }

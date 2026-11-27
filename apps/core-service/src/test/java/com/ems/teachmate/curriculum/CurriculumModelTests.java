@@ -29,6 +29,29 @@ class CurriculumModelTests {
   private final Topic lesson = Topic.createLesson(chapter, "Bài 1. Mệnh đề", 0, TEACHER, NOW);
 
   @Test
+  void restoresArchivedSubjectPreservingIdentityAndRejectsActiveSubject() {
+    Subject restored = subject.archive(NOW).restore(LATER);
+    assertThat(restored)
+        .isEqualTo(
+            new Subject(
+                subject.id(),
+                WORKSPACE,
+                subject.name(),
+                subject.gradeLevel(),
+                subject.framework(),
+                SubjectStatus.ACTIVE,
+                TEACHER,
+                NOW,
+                LATER));
+    restored.requireActive();
+    assertThatThrownBy(() -> restored.restore(LATER))
+        .isInstanceOfSatisfying(
+            CurriculumConflictException.class,
+            exception ->
+                assertThat(exception.errorCode()).isEqualTo(CurriculumErrorCode.SUBJECT_ACTIVE));
+  }
+
+  @Test
   void prerequisiteCannotReferToItself() {
     UUID conceptId = UUID.randomUUID();
     assertInvalid(
