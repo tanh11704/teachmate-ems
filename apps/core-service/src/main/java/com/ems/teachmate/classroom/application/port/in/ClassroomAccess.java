@@ -5,6 +5,8 @@ import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.UUID;
 
 public interface ClassroomAccess {
+  void requireCreateAccess(TenantContext tenant);
+
   void requireAdministrable(TenantContext tenant, UUID classroomId);
 
   ClassroomAccessLevel requireReadable(TenantContext tenant, UUID classroomId);

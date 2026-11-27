@@ -8,6 +8,8 @@ import com.ems.teachmate.curriculum.application.query.TopicView;
 import com.ems.teachmate.curriculum.presentation.dto.CreateTopicRequest;
 import com.ems.teachmate.curriculum.presentation.dto.ReorderTopicsRequest;
 import com.ems.teachmate.curriculum.presentation.dto.UpdateTopicRequest;
+import com.ems.teachmate.platform.presentation.ApiResponse;
+import com.ems.teachmate.platform.presentation.IdempotentCreate;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,17 +33,26 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("${teachmate.api.prefix}/curriculum")
 @RequiredArgsConstructor
 public class TopicController {
+  private final IdempotentCreate idempotency;
   private final TopicUseCase topics;
 
   @PostMapping("/subjects/{subjectId}/topics")
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
-  TopicView create(
+  ApiResponse<?> create(
       @RequestAttribute("tenantContext") TenantContext tenant,
+      @RequestHeader("Idempotency-Key") String key,
       @PathVariable UUID subjectId,
       @RequestBody CreateTopicRequest request) {
-    return topics.create(
-        new CreateTopicCommand(tenant, subjectId, request.parentId(), request.name()));
+    return idempotency.execute(
+        tenant,
+        "curriculum.topic.create" + ":" + subjectId,
+        key,
+        request,
+        "CONTENT_AUTHOR",
+        () ->
+            topics.create(
+                new CreateTopicCommand(tenant, subjectId, request.parentId(), request.name())));
   }
 
   @PutMapping("/subjects/{subjectId}/topics/order")

@@ -1,5 +1,7 @@
 package com.ems.teachmate.questionbank.presentation.controller;
 
+import com.ems.teachmate.platform.presentation.ApiResponse;
+import com.ems.teachmate.platform.presentation.IdempotentCreate;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.command.TransitionQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
@@ -39,6 +41,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -48,6 +51,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("${teachmate.api.prefix}/questions")
 @RequiredArgsConstructor
 public class QuestionMetadataController {
+  private final IdempotentCreate idempotency;
   private final QuestionMetadataUseCase questions;
   private final QuestionSnapshotUseCase snapshots;
   private final QuestionRevisionViewMapper revisionMapper;
@@ -122,10 +126,18 @@ public class QuestionMetadataController {
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
-  QuestionView create(
+  ApiResponse<?> create(
       @RequestAttribute("tenantContext") TenantContext tenant,
+      @RequestHeader("Idempotency-Key") String key,
       @Valid @RequestBody SaveQuestionRequest request) {
-    return questions.create(request.command(tenant, null));
+    questions.requireCreateAccess(tenant, request.visibility());
+    return idempotency.execute(
+        tenant,
+        "questionbank.create",
+        key,
+        request,
+        "CONTENT_AUTHOR",
+        () -> questions.create(request.command(tenant, null)));
   }
 
   @PatchMapping("/{questionId}")

@@ -58,6 +58,12 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
     this.codes = codes;
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public void requireCreateAccess(TenantContext tenant) {
+    requirePermission(tenant, "CLASSROOM_MANAGE");
+  }
+
   @Transactional
   @Override
   public ClassroomView create(CreateClassroomCommand command) {
