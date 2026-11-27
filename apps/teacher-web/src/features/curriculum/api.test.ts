@@ -189,3 +189,23 @@ it.each(["archive", "restore"] as const)(
     expect(fetchMock.mock.calls[0]?.[1]).not.toHaveProperty("body");
   },
 );
+
+it("restores a subject with the bound session and workspace", async () => {
+  const fetchMock = stubFetch(200, { success: true, data: { id: "subject-1", status: "ACTIVE" } });
+  await expect(api.restoreSubject("subject-1")).resolves.toEqual({
+    id: "subject-1",
+    status: "ACTIVE",
+  });
+  expect(fetchMock).toHaveBeenCalledWith(
+    "http://localhost:8080/api/v1/curriculum/subjects/subject-1/restore",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer test-access-token",
+        "X-Tenant-Id": "workspace-1",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "idempotency-key",
+      },
+    },
+  );
+});

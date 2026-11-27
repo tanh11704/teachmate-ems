@@ -83,4 +83,11 @@ public class SubjectController {
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID subjectId) {
     return subjects.archive(tenant, subjectId);
   }
+
+  @PostMapping("/{subjectId}/restore")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
+  SubjectView restore(
+      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID subjectId) {
+    return subjects.restore(tenant, subjectId);
+  }
 }

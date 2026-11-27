@@ -54,6 +54,11 @@ public record CurriculumChange(
         subject, CurriculumChangeAction.ARCHIVED, null, subject.name(), actorId, occurredAt);
   }
 
+  public static CurriculumChange restored(Subject subject, UUID actorId, Instant occurredAt) {
+    return subjectChange(
+        subject, CurriculumChangeAction.RESTORED, null, subject.name(), actorId, occurredAt);
+  }
+
   public static CurriculumChange reordered(Subject subject, UUID actorId, Instant occurredAt) {
     return subjectChange(
         subject, CurriculumChangeAction.REORDERED, null, subject.name(), actorId, occurredAt);

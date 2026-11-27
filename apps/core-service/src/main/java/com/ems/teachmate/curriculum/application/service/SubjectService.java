@@ -86,6 +86,17 @@ public class SubjectService implements SubjectUseCase {
   }
 
   @Override
+  @Transactional
+  public SubjectView restore(TenantContext tenant, UUID subjectId) {
+    requirePermission(tenant, AUTHOR);
+    Subject before = findForUpdate(tenant, subjectId);
+    Instant now = clock.instant();
+    Subject saved = subjects.save(tenant, before.restore(now));
+    changes.append(tenant, List.of(CurriculumChange.restored(saved, tenant.accountId(), now)));
+    return SubjectView.from(saved);
+  }
+
+  @Override
   @Transactional(readOnly = true)
   public SubjectView get(TenantContext tenant, UUID subjectId) {
     requirePermission(tenant, READ);

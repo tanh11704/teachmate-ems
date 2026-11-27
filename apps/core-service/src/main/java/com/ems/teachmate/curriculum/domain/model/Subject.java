@@ -79,6 +79,21 @@ public record Subject(
         now);
   }
 
+  public Subject restore(Instant now) {
+    if (status == SubjectStatus.ACTIVE)
+      throw new CurriculumConflictException(CurriculumErrorCode.SUBJECT_ACTIVE);
+    return new Subject(
+        id,
+        workspaceId,
+        name,
+        gradeLevel,
+        framework,
+        SubjectStatus.ACTIVE,
+        createdBy,
+        createdAt,
+        now);
+  }
+
   /** Chapters, lessons and concepts of an archived subject are read-only. */
   public void requireActive() {
     if (status == SubjectStatus.ARCHIVED)

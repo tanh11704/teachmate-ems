@@ -14,6 +14,8 @@ public interface SubjectUseCase {
 
   SubjectView archive(TenantContext tenant, UUID subjectId);
 
+  SubjectView restore(TenantContext tenant, UUID subjectId);
+
   SubjectView get(TenantContext tenant, UUID subjectId);
 
   List<SubjectView> list(
