@@ -88,6 +88,21 @@ javac -version
 
 `java` và `javac` phải cùng là phiên bản 21. Nếu `JAVA_HOME` đã trỏ tới JDK 21 nhưng terminal vẫn chọn Java cũ, đặt `%JAVA_HOME%\bin` lên trước các đường dẫn Java khác trong `Path`. Không cần cài WSL; script local tự chọn `mvnw.cmd` và Windows command shell, còn macOS/Linux tiếp tục dùng `./mvnw`.
 
+### Line endings trên Windows và clone hiện có
+
+`.gitattributes` ở root dùng `* text=auto eol=lf` để checkout file text với LF, kể cả khi Git có `core.autocrlf=true`, tránh lỗi line endings trong Prettier và Spotless. File binary không bị chuyển đổi. Ngoại lệ `*.cmd` trong `apps/core-service/.gitattributes` vẫn dùng CRLF cho Maven Wrapper trên Windows. Đặt IDE lưu file text với LF; Git không tự sửa line endings ngay khi IDE lưu file.
+
+Clone mới tự áp dụng cấu hình này. Với clone hiện có, sau khi cập nhật nhánh chứa `.gitattributes`, hãy commit hoặc stash toàn bộ thay đổi local (kể cả file untracked cần giữ). Chỉ tiếp tục khi `git status --short` không có output. Chạy tại root:
+
+```bash
+git status --short
+git add --renormalize .
+git diff --cached --stat
+git diff --cached --check
+```
+
+`git add --renormalize .` chuẩn hóa các file đã được Git theo dõi trong index. Nếu có diff staged do chuẩn hóa, review trước khi commit; không trộn thay đổi nghiệp vụ vào diff này. Lệnh này không ghi lại working tree: nếu file trên đĩa vẫn dùng CRLF, hãy clone lại repository vào thư mục mới và checkout nhánh chứa `.gitattributes`, rồi chạy `make check` trong clone mới. Giữ clone cũ đến khi đã chuyển đủ thay đổi local cần giữ. Khi khôi phục thay đổi đã lưu, đặt IDE dùng LF và kiểm tra conflict nếu có.
+
 ## Khởi động local trong một lệnh
 
 ```bash
