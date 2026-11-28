@@ -207,7 +207,8 @@ class JpaAuditEntryStoreTests {
             "audit_trail_target_idx",
             "audit_trail_tenant_idx",
             "domain_event_outbox_correlation_idx",
-            "domain_event_outbox_aggregate_idx");
+            "domain_event_outbox_aggregate_idx",
+            "domain_event_outbox_tenant_time_idx");
   }
 
   @Test

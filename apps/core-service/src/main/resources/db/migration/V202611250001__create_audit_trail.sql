@@ -19,4 +19,5 @@ CREATE TRIGGER audit_trail_append_only BEFORE UPDATE OR DELETE ON platform.audit
   FOR EACH ROW EXECUTE FUNCTION identity.reject_audit_mutation();
 CREATE INDEX domain_event_outbox_correlation_idx ON platform.domain_event_outbox (correlation_id, created_at) WHERE correlation_id IS NOT NULL;
 CREATE INDEX domain_event_outbox_aggregate_idx ON platform.domain_event_outbox (aggregate_id, created_at);
+CREATE INDEX domain_event_outbox_tenant_time_idx ON platform.domain_event_outbox (tenant_id, created_at DESC, event_id DESC);
 COMMENT ON TABLE platform.audit_trail IS 'Append-only, audit xuyên context TM-112';
