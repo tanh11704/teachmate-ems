@@ -43,7 +43,9 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -279,5 +281,39 @@ class PlatformAdministrationServiceTests {
         .isInstanceOf(InvalidPlatformAdminRequestException.class);
     service.searchAccounts(actor, null, AccountStatus.ACTIVE, 50);
     verify(directory).searchAccounts("", AccountStatus.ACTIVE, 50);
+  }
+
+  @Test
+  void checksCurrentPermissionBeforeAnyEmailLookupOrValidation() {
+    when(rbac.hasPlatformPermission(actor, "SYSTEM_MANAGE")).thenReturn(true, false, false);
+    service.requirePlatformAdmin(actor);
+    assertThatThrownBy(() -> service.requirePlatformAdmin(actor))
+        .isInstanceOf(PlatformAdminAccessDeniedException.class);
+    assertThatThrownBy(() -> service.accountEmails(actor, List.of()))
+        .isInstanceOf(PlatformAdminAccessDeniedException.class);
+    verify(rbac, times(3)).hasPlatformPermission(actor, "SYSTEM_MANAGE");
+    verifyNoInteractions(directory);
+  }
+
+  @Test
+  void skipsStoreForEmptyAndOversizeEmailLookups() {
+    assertThat(service.accountEmails(actor, List.of())).isEmpty();
+    List<UUID> ids = IntStream.range(0, 101).mapToObj(i -> new UUID(0, i)).toList();
+    assertThatThrownBy(() -> service.accountEmails(actor, ids))
+        .isInstanceOfSatisfying(
+            InvalidPlatformAdminRequestException.class,
+            error -> assertThat(error.field()).isEqualTo("/accountIds"));
+    verifyNoInteractions(directory);
+  }
+
+  @Test
+  void deduplicatesIdsAndReturnsStoreEmails() {
+    UUID missing = UUID.randomUUID();
+    Map<UUID, String> emails = Map.of(target, "actor@example.test");
+    when(directory.accountEmails(Set.of(target, missing))).thenReturn(emails);
+    assertThat(service.accountEmails(actor, List.of(target, missing, target))).isEqualTo(emails);
+    InOrder order = inOrder(rbac, directory);
+    order.verify(rbac).hasPlatformPermission(actor, "SYSTEM_MANAGE");
+    order.verify(directory).accountEmails(Set.of(target, missing));
   }
 }

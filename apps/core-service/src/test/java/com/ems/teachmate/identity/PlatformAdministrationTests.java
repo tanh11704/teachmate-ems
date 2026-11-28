@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.identity.application.port.out.PlatformAdminStore;
 import com.ems.teachmate.support.RecordingAccountMailer;
 import com.ems.teachmate.support.TestAccounts;
 import java.net.URI;
@@ -50,6 +51,7 @@ class PlatformAdministrationTests {
 
   @Autowired RecordingAccountMailer accountMail;
   @Autowired JdbcTemplate jdbc;
+  @Autowired PlatformAdminStore directory;
   @Autowired DataSource dataSource;
   @Autowired ObjectMapper json;
   @Autowired JwtEncoder jwtEncoder;
@@ -593,5 +595,14 @@ class PlatformAdministrationTests {
                   second.id()))
           .isEqualTo(1);
     }
+  }
+
+  @Test
+  void readsActorEmailsForActiveAndSuspendedAccountsAndOmitsUnknownIds() throws Exception {
+    Session active = session(false);
+    Session suspended = session(false);
+    jdbc.update("UPDATE identity.accounts SET status='SUSPENDED' WHERE id=?", suspended.id());
+    assertThat(directory.accountEmails(List.of(active.id(), suspended.id(), UUID.randomUUID())))
+        .isEqualTo(Map.of(active.id(), active.email(), suspended.id(), suspended.email()));
   }
 }

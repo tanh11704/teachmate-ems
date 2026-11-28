@@ -32,8 +32,10 @@ import com.ems.teachmate.identity.domain.model.WorkspaceType;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -64,9 +66,21 @@ public class PlatformAdministrationService implements PlatformAdministrationUseC
     this.recorder = recorder;
   }
 
-  private void requirePlatformAdmin(UUID actor) {
+  @Override
+  public void requirePlatformAdmin(UUID actor) {
     if (!rbac.hasPlatformPermission(actor, "SYSTEM_MANAGE"))
       throw new PlatformAdminAccessDeniedException();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Map<UUID, String> accountEmails(UUID actorId, Collection<UUID> accountIds) {
+    requirePlatformAdmin(actorId);
+    if (accountIds.isEmpty()) return Map.of();
+    if (accountIds.size() > 100)
+      throw new InvalidPlatformAdminRequestException(
+          "/accountIds", "Chỉ được tra email của tối đa 100 tài khoản.");
+    return directory.accountEmails(Set.copyOf(accountIds));
   }
 
   private void limit(int value, int max) {
