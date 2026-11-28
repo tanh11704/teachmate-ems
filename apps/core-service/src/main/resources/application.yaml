@@ -132,6 +132,11 @@ teachmate:
       fixed-delay: ${KAFKA_OUTBOX_FIXED_DELAY:PT2S}
   question:
     import:
+      purge-cron: ${QUESTION_IMPORT_PURGE_CRON:0 0 3 * * *}
+      retention:
+        completed: ${QUESTION_IMPORT_RETENTION_COMPLETED:P30D}
+        failed: ${QUESTION_IMPORT_RETENTION_FAILED:P7D}
+        review: ${QUESTION_IMPORT_RETENTION_REVIEW:P30D}
       dispatch: ${QUESTION_IMPORT_DISPATCH:}
       max-concurrent: ${QUESTION_IMPORT_MAX_CONCURRENT:2}
       poll-delay: ${QUESTION_IMPORT_POLL_DELAY_MS:2000}

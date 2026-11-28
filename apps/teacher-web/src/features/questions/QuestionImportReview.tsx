@@ -49,6 +49,7 @@ const statuses: Record<ImportStatus, string> = {
   REVIEW_REQUIRED: "Cần duyệt",
   COMPLETED: "Hoàn tất",
   FAILED: "Thất bại",
+  EXPIRED: "Đã hết hạn",
 };
 const statusClasses: Record<ImportStatus, string> = {
   QUEUED: "bg-app text-muted rounded px-2",
@@ -56,6 +57,7 @@ const statusClasses: Record<ImportStatus, string> = {
   REVIEW_REQUIRED: "bg-attention/20 text-ink rounded px-2",
   COMPLETED: "bg-success/10 text-success rounded px-2",
   FAILED: "bg-danger-soft text-danger rounded px-2",
+  EXPIRED: "bg-app text-muted rounded px-2",
 };
 const errors: Record<string, string> = {
   UNSUPPORTED_FORMAT: "Hiện chỉ hỗ trợ Word (.docx). Hãy mở PDF bằng Word và lưu lại dạng .docx.",
@@ -511,6 +513,11 @@ export function QuestionImportReview({
             )}
             {processingLabel(batch)}
           </p>
+          {batch.sourcePurgedAt && (
+            <p role="status" className="bg-app text-muted mt-4 rounded-xl p-3 text-sm">
+              Tệp nguồn và ảnh tạm đã hết thời hạn lưu trữ. Các câu đã lưu vẫn còn trong ngân hàng.
+            </p>
+          )}
           {isReview && (
             <>
               <div className="mt-5 flex flex-wrap items-end gap-x-4 gap-y-2">
@@ -527,7 +534,7 @@ export function QuestionImportReview({
                   className={`${secondaryButton} text-sm`}
                   aria-label="Tải tài liệu gốc để đối chiếu"
                   type="button"
-                  disabled={busy}
+                  disabled={busy || !!batch.sourcePurgedAt}
                   onClick={() =>
                     void action(async () => {
                       const blob = await downloadImportSource(
@@ -550,7 +557,7 @@ export function QuestionImportReview({
               </div>
             </>
           )}
-          {batch.status === "FAILED" && (
+          {batch.status === "FAILED" && !batch.sourcePurgedAt && (
             <div role="alert" className="mt-3 space-y-3">
               <p>{errors[batch.errorCode ?? "INTERNAL"] ?? errors.INTERNAL}</p>
               <Button

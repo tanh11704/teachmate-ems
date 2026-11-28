@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.48.1
+  version: 0.49.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -2429,6 +2429,7 @@ paths:
             enum:
               - QUEUED
               - PROCESSING
+              - EXPIRED
               - REVIEW_REQUIRED
               - COMPLETED
               - FAILED
@@ -2527,6 +2528,9 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+          description: Source and temporary media purged (QUESTION_IMPORT_SOURCE_PURGED).
         default:
           $ref: "#/components/responses/Problem"
   /question-imports/{importId}/candidates/{candidateIndex}/verification:
@@ -4819,6 +4823,9 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+          description: Source and temporary media purged (QUESTION_IMPORT_SOURCE_PURGED).
         default:
           $ref: "#/components/responses/Problem"
         "422":
@@ -8435,6 +8442,7 @@ components:
           enum:
             - QUEUED
             - PROCESSING
+            - EXPIRED
             - REVIEW_REQUIRED
             - COMPLETED
             - FAILED
@@ -8469,6 +8477,10 @@ components:
         updatedAt:
           type: string
           format: date-time
+        sourcePurgedAt:
+          type: [string, "null"]
+          format: date-time
+          description: UTC time when private source and temporary media were purged; evidence and saved questions remain.
         checkpoint:
           type: string
     VerifyImportedQuestionRequest:

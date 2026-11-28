@@ -125,7 +125,9 @@ public class QuestionImportService implements QuestionImportUseCase {
   @Override
   @Transactional(readOnly = true)
   public StoredObject source(TenantContext tenant, UUID id) {
-    return storage.get(find(tenant, id, false).objectKey());
+    QuestionImport batch = find(tenant, id, false);
+    requireSource(batch);
+    return storage.get(batch.objectKey());
   }
 
   @Override
@@ -134,7 +136,12 @@ public class QuestionImportService implements QuestionImportUseCase {
     return storedMedia(find(tenant, id, false), hash);
   }
 
+  private void requireSource(QuestionImport batch) {
+    if (batch.sourcePurgedAt() != null) throw new QuestionImportSourceGoneException();
+  }
+
   private StoredObject storedMedia(QuestionImport batch, String hash) {
+    requireSource(batch);
     if (hash == null || !hash.matches("[a-f0-9]{64}")) throw new QuestionNotFoundException();
     String ext = json.readTree(batch.checkpoint()).path("media").path(hash).asString();
     if (!Set.of("png", "jpg").contains(ext)) throw new QuestionNotFoundException();
@@ -153,6 +160,7 @@ public class QuestionImportService implements QuestionImportUseCase {
   @Transactional
   public QuestionImportView retry(TenantContext tenant, UUID id) {
     QuestionImport b = find(tenant, id, true);
+    requireSource(b);
     if (b.status() != ImportStatus.FAILED || b.manualRetries() >= 3)
       throw new QuestionImportConflictException();
     imports.lockOwner(tenant.accountId());
@@ -446,7 +454,9 @@ public class QuestionImportService implements QuestionImportUseCase {
             b.leaseUntil(),
             b.pageCount(),
             b.subject(),
-            b.updatedAt()));
+            b.updatedAt(),
+            b.completedAt(),
+            b.sourcePurgedAt()));
   }
 
   private QuestionImport review(QuestionImport b) {

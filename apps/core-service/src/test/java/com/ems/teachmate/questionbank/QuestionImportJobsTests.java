@@ -59,6 +59,8 @@ class QuestionImportJobsTests {
   @Autowired RecordingAccountMailer mail;
   @Autowired QuestionImportUseCase service;
   @Autowired QuestionImportJobs jobs;
+  @Autowired QuestionImportPurge purge;
+  @Autowired com.ems.teachmate.media.application.port.out.ObjectStorage storage;
   @Autowired QuestionImportStore store;
   @Autowired PlatformTransactionManager transactions;
   @Autowired JdbcTemplate jdbc;
@@ -83,6 +85,62 @@ class QuestionImportJobsTests {
             UUID.fromString(user.path("memberships").get(0).path("workspaceId").asString()),
             UUID.fromString(user.path("id").asString()),
             "import-jobs-test");
+  }
+
+  @Test
+  void retentionExpiresReviewAndReturnsGoneWithoutLosingEvidence() throws Exception {
+    QuestionImportView batch = upload("Câu 1. Expire " + UUID.randomUUID());
+    jobs.process(batch.id());
+    QuestionImportView evidence = service.get(teacher, batch.id());
+    jdbc.update(
+        "update questionbank.question_imports set updated_at=now()-interval '31 days' where id=?",
+        batch.id());
+    // The global advisory lock must be respected even across independent transactions.
+    new TransactionTemplate(transactions)
+        .executeWithoutResult(
+            tx -> {
+              assertThat(store.tryPurgeLock()).isTrue();
+              try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+                try {
+                  executor.submit(() -> purge.run()).get(10, TimeUnit.SECONDS);
+                } catch (Exception exception) {
+                  throw new AssertionError(exception);
+                }
+              }
+              assertThat(service.get(teacher, batch.id()).sourcePurgedAt()).isNull();
+            });
+    purge.run();
+    QuestionImportView purged = service.get(teacher, batch.id());
+    assertThat(purged.status()).isEqualTo(ImportStatus.EXPIRED);
+    assertThat(purged.sourcePurgedAt()).isNotNull();
+    assertThat(purged.candidates()).isEqualTo(evidence.candidates());
+    assertThat(purged.checkpoint()).isEqualTo(evidence.checkpoint());
+    assertThat(storage.list("question-imports/" + teacher.tenantId() + "/" + batch.id() + "/"))
+        .isEmpty();
+    for (String path : List.of("source", "media/" + "a".repeat(64))) {
+      HttpResponse<String> response =
+          HttpClient.newHttpClient()
+              .send(
+                  HttpRequest.newBuilder(
+                          URI.create(
+                              "http://localhost:"
+                                  + port
+                                  + "/api/v1/question-imports/"
+                                  + batch.id()
+                                  + "/"
+                                  + path))
+                      .header("Authorization", "Bearer " + token)
+                      .header("X-Tenant-Id", teacher.tenantId().toString())
+                      .GET()
+                      .build(),
+                  BodyHandlers.ofString());
+      assertThat(response.statusCode()).isEqualTo(410);
+      assertThat(json.readTree(response.body()).path("code").asString())
+          .isEqualTo("QUESTION_IMPORT_SOURCE_PURGED");
+    }
+    purge.run();
+    assertThat(service.get(teacher, batch.id()).sourcePurgedAt())
+        .isEqualTo(purged.sourcePurgedAt());
   }
 
   @Test
@@ -345,6 +403,27 @@ class QuestionImportJobsTests {
                 results.getFirst().questionId()))
         .contains("/media/question-images/")
         .doesNotContain("import-media://");
+    String savedContent =
+        jdbc.queryForObject(
+            "select content from questionbank.questions where id=?",
+            String.class,
+            results.getFirst().questionId());
+    List<String> promoted = storage.list("question-image/");
+    assertThat(promoted).isNotEmpty();
+    jdbc.update(
+        "update questionbank.question_imports set completed_at=now()-interval '31 days' where id=?",
+        b.id());
+    purge.run();
+    assertThat(service.get(teacher, b.id()).sourcePurgedAt()).isNotNull();
+    assertThat(service.get(teacher, b.id()).candidates().getFirst().savedQuestionId())
+        .isEqualTo(results.getFirst().questionId());
+    assertThat(storage.list("question-image/")).containsAll(promoted);
+    assertThat(
+            jdbc.queryForObject(
+                "select content from questionbank.questions where id=?",
+                String.class,
+                results.getFirst().questionId()))
+        .isEqualTo(savedContent);
   }
 
   QuestionImportView upload(String text) throws Exception {

@@ -347,7 +347,8 @@ export type ExtractedQuestion = {
   pageEstimated: boolean;
   status: "PENDING" | "VERIFIED" | "DISCARDED";
 };
-export type ImportStatus = "QUEUED" | "PROCESSING" | "REVIEW_REQUIRED" | "COMPLETED" | "FAILED";
+export type ImportStatus =
+  "QUEUED" | "PROCESSING" | "REVIEW_REQUIRED" | "COMPLETED" | "FAILED" | "EXPIRED";
 export type BulkImportResult = {
   index: number;
   result:
@@ -362,6 +363,7 @@ export type BulkImportResult = {
 export type QuestionImport = {
   id: string;
   fileName: string;
+  sourcePurgedAt?: string | null;
   extractorVersion: string;
   status: ImportStatus;
   errorCode: string | null;

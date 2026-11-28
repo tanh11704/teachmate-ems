@@ -37,6 +37,19 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
     assignableTypes = {QuestionMetadataController.class, QuestionImportController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class QuestionExceptionHandler {
+  @ExceptionHandler(
+      com.ems.teachmate.questionbank.domain.exception.QuestionImportSourceGoneException.class)
+  ResponseEntity<ProblemDetail> sourceGone(
+      com.ems.teachmate.questionbank.domain.exception.QuestionImportSourceGoneException exception,
+      HttpServletResponse response) {
+    return problem(
+        HttpStatus.GONE,
+        "QUESTION_IMPORT_SOURCE_PURGED",
+        "Tệp đã hết hạn",
+        exception.getMessage(),
+        response);
+  }
+
   @ExceptionHandler(QuestionImportConflictException.class)
   ResponseEntity<ProblemDetail> importConflict(
       QuestionImportConflictException exception, HttpServletResponse response) {

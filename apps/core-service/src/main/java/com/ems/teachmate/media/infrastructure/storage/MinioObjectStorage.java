@@ -58,6 +58,25 @@ public class MinioObjectStorage implements ObjectStorage {
   }
 
   @Override
+  public java.util.List<String> list(String prefix) {
+    try {
+      java.util.List<String> keys = new java.util.ArrayList<>();
+      for (io.minio.Result<io.minio.messages.Item> item :
+          client.listObjects(
+              io.minio.ListObjectsArgs.builder()
+                  .bucket(bucket)
+                  .prefix(prefix)
+                  .recursive(true)
+                  .build())) {
+        keys.add(item.get().objectName());
+      }
+      return keys;
+    } catch (Exception exception) {
+      throw new MediaStorageException("Không thể liệt kê tệp trong kho đối tượng.", exception);
+    }
+  }
+
+  @Override
   public void delete(String objectKey) {
     try {
       client.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(objectKey).build());

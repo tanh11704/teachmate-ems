@@ -23,9 +23,57 @@ public record QuestionImport(
     Instant leaseUntil,
     Integer pageCount,
     String subject,
-    Instant updatedAt) {
+    Instant updatedAt,
+    Instant completedAt,
+    Instant sourcePurgedAt) {
   public QuestionImport {
     candidates = candidates == null ? List.of() : List.copyOf(candidates);
+  }
+
+  public QuestionImport(
+      UUID id,
+      UUID workspaceId,
+      UUID ownerId,
+      String fileName,
+      String contentType,
+      String objectKey,
+      UUID requestKey,
+      String sourceHash,
+      String extractorVersion,
+      List<ExtractedQuestion> candidates,
+      Instant createdAt,
+      ImportStatus status,
+      int attempts,
+      int manualRetries,
+      String checkpoint,
+      String errorCode,
+      Instant leaseUntil,
+      Integer pageCount,
+      String subject,
+      Instant updatedAt) {
+    this(
+        id,
+        workspaceId,
+        ownerId,
+        fileName,
+        contentType,
+        objectKey,
+        requestKey,
+        sourceHash,
+        extractorVersion,
+        candidates,
+        createdAt,
+        status,
+        attempts,
+        manualRetries,
+        checkpoint,
+        errorCode,
+        leaseUntil,
+        pageCount,
+        subject,
+        updatedAt,
+        status == ImportStatus.COMPLETED ? updatedAt : null,
+        null);
   }
 
   public QuestionImport(
@@ -73,6 +121,7 @@ public record QuestionImport(
       Integer pages,
       String subject,
       String checkpoint) {
+    Instant now = Instant.now();
     return new QuestionImport(
         id,
         workspaceId,
@@ -93,7 +142,35 @@ public record QuestionImport(
         lease,
         pages,
         subject,
-        Instant.now());
+        now,
+        status == ImportStatus.COMPLETED && completedAt == null ? now : completedAt,
+        sourcePurgedAt);
+  }
+
+  public QuestionImport purged(Instant now) {
+    return new QuestionImport(
+        id,
+        workspaceId,
+        ownerId,
+        fileName,
+        contentType,
+        objectKey,
+        requestKey,
+        sourceHash,
+        extractorVersion,
+        candidates,
+        createdAt,
+        status == ImportStatus.REVIEW_REQUIRED ? ImportStatus.EXPIRED : status,
+        attempts,
+        manualRetries,
+        checkpoint,
+        errorCode,
+        leaseUntil,
+        pageCount,
+        subject,
+        updatedAt,
+        completedAt,
+        now);
   }
 
   public QuestionImport candidates(List<ExtractedQuestion> candidates) {
