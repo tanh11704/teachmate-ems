@@ -8,6 +8,11 @@ import {
 } from "@teachmate/auth/react";
 import { useEffect } from "react";
 import { pendingJoinCodeKey } from "../../features/classrooms/invitation";
+import {
+  notificationReturnPath,
+  rememberNotificationPath,
+} from "../../features/notifications/returnPath";
+import { NotificationPage } from "../../features/notifications/NotificationPage";
 import { StudentHome } from "../../features/onboarding/StudentHome";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { GuardianLinks } from "../../features/guardian-links/GuardianLinks";
@@ -34,6 +39,8 @@ export function AppRouter() {
           <Route path="/auth/callback" element={<StudentAuthorizationCallback />} />
           <Route element={<ProtectedLayout />}>
             <Route index element={<StudentHome />} />
+            <Route path="notifications" element={<NotificationPage />} />
+            <Route path="notifications/:id" element={<NotificationPage />} />
             <Route path="guardians" element={<GuardianLinks />} />
             <Route path="classrooms" element={<StudentClassrooms />} />
           </Route>
@@ -62,6 +69,7 @@ function StudentSignInRedirect() {
     if (window.location.pathname === "/classrooms" && code && /^[A-Za-z2-9]{8}$/.test(code)) {
       window.sessionStorage.setItem(pendingJoinCodeKey, code);
     }
+    rememberNotificationPath(window.location.pathname);
     window.location.replace(`${authWebUrl}/login`);
   }, []);
   return <p className="p-8">Đang chuyển đến TeachMate Identity…</p>;
@@ -72,6 +80,6 @@ function StudentAuthorizationCallback() {
   const redirectTo =
     pending && /^[A-Za-z2-9]{8}$/.test(pending)
       ? `/classrooms?code=${encodeURIComponent(pending)}`
-      : "/";
+      : (notificationReturnPath() ?? "/");
   return <AuthorizationCallback redirectTo={redirectTo} />;
 }

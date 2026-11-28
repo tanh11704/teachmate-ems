@@ -70,6 +70,7 @@ function StudentNavigationItems({ onNavigate }: { onNavigate?: () => void }) {
         [
           ["/", "Hôm nay"],
           ["/classrooms", "Lớp học"],
+          ["/notifications", "Thông báo"],
           ["/guardians", "Phụ huynh"],
         ] as const
       ).map(([to, label]) => (
