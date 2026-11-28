@@ -171,6 +171,9 @@ class SecurityConfiguration {
             new TenantContextFilter(apiPrefix + "/questions", tenantProblems),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
+            new TenantContextFilter(apiPrefix + "/notifications", tenantProblems),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/assessments", tenantProblems),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(

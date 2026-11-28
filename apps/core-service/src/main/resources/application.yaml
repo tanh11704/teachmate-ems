@@ -61,6 +61,15 @@ spring:
       max-file-size: ${API_UPLOAD_MAX_SIZE:15MB}
       max-request-size: ${API_UPLOAD_MAX_REQUEST_SIZE:16MB}
 teachmate:
+  notification:
+    student-url: ${NOTIFICATION_STUDENT_URL:http://localhost:5174}
+    consumer-group: ${NOTIFICATION_CONSUMER_GROUP:assignment-notification-v1}
+    mail:
+      enabled: ${NOTIFICATION_MAIL_ENABLED:false}
+      from: ${NOTIFICATION_MAIL_FROM:no-reply@example.invalid}
+      batch-size: ${NOTIFICATION_MAIL_BATCH_SIZE:20}
+      max-attempts: ${NOTIFICATION_MAIL_MAX_ATTEMPTS:5}
+      delay: ${NOTIFICATION_MAIL_DELAY:PT10S}
   subscription:
     meter:
       enabled: true

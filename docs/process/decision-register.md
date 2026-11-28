@@ -92,3 +92,11 @@ Các điều kiện của story consent tiếp nhận và điểm chặn bàn gi
 Chi tiết kỹ thuật và phân biệt thiết kế đã duyệt với hành vi runtime: [Student and parent onboarding](../engineering/student-parent-onboarding.md).
 
 PO đã chấp thuận **scope waiver AC3 cho TM-171**, nghiệm thu theo AC1/AC2/AC4. **TM-185** tiếp nhận AC3, Backlog, `relates to` TM-171 theo task nguồn. [Đặc tả AC3 được bảo toàn](../product/guardian-consent-ac3-follow-up.md). AC3 **DEFERRED TO TM-185**, không passed; Student Consent V1 không thay thế Guardian Consent. Waiver không phê duyệt căn cứ pháp lý hoặc quyền rollout. Required checks và tích hợp develop vẫn phải đạt trước nghiệm thu TM-171; không thay đổi trạng thái D21/D25 hoặc báo đã sửa Jira.
+
+
+## TM-103 — phạm vi thông báo (27/11/2026)
+
+| Mã | Quyết định | Người quyết định | Trạng thái |
+| --- | --- | --- | --- |
+| TM103-SCOPE | TM-103 giao hạ tầng chung (inbox in-app, email bất đồng bộ có trạng thái gửi, khử trùng theo `eventId` + người nhận, template) với trigger duy nhất là `assessment.assigned` (TM-59). Người nhận lấy từ danh sách recipient của assignment qua port của module assessment theo `assignmentId`; không dùng `assessment.published` (target vẫn `{}`). Thông báo kết quả / cảnh báo rủi ro / báo cáo chuyển sang ticket follow-up, bị chặn bởi các story attempt/scoring (TM-61…TM-67) và risk/reporting | Chỉ dẫn người dùng 27/11/2026 | Đã chốt cho TM-103 |
+| TM103-RESULT | Thông báo kết quả (follow-up) chỉ gửi cho học sinh sở hữu attempt, tại thời điểm feedback được công bố theo `feedbackReleaseMode` (D07) — qua event công bố riêng (ví dụ `attempt.feedback_released`), không phát khi `attempt.scored`. Nội dung tuân `feedbackDetailLevel`, không chứa đáp án / PII thừa | Chỉ dẫn người dùng 27/11/2026 | Đã chốt hướng; schema event do story scoring định nghĩa |

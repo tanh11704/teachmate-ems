@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.49.0
+  version: 0.50.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -9,6 +9,172 @@ servers:
 security:
   - BearerAuth: []
 paths:
+  /notifications:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listNotifications
+      summary: listNotifications
+      description: >-
+        Requires current STUDENT membership and OWN_PROGRESS_READ. Account-owned inbox across source workspaces; never accepts a recipient ID. Detail and read also require current assignment eligibility in its source workspace. Email is opt-in and defaults off; enabling affects future assignments only.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationInbox" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /notifications/{id}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getNotification
+      summary: getNotification
+      description: >-
+        Requires current STUDENT membership and OWN_PROGRESS_READ. Account-owned inbox across source workspaces; never accepts a recipient ID. Detail and read also require current assignment eligibility in its source workspace. Email is opt-in and defaults off; enabling affects future assignments only.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationItem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /notifications/{id}/read:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: readNotification
+      summary: readNotification
+      description: >-
+        Requires current STUDENT membership and OWN_PROGRESS_READ. Account-owned inbox across source workspaces; never accepts a recipient ID. Detail and read also require current assignment eligibility in its source workspace. Email is opt-in and defaults off; enabling affects future assignments only.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationItem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /notifications/email-preference:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: getAssignmentEmailPreference
+      summary: getAssignmentEmailPreference
+      description: >-
+        Requires current STUDENT membership and OWN_PROGRESS_READ. Account-owned inbox across source workspaces; never accepts a recipient ID. Detail and read also require current assignment eligibility in its source workspace. Email is opt-in and defaults off; enabling affects future assignments only.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationEmailPreference" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: setAssignmentEmailPreference
+      summary: setAssignmentEmailPreference
+      description: >-
+        Requires current STUDENT membership and OWN_PROGRESS_READ. Account-owned inbox across source workspaces; never accepts a recipient ID. Detail and read also require current assignment eligibility in its source workspace. Email is opt-in and defaults off; enabling affects future assignments only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationEmailPreference" }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationEmailPreference" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
   /auth/login:
     parameters: &correlationParams
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -5733,6 +5899,32 @@ components:
         cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    NotificationItem:
+      type: object
+      required: [id, title, body, createdAt, readAt, emailStatus, emailAttempts]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: [string, "null"], format: date-time }
+        emailStatus: { type: string, enum: [SKIPPED, PENDING, SENT, FAILED] }
+        emailAttempts: { type: integer, minimum: 0 }
+    NotificationInbox:
+      type: object
+      required: [items, page, size, hasNext]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/NotificationItem" }
+        page: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+        hasNext: { type: boolean }
+    NotificationEmailPreference:
+      type: object
+      required: [emailOptIn]
+      properties:
+        emailOptIn: { type: boolean }
     ClassroomCollaborator:
       type: object
       additionalProperties: false

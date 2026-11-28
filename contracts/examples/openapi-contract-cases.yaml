@@ -5403,3 +5403,105 @@ cases:
           - field: /targetType
             code: ASSIGNMENT_TARGET_INVALID
             message: Bài bổ sung chỉ được giao cho nhóm hoặc từng học sinh.
+
+  - name: listNotifications success
+    operationId: listNotifications
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationController.java
+      symbol: "@GetMapping"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { items: [], page: 0, size: 20, hasNext: false }
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: notification-contract
+
+  - name: getNotification success
+    operationId: getNotification
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationController.java
+      symbol: '@GetMapping("/{id}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          title: Bạn có bài được giao
+          body: Giáo viên đã giao một bài mới cho bạn.
+          createdAt: "2026-11-27T00:00:00Z"
+          readAt: null
+          emailStatus: SKIPPED
+          emailAttempts: 0
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: notification-contract
+
+  - name: readNotification success
+    operationId: readNotification
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationController.java
+      symbol: '@PutMapping("/{id}/read")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          title: Bạn có bài được giao
+          body: Giáo viên đã giao một bài mới cho bạn.
+          createdAt: "2026-11-27T00:00:00Z"
+          readAt: null
+          emailStatus: SKIPPED
+          emailAttempts: 0
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: notification-contract
+
+  - name: getAssignmentEmailPreference success
+    operationId: getAssignmentEmailPreference
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationController.java
+      symbol: '@GetMapping("/email-preference")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { emailOptIn: true }
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: notification-contract
+
+  - name: setAssignmentEmailPreference success
+    operationId: setAssignmentEmailPreference
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationController.java
+      symbol: '@PutMapping("/email-preference")'
+    request:
+      mediaType: application/json
+      body: { emailOptIn: true }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { emailOptIn: true }
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: notification-contract
