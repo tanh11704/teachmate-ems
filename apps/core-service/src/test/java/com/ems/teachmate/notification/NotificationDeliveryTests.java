@@ -97,4 +97,16 @@ class NotificationDeliveryTests {
     delivery.deliver(20, 5);
     verifyNoInteractions(mailer);
   }
+
+  @Test
+  void retryRechecksConsentAfterSmtpFailure() {
+    pending();
+    doThrow(new NotificationMailDeliveryException()).when(mailer).send(anyString(), any());
+    delivery.deliver(20, 5);
+    clearInvocations(mailer);
+    when(store.emailOptInFor(notice.recipientId(), notice.createdAt())).thenReturn(false);
+    delivery.deliver(20, 5);
+    verifyNoInteractions(mailer);
+    verify(store).delivery(notice, DeliveryStatus.SKIPPED, 0, now);
+  }
 }

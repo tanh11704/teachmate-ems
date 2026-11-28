@@ -69,4 +69,4 @@ Các executable contract nằm trong `contracts/`; tài liệu Jira và script �
 
 - [Quản trị tenant và tài khoản (TM-109)](engineering/platform-administration.md)
 
-- [Thông báo giao bài — TM-103 giai đoạn 1](engineering/assignment-notifications.md)
+- [Thông báo giao bài và tùy chọn tài khoản — TM-103/TM-104](engineering/assignment-notifications.md)

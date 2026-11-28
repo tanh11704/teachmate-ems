@@ -128,4 +128,76 @@ class NotificationStoreTests {
     assertThat(store.find(student, pending.id()).orElseThrow().emailStatus())
         .isEqualTo(DeliveryStatus.SKIPPED);
   }
+
+  @Test
+  void defaultsAreSafeAndTypesAndAccountsAreIndependent() {
+    UUID account = UUID.randomUUID(), other = UUID.randomUUID();
+    assertThat(store.preferences(account)).hasSize(4).allMatch(p -> p.inApp() && !p.email());
+    store.setPreference(
+        account,
+        new com.ems.teachmate.notification.domain.NotificationPreference(
+            com.ems.teachmate.notification.domain.NotificationType.RESULT, false, true),
+        now);
+    assertThat(store.emailOptIn(account)).isFalse();
+    assertThat(store.preferences(other)).allMatch(p -> p.inApp() && !p.email());
+    assertThat(store.preferences(account))
+        .filteredOn(p -> p.type() == com.ems.teachmate.notification.domain.NotificationType.RESULT)
+        .allMatch(p -> !p.inApp() && p.email());
+  }
+
+  @Test
+  void inAppOptOutStillDeduplicatesAndEmailRemainsIndependent() {
+    UUID account = UUID.randomUUID(), event = UUID.randomUUID(), workspace = UUID.randomUUID();
+    store.setPreference(
+        account,
+        new com.ems.teachmate.notification.domain.NotificationPreference(
+            com.ems.teachmate.notification.domain.NotificationType.ASSIGNMENT, false, true),
+        now);
+    Notice hidden = notice(event, workspace, account);
+    store.insert(hidden);
+    assertThat(store.inbox(account, 0, 20)).isEmpty();
+    assertThat(store.find(account, hidden.id())).isPresent(); // email deep link stays available
+    assertThat(store.emailOptInFor(account, now)).isTrue();
+    store.setPreference(
+        account,
+        new com.ems.teachmate.notification.domain.NotificationPreference(
+            com.ems.teachmate.notification.domain.NotificationType.ASSIGNMENT, true, true),
+        now.plusSeconds(1));
+    store.insert(notice(event, workspace, account));
+    assertThat(store.inbox(account, 0, 20)).isEmpty(); // replay never backfills hidden notice
+    store.insert(notice(UUID.randomUUID(), workspace, account));
+    assertThat(store.inbox(account, 0, 20)).hasSize(1);
+    assertThat(store.emailOptInFor(account, now))
+        .isTrue(); // changing only in-app keeps email consent time
+  }
+
+  @Test
+  void reOptInDoesNotReviveOldPendingOrBackfillEmail() {
+    UUID account = UUID.randomUUID();
+    store.setEmailOptIn(account, true, now.minusSeconds(1));
+    Notice pending = notice(UUID.randomUUID(), UUID.randomUUID(), account);
+    store.insert(pending);
+    store.setEmailOptIn(account, false, now.plusSeconds(1));
+    store.setEmailOptIn(account, true, now.plusSeconds(2));
+    assertThat(store.emailOptInFor(account, now)).isFalse();
+    assertThat(store.find(account, pending.id()).orElseThrow().emailStatus())
+        .isEqualTo(DeliveryStatus.SKIPPED);
+    assertThat(store.emailOptInFor(account, now.plusSeconds(3))).isTrue();
+  }
+
+  @Test
+  void legacyEmailUpdatePreservesInAppChoiceAndConsentTime() {
+    UUID account = UUID.randomUUID();
+    store.setPreference(
+        account,
+        new com.ems.teachmate.notification.domain.NotificationPreference(
+            com.ems.teachmate.notification.domain.NotificationType.ASSIGNMENT, false, true),
+        now);
+    store.setEmailOptIn(account, true, now.plusSeconds(60));
+    assertThat(store.preferences(account))
+        .filteredOn(
+            p -> p.type() == com.ems.teachmate.notification.domain.NotificationType.ASSIGNMENT)
+        .allMatch(p -> !p.inApp() && p.email());
+    assertThat(store.emailOptInFor(account, now.plusSeconds(1))).isTrue();
+  }
 }
