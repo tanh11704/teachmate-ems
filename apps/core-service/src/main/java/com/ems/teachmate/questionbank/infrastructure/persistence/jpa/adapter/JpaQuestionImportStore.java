@@ -22,6 +22,27 @@ class JpaQuestionImportStore implements QuestionImportStore {
   private final EntityManager em;
 
   @Override
+  public boolean tryPurgeLock() {
+    return (Boolean)
+        em.createNativeQuery("select pg_try_advisory_xact_lock(187, 1)", Boolean.class)
+            .getSingleResult();
+  }
+
+  @Override
+  public List<UUID> purgeCandidates(Instant completed, Instant failed, Instant review) {
+    return em.createQuery(
+            "select i.id from QuestionImportEntity i where i.sourcePurgedAt is null and "
+                + "((i.status=com.ems.teachmate.questionbank.domain.model.ImportStatus.COMPLETED and i.completedAt<=:completed) or "
+                + "(i.status=com.ems.teachmate.questionbank.domain.model.ImportStatus.FAILED and i.updatedAt<=:failed) or "
+                + "(i.status=com.ems.teachmate.questionbank.domain.model.ImportStatus.REVIEW_REQUIRED and i.updatedAt<=:review)) order by i.id",
+            UUID.class)
+        .setParameter("completed", completed)
+        .setParameter("failed", failed)
+        .setParameter("review", review)
+        .getResultList();
+  }
+
+  @Override
   public void lockOwner(UUID ownerId) {
     em.createNativeQuery(
             "SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(:owner, 142))", Integer.class)
@@ -134,6 +155,8 @@ class JpaQuestionImportStore implements QuestionImportStore {
         e.getLeaseUntil(),
         e.getPageCount(),
         e.getSubject(),
-        e.getUpdatedAt());
+        e.getUpdatedAt(),
+        e.getCompletedAt(),
+        e.getSourcePurgedAt());
   }
 }

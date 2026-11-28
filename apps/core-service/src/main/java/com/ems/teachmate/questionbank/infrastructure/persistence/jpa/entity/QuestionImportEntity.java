@@ -72,6 +72,12 @@ public class QuestionImportEntity {
   @Column(name = "updated_at", nullable = false)
   Instant updatedAt;
 
+  @Column(name = "completed_at")
+  Instant completedAt;
+
+  @Column(name = "source_purged_at")
+  Instant sourcePurgedAt;
+
   @Column(name = "created_at", nullable = false)
   Instant createdAt;
 }

@@ -5,5 +5,6 @@ public enum ImportStatus {
   PROCESSING,
   REVIEW_REQUIRED,
   COMPLETED,
+  EXPIRED,
   FAILED
 }

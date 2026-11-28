@@ -52,6 +52,7 @@ export function processingLabel(batch: QuestionImport) {
     REVIEW_REQUIRED: "Cần giáo viên duyệt",
     COMPLETED: "Hoàn tất",
     FAILED: "Xử lý thất bại",
+    EXPIRED: "Đã hết hạn lưu trữ",
   }[batch.status];
 }
 

@@ -403,3 +403,46 @@ Thanh bulk đứng trước danh sách nên dùng `sticky top-16` dưới header
 Các polish cùng vòng: QUEUED/PROCESSING dùng panel trạng thái có spinner tôn trọng reduced motion, không hiện tiến độ 0/0, số trang/câu hay tải nguồn sớm; badge có nền paper opaque trên toggle đã chọn; dropzone phản hồi kéo qua và báo khi đang bận; cả hai nút điều hướng đều khóa khi câu chỉ xem không nằm trong PENDING đang lọc; Xem thêm ẩn khi trang cuối trả ít hơn 20 bản nhập. Nút xác minh trường dùng nhãn nhìn thấy ngắn và aria-label đầy đủ.
 
 Kiểm tra sau vòng này: 97 tests feature qua; teacher-web lint/typecheck/build qua. Các test phân loại đã thao tác mở disclosure như người dùng; bổ sung hồi quy trạng thái xử lý, phân trang cuối, drag/busy-drop và điều hướng câu chỉ xem. Không đổi backend/API/migration hoặc tests backend.
+
+## Thời hạn nguồn import (TM-187)
+
+Job `QuestionImportPurgeScheduler` chạy mỗi ngày lúc 03:00 UTC. PostgreSQL advisory
+transaction lock `(187, 1)` chặn chạy trùng giữa các instance; mỗi import giữ row lock
+và transaction riêng, kiểm tra lại hạn sau khi khóa để không đua với thao tác giáo viên.
+Connection pool cần ít nhất hai connection cho job (một giữ lock toàn cục, một xử lý import).
+
+- `COMPLETED`: 30 ngày từ `completedAt` (không đổi khi cập nhật metadata sau đó).
+- `FAILED`: 7 ngày từ `updatedAt`.
+- `REVIEW_REQUIRED`: 30 ngày từ `updatedAt`, chuyển `EXPIRED` khi dọn thành công.
+- `QUEUED`/`PROCESSING` và import chưa đến hạn không bị xóa.
+
+Cấu hình env: `QUESTION_IMPORT_RETENTION_COMPLETED=P30D`,
+`QUESTION_IMPORT_RETENTION_FAILED=P7D`, `QUESTION_IMPORT_RETENTION_REVIEW=P30D`
+(Duration ISO 8601 dương); `QUESTION_IMPORT_PURGE_CRON=0 0 3 * * *` (UTC).
+Tắt lịch có thể dùng cron `-`. Deployment compose truyền env qua `env_file` sẵn có.
+
+Job liệt kê đệ quy đúng prefix `question-imports/{workspaceId}/{importId}/` để xóa
+source.docx và cả ảnh chưa vào manifest do worker lỗi. Cần quyền ListBucket theo prefix
+và DeleteObject; không bật object versioning/retention nếu cần xóa vật lý ngay.
+Không truy cập prefix `question-image/`, bảng media hay bảng câu hỏi ngân hàng.
+Giữ candidates, checkpoint, savedQuestionId và timestamps bằng chứng;
+chỉ ghi `sourcePurgedAt` sau khi xóa toàn bộ thành công. Storage lỗi hoặc DB rollback
+thì lần sau liệt kê phần còn lại và thử lại, kể cả prefix đã rỗng; lỗi một import
+không ngăn xử lý import khác. Counter `question.import.purge.objects.deleted`
+đếm delete thành công trên object được liệt kê (không tăng cho object đã vắng ở lần retry),
+`question.import.purge.errors` đếm lỗi import/job. Trong Prometheus, dấu chấm đổi thành
+underscore và counter có hậu tố `_total`. Không gắn tenant/import ID vào metric.
+
+Migration `V202611260900__question_import_retention.sql` thêm `completed_at`,
+`source_purged_at`, trạng thái `EXPIRED` và index. Với import COMPLETED cũ, không có
+lịch sử chuyển trạng thái nên backfill `completed_at=updated_at` từ bằng chứng hiện có.
+Không thay đổi event schema. OpenAPI/client thêm EXPIRED và sourcePurgedAt optional.
+GET source/media sau purge trả 410 `QUESTION_IMPORT_SOURCE_PURGED`, sau kiểm tra
+quyền CONTENT_AUTHOR và ownership/tenant như trước; retry FAILED đã purge cũng trả 410.
+Teacher web hiện badge hết hạn, thông báo thời hạn và vô hiệu tải nguồn/retry sau purge.
+
+Kiểm tra giao diện thủ công khi có dependency frontend: mở hộp thoại Nhập từ Word,
+seed/mock một EXPIRED, một COMPLETED có sourcePurgedAt và một FAILED đã purge.
+Chụp ở 360/768/1280/1440 px, kiểm tra badge/thông báo, nút tải disabled và không có
+retry; kiểm tra hover/focus nút đóng, không tràn ngang và không chồng control.
+Ảnh question-image và câu đã lưu phải tiếp tục xem được từ ngân hàng.

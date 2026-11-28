@@ -33,6 +33,11 @@ class InMemoryObjectStorage implements ObjectStorage {
   }
 
   @Override
+  public java.util.List<String> list(String prefix) {
+    return values.keySet().stream().filter(key -> key.startsWith(prefix)).sorted().toList();
+  }
+
+  @Override
   public void delete(String objectKey) {
     values.remove(objectKey);
   }

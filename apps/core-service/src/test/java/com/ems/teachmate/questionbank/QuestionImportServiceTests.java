@@ -49,6 +49,39 @@ class QuestionImportServiceTests {
           tx);
 
   @Test
+  void purgedSourceAndMediaReturnGoneAfterOwnershipChecks() {
+    QuestionImport batch =
+        new QuestionImport(
+                id,
+                tenant.tenantId(),
+                tenant.accountId(),
+                "test.docx",
+                "docx",
+                "key",
+                UUID.randomUUID(),
+                "hash",
+                "parser",
+                List.of(),
+                Instant.now())
+            .purged(Instant.now());
+    when(imports.find(tenant.tenantId(), tenant.accountId(), id, false))
+        .thenReturn(Optional.of(batch));
+    assertThatThrownBy(() -> service.source(tenant, id))
+        .isInstanceOf(QuestionImportSourceGoneException.class);
+    assertThatThrownBy(() -> service.media(tenant, id, "a".repeat(64)))
+        .isInstanceOf(QuestionImportSourceGoneException.class);
+    assertThat(service.get(tenant, id).sourcePurgedAt()).isEqualTo(batch.sourcePurgedAt());
+    when(imports.find(tenant.tenantId(), tenant.accountId(), id, false))
+        .thenReturn(Optional.empty());
+    assertThatThrownBy(() -> service.source(tenant, id))
+        .isInstanceOf(QuestionNotFoundException.class);
+    when(rbac.hasEffectivePermission(any(), any(), any())).thenReturn(false);
+    assertThatThrownBy(() -> service.media(tenant, id, "a".repeat(64)))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    verifyNoInteractions(storage);
+  }
+
+  @Test
   void missingPlanFeatureStopsBeforeStorageAndDatabase() throws Exception {
     denyImportFeature();
     assertThatThrownBy(
