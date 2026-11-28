@@ -23,6 +23,13 @@ public record AuditTrailFilter(
                 .codePoints()
                 .anyMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))))
       throw new InvalidAuditQueryException("targetId");
+    if (targetId != null) {
+      try {
+        targetId = UUID.fromString(targetId).toString();
+      } catch (IllegalArgumentException ignored) {
+        // Business keys such as role codes are queried exactly as stored.
+      }
+    }
     if (from == null || to == null || !from.isBefore(to))
       throw new InvalidAuditQueryException("from");
     if (Duration.between(from, to).compareTo(Duration.ofDays(90)) > 0)

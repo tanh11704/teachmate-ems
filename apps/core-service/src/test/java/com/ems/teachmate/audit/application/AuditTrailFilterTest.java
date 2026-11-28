@@ -54,6 +54,14 @@ class AuditTrailFilterTest {
         .isInstanceOf(IllegalArgumentException.class);
   }
 
+  @Test
+  void canonicalizesUuidTargetsAndPreservesBusinessKeys() {
+    String uuid = "A0B00000-0000-4000-8000-000000000001";
+    assertThat(filter(null, uuid, null, null).targetId())
+        .isEqualTo("a0b00000-0000-4000-8000-000000000001");
+    assertThat(filter(null, "ORG_MANAGER", null, null).targetId()).isEqualTo("ORG_MANAGER");
+  }
+
   private AuditTrailFilter filter(String correlation, String target, Instant from, Instant to) {
     return AuditTrailFilter.of(correlation, target, null, null, from, to, NOW);
   }
