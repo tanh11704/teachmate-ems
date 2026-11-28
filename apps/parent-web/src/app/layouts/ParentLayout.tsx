@@ -42,7 +42,13 @@ export function ParentLayout() {
           >
             Liên kết con
           </NavLink>
-          {["Kết quả", "Lịch học", "Thông báo"].map((item) => (
+          <NavLink
+            className="action-link text-brand rounded-md px-3 py-2"
+            to="/notification-preferences"
+          >
+            Tùy chọn thông báo
+          </NavLink>
+          {["Kết quả", "Lịch học"].map((item) => (
             <span
               aria-disabled="true"
               className="text-muted/60 cursor-not-allowed px-3 py-2"

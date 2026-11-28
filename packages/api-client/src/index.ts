@@ -95,3 +95,9 @@ export const createApiClient = ({ baseUrl, getAccessToken }: ApiClientOptions) =
     });
   },
 });
+
+export {
+  notificationPreferencesApi,
+  type NotificationType,
+  type NotificationPreference,
+} from "./notificationPreferences";

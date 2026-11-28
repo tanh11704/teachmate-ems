@@ -100,3 +100,15 @@ PO đã chấp thuận **scope waiver AC3 cho TM-171**, nghiệm thu theo AC1/AC
 | --- | --- | --- | --- |
 | TM103-SCOPE | TM-103 giao hạ tầng chung (inbox in-app, email bất đồng bộ có trạng thái gửi, khử trùng theo `eventId` + người nhận, template) với trigger duy nhất là `assessment.assigned` (TM-59). Người nhận lấy từ danh sách recipient của assignment qua port của module assessment theo `assignmentId`; không dùng `assessment.published` (target vẫn `{}`). Thông báo kết quả / cảnh báo rủi ro / báo cáo chuyển sang ticket follow-up, bị chặn bởi các story attempt/scoring (TM-61…TM-67) và risk/reporting | Chỉ dẫn người dùng 27/11/2026 | Đã chốt cho TM-103 |
 | TM103-RESULT | Thông báo kết quả (follow-up) chỉ gửi cho học sinh sở hữu attempt, tại thời điểm feedback được công bố theo `feedbackReleaseMode` (D07) — qua event công bố riêng (ví dụ `attempt.feedback_released`), không phát khi `attempt.scored`. Nội dung tuân `feedbackDetailLevel`, không chứa đáp án / PII thừa | Chỉ dẫn người dùng 27/11/2026 | Đã chốt hướng; schema event do story scoring định nghĩa |
+
+## TM-104 — tùy chọn thông báo (27/11/2026)
+
+Nguồn: HUMAN DECISIONS do người yêu cầu cung cấp; quyết định của Claude CLI theo yêu cầu của Anh. Đã chốt trong phạm vi TM-104:
+
+- Cả bốn loại `assignment`, `result`, `risk`, `report` đều tùy chọn ở cả hai kênh in-app và email; không có loại bắt buộc trong nhóm này.
+- Mặc định theo tài khoản: in-app bật, email tắt cho cả bốn loại. Email chỉ gửi sau opt-in, không gửi bù.
+- Email xác minh tài khoản và lời mời nằm ngoài TM-104, giữ nguyên hành vi hiện tại.
+- Preference không cấp thêm quyền và không vượt quy tắc công bố. Kiểm tra lại preference trước mỗi lần gửi, kể cả retry.
+- Email chỉ chứa thông tin chung và liên kết; không chứa điểm hoặc chi tiết nhạy cảm.
+
+TM-103 đã được tích hợp từ develop tại a646ea8. TM-104 bổ sung preference cho bốn loại, thực thi trên luồng assignment delivery/retry hiện có; không giả lập producer cho result/risk/report. Các producer này vẫn thuộc follow-up đã ghi trong TM103-SCOPE. Kiểm tra đầy đủ của automation và PO nghiệm thu vẫn là bước bàn giao riêng.

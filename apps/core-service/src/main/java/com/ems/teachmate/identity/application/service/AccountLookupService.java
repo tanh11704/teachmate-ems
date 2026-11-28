@@ -27,6 +27,12 @@ public class AccountLookupService implements AccountLookupUseCase {
     this.workspaces = workspaces;
   }
 
+  public boolean hasActiveMembership(UUID accountId, UUID workspaceId) {
+    return activeAccount(accountId).isPresent()
+        && memberships.findActiveByAccountId(accountId).stream()
+            .anyMatch(m -> m.workspaceId().equals(workspaceId));
+  }
+
   public long countActiveStaff(UUID workspaceId) {
     return memberships.countActiveStaff(workspaceId);
   }

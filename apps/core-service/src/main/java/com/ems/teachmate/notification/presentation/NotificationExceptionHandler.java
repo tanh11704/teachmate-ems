@@ -5,7 +5,8 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
 @org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = NotificationController.class)
+@RestControllerAdvice(
+    assignableTypes = {NotificationController.class, NotificationPreferenceController.class})
 public class NotificationExceptionHandler {
   @ExceptionHandler(NotificationRejectedException.class)
   ProblemDetail rejected(
@@ -47,7 +48,7 @@ public class NotificationExceptionHandler {
                         "code",
                         "REQUIRED",
                         "message",
-                        "Vui lòng chọn bật hoặc tắt email."))
+                        "Vui lòng chọn bật hoặc tắt kênh thông báo."))
             .toList());
     return problem;
   }

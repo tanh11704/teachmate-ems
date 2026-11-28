@@ -191,4 +191,43 @@ class NotificationApiTests {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.emailOptIn").value(false));
   }
+
+  @Test
+  void accountPreferenceEndpointChecksLiveMembershipAndValidatesChannels() throws Exception {
+    when(accounts.hasActiveMembership(student, personal)).thenReturn(true);
+    mvc.perform(
+            get("/api/v1/notifications/preferences").with(actor()).header("X-Tenant-Id", personal))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(4));
+    mvc.perform(
+            put("/api/v1/notifications/preferences/RESULT")
+                .with(actor())
+                .header("X-Tenant-Id", personal)
+                .contentType("application/json")
+                .content("{\"inApp\":false,\"email\":true}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.type").value("RESULT"));
+    mvc.perform(
+            put("/api/v1/notifications/preferences/RESULT")
+                .with(actor())
+                .header("X-Tenant-Id", personal)
+                .contentType("application/json")
+                .content("{\"email\":true}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(correlatedProblem());
+    mvc.perform(
+            get("/api/v1/notifications/preferences")
+                .with(actor())
+                .header("X-Tenant-Id", UUID.randomUUID()))
+        .andExpect(status().isForbidden());
+    when(accounts.hasActiveMembership(student, personal)).thenReturn(false);
+    mvc.perform(
+            put("/api/v1/notifications/preferences/ASSIGNMENT")
+                .with(actor())
+                .header("X-Tenant-Id", personal)
+                .contentType("application/json")
+                .content("{\"inApp\":false,\"email\":true}"))
+        .andExpect(status().isForbidden())
+        .andExpect(correlatedProblem());
+  }
 }

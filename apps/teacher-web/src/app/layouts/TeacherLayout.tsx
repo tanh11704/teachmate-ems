@@ -152,6 +152,7 @@ function TeacherNavigation({
 }) {
   const links = [
     { label: "Tổng quan", to: "/", end: true },
+    { label: "Tùy chọn thông báo", to: "/notification-preferences" },
     { label: "Lớp học", to: "/classrooms" },
     { label: "Bài đánh giá", to: "/assessments" },
     { label: "Tổ chức", to: "/organization" },

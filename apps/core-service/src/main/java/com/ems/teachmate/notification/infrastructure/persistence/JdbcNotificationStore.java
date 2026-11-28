@@ -3,6 +3,8 @@ package com.ems.teachmate.notification.infrastructure.persistence;
 import com.ems.teachmate.notification.application.port.out.NotificationStore;
 import com.ems.teachmate.notification.domain.Notice;
 import com.ems.teachmate.notification.domain.Notice.DeliveryStatus;
+import com.ems.teachmate.notification.domain.NotificationPreference;
+import com.ems.teachmate.notification.domain.NotificationType;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -17,18 +19,41 @@ import org.springframework.stereotype.Repository;
 public class JdbcNotificationStore implements NotificationStore {
   private final JdbcTemplate jdbc;
 
+  public List<NotificationPreference> preferences(UUID accountId) {
+    return jdbc.query(
+        "select t.type, coalesce(p.in_app, true), coalesce(p.email, false) from (values ('ASSIGNMENT'),('RESULT'),('RISK'),('REPORT')) t(type) left join notification.preferences p on p.type=t.type and p.account_id=? order by t.type",
+        (rs, i) ->
+            new NotificationPreference(
+                NotificationType.valueOf(rs.getString(1)), rs.getBoolean(2), rs.getBoolean(3)),
+        accountId);
+  }
+
+  public void setPreference(UUID accountId, NotificationPreference preference, Instant now) {
+    jdbc.update(
+        "insert into notification.preferences as p(account_id,type,in_app,email,email_since) values (?,?,?,?,?) on conflict(account_id,type) do update set in_app=excluded.in_app, email=excluded.email, email_since=case when p.email=excluded.email then p.email_since else excluded.email_since end",
+        accountId,
+        preference.type().name(),
+        preference.inApp(),
+        preference.email(),
+        Timestamp.from(now));
+    if (preference.type() == NotificationType.ASSIGNMENT && !preference.email())
+      jdbc.update(
+          "update notification.notices set email_status='SKIPPED' where recipient_id=? and email_status='PENDING'",
+          accountId);
+  }
+
   public boolean emailOptIn(UUID accountId) {
-    return Boolean.TRUE.equals(
-        jdbc.queryForObject(
-            "select coalesce((select email_opt_in from notification.assignment_email_preferences where account_id = ?), false)",
-            Boolean.class,
-            accountId));
+    return preferences(accountId).stream()
+        .filter(p -> p.type() == NotificationType.ASSIGNMENT)
+        .findFirst()
+        .orElseThrow()
+        .email();
   }
 
   public boolean emailOptInFor(UUID accountId, Instant assignedAt) {
     return Boolean.TRUE.equals(
         jdbc.queryForObject(
-            "select exists(select 1 from notification.assignment_email_preferences where account_id = ? and email_opt_in and updated_at <= ?)",
+            "select exists(select 1 from notification.preferences where account_id=? and type='ASSIGNMENT' and email and email_since <= ?)",
             Boolean.class,
             accountId,
             Timestamp.from(assignedAt)));
@@ -36,19 +61,19 @@ public class JdbcNotificationStore implements NotificationStore {
 
   public void setEmailOptIn(UUID accountId, boolean enabled, Instant now) {
     jdbc.update(
-        "insert into notification.assignment_email_preferences as p(account_id, email_opt_in, updated_at) values (?, ?, ?) on conflict(account_id) do update set email_opt_in = excluded.email_opt_in, updated_at = case when p.email_opt_in = excluded.email_opt_in then p.updated_at else excluded.updated_at end",
+        "insert into notification.preferences as p(account_id,type,in_app,email,email_since) values (?,'ASSIGNMENT',true,?,?) on conflict(account_id,type) do update set email=excluded.email, email_since=case when p.email=excluded.email then p.email_since else excluded.email_since end",
         accountId,
         enabled,
         Timestamp.from(now));
     if (!enabled)
       jdbc.update(
-          "update notification.notices set email_status = 'SKIPPED' where recipient_id = ? and email_status = 'PENDING'",
+          "update notification.notices set email_status='SKIPPED' where recipient_id=? and email_status='PENDING'",
           accountId);
   }
 
   public void insert(Notice n) {
     jdbc.update(
-        "insert into notification.notices(id,event_id,workspace_id,recipient_id,assignment_id,created_at,email_status,next_attempt_at) values (?,?,?,?,?,?,?,?) on conflict(workspace_id,event_id,recipient_id) do nothing",
+        "insert into notification.notices(id,event_id,workspace_id,recipient_id,assignment_id,created_at,email_status,next_attempt_at,in_app_visible) values (?,?,?,?,?,?,?,?,coalesce((select in_app from notification.preferences where account_id=? and type='ASSIGNMENT'),true)) on conflict(workspace_id,event_id,recipient_id) do nothing",
         n.id(),
         n.eventId(),
         n.workspaceId(),
@@ -56,12 +81,13 @@ public class JdbcNotificationStore implements NotificationStore {
         n.assignmentId(),
         Timestamp.from(n.createdAt()),
         n.emailStatus().name(),
-        Timestamp.from(n.createdAt()));
+        Timestamp.from(n.createdAt()),
+        n.recipientId());
   }
 
   public List<Notice> inbox(UUID accountId, int page, int size) {
     return jdbc.query(
-        "select * from notification.notices where recipient_id = ? order by created_at desc, id desc limit ? offset ?",
+        "select * from notification.notices where recipient_id = ? and in_app_visible order by created_at desc, id desc limit ? offset ?",
         this::row,
         accountId,
         size + 1,

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.50.0
+  version: 0.51.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -107,6 +107,78 @@ paths:
                   - type: object
                     properties:
                       data: { $ref: "#/components/schemas/NotificationItem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /notifications/preferences:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: getNotificationPreferences
+      summary: getNotificationPreferences
+      description: >-
+        Requires an active account and active membership in X-Tenant-Id, checked server-side. Preferences belong to the authenticated account across workspaces; no recipient ID is accepted. All four types are optional; in-app defaults on, email off. Email opt-in affects future events only, with no backfill. Delivery and retry recheck consent and source authorization. Verification and invitation email is outside this policy. Only ASSIGNMENT delivery currently exists; other types store preferences for future producers.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/NotificationPreference" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /notifications/preferences/{type}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    put:
+      operationId: setNotificationPreference
+      summary: setNotificationPreference
+      description: >-
+        Requires an active account and active membership in X-Tenant-Id, checked server-side. Preferences belong to the authenticated account across workspaces; no recipient ID is accepted. All four types are optional; in-app defaults on, email off. Email opt-in affects future events only, with no backfill. Delivery and retry recheck consent and source authorization. Verification and invitation email is outside this policy. Only ASSIGNMENT delivery currently exists; other types store preferences for future producers.
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema: { type: string, enum: [ASSIGNMENT, RESULT, RISK, REPORT] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationPreferenceChange" }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationPreference" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -5920,6 +5992,19 @@ components:
         page: { type: integer, minimum: 0 }
         size: { type: integer, minimum: 1, maximum: 100 }
         hasNext: { type: boolean }
+    NotificationPreferenceChange:
+      type: object
+      required: [inApp, email]
+      properties:
+        inApp: { type: boolean }
+        email: { type: boolean }
+    NotificationPreference:
+      allOf:
+        - $ref: "#/components/schemas/NotificationPreferenceChange"
+        - type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [ASSIGNMENT, RESULT, RISK, REPORT] }
     NotificationEmailPreference:
       type: object
       required: [emailOptIn]

@@ -2,10 +2,15 @@ package com.ems.teachmate.notification.application.port.out;
 
 import com.ems.teachmate.notification.domain.Notice;
 import com.ems.teachmate.notification.domain.Notice.DeliveryStatus;
+import com.ems.teachmate.notification.domain.NotificationPreference;
 import java.time.Instant;
 import java.util.*;
 
 public interface NotificationStore {
+  List<NotificationPreference> preferences(UUID accountId);
+
+  void setPreference(UUID accountId, NotificationPreference preference, Instant now);
+
   boolean emailOptIn(UUID accountId);
 
   boolean emailOptInFor(UUID accountId, Instant assignedAt);

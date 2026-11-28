@@ -5505,3 +5505,46 @@ cases:
         meta:
           timestamp: "2026-11-27T00:00:00Z"
           correlationId: notification-contract
+
+  - name: getNotificationPreferences
+    operationId: getNotificationPreferences
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationPreferenceController.java
+      symbol: "@GetMapping"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          [
+            { type: ASSIGNMENT, inApp: true, email: false },
+            { type: RESULT, inApp: true, email: false },
+            { type: RISK, inApp: true, email: false },
+            { type: REPORT, inApp: true, email: false },
+          ]
+        meta:
+          timestamp: "2026-11-28T00:00:00Z"
+          correlationId: contract-notification-preferences
+
+  - name: setNotificationPreference
+    operationId: setNotificationPreference
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationPreferenceController.java
+      symbol: '@PutMapping("/{type}")'
+    request:
+      mediaType: application/json
+      body: { inApp: false, email: true }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { type: ASSIGNMENT, inApp: false, email: true }
+        meta:
+          timestamp: "2026-11-28T00:00:00Z"
+          correlationId: contract-notification-preferences
