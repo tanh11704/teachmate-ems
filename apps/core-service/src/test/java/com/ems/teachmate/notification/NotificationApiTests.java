@@ -174,8 +174,7 @@ class NotificationApiTests {
         .andExpect(jsonPath("$.errors[0].field").value("/emailOptIn"))
         .andExpect(
             jsonPath(
-                "$.correlationId",
-                matchesPattern("notification-validation-test\\.[0-9a-f-]{36}")))
+                "$.correlationId", matchesPattern("notification-validation-test\\.[0-9a-f-]{36}")))
         .andExpect(
             header()
                 .string(
