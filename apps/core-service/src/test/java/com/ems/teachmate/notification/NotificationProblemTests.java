@@ -1,6 +1,7 @@
 package com.ems.teachmate.notification;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -50,8 +51,9 @@ class NotificationProblemTests {
         .perform(preference("{}"))
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.errors[0].field").value("/emailOptIn"))
-        .andExpect(jsonPath("$.correlationId").value("test"))
-        .andExpect(header().string(CorrelationIdFilter.HEADER, "test"));
+        .andExpect(jsonPath("$.correlationId", matchesPattern("test\\.[0-9a-f-]{36}")))
+        .andExpect(
+            header().string(CorrelationIdFilter.HEADER, matchesPattern("test\\.[0-9a-f-]{36}")));
     mvc()
         .perform(preference("not-json"))
         .andExpect(status().isBadRequest())
@@ -70,8 +72,9 @@ class NotificationProblemTests {
                 .header(CorrelationIdFilter.HEADER, "test"))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("NOTIFICATION_NOT_FOUND"))
-        .andExpect(jsonPath("$.correlationId").value("test"))
-        .andExpect(header().string(CorrelationIdFilter.HEADER, "test"));
+        .andExpect(jsonPath("$.correlationId", matchesPattern("test\\.[0-9a-f-]{36}")))
+        .andExpect(
+            header().string(CorrelationIdFilter.HEADER, matchesPattern("test\\.[0-9a-f-]{36}")));
   }
 
   @Test

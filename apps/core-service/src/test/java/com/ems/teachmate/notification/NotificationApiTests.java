@@ -1,6 +1,7 @@
 package com.ems.teachmate.notification;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -171,8 +172,15 @@ class NotificationApiTests {
                 .content("{}"))
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.errors[0].field").value("/emailOptIn"))
-        .andExpect(jsonPath("$.correlationId").value("notification-validation-test"))
-        .andExpect(header().string(CorrelationIdFilter.HEADER, "notification-validation-test"));
+        .andExpect(
+            jsonPath(
+                "$.correlationId",
+                matchesPattern("notification-validation-test\\.[0-9a-f-]{36}")))
+        .andExpect(
+            header()
+                .string(
+                    CorrelationIdFilter.HEADER,
+                    matchesPattern("notification-validation-test\\.[0-9a-f-]{36}")));
     mvc.perform(
             put("/api/v1/notifications/email-preference")
                 .with(actor())
