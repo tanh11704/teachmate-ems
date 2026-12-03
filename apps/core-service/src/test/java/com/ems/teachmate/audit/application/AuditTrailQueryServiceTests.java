@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.ems.teachmate.audit.application.exception.AuditExportTooLargeException;
 import com.ems.teachmate.audit.application.exception.InvalidAuditQueryException;
 import com.ems.teachmate.audit.application.port.out.AuditEntryStore;
 import com.ems.teachmate.audit.application.query.AuditTimelineCursor;
@@ -31,6 +32,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -169,6 +171,64 @@ class AuditTrailQueryServiceTests {
     verify(store).find(new AuditTrailFilter(CORRELATION, null, tenant, actor, FROM, NOW), null, 3);
     verify(store)
         .find(new AuditTrailFilter(CORRELATION, "ws:2026-10", tenant, null, FROM, NOW), null, 3);
+  }
+
+  @Test
+  void exportChecksPermissionBeforeValidationAndReads() {
+    doThrow(new PlatformAdminAccessDeniedException())
+        .when(identity)
+        .requirePlatformAdmin(requester);
+    AuditTimelineQuery invalid =
+        new AuditTimelineQuery(requester, null, null, null, null, null, null, null, 0);
+    assertThatThrownBy(() -> service.export(invalid))
+        .isInstanceOf(PlatformAdminAccessDeniedException.class);
+    verify(identity).requirePlatformAdmin(requester);
+    verifyNoMoreInteractions(identity);
+    verifyNoInteractions(store, reader);
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {5000, 5001})
+  void exportEnforcesTotalCapAndIgnoresPaging(int events) {
+    AuditTrailFilter filter = new AuditTrailFilter(CORRELATION, null, tenant, null, FROM, NOW);
+    DomainEventTraceQuery eventQuery =
+        new DomainEventTraceQuery(CORRELATION, null, tenant, FROM, NOW, null, null, 10_001);
+    when(store.find(filter, null, 10_001))
+        .thenReturn(Collections.nCopies(5000, change(6, UUID.randomUUID(), actor)));
+    when(reader.find(eventQuery))
+        .thenReturn(Collections.nCopies(events, event(5, UUID.randomUUID())));
+    AuditTimelineQuery query =
+        query(null, null, new AuditTimelineCursor(NOW, UUID.randomUUID()), 0);
+    if (events == 5000) assertThat(service.export(query)).hasSize(10_000);
+    else
+      assertThatThrownBy(() -> service.export(query))
+          .isInstanceOf(AuditExportTooLargeException.class);
+    InOrder order = inOrder(identity, store, reader);
+    order.verify(identity).requirePlatformAdmin(requester);
+    order.verify(store).find(filter, null, 10_001);
+    order.verify(reader).find(eventQuery);
+    verifyNoMoreInteractions(identity, store, reader);
+  }
+
+  @Test
+  void exportUsesTimelineOrderIncludingUnsignedUuidTies() {
+    AuditTrailRecord change = change(8, new UUID(-1, 0), actor);
+    DomainEventTrace newer = event(9, UUID.randomUUID());
+    DomainEventTrace tied = event(8, new UUID(0, 0));
+    when(store.find(any(), eq(null), eq(10_001))).thenReturn(List.of(change));
+    when(store.find(any(), eq(null), eq(4))).thenReturn(List.of(change));
+    when(reader.find(any())).thenReturn(List.of(newer, tied));
+    AuditTimelineQuery query = query(null, null, null, 3);
+
+    List<AuditTimelineItem> exported = service.export(query);
+    verify(identity).requirePlatformAdmin(requester);
+    verifyNoMoreInteractions(identity);
+    assertThat(exported)
+        .containsExactly(
+            new AuditTimelineItem.Event(newer),
+            new AuditTimelineItem.Change(change, null),
+            new AuditTimelineItem.Event(tied));
+    assertThat(exported).isEqualTo(service.timeline(query).items());
   }
 
   private AuditTimelineQuery query(

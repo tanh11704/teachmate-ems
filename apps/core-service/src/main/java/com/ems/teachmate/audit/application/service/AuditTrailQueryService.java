@@ -1,5 +1,6 @@
 package com.ems.teachmate.audit.application.service;
 
+import com.ems.teachmate.audit.application.exception.AuditExportTooLargeException;
 import com.ems.teachmate.audit.application.exception.InvalidAuditQueryException;
 import com.ems.teachmate.audit.application.port.in.AuditTrailQueryUseCase;
 import com.ems.teachmate.audit.application.port.out.AuditEntryStore;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuditTrailQueryService implements AuditTrailQueryUseCase {
+  private static final int MAX_EXPORT_ROWS = 10_000;
   private static final Comparator<AuditTimelineItem> ORDER =
       Comparator.comparing(AuditTimelineItem::occurredAt)
           .thenComparing(AuditTimelineItem::id, AuditTrailQueryService::compareUuid)
@@ -53,19 +55,8 @@ public class AuditTrailQueryService implements AuditTrailQueryUseCase {
     identity.requirePlatformAdmin(query.requesterId());
     int limit = query.limit();
     if (limit < 1 || limit > 100) throw new InvalidAuditQueryException("limit");
-    AuditTrailFilter filter =
-        AuditTrailFilter.of(
-            query.correlationId(),
-            query.targetId(),
-            query.tenantId(),
-            query.actorId(),
-            query.from(),
-            query.to(),
-            clock.instant());
-    List<Change> changes =
-        store.find(filter, query.cursor(), limit + 1).stream()
-            .map(record -> new Change(record, null))
-            .toList();
+    AuditTrailFilter filter = filter(query);
+    List<Change> changes = changes(filter, query.cursor(), limit + 1);
     List<Event> events = events(filter, query.cursor(), limit + 1);
     List<AuditTimelineItem> items = merge(changes, events, limit);
     AuditTimelineCursor next = null;
@@ -86,6 +77,35 @@ public class AuditTrailQueryService implements AuditTrailQueryUseCase {
                   : item);
     }
     return new AuditTimelinePage(items, next);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<AuditTimelineItem> export(AuditTimelineQuery query) {
+    identity.requirePlatformAdmin(query.requesterId());
+    AuditTrailFilter filter = filter(query);
+    int fetchLimit = MAX_EXPORT_ROWS + 1;
+    List<AuditTimelineItem> items =
+        merge(changes(filter, null, fetchLimit), events(filter, null, fetchLimit), fetchLimit);
+    if (items.size() > MAX_EXPORT_ROWS) throw new AuditExportTooLargeException();
+    return items;
+  }
+
+  private AuditTrailFilter filter(AuditTimelineQuery query) {
+    return AuditTrailFilter.of(
+        query.correlationId(),
+        query.targetId(),
+        query.tenantId(),
+        query.actorId(),
+        query.from(),
+        query.to(),
+        clock.instant());
+  }
+
+  private List<Change> changes(AuditTrailFilter filter, AuditTimelineCursor cursor, int limit) {
+    return store.find(filter, cursor, limit).stream()
+        .map(record -> new Change(record, null))
+        .toList();
   }
 
   private List<Event> events(AuditTrailFilter filter, AuditTimelineCursor cursor, int limit) {

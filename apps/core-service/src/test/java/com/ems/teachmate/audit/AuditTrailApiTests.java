@@ -27,6 +27,9 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AuditTrailApiTests {
   private static final String PATH = "/admin/audit-trail";
+  private static final String EXPORT = PATH + "/export";
+  private static final String CSV_HEADER =
+      "occurredAt,kind,source,action,actorId,tenantId,targetType,targetId,correlationId,deliveryStatus";
   private static final UUID PLATFORM = UUID.fromString("00000000-0000-4000-8000-000000000001");
   private final HttpClient client = HttpClient.newHttpClient();
 
@@ -51,11 +54,16 @@ class AuditTrailApiTests {
   void rejectsAnonymousOrdinaryAndRevokedAdmin() throws Exception {
     String path = PATH + "?tenantId=" + UUID.randomUUID();
     assertThat(request(path, null, null).statusCode()).isEqualTo(401);
-    assertThat(request(path, session(false).token(), null).statusCode()).isEqualTo(403);
+    String ordinary = session(false).token();
+    assertThat(request(path, ordinary, null).statusCode()).isEqualTo(403);
+    String export = EXPORT + "?tenantId=" + UUID.randomUUID();
+    assertThat(request(export, null, null).statusCode()).isEqualTo(401);
+    assertThat(request(export, ordinary, null).statusCode()).isEqualTo(403);
     Session admin = session(true);
     assertThat(request(path, admin.token(), null).statusCode()).isEqualTo(200);
     revokeAdmin();
     assertThat(request(path, admin.token(), null).statusCode()).isEqualTo(403);
+    assertThat(request(export, admin.token(), null).statusCode()).isEqualTo(403);
   }
 
   @Test
@@ -139,12 +147,59 @@ class AuditTrailApiTests {
                 admin.token(),
                 null));
     assertThat(byTarget.path("items").get(0)).isEqualTo(action);
+    assertCsv(admin, tenant, correlation, action, outbox);
+  }
+
+  private void assertCsv(
+      Session admin, UUID tenant, String correlation, JsonNode action, JsonNode outbox)
+      throws Exception {
+    HttpResponse<String> csv =
+        request(EXPORT + "?correlationId=" + correlation, admin.token(), null);
+    assertThat(csv.statusCode()).isEqualTo(200);
+    assertThat(csv.headers().firstValue("Content-Type")).hasValue("text/csv;charset=UTF-8");
+    assertThat(csv.headers().firstValue("Content-Disposition"))
+        .hasValueSatisfying(
+            value ->
+                assertThat(value)
+                    .matches("attachment; filename=\"audit-trail-[0-9]{8}T[0-9]{6}Z\\.csv\""));
+    assertThat(csv.headers().firstValue("Cache-Control")).hasValue("no-store");
+    assertThat(csv.body())
+        .startsWith(CSV_HEADER + "\r\n")
+        .doesNotContain(
+            admin.email(),
+            "Audit fixture reason",
+            "SUSPENDED",
+            "ACTIVE",
+            "fixture-payload",
+            "fixture-error");
+    assertThat(csv.body().split("\r\n"))
+        .containsExactly(
+            CSV_HEADER,
+            action.path("occurredAt").asString()
+                + ",ACTION,PLATFORM_ADMIN,TENANT_LOCKED,"
+                + admin.id()
+                + ","
+                + tenant
+                + ",WORKSPACE,"
+                + tenant
+                + ","
+                + correlation
+                + ",",
+            outbox.path("occurredAt").asString()
+                + ",EVENT,,test.event,,"
+                + tenant
+                + ",,"
+                + tenant
+                + ","
+                + correlation
+                + ",FAILED");
   }
 
   @Test
   void mapsValidationPointersAndInvalidUuid() throws Exception {
     String token = session(true).token();
     invalid(PATH, token, "/filter");
+    invalid(EXPORT, token, "/filter");
     String query = PATH + "?correlationId=it-ref";
     invalid(query + "&cursor=abc", token, "/cursor");
     invalid(query + "&limit=0", token, "/limit");
@@ -154,6 +209,12 @@ class AuditTrailApiTests {
     HttpResponse<String> bad = request(PATH + "?tenantId=abc", token, null);
     assertThat(bad.statusCode()).isEqualTo(400);
     assertThat(json.readTree(bad.body()).path("code").asString()).isEqualTo("INVALID_REQUEST");
+
+    HttpResponse<String> badExport = request(EXPORT + "?tenantId=abc", token, null);
+    assertThat(badExport.statusCode()).isEqualTo(400);
+    assertThat(json.readTree(badExport.body()).path("code").asString())
+        .isEqualTo("INVALID_REQUEST");
+    assertThat(badExport.headers().firstValue("Content-Type")).hasValue("application/problem+json");
   }
 
   private void invalid(String path, String token, String field) throws Exception {
@@ -173,6 +234,7 @@ class AuditTrailApiTests {
     HttpRequest.Builder request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1" + path))
             .header("X-Correlation-ID", "it-ref");
+    if (path.startsWith(EXPORT)) request.header("Accept", "text/csv");
     if (token != null) request.header("Authorization", "Bearer " + token);
     if (body != null)
       request
