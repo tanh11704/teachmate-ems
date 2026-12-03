@@ -1,6 +1,7 @@
 package com.ems.teachmate.classroom.application.port.in;
 
 import com.ems.teachmate.classroom.application.query.CurrentEnrollment;
+import com.ems.teachmate.classroom.application.query.CurrentStudentClassroom;
 import com.ems.teachmate.classroom.application.query.StudentEnrollmentPage;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
 import com.ems.teachmate.tenancy.domain.TenantContext;
@@ -20,6 +21,9 @@ public interface StudentEnrollmentUseCase {
       TenantContext tenant, UUID classroomId, Collection<UUID> enrollmentIds);
 
   boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
+
+  /** Internal account-scoped lookup. The caller must authorize the student. */
+  List<CurrentStudentClassroom> currentClassrooms(UUID studentId);
 
   StudentEnrollmentPage mine(TenantContext tenant, int page, int size);
 

@@ -33,6 +33,9 @@ public final class AssessmentPolicyMessages {
           Map.entry("closesAt", "Giờ kết thúc phải sau giờ bắt đầu."),
           Map.entry("reconnectGraceSeconds", "Thời gian kết nối lại phải từ 0 đến 604800 giây."),
           Map.entry("attemptsUsed", "Số lần đã làm không hợp lệ."),
+          Map.entry("status", "Bộ lọc trạng thái bài được giao không hợp lệ."),
+          Map.entry("page", "Số trang phải từ 0 trở lên."),
+          Map.entry("size", "Số bài trên mỗi trang phải từ 1 đến 100."),
           Map.entry("cursor", "Con trỏ phân trang không hợp lệ. Vui lòng tải lại danh sách."));
 
   private AssessmentPolicyMessages() {}
@@ -92,6 +95,7 @@ public final class AssessmentPolicyMessages {
               ? "Cấu hình bài đánh giá không hợp lệ."
               : INVALID_FIELDS.getOrDefault(exception.field(), "Giá trị không hợp lệ.");
       case ASSESSMENT_ACCESS_DENIED -> "Không có quyền truy cập bài đánh giá.";
+      case STUDENT_ASSIGNMENT_FILTER_INVALID -> invalidField(exception.field());
       case ASSESSMENT_NOT_FOUND -> "Không tìm thấy đề hoặc phiên bản cấu hình.";
       case ASSESSMENT_NOT_EDITABLE -> "Đề đã phát hành, không thể sửa trực tiếp.";
       case POLICY_VERSION_CONFLICT -> "Cấu hình đã thay đổi. Vui lòng tải lại đề.";

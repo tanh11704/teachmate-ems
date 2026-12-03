@@ -8,6 +8,7 @@ import com.ems.teachmate.assessment.presentation.controller.AssessmentBlueprintC
 import com.ems.teachmate.assessment.presentation.controller.AssessmentItemsController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPublicationController;
+import com.ems.teachmate.assessment.presentation.controller.StudentAssignmentController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.util.List;
@@ -26,7 +27,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
       AssessmentItemsController.class,
       AssessmentBlueprintController.class,
       AssessmentPublicationController.class,
-      AssessmentAssignmentController.class
+      AssessmentAssignmentController.class,
+      StudentAssignmentController.class
     })
 class AssessmentPolicyExceptionHandler {
   @ExceptionHandler(AssessmentNotPublishableException.class)
@@ -96,6 +98,7 @@ class AssessmentPolicyExceptionHandler {
               ASSESSMENT_ITEM_NOT_READY,
               ASSESSMENT_ITEM_LICENSE_REQUIRED,
               ASSESSMENT_ITEM_VERSION_OUTDATED,
+              STUDENT_ASSIGNMENT_FILTER_INVALID,
               INVALID_ASSESSMENT_POLICY ->
               HttpStatus.UNPROCESSABLE_CONTENT;
           case ASSESSMENT_PUBLICATION_CONFLICT,

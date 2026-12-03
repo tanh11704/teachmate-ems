@@ -3,6 +3,7 @@ package com.ems.teachmate.classroom.application.service;
 import com.ems.teachmate.classroom.application.port.in.StudentEnrollmentUseCase;
 import com.ems.teachmate.classroom.application.port.out.EnrollmentLifecycleStore;
 import com.ems.teachmate.classroom.application.query.CurrentEnrollment;
+import com.ems.teachmate.classroom.application.query.CurrentStudentClassroom;
 import com.ems.teachmate.classroom.application.query.StudentEnrollmentPage;
 import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
 import com.ems.teachmate.classroom.domain.exception.EnrollmentRejectedException;
@@ -75,6 +76,12 @@ public class StudentEnrollmentService implements StudentEnrollmentUseCase {
   @Transactional(readOnly = true)
   public boolean hasCurrentEnrollment(UUID studentId, UUID classroomId) {
     return store.hasCurrentEnrollment(studentId, classroomId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<CurrentStudentClassroom> currentClassrooms(UUID studentId) {
+    return store.currentClassrooms(studentId);
   }
 
   @Override

@@ -8,6 +8,7 @@ import {
   useAuthSession,
 } from "@teachmate/auth/react";
 import { useEffect } from "react";
+import { AssignedAssessmentsPage } from "../../features/assigned-assessments/AssignedAssessmentsPage";
 import { pendingJoinCodeKey } from "../../features/classrooms/invitation";
 import {
   notificationReturnPath,
@@ -45,6 +46,7 @@ export function AppRouter() {
             <Route path="notifications/:id" element={<NotificationPage />} />
             <Route path="guardians" element={<GuardianLinks />} />
             <Route path="classrooms" element={<StudentClassrooms />} />
+            <Route path="assessments" element={<AssignedAssessmentsPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

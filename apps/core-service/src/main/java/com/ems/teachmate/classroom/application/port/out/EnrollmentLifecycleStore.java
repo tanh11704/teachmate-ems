@@ -1,6 +1,7 @@
 package com.ems.teachmate.classroom.application.port.out;
 
 import com.ems.teachmate.classroom.application.query.CurrentEnrollment;
+import com.ems.teachmate.classroom.application.query.CurrentStudentClassroom;
 import com.ems.teachmate.classroom.application.query.StudentEnrollmentPage;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
 import com.ems.teachmate.classroom.domain.model.EnrollmentScope;
@@ -24,6 +25,8 @@ public interface EnrollmentLifecycleStore {
       TenantContext tenant, UUID classroomId, Collection<UUID> enrollmentIds);
 
   boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
+
+  List<CurrentStudentClassroom> currentClassrooms(UUID studentId);
 
   String currentCode(TenantContext tenant, UUID classroomId);
 
