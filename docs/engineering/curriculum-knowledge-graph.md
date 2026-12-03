@@ -12,7 +12,7 @@ EP05 (TM-5) gắn câu hỏi và đề thi với khung chương trình để ph�
 | TM-160 | Taxonomy nền tảng, seed và phát hành có phiên bản                      | Đã có backend, UI admin và teacher; Sinh 12 chờ rà |
 | TM-45  | Gắn câu hỏi với concept có ID ổn định                                  | Đã triển khai backend và teacher-web             |
 | TM-58  | Publish đề và snapshot nhãn concept                                    | Thuộc assessment, ngoài TM-44                    |
-| TM-161 | Duyệt hàng loạt gợi ý concept do AI đề xuất                            | Chốt hướng mở rộng                               |
+| TM-161 | Duyệt hàng loạt gợi ý concept do AI đề xuất                            | API hàng đợi, duyệt hàng loạt và duyệt từng câu |
 
 ## Mô hình
 
@@ -188,7 +188,7 @@ Cạnh "A là tiên quyết của B" lưu ở `curriculum.concept_prerequisites`
 - Snapshot cần giữ nghĩa lịch sử phải chép `conceptId`, dấu concept chính, tên concept và đường dẫn Chương › Bài tại thời điểm chụp; không dựng lại nhãn lịch sử từ cây hiện tại.
 - TM-45 đã triển khai mapping câu hỏi trong `questionbank.question_concept_mappings`; migration chuyển tag khớp duy nhất thành mapping, tag còn lại giữ trong `questionbank.question_concepts`. Mapping không phụ thuộc bảng phiên bản của TM-44. TM-43 tiếp nhận cạnh tiên quyết giữa concept cùng môn, không tự trỏ và không có chu trình; invariant chu trình thuộc đồ thị của môn.
 - TM-160 cung cấp taxonomy nền tảng có phiên bản (mục bên dưới); TM-58 tiếp nhận snapshot nhãn concept khi publish đề.
-- TM-161 bổ sung nguồn, độ tin cậy, phiên bản model và người duyệt cho gợi ý mapping; gợi ý độ tin cậy thấp không tự xác nhận.
+- TM-161 đọc cây môn workspace đang hoạt động hoặc cây nền tảng đã phát hành để tạo hàng đợi gợi ý. Duyệt ghi nguồn, độ tin cậy, phiên bản và người duyệt. Xác nhận hàng loạt chỉ nhận gợi ý đạt ngưỡng cho câu chưa khóa. Gợi ý dưới ngưỡng cần giáo viên duyệt từng câu. Xem [Duyệt gợi ý concept](question-metadata.md#duyệt-gợi-ý-concept-tm-161).
 
 ## Giới hạn hiện tại
 

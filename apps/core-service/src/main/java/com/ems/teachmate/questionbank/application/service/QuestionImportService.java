@@ -239,11 +239,12 @@ public class QuestionImportService implements QuestionImportUseCase {
     if (q.status() != CandidateStatus.PENDING) throw new QuestionImportConflictException();
     if (fields == null || !new HashSet<>(fields).containsAll(ExtractedQuestion.FIELDS))
       throw new QuestionImportException("Giáo viên phải xác minh đủ sáu nhóm trường.");
+    boolean hasConfirmedMappings = !q.conceptIds().isEmpty();
     if (corrected.subject() == null
         || corrected.subject().isBlank()
         || corrected.cognitiveLevel() == null
-        || corrected.concepts() == null
-        || corrected.concepts().isEmpty())
+        || (!hasConfirmedMappings
+            && (corrected.concepts() == null || corrected.concepts().isEmpty())))
       throw new QuestionImportException("Vui lòng xác minh môn, mức nhận thức và concept.");
     String key = normalizedContent(corrected.content());
     boolean duplicate = questions.findDuplicate(b.workspaceId(), key).isPresent();
@@ -264,8 +265,8 @@ public class QuestionImportService implements QuestionImportUseCase {
             : corrected.answerItems().stream()
                 .map(i -> new AnswerItem(i.itemKey(), promote(b, i.content()), i.correct()))
                 .toList();
-    // Import always creates a private DRAFT through the existing metadata policy. Candidates only
-    // carry free-form tags, so the draft has no concept mappings until the teacher adds them.
+    // Verification creates a private draft. Confirmed concept IDs take precedence over tags and
+    // the existing metadata policy rechecks whether they can still be mapped.
     QuestionView saved =
         metadata.create(
             new SaveQuestionCommand(
@@ -290,9 +291,9 @@ public class QuestionImportService implements QuestionImportUseCase {
                 b.id().toString(),
                 q.pageStart(),
                 null,
-                corrected.concepts(),
-                null,
-                null));
+                hasConfirmedMappings ? List.of() : corrected.concepts(),
+                hasConfirmedMappings ? q.conceptIds() : null,
+                hasConfirmedMappings ? q.primaryConceptId() : null));
     ArrayList<ExtractedQuestion> items = new ArrayList<>(b.candidates());
     items.set(index, q.reviewed(saved.id()));
     imports.save(b.candidates(items));

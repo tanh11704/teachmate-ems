@@ -268,7 +268,9 @@ public final class ThptQuestionSegmenter {
               d.start,
               d.end,
               true,
-              CandidateStatus.PENDING));
+              CandidateStatus.PENDING,
+              List.of(),
+              null));
     }
     if (candidates.isEmpty())
       throw new QuestionImportException(

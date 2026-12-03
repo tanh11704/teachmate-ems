@@ -336,6 +336,8 @@ export type ExtractedQuestion = {
   expectedTimeSeconds: number | null;
   cognitiveLevel: CognitiveLevel | null;
   concepts: string[];
+  conceptIds?: string[];
+  primaryConceptId?: string | null;
   confidence: Record<ImportField, number> & { subject?: number };
   unresolved: ImportField[];
   duplicateOf: string | null;
@@ -376,6 +378,59 @@ export type QuestionImport = {
   checkpoint: string;
   candidates: ExtractedQuestion[];
   createdAt: string;
+};
+
+export type ConceptSuggestion = {
+  suggestionId: string;
+  conceptId: string;
+  label: {
+    name: string;
+    subjectName: string;
+    chapterName: string;
+    lessonName: string;
+    platform: boolean;
+    selectable: boolean;
+  } | null;
+  confidence: number | null;
+  highConfidence: boolean;
+  origin: "AI" | "TEACHER";
+  modelVersion: string | null;
+  status: "SUGGESTED" | "CONFIRMED";
+  primary: boolean;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewMode: "BULK" | "SINGLE" | null;
+};
+
+export type CandidateConceptQueueItem = {
+  candidateIndex: number;
+  candidateStatus: ExtractedQuestion["status"];
+  locked: boolean;
+  confirmed: ConceptSuggestion[];
+  open: ConceptSuggestion[];
+};
+
+export type ConceptSuggestionQueue = {
+  modelVersion: string;
+  highConfidenceThreshold: number;
+  items: CandidateConceptQueueItem[];
+};
+
+export type ConceptSuggestionConfirmation = {
+  suggestionId: string;
+  candidateIndex: number | null;
+  result:
+    | "CONFIRMED"
+    | "SKIPPED_LOW_CONFIDENCE"
+    | "SKIPPED_LOCKED"
+    | "SKIPPED_NOT_PENDING"
+    | "SKIPPED_UNAVAILABLE"
+    | "NOT_FOUND";
+};
+
+export type ConfirmConceptSuggestionsResult = {
+  results: ConceptSuggestionConfirmation[];
+  queue: ConceptSuggestionQueue;
 };
 export function extractQuestions(
   baseUrl: string,
@@ -465,6 +520,72 @@ function importAction<T>(
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
+export function getImportConceptSuggestions(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  importId: string,
+): Promise<ConceptSuggestionQueue> {
+  return requestApi(baseUrl, `/api/v1/question-imports/${importId}/concept-suggestions`, {
+    headers: headers(session, workspaceId),
+  });
+}
+
+export function generateImportConceptSuggestions(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  importId: string,
+  input: { subjectId: string; source: "WORKSPACE" | "PLATFORM" },
+): Promise<ConceptSuggestionQueue> {
+  return importAction(
+    baseUrl,
+    session,
+    workspaceId,
+    importId,
+    "concept-suggestions/generate",
+    input,
+  );
+}
+
+export function confirmImportConceptSuggestions(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  importId: string,
+  suggestionIds: string[],
+): Promise<ConfirmConceptSuggestionsResult> {
+  return importAction(
+    baseUrl,
+    session,
+    workspaceId,
+    importId,
+    "concept-suggestions/confirmations",
+    {
+      suggestionIds,
+    },
+  );
+}
+
+export function reviewImportCandidateConcepts(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  importId: string,
+  candidateIndex: number,
+  input: { conceptIds: string[]; primaryConceptId?: string | null },
+): Promise<ConceptSuggestionQueue> {
+  return requestApi(
+    baseUrl,
+    `/api/v1/question-imports/${importId}/candidates/${candidateIndex}/concept-mapping`,
+    {
+      method: "PUT",
+      headers: { ...headers(session, workspaceId), "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+}
+
 export function retryQuestionImport(
   baseUrl: string,
   session: LoginSession,

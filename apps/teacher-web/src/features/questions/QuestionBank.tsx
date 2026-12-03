@@ -399,7 +399,10 @@ export function QuestionBank() {
   }
 
   return (
-    <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
+    <motion.section
+      initial={importOpen ? false : { opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+    >
       <div className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <p className="text-brand text-xs font-bold uppercase tracking-[.18em]">
@@ -1304,6 +1307,7 @@ function QuestionEditor({
   onCancel,
   onSave,
   importReview = false,
+  lockedConcepts,
   saveDisabled = false,
   saveHint,
   onInputChange,
@@ -1312,6 +1316,7 @@ function QuestionEditor({
   draft?: QuestionDraft | null;
   onDirtyChange?: (dirty: boolean) => void;
   importReview?: boolean;
+  lockedConcepts?: ImportEditorProps["lockedConcepts"];
   saveDisabled?: boolean;
   saveHint?: ReactNode;
   onInputChange?: (input: SaveQuestionInput) => void;
@@ -1359,6 +1364,7 @@ function QuestionEditor({
   const formRef = useRef<HTMLFormElement>(null);
   const baseline = useRef<SaveQuestionInput | null>(stored ? questionInput(stored) : imported);
   const [formChanges, setFormChanges] = useState(0);
+  const hasLockedConcepts = Boolean(lockedConcepts?.length);
   const readInput = useCallback(
     (element: HTMLFormElement): SaveQuestionInput => {
       const form = new FormData(element);
@@ -1382,13 +1388,15 @@ function QuestionEditor({
         importBatch: String(form.get("importBatch") ?? ""),
         sourcePage: form.get("sourcePage") ? Number(form.get("sourcePage")) : null,
         expectedVersion: initialVersion,
-        // The DOCX import API still verifies candidates by free-form tags, not concept mappings.
+        // Verification reads confirmed concept IDs from the stored candidate.
         ...(importReview
           ? {
-              concepts: String(form.get("concepts") ?? "")
-                .split(",")
-                .map((value) => value.trim())
-                .filter(Boolean),
+              concepts: hasLockedConcepts
+                ? []
+                : String(form.get("concepts") ?? "")
+                    .split(",")
+                    .map((value) => value.trim())
+                    .filter(Boolean),
             }
           : {
               concepts: [],
@@ -1405,6 +1413,7 @@ function QuestionEditor({
       gradingGuide,
       initialVersion,
       importReview,
+      hasLockedConcepts,
       concepts,
       primaryConceptId,
     ],
@@ -1650,7 +1659,21 @@ function QuestionEditor({
             )}
           </div>
         )}
-        {importReview ? (
+        {importReview && lockedConcepts?.length ? (
+          <div className="min-w-0 space-y-2">
+            <p className="font-medium">Khái niệm đã xác nhận</p>
+            <ul aria-label="Khái niệm đã xác nhận" className="flex flex-wrap gap-2">
+              {lockedConcepts.map(({ conceptId, name }) => (
+                <li
+                  className="bg-success/10 text-success max-w-full rounded-full px-3 py-1 text-sm [overflow-wrap:anywhere]"
+                  key={conceptId}
+                >
+                  {name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : importReview ? (
           <Field label="Khái niệm" hint="Phân tách tối đa 12 khái niệm bằng dấu phẩy.">
             <input
               className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"

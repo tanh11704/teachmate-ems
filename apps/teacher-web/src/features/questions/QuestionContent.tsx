@@ -349,17 +349,20 @@ export function QuestionContent({
   value,
   session,
   workspaceId,
+  excerpt = false,
 }: {
   value: string;
   session: LoginSession;
   workspaceId: string;
+  excerpt?: boolean;
 }) {
   return (
     <ReactMarkdown
       components={{
+        ...(excerpt ? { a: ({ children }) => <span>{children}</span> } : {}),
         img: ({ src, alt }) =>
-          src?.startsWith("/api/v1/media/question-images/") ||
-          /^\/api\/v1\/question-imports\/[a-f0-9-]+\/media\/[a-f0-9]{64}$/.test(src ?? "") ? (
+          excerpt ? null : src?.startsWith("/api/v1/media/question-images/") ||
+            /^\/api\/v1\/question-imports\/[a-f0-9-]+\/media\/[a-f0-9]{64}$/.test(src ?? "") ? (
             <ProtectedQuestionImage
               alt={alt ?? "Hình minh họa câu hỏi"}
               path={src ?? ""}
