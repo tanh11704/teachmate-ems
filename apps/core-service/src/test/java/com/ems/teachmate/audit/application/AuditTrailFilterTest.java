@@ -62,6 +62,16 @@ class AuditTrailFilterTest {
     assertThat(filter(null, "ORG_MANAGER", null, null).targetId()).isEqualTo("ORG_MANAGER");
   }
 
+  @Test
+  void explainsValidationFailuresInVietnamese() {
+    assertThatThrownBy(() -> filter(null, null, null, null))
+        .hasMessage("Hãy nhập mã truy vết, mã đối tượng hoặc tenant để tra cứu.");
+    assertThatThrownBy(() -> filter("invalid id", null, null, null))
+        .hasMessage("Mã truy vết không hợp lệ.");
+    assertThatThrownBy(() -> filter("ref", null, NOW.minus(Duration.ofDays(91)), NOW))
+        .hasMessage("Khoảng thời gian tra cứu tối đa 90 ngày.");
+  }
+
   private AuditTrailFilter filter(String correlation, String target, Instant from, Instant to) {
     return AuditTrailFilter.of(correlation, target, null, null, from, to, NOW);
   }

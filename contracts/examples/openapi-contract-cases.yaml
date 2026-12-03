@@ -4690,13 +4690,39 @@ cases:
         type: https://teachmate.example/problems/validation_error
         title: Không thể truy vết audit
         status: 422
-        detail: "Truy vấn audit không hợp lệ: filter."
+        detail: "Hãy nhập mã truy vết, mã đối tượng hoặc tenant để tra cứu."
         code: VALIDATION_ERROR
         correlationId: contract-response.77777777-7777-4777-8777-777777777777
         errors:
           - field: /filter
             code: VALIDATION_ERROR
-            message: "Truy vấn audit không hợp lệ: filter."
+            message: "Hãy nhập mã truy vết, mã đối tượng hoặc tenant để tra cứu."
+  - name: exportAuditTrail downloads CSV
+    operationId: exportAuditTrail
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/audit/presentation/controller/AuditTrailController.java
+      symbol: export(
+    response:
+      status: 200
+      mediaType: text/csv
+      body: "occurredAt,kind,source,action,actorId,tenantId,targetType,targetId,correlationId,deliveryStatus\r\n\
+        2026-11-23T01:00:01Z,ACTION,PLATFORM_ADMIN,TENANT_LOCKED,22222222-2222-4222-8222-222222222222,33333333-3333-4333-8333-333333333333,WORKSPACE,33333333-3333-4333-8333-333333333333,contract-audit.55555555-5555-4555-8555-555555555555,\r\n\
+        2026-11-23T01:00:00Z,EVENT,,membership.created,,33333333-3333-4333-8333-333333333333,,66666666-6666-4666-8666-666666666666,contract-audit.55555555-5555-4555-8555-555555555555,FAILED\r\n"
+  - name: exportAuditTrail exceeds the row limit
+    operationId: exportAuditTrail
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/audit/presentation/exception/AuditTrailExceptionHandler.java
+      symbol: exportTooLarge(
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/audit_export_too_large
+        title: Không thể truy vết audit
+        status: 422
+        detail: Kết quả vượt quá 10.000 dòng. Hãy thu hẹp khoảng thời gian hoặc điều kiện lọc.
+        code: AUDIT_EXPORT_TOO_LARGE
+        correlationId: contract-response.77777777-7777-4777-8777-777777777777
   - name: searchAdminAccounts ACCESS_DENIED
     operationId: searchAdminAccounts
     implementation:
