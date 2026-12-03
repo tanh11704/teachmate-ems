@@ -12,7 +12,7 @@ it("opens mobile navigation with logout and marks only the current route active"
   try {
     await act(async () =>
       root.render(
-        <MemoryRouter initialEntries={["/classrooms"]}>
+        <MemoryRouter initialEntries={["/assessments"]}>
           <StudentLayout />
         </MemoryRouter>,
       ),
@@ -27,9 +27,10 @@ it("opens mobile navigation with logout and marks only the current route active"
     expect(nav).not.toBeNull();
     expect(nav.textContent).toContain("Đăng xuất");
     const links = Array.from(nav.querySelectorAll("a"));
-    expect(links.find((link) => link.textContent === "Lớp học")?.getAttribute("aria-current")).toBe(
-      "page",
-    );
+    const active = links.filter((link) => link.getAttribute("aria-current") === "page");
+    expect(active.map((link) => link.getAttribute("href"))).toEqual(["/assessments"]);
+    expect(active[0]?.textContent).toBe("Bài tập");
+    expect(nav.querySelector('[aria-disabled="true"]')?.textContent).toBe("Tiến độ");
     expect(
       links.find((link) => link.textContent === "Hôm nay")?.getAttribute("aria-current"),
     ).toBeNull();

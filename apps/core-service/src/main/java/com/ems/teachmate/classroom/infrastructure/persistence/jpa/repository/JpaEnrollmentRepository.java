@@ -1,6 +1,7 @@
 package com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository;
 
 import com.ems.teachmate.classroom.application.query.CurrentEnrollment;
+import com.ems.teachmate.classroom.application.query.CurrentStudentClassroom;
 import com.ems.teachmate.classroom.application.query.StudentEnrollmentView;
 import com.ems.teachmate.classroom.domain.model.EnrollmentStatus;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.entity.EnrollmentEntity;
@@ -29,6 +30,20 @@ public interface JpaEnrollmentRepository extends JpaRepository<EnrollmentEntity,
         and p.endedAt is null
       """)
   boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
+
+  @Query(
+      """
+      select new com.ems.teachmate.classroom.application.query.CurrentStudentClassroom(c.workspaceId, c.id, c.name, c.subject)
+      from EnrollmentEntity e
+      join ClassroomEntity c on c.workspaceId = e.workspaceId and c.id = e.classroomId
+      join EnrollmentPeriodEntity p on p.workspaceId = e.workspaceId and p.enrollmentId = e.id
+      where e.studentId = :studentId
+        and e.status = com.ems.teachmate.classroom.domain.model.EnrollmentStatus.ACTIVE
+        and c.status = com.ems.teachmate.classroom.domain.model.ClassroomStatus.ACTIVE
+        and p.endedAt is null
+      order by c.name, c.id
+      """)
+  List<CurrentStudentClassroom> currentClassrooms(UUID studentId);
 
   @Query(
       """

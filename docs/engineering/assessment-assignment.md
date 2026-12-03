@@ -54,7 +54,7 @@ Các writer được hỗ trợ khóa hàng assessment, nên lỗi unique sau fl
 GET danh sách batch-load recipient/concept; kiểm tra quyền và tải enrollment một lần mỗi lớp, rồi loại những người đã nhận assessment bằng một truy vấn chung. Classroom port chỉ kiểm tra CLASSROOM_READ; quyền assessment ở AssessmentAuthorization. classroomStatus là lookup tenant-scoped nội bộ, caller phải kiểm tra quyền trước.
 
 
-AssignmentEligibility là lookup theo tài khoản xuyên workspace, không tự cấp quyền tenant của HTTP request. TM-60/61 phải lấy studentId từ tài khoản xác thực và từ chối truy cập nếu eligibility.workspaceId() khác tenant.tenantId(). Window vẫn do TM-61 cưỡng chế.
+TM-60/61 lấy studentId từ tài khoản xác thực và yêu cầu tài khoản hoạt động với membership STUDENT hiện hành có ASSESSMENT_READ trong tenant của request. AssignmentEligibility là lookup theo tài khoản xuyên workspace. Workspace nguồn là workspace của assignment và học sinh phải là recipient tường minh, còn ghi danh hiện tại trong đúng lớp thuộc workspace nguồn. Header tenant của học sinh xác định membership gọi API và không cấp quyền vào tài nguyên của giáo viên. TM-61 cưỡng chế khung giờ khi bắt đầu làm bài. Xem [Bài được giao cho học sinh](student-assignments.md).
 
 Request có targetType/kind ngoài enum được từ chối ngay khi đọc JSON: 400 INVALID_REQUEST, không có pointer từng field. SUPPLEMENTARY + CLASSROOM trả 422 ASSIGNMENT_TARGET_INVALID (/targetType); STANDARD có concept hoặc xác nhận trả 422 ASSIGNMENT_CONCEPTS_NOT_ALLOWED (/conceptIds).
 

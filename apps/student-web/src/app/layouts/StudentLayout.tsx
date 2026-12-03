@@ -10,7 +10,7 @@ export function StudentLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   return (
     <div className="bg-app text-ink min-h-screen">
-      <header className="border-line mx-auto flex max-w-6xl flex-wrap items-center justify-between border-b px-6 py-5">
+      <header className="border-line mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-6 py-5">
         <a
           className="font-display text-ink flex items-center gap-3 rounded-lg text-xl font-semibold no-underline hover:opacity-80"
           href="/"
@@ -20,7 +20,7 @@ export function StudentLayout() {
         </a>
         <button
           type="button"
-          className={`rounded-md border px-3 py-2 font-semibold sm:hidden ${menuOpen ? "border-brand bg-brand-soft text-brand" : "border-line text-muted hover:bg-paper hover:text-ink"}`}
+          className={`focus-visible:outline-ink rounded-md border px-3 py-2 font-semibold sm:hidden ${menuOpen ? "border-brand bg-brand-soft text-ink" : "border-line text-muted hover:bg-paper hover:text-ink"}`}
           aria-expanded={menuOpen}
           aria-controls="student-navigation"
           onClick={() => setMenuOpen((open) => !open)}
@@ -30,7 +30,7 @@ export function StudentLayout() {
         <LayoutGroup id="student-desktop-navigation">
           <nav
             aria-label="Điều hướng học sinh"
-            className="hidden flex-wrap items-center gap-2 sm:flex"
+            className="hidden flex-wrap items-center gap-2 sm:flex lg:gap-1"
           >
             <StudentNavigationItems />
           </nav>
@@ -70,6 +70,7 @@ function StudentNavigationItems({ onNavigate }: { onNavigate?: () => void }) {
         [
           ["/", "Hôm nay"],
           ["/classrooms", "Lớp học"],
+          ["/assessments", "Bài tập"],
           ["/notifications", "Thông báo"],
           ["/notification-preferences", "Tùy chọn thông báo"],
           ["/guardians", "Phụ huynh"],
@@ -77,7 +78,7 @@ function StudentNavigationItems({ onNavigate }: { onNavigate?: () => void }) {
       ).map(([to, label]) => (
         <NavLink
           className={({ isActive }) =>
-            `relative isolate rounded-md px-4 py-2 font-medium no-underline active:scale-[0.97] ${isActive ? "text-brand font-semibold" : "text-muted hover:bg-paper hover:text-ink"}`
+            `focus-visible:outline-ink relative isolate rounded-md px-4 py-2 font-medium no-underline active:scale-[0.97] lg:px-2.5 ${isActive ? "text-ink font-semibold" : "text-muted hover:bg-paper hover:text-ink"}`
           }
           end={to === "/"}
           key={to}
@@ -92,18 +93,15 @@ function StudentNavigationItems({ onNavigate }: { onNavigate?: () => void }) {
           )}
         </NavLink>
       ))}
-      {["Bài tập", "Tiến độ"].map((item) => (
-        <span
-          aria-disabled="true"
-          className="text-muted/60 cursor-not-allowed rounded-md px-4 py-2"
-          key={item}
-          title="Tính năng sắp ra mắt"
-        >
-          {item}
-        </span>
-      ))}
+      <span
+        aria-disabled="true"
+        className="text-muted/60 cursor-not-allowed rounded-md px-4 py-2 lg:px-2.5"
+        title="Tính năng sắp ra mắt"
+      >
+        Tiến độ
+      </span>
       <button
-        className="border-line bg-paper text-muted hover:border-danger/40 hover:bg-danger-soft hover:text-danger cursor-pointer rounded-md border px-4 py-2 font-semibold"
+        className="border-line bg-paper text-muted hover:border-danger/40 hover:bg-danger-soft hover:text-danger cursor-pointer rounded-md border px-4 py-2 font-semibold lg:px-3"
         type="button"
         onClick={logoutCompletely}
       >

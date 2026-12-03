@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.51.0
+  version: 0.52.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -9,6 +9,83 @@ servers:
 security:
   - BearerAuth: []
 paths:
+  /student-assignments:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listStudentAssignments
+      summary: Liệt kê bài được giao cho học sinh
+      description: >-
+        Yêu cầu tài khoản hoạt động và membership STUDENT đang hoạt động có ASSESSMENT_READ trong tenant của request. Bài phải có người nhận tường minh là tài khoản hiện tại và enrollment hiện hành trong lớp thuộc workspace nguồn do server xác định.
+        OPEN sắp theo hạn chót tăng dần, UPCOMING theo giờ mở tăng dần, DONE theo hạn chót giảm dần. Các bài cùng mốc được sắp theo assignmentId tăng dần.
+        Trả trang rỗng khi không có bài phù hợp. Khung giờ và số lượt chỉ dùng để báo trạng thái. Bắt đầu làm bài thuộc TM-61.
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [OPEN, UPCOMING, DONE], default: OPEN }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAssignmentPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /student-assignments/{assignmentId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assignmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getStudentAssignment
+      summary: Xem thông tin một bài được giao
+      description: >-
+        Yêu cầu tài khoản hoạt động và membership STUDENT đang hoạt động có ASSESSMENT_READ trong tenant của request. Bài phải có người nhận tường minh là tài khoản hiện tại và enrollment hiện hành trong lớp thuộc workspace nguồn do server xác định.
+        Trả ASSIGNMENT_NOT_FOUND nếu bài không tồn tại, học sinh không phải người nhận hoặc ghi danh không còn hiệu lực.
+        Chỉ trả metadata kể cả khi bài chưa mở hoặc đã đóng. Bắt đầu làm bài và kiểm tra khung giờ khi bắt đầu thuộc TM-61.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAssignment" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
   /notifications:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -9824,6 +9901,64 @@ components:
         joinedAt:
           type: string
           format: date-time
+    StudentAssignment:
+      type: object
+      additionalProperties: false
+      description: >-
+        Metadata dành cho học sinh. Vì quyền riêng tư, response chủ đích loại groupLabel, kind, targetType, conceptIds, publicationId, workspaceId, items và nội dung câu hỏi.
+      required:
+        - assignmentId
+        - classroomId
+        - classroomName
+        - subject
+        - title
+        - assessmentType
+        - opensAt
+        - closesAt
+        - durationSeconds
+        - maxAttempts
+        - attemptsUsed
+        - attemptsRemaining
+        - status
+        - startable
+      properties:
+        assignmentId: { type: string, format: uuid }
+        classroomId: { type: string, format: uuid }
+        classroomName: { type: string }
+        subject: { type: [string, "null"] }
+        title: { type: string }
+        assessmentType: { $ref: "#/components/schemas/AssessmentType" }
+        opensAt: { type: string, format: date-time }
+        closesAt: { type: string, format: date-time }
+        durationSeconds:
+          type: integer
+          minimum: 0
+          description: Giá trị 0 biểu thị thời lượng không giới hạn.
+        maxAttempts: { type: integer, minimum: 1 }
+        attemptsUsed:
+          type: integer
+          minimum: 0
+          description: TM-60 trả 0. Số lượt thực tế sẽ được nối trong TM-61.
+        attemptsRemaining: { type: integer, minimum: 0 }
+        status:
+          type: string
+          enum: [UPCOMING, OPEN, COMPLETED, MISSED]
+          description: MISSED là bài đã đến hạn đóng mà học sinh chưa dùng lượt nào.
+        startable:
+          type: boolean
+          description: True khi status là OPEN. TM-61 kiểm tra lại quyền và trạng thái khi bắt đầu.
+    StudentAssignmentPage:
+      type: object
+      required: [items, page, size, totalItems, totalPages, hasNext]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/StudentAssignment" }
+        page: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+        totalItems: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        hasNext: { type: boolean }
     StudentEnrollmentPage:
       type: object
       required:

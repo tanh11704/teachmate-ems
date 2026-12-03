@@ -20,10 +20,17 @@ public class TenantContextFilter extends OncePerRequestFilter {
   public static final String ATTRIBUTE = "tenantContext";
   private final String tenantPathPrefix;
   private final TenantProblemWriter problems;
+  private final String deniedCode;
 
   public TenantContextFilter(String tenantPathPrefix, TenantProblemWriter problems) {
+    this(tenantPathPrefix, problems, "CROSS_TENANT_ACCESS_DENIED");
+  }
+
+  public TenantContextFilter(
+      String tenantPathPrefix, TenantProblemWriter problems, String deniedCode) {
     this.tenantPathPrefix = tenantPathPrefix;
     this.problems = problems;
+    this.deniedCode = deniedCode;
   }
 
   @Override
@@ -50,7 +57,7 @@ public class TenantContextFilter extends OncePerRequestFilter {
     List<String> memberships = jwt.getToken().getClaimAsStringList("memberships");
     if ((memberships == null ? List.<String>of() : memberships)
         .stream().noneMatch(tenantId.toString()::equals)) {
-      problems.denied(response);
+      problems.denied(response, deniedCode);
       return;
     }
     TenantContext context =

@@ -2,6 +2,7 @@ package com.ems.teachmate.classroom.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.classroom.application.port.out.EnrollmentLifecycleStore;
 import com.ems.teachmate.classroom.application.query.CurrentEnrollment;
+import com.ems.teachmate.classroom.application.query.CurrentStudentClassroom;
 import com.ems.teachmate.classroom.application.query.StudentEnrollmentPage;
 import com.ems.teachmate.classroom.application.query.StudentEnrollmentView;
 import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
@@ -51,6 +52,11 @@ class JpaEnrollmentLifecycleStore implements EnrollmentLifecycleStore {
   @Override
   public boolean hasCurrentEnrollment(UUID studentId, UUID classroomId) {
     return enrollments.hasCurrentEnrollment(studentId, classroomId);
+  }
+
+  @Override
+  public List<CurrentStudentClassroom> currentClassrooms(UUID studentId) {
+    return enrollments.currentClassrooms(studentId);
   }
 
   @Override
