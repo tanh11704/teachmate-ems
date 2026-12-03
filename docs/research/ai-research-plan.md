@@ -14,6 +14,8 @@ BAKT: item/concept embeddings + correctness + item difficulty + elapsed time + a
 ## Baselines
 BKT, DKT, SAKT/attention baseline, correctness-only same-encoder.
 
+See the [baseline experiment protocol](kt-baselines.md) for the shared split, targets and registry.
+
 ## Data
 - EdNet for research benchmark (CC BY-NC 4.0; research use).
 - Synthetic CBT events for pipeline validation.

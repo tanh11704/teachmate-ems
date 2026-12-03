@@ -1,0 +1,37 @@
+# Chỉ dùng để kiểm tra pipeline.
+experiment_name: kt-baseline-synthetic-smoke
+seed: 7
+dataset:
+  path: .research/synthetic/interactions.parquet
+  manifest_path: .research/synthetic/interactions.manifest.json
+split:
+  path: .research/splits/synthetic-smoke.json
+  seed: 17
+  train_fraction: 0.7
+  valid_fraction: 0.1
+  test_fraction: 0.2
+  min_interactions_per_student: 5
+evaluation:
+  max_seq_len: 16
+models:
+  bkt:
+    max_iterations: 25
+    tolerance: 0.00001
+  dkt:
+    hidden_size: 16
+    dropout: 0.1
+    lr: 0.005
+    batch_size: 16
+    max_epochs: 3
+    patience: 2
+  sakt:
+    embed_dim: 16
+    num_heads: 2
+    dropout: 0.1
+    lr: 0.005
+    batch_size: 16
+    max_epochs: 3
+    patience: 2
+registry:
+  tracking_uri: sqlite:///.research/mlflow.db
+  registered_model_prefix: kt-baseline
