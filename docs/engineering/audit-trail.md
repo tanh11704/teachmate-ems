@@ -7,7 +7,7 @@ cần PO đồng ý với giới hạn này.
 
 ## Dữ liệu và nguồn ghi
 
-Migration `V202611290001__create_audit_trail.sql` tạo bảng `platform.audit_trail`.
+Migration `V202612040001__create_audit_trail.sql` tạo bảng `platform.audit_trail`.
 Trigger chặn UPDATE và DELETE từng dòng. Bảng giữ ID actor và tenant nhưng không
 đặt khóa ngoại để giữ lịch sử theo hướng của [ADR-008](../adr/0008-account-anonymization-strategy.md).
 Cột JSONB `changes` chứa `previous` và `next`, giới hạn 16 KB mỗi bản ghi.
