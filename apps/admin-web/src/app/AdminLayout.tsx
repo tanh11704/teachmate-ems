@@ -10,6 +10,7 @@ const items = [
   ["/accounts", "Tài khoản"],
   ["/tenants", "Tenant & tài khoản"],
   ["/audit", "Nhật ký quyền"],
+  ["/audit-trail", "Truy vết hệ thống"],
   ["/curriculum", "Chương trình chuẩn"],
   ["/plans", "Gói dịch vụ"],
   ["/subscriptions", "Đăng ký dịch vụ"],
