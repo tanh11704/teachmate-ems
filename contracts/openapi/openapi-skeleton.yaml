@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.54.0
+  version: 0.55.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1187,6 +1187,9 @@ paths:
     patch:
       operationId: updateCurriculumSubject
       summary: Update an active subject
+      description: |
+        Returns 409 CURRICULUM_SUBJECT_ARCHIVED if the subject is archived when the update
+        is processed, including after a concurrent archive.
       requestBody:
         required: true
         content:
