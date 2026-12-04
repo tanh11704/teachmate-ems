@@ -15,3 +15,11 @@ coverage/
 /CLAUDE.md
 # Local UI review evidence; keep screenshots out of implementation commits.
 .ui-evidence/
+
+# Local research environments, snapshots and registry
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+/apps/ai-service/.research/
+/apps/ai-service/data/

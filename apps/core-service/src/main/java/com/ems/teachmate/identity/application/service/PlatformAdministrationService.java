@@ -1,21 +1,47 @@
 package com.ems.teachmate.identity.application.service;
 
-import com.ems.teachmate.identity.application.command.*;
+import com.ems.teachmate.audit.application.command.RecordAuditCommand;
+import com.ems.teachmate.audit.application.port.in.AuditTrailRecorder;
+import com.ems.teachmate.audit.domain.model.AuditSource;
+import com.ems.teachmate.identity.application.command.ChangeAccountLockCommand;
+import com.ems.teachmate.identity.application.command.ChangeTenantLockCommand;
 import com.ems.teachmate.identity.application.port.in.PlatformAdministrationUseCase;
-import com.ems.teachmate.identity.application.port.out.*;
-import com.ems.teachmate.identity.application.query.*;
-import com.ems.teachmate.identity.domain.exception.*;
-import com.ems.teachmate.identity.domain.model.*;
+import com.ems.teachmate.identity.application.port.out.PlatformAdminActionStore;
+import com.ems.teachmate.identity.application.port.out.PlatformAdminStore;
+import com.ems.teachmate.identity.application.port.out.RbacStore;
+import com.ems.teachmate.identity.application.port.out.RefreshTokenStore;
+import com.ems.teachmate.identity.application.query.AccountScopeView;
+import com.ems.teachmate.identity.application.query.AdminAccountSummary;
+import com.ems.teachmate.identity.application.query.AdminTenantSummary;
+import com.ems.teachmate.identity.application.query.PlatformAdminActionCursor;
+import com.ems.teachmate.identity.application.query.PlatformAdminActionPage;
+import com.ems.teachmate.identity.application.query.PlatformAdminActionView;
+import com.ems.teachmate.identity.application.query.TenantScopeView;
+import com.ems.teachmate.identity.domain.exception.AdminSelfLockException;
+import com.ems.teachmate.identity.domain.exception.AdminStateConflictException;
+import com.ems.teachmate.identity.domain.exception.AdminTargetNotFoundException;
+import com.ems.teachmate.identity.domain.exception.InvalidPlatformAdminRequestException;
+import com.ems.teachmate.identity.domain.exception.LastPlatformAdminException;
+import com.ems.teachmate.identity.domain.exception.PlatformAdminAccessDeniedException;
+import com.ems.teachmate.identity.domain.exception.TenantLockNotAllowedException;
+import com.ems.teachmate.identity.domain.model.AccountStatus;
+import com.ems.teachmate.identity.domain.model.PlatformAdminAction;
+import com.ems.teachmate.identity.domain.model.PlatformAdminActionType;
+import com.ems.teachmate.identity.domain.model.WorkspaceStatus;
+import com.ems.teachmate.identity.domain.model.WorkspaceType;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.*;
-import lombok.RequiredArgsConstructor;
+import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 @PreAuthorize("hasAuthority('PERMISSION_SYSTEM_MANAGE')")
 public class PlatformAdministrationService implements PlatformAdministrationUseCase {
   private final RbacStore rbac;
@@ -23,10 +49,38 @@ public class PlatformAdministrationService implements PlatformAdministrationUseC
   private final PlatformAdminActionStore actions;
   private final RefreshTokenStore sessions;
   private final Clock clock;
+  private final AuditTrailRecorder recorder;
 
-  private void requirePlatformAdmin(UUID actor) {
+  public PlatformAdministrationService(
+      RbacStore rbac,
+      PlatformAdminStore directory,
+      PlatformAdminActionStore actions,
+      RefreshTokenStore sessions,
+      Clock clock,
+      AuditTrailRecorder recorder) {
+    this.rbac = rbac;
+    this.directory = directory;
+    this.actions = actions;
+    this.sessions = sessions;
+    this.clock = clock;
+    this.recorder = recorder;
+  }
+
+  @Override
+  public void requirePlatformAdmin(UUID actor) {
     if (!rbac.hasPlatformPermission(actor, "SYSTEM_MANAGE"))
       throw new PlatformAdminAccessDeniedException();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Map<UUID, String> accountEmails(UUID actorId, Collection<UUID> accountIds) {
+    requirePlatformAdmin(actorId);
+    if (accountIds.isEmpty()) return Map.of();
+    if (accountIds.size() > 100)
+      throw new InvalidPlatformAdminRequestException(
+          "/accountIds", "Chỉ được tra email của tối đa 100 tài khoản.");
+    return directory.accountEmails(Set.copyOf(accountIds));
   }
 
   private void limit(int value, int max) {
@@ -109,23 +163,39 @@ public class PlatformAdministrationService implements PlatformAdministrationUseC
     if (command.lock() && admins.contains(target.id()) && admins.size() <= 1)
       throw new LastPlatformAdminException();
     AccountStatus next = command.lock() ? AccountStatus.SUSPENDED : AccountStatus.ACTIVE;
-    Instant now = clock.instant();
+    Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     directory.saveAccountStatus(target.id(), next, now);
     if (command.lock()) sessions.revokeAllForAccount(target.id(), now);
-    return actions.append(
-        new PlatformAdminAction(
-            UUID.randomUUID(),
+    PlatformAdminActionType type =
+        command.lock()
+            ? PlatformAdminActionType.ACCOUNT_LOCKED
+            : PlatformAdminActionType.ACCOUNT_UNLOCKED;
+    PlatformAdminActionView result =
+        actions.append(
+            new PlatformAdminAction(
+                UUID.randomUUID(),
+                command.actorId(),
+                type,
+                target.id(),
+                null,
+                expected.name(),
+                next.name(),
+                reason,
+                command.correlationId(),
+                now));
+    recorder.record(
+        new RecordAuditCommand(
+            AuditSource.PLATFORM_ADMIN,
+            type.name(),
             command.actorId(),
-            command.lock()
-                ? PlatformAdminActionType.ACCOUNT_LOCKED
-                : PlatformAdminActionType.ACCOUNT_UNLOCKED,
-            target.id(),
             null,
-            expected.name(),
-            next.name(),
+            "ACCOUNT",
+            target.id().toString(),
             reason,
-            command.correlationId(),
+            Map.of("status", expected.name()),
+            Map.of("status", next.name()),
             now));
+    return result;
   }
 
   @Transactional
@@ -145,20 +215,37 @@ public class PlatformAdministrationService implements PlatformAdministrationUseC
     if (target.status() != expected) throw new AdminStateConflictException();
     WorkspaceStatus next = command.lock() ? WorkspaceStatus.SUSPENDED : WorkspaceStatus.ACTIVE;
     directory.saveTenantStatus(target.id(), next);
-    return actions.append(
-        new PlatformAdminAction(
-            UUID.randomUUID(),
+    Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    PlatformAdminActionType type =
+        command.lock()
+            ? PlatformAdminActionType.TENANT_LOCKED
+            : PlatformAdminActionType.TENANT_UNLOCKED;
+    PlatformAdminActionView result =
+        actions.append(
+            new PlatformAdminAction(
+                UUID.randomUUID(),
+                command.actorId(),
+                type,
+                null,
+                target.id(),
+                expected.name(),
+                next.name(),
+                reason,
+                command.correlationId(),
+                now));
+    recorder.record(
+        new RecordAuditCommand(
+            AuditSource.PLATFORM_ADMIN,
+            type.name(),
             command.actorId(),
-            command.lock()
-                ? PlatformAdminActionType.TENANT_LOCKED
-                : PlatformAdminActionType.TENANT_UNLOCKED,
-            null,
             target.id(),
-            expected.name(),
-            next.name(),
+            "WORKSPACE",
+            target.id().toString(),
             reason,
-            command.correlationId(),
-            clock.instant()));
+            Map.of("status", expected.name()),
+            Map.of("status", next.name()),
+            now));
+    return result;
   }
 
   @Transactional(readOnly = true)

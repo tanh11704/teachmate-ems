@@ -9,10 +9,20 @@ import * as api from "./api";
 vi.mock("./QuestionContent", () => ({
   QuestionContent: ({ value }: { value: string }) => <p>{value}</p>,
 }));
+vi.mock("./useConceptOptions", () => ({
+  useConceptOptions: () => ({
+    subjects: [],
+    selectedSubjectId: null,
+    options: [],
+    loading: false,
+    error: null,
+  }),
+}));
 vi.mock("./api", () => ({
   importFields: ["content", "type", "options", "mediaFormula", "answer", "taxonomy"],
   listQuestionImports: vi.fn(),
   getQuestionImport: vi.fn(),
+  getImportConceptSuggestions: vi.fn(),
   extractQuestions: vi.fn(),
   verifyImportedQuestion: vi.fn(),
   verifyImportedQuestions: vi.fn(),
@@ -106,6 +116,11 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/?importId=import-1");
   vi.mocked(api.listQuestionImports).mockResolvedValue([batch()]);
   vi.mocked(api.getQuestionImport).mockResolvedValue(batch());
+  vi.mocked(api.getImportConceptSuggestions).mockResolvedValue({
+    modelVersion: "lexical-concept-v1",
+    highConfidenceThreshold: 0.9,
+    items: [],
+  });
 });
 afterEach(() => {
   cleanup();

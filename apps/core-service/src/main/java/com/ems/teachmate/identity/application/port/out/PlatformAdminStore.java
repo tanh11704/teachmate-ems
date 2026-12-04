@@ -22,4 +22,6 @@ public interface PlatformAdminStore {
   Optional<AccountScopeView> accountScope(UUID id);
 
   Optional<TenantScopeView> tenantScope(UUID id);
+
+  Map<UUID, String> accountEmails(Collection<UUID> ids);
 }

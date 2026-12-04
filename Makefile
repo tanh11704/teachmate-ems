@@ -1,4 +1,4 @@
-.PHONY: bootstrap setup dev dev-infra stack stack-observability stack-down backend auth-web admin-web teacher-web student-web parent-web test-backend build-web format check down reset
+.PHONY: bootstrap setup dev dev-infra stack stack-observability stack-down backend auth-web admin-web teacher-web student-web parent-web test-backend build-web format check check-ai down reset
 
 bootstrap:
 	node scripts/bootstrap-local.mjs
@@ -60,6 +60,9 @@ check:
 	pnpm build:web
 	cd apps/core-service && ./mvnw spotless:check
 	cd apps/core-service && ./mvnw verify
+
+check-ai:
+	cd apps/ai-service && uv sync --frozen && uv run --frozen ruff check . && uv run --frozen ruff format --check . && uv run --frozen pytest -q
 
 down:
 	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down

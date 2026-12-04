@@ -23,13 +23,16 @@ public record ExtractedQuestion(
     Integer pageStart,
     Integer pageEnd,
     boolean pageEstimated,
-    CandidateStatus status) {
+    CandidateStatus status,
+    List<UUID> conceptIds,
+    UUID primaryConceptId) {
   public static final List<String> FIELDS =
       List.of("content", "type", "options", "mediaFormula", "answer", "taxonomy");
 
   public ExtractedQuestion {
     answerItems = answerItems == null ? List.of() : List.copyOf(answerItems);
     concepts = concepts == null ? List.of() : List.copyOf(concepts);
+    conceptIds = conceptIds == null ? List.of() : List.copyOf(conceptIds);
     confidence = confidence == null ? Map.of() : Map.copyOf(confidence);
     unresolved = unresolved == null ? FIELDS : List.copyOf(unresolved);
     status =
@@ -73,7 +76,9 @@ public record ExtractedQuestion(
         null,
         null,
         true,
-        saved == null ? CandidateStatus.PENDING : CandidateStatus.VERIFIED);
+        saved == null ? CandidateStatus.PENDING : CandidateStatus.VERIFIED,
+        List.of(),
+        null);
   }
 
   public ExtractedQuestion text(UnaryOperator<String> rewrite) {
@@ -99,7 +104,9 @@ public record ExtractedQuestion(
         pageStart,
         pageEnd,
         pageEstimated,
-        status);
+        status,
+        conceptIds,
+        primaryConceptId);
   }
 
   public ExtractedQuestion reviewed(UUID id) {
@@ -147,6 +154,38 @@ public record ExtractedQuestion(
     return copy(subject, level, concepts, scores, fields, duplicateOf, savedQuestionId, status);
   }
 
+  public ExtractedQuestion conceptMapping(List<UUID> ids, UUID primary) {
+    ArrayList<String> fields = new ArrayList<>(unresolved);
+    HashMap<String, Double> scores = new HashMap<>(confidence);
+    if (subject != null && cognitiveLevel != null) {
+      fields.remove("taxonomy");
+      scores.put("taxonomy", 1.0);
+    }
+    return new ExtractedQuestion(
+        content,
+        type,
+        answerItems,
+        shortAnswer,
+        shortAnswerMaxLength,
+        gradingGuide,
+        subject,
+        expectedTimeSeconds,
+        cognitiveLevel,
+        concepts,
+        scores,
+        fields,
+        duplicateOf,
+        savedQuestionId,
+        sourceRef,
+        section,
+        pageStart,
+        pageEnd,
+        pageEstimated,
+        status,
+        ids,
+        primary);
+  }
+
   private ExtractedQuestion copy(
       String subject,
       CognitiveLevel level,
@@ -176,6 +215,8 @@ public record ExtractedQuestion(
         pageStart,
         pageEnd,
         pageEstimated,
-        status);
+        status,
+        conceptIds,
+        primaryConceptId);
   }
 }

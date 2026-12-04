@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import type { LoginSession } from "@teachmate/auth";
+import { Button } from "@teachmate/ui";
 import type { QuestionConceptMapping } from "./api";
 import { plain } from "../curriculum/searchText";
 import { useConceptOptions, type ConceptSource } from "./useConceptOptions";
@@ -15,11 +16,12 @@ export type ConceptPickerProps = {
   allowPrimary?: boolean;
   /** Question tagging caps at 12; assignment scopes allow more. */
   maxConcepts?: number;
+  defaultSource?: ConceptSource;
   onChange: (selected: SelectedConcept[], primaryConceptId: string | null) => void;
 };
 const sourceLabels = { WORKSPACE: "Chương trình của tôi", PLATFORM: "Chương trình chuẩn" };
 const control =
-  "border-line bg-paper min-h-11 rounded-md border px-3 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2";
+  "border-line bg-paper min-h-11 min-w-0 rounded-md border px-3 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2";
 const button = `${control} hover:bg-brand-soft disabled:opacity-50`;
 const unavailable = "Khái niệm không còn hiển thị";
 const DEFAULT_MAX_CONCEPTS = 12;
@@ -37,10 +39,11 @@ function PickerContent({
   error,
   allowPrimary = true,
   maxConcepts = DEFAULT_MAX_CONCEPTS,
+  defaultSource = "WORKSPACE",
   onChange,
 }: ConceptPickerProps) {
   const id = useId();
-  const [source, setSource] = useState<ConceptSource>("WORKSPACE");
+  const [source, setSource] = useState<ConceptSource>(defaultSource);
   const [subjectId, setSubjectId] = useState("");
   const [search, setSearch] = useState("");
   const [removedHidden, setRemovedHidden] = useState<ReadonlySet<string>>(new Set());
@@ -60,7 +63,7 @@ function PickerContent({
   }
   return (
     <fieldset
-      className="border-line min-w-0 space-y-4 rounded-lg border p-4"
+      className="border-line min-w-0 space-y-3 rounded-lg border p-3 sm:space-y-4 sm:p-4"
       aria-describedby={error ? `${id}-error` : undefined}
     >
       <legend className="px-1 font-semibold">Khái niệm trong chương trình</legend>
@@ -70,10 +73,10 @@ function PickerContent({
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1" htmlFor={`${id}-source`}>
+        <label className="grid min-w-0 gap-1" htmlFor={`${id}-source`}>
           Nguồn chương trình
           <select
-            className={control}
+            className={`${control} w-full cursor-pointer`}
             id={`${id}-source`}
             value={source}
             onChange={(event) => {
@@ -86,10 +89,10 @@ function PickerContent({
             <option value="PLATFORM">Chương trình chuẩn</option>
           </select>
         </label>
-        <label className="grid gap-1" htmlFor={`${id}-subject`}>
+        <label className="grid min-w-0 gap-1" htmlFor={`${id}-subject`}>
           Môn học
           <select
-            className={control}
+            className={`${control} w-full cursor-pointer disabled:cursor-not-allowed`}
             id={`${id}-subject`}
             disabled={!state.subjects.length}
             value={state.selectedSubjectId ?? ""}
@@ -104,10 +107,10 @@ function PickerContent({
           </select>
         </label>
       </div>
-      <label className="grid gap-1" htmlFor={`${id}-search`}>
+      <label className="grid min-w-0 gap-1" htmlFor={`${id}-search`}>
         Tìm bài học hoặc khái niệm
         <input
-          className={control}
+          className={`${control} w-full`}
           id={`${id}-search`}
           type="search"
           placeholder="Ví dụ: đạo hàm (gõ không dấu cũng được)"
@@ -119,9 +122,9 @@ function PickerContent({
         <div className="text-danger" role="alert">
           <p>{state.error.message}</p>
           {state.error.canRetry && (
-            <button className={button} type="button" onClick={state.retry}>
+            <Button className={button} type="button" onClick={state.retry}>
               Thử lại
-            </button>
+            </Button>
           )}
         </div>
       ) : state.loading ? (
@@ -139,18 +142,24 @@ function PickerContent({
       ) : !options.length ? (
         <p role="status">Không có kết quả tìm kiếm.</p>
       ) : (
-        <ul aria-label="Khái niệm có thể chọn" className="max-h-72 space-y-2 overflow-y-auto">
+        <ul
+          aria-label="Khái niệm có thể chọn"
+          className="max-h-52 space-y-2 overflow-y-auto sm:max-h-72"
+        >
           {options.map((item) => {
             const chosen = selected.find((value) => value.conceptId === item.conceptId);
             const hidden = chosen?.selectable === false || removedHidden.has(item.conceptId);
             return (
-              <li className="border-line rounded-md border p-3" key={item.conceptId}>
+              <li
+                className="border-line rounded-md border p-3 [overflow-wrap:anywhere]"
+                key={item.conceptId}
+              >
                 <p className="text-muted text-sm">
                   {item.chapterName} › {item.lessonName}
                 </p>
-                <label className="flex min-h-11 items-center gap-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 has-[:disabled]:cursor-not-allowed">
                   <input
-                    className="accent-brand focus-visible:outline-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+                    className="accent-brand focus-visible:outline-brand shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2"
                     type="checkbox"
                     checked={Boolean(chosen)}
                     disabled={hidden || (!chosen && selected.length >= maxConcepts)}
@@ -184,7 +193,10 @@ function PickerContent({
             const name = item.name ?? unavailable;
             const primary = item.conceptId === primaryConceptId;
             return (
-              <li className="border-line space-y-2 rounded-md border p-3" key={item.conceptId}>
+              <li
+                className="border-line space-y-2 rounded-md border p-3 [overflow-wrap:anywhere]"
+                key={item.conceptId}
+              >
                 <p className="font-semibold">
                   {name}
                   {primary && " — Khái niệm chính"}
@@ -200,7 +212,7 @@ function PickerContent({
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {allowPrimary && (
-                    <button
+                    <Button
                       className={button}
                       type="button"
                       aria-label={`${primary ? "Bỏ khái niệm chính" : "Đặt làm khái niệm chính"}: ${name}`}
@@ -208,16 +220,16 @@ function PickerContent({
                       onClick={() => onChange([...selected], primary ? null : item.conceptId)}
                     >
                       {primary ? "Bỏ đặt chính" : "Đặt làm chính"}
-                    </button>
+                    </Button>
                   )}
-                  <button
+                  <Button
                     className={button}
                     type="button"
                     aria-label={`Gỡ ${name}`}
                     onClick={() => remove(item.conceptId)}
                   >
                     Gỡ
-                  </button>
+                  </Button>
                 </div>
               </li>
             );

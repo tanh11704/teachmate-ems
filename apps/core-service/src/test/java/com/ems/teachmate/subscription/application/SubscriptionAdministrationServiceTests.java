@@ -4,6 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.audit.domain.model.AuditAction;
+import com.ems.teachmate.audit.domain.model.AuditEntry;
+import com.ems.teachmate.audit.domain.model.AuditSource;
+import com.ems.teachmate.audit.domain.model.AuditTarget;
+import com.ems.teachmate.audit.infrastructure.persistence.jpa.mapper.AuditEntryPersistenceMapper;
+import com.ems.teachmate.audit.infrastructure.persistence.jpa.repository.JpaAuditEntryRepository;
 import com.ems.teachmate.subscription.application.command.StartSubscriptionCommand;
 import com.ems.teachmate.subscription.application.command.StartSubscriptionCommand.Action;
 import com.ems.teachmate.subscription.application.command.TransitionSubscriptionCommand;
@@ -59,6 +65,9 @@ class SubscriptionAdministrationServiceTests {
   @Autowired SubscriptionAdministrationUseCase service;
   @Autowired SubscriptionStore store;
   @Autowired JdbcTemplate jdbc;
+  @Autowired JpaAuditEntryRepository trail;
+  @Autowired AuditEntryPersistenceMapper auditMapper;
+  @Autowired tools.jackson.databind.ObjectMapper auditJson;
 
   @TestConfiguration(proxyBeanMethods = false)
   static class TimeConfiguration {
@@ -140,6 +149,12 @@ class SubscriptionAdministrationServiceTests {
         .isInstanceOf(error);
     assertThat(count("subscriptions", workspace)).isZero();
     assertThat(count("subscription_changes", workspace)).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM platform.audit_trail WHERE tenant_id=?",
+                Integer.class,
+                workspace))
+        .isZero();
   }
 
   @Test
@@ -178,6 +193,7 @@ class SubscriptionAdministrationServiceTests {
         .isEqualTo(UUID.fromString("00000000-0000-4000-8000-000000000002"));
     assertThat(expiry.reason()).isEqualTo("Hết hạn tự động");
     assertThat(expiry.changeType()).isEqualTo(SubscriptionChangeType.EXPIRED);
+    check(ended, 1);
     check(next, 1);
     assertThat(count("subscription_changes", workspace)).isEqualTo(2);
     SubscriptionAdministrationUseCase.WorkspaceSubscriptions history =
@@ -214,6 +230,12 @@ class SubscriptionAdministrationServiceTests {
       assertThat(count("subscriptions", workspace)).isEqualTo(1);
       assertThat(count("subscription_invoices", workspace)).isZero();
       assertThat(count("subscription_changes", workspace)).isZero();
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT count(*) FROM platform.audit_trail WHERE tenant_id=?",
+                  Integer.class,
+                  workspace))
+          .isZero();
     } finally {
       jdbc.execute(
           "ALTER TABLE subscription.subscription_changes DROP CONSTRAINT test_reject_subscription_audit");
@@ -262,7 +284,37 @@ class SubscriptionAdministrationServiceTests {
 
   private void check(SubscriptionDetailView view, int expected) {
     assertThat(view.changes()).hasSize(expected);
+    UUID id = view.subscription().id();
+    UUID tenant = view.subscription().workspaceId();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM platform.audit_trail WHERE target_id=?",
+                Integer.class,
+                id.toString()))
+        .isEqualTo(expected);
     for (SubscriptionChangeView row : view.changes()) {
+      UUID entryId =
+          jdbc.queryForObject(
+              "SELECT id FROM platform.audit_trail WHERE target_id=? AND action=?",
+              UUID.class,
+              id.toString(),
+              row.changeType().name());
+      AuditEntry entry = auditMapper.toDomain(trail.findById(entryId).orElseThrow(), auditJson);
+      assertThat(entry.correlationId()).matches("sys-[0-9a-f-]{36}");
+      assertThat(entry)
+          .isEqualTo(
+              new AuditEntry(
+                  entry.id(),
+                  NOW,
+                  AuditSource.SUBSCRIPTION,
+                  new AuditAction(row.changeType().name()),
+                  row.actorAccountId(),
+                  tenant,
+                  AuditTarget.of("SUBSCRIPTION", id),
+                  entry.correlationId(),
+                  row.reason(),
+                  row.previousValue(),
+                  row.newValue()));
       assertThat(row.newValue()).containsKeys("status", "term", "planCode");
       assertThat(row.changedAt()).isEqualTo(NOW);
     }

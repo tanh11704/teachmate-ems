@@ -3,6 +3,12 @@ package com.ems.teachmate.subscription.application;
 import static org.assertj.core.api.Assertions.*;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.audit.domain.model.AuditAction;
+import com.ems.teachmate.audit.domain.model.AuditEntry;
+import com.ems.teachmate.audit.domain.model.AuditSource;
+import com.ems.teachmate.audit.domain.model.AuditTarget;
+import com.ems.teachmate.audit.infrastructure.persistence.jpa.mapper.AuditEntryPersistenceMapper;
+import com.ems.teachmate.audit.infrastructure.persistence.jpa.repository.JpaAuditEntryRepository;
 import com.ems.teachmate.subscription.application.command.*;
 import com.ems.teachmate.subscription.application.exception.InvalidPlanChangeQueryException;
 import com.ems.teachmate.subscription.application.port.in.PlanAdministrationUseCase;
@@ -35,6 +41,9 @@ class PlanAdministrationServiceTests {
   private static final UUID ACTOR = UUID.fromString("00000000-0000-4000-8000-000000000002");
   @Autowired PlanAdministrationUseCase service;
   @Autowired JdbcTemplate jdbc;
+  @Autowired JpaAuditEntryRepository trail;
+  @Autowired AuditEntryPersistenceMapper auditMapper;
+  @Autowired tools.jackson.databind.ObjectMapper auditJson;
   @Autowired PlanStore store;
   @Autowired PlanChangeLog changes;
 
@@ -172,6 +181,20 @@ class PlanAdministrationServiceTests {
     assertThatThrownBy(() -> service.scheduleVersion(command))
         .isInstanceOf(PlanVersionConflictException.class);
     assertThat(count(plan)).isEqualTo(2);
+    assertTrail(plan, PlanChangeType.PLAN_CREATED, "Khởi tạo");
+    assertTrail(plan, PlanChangeType.PLAN_VERSION_SCHEDULED, "Nâng hạn mức");
+    PlanCode original = store.findDefault(SubscriberKind.PERSONAL).orElseThrow().code();
+    try {
+      service.assignDefault(
+          new AssignDefaultPlanCommand(SubscriberKind.PERSONAL, plan.code(), ACTOR));
+      assertTrail(plan, PlanChangeType.DEFAULT_PLAN_CHANGED, null);
+    } finally {
+      store.assignDefault(
+          SubscriberKind.PERSONAL,
+          service.plan(original).id(),
+          ACTOR,
+          Instant.now().truncatedTo(ChronoUnit.MICROS));
+    }
   }
 
   @Test
@@ -185,6 +208,12 @@ class PlanAdministrationServiceTests {
         .isInstanceOf(PlanAudienceMismatchException.class);
     assertThat(service.defaults()).isEqualTo(before);
     assertThat(count(plan)).isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM platform.audit_trail WHERE target_id=?",
+                Integer.class,
+                plan.id().toString()))
+        .isEqualTo(1);
   }
 
   @Test
@@ -239,5 +268,35 @@ class PlanAdministrationServiceTests {
             + " FROM subscription.plan_changes WHERE plan_id=? ORDER BY changed_at DESC, id DESC LIMIT 1",
         String.class,
         plan.id());
+  }
+
+  private void assertTrail(Plan plan, PlanChangeType type, String reason) {
+    PlanChangeView legacy =
+        service.changes(plan.code(), 20, null).items().stream()
+            .filter(row -> row.changeType() == type)
+            .findFirst()
+            .orElseThrow();
+    UUID id =
+        jdbc.queryForObject(
+            "SELECT id FROM platform.audit_trail WHERE target_id=? AND action=?",
+            UUID.class,
+            plan.id().toString(),
+            type.name());
+    AuditEntry entry = auditMapper.toDomain(trail.findById(id).orElseThrow(), auditJson);
+    assertThat(entry.correlationId()).matches("sys-[0-9a-f-]{36}");
+    assertThat(entry)
+        .isEqualTo(
+            new AuditEntry(
+                entry.id(),
+                legacy.changedAt(),
+                AuditSource.PLAN,
+                new AuditAction(type.name()),
+                ACTOR,
+                null,
+                AuditTarget.of("PLAN", plan.id()),
+                entry.correlationId(),
+                reason,
+                legacy.previousValue(),
+                legacy.newValue()));
   }
 }

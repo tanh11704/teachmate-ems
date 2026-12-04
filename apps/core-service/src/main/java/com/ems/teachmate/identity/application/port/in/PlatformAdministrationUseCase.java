@@ -22,4 +22,8 @@ public interface PlatformAdministrationUseCase {
 
   PlatformAdminActionPage listActions(
       UUID actorId, UUID accountId, UUID workspaceId, int limit, PlatformAdminActionCursor cursor);
+
+  void requirePlatformAdmin(UUID actorId);
+
+  Map<UUID, String> accountEmails(UUID actorId, Collection<UUID> accountIds);
 }

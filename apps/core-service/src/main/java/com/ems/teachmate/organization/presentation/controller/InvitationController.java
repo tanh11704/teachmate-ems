@@ -1,10 +1,12 @@
 package com.ems.teachmate.organization.presentation.controller;
 
+import com.ems.teachmate.observability.CorrelationIdFilter;
 import com.ems.teachmate.organization.application.command.CreateInvitationCommand;
 import com.ems.teachmate.organization.application.port.in.InvitationUseCase;
 import com.ems.teachmate.organization.application.query.InvitationView;
 import com.ems.teachmate.organization.application.query.IssuedInvitationView;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -22,7 +24,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -58,10 +59,12 @@ public class InvitationController {
   @PostMapping("/invitations/accept")
   InvitationView accept(
       JwtAuthenticationToken authentication,
-      @RequestHeader(name = "X-Correlation-ID", required = false) String correlationId,
+      HttpServletRequest servletRequest,
       @Valid @RequestBody AcceptInvitationRequest request) {
     return invitations.accept(
-        UUID.fromString(authentication.getName()), request.secret(), correlationId);
+        UUID.fromString(authentication.getName()),
+        request.secret(),
+        (String) servletRequest.getAttribute(CorrelationIdFilter.ATTRIBUTE));
   }
 
   record CreateInvitationRequest(

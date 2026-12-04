@@ -64,10 +64,12 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [DevOps and MLOps](operations/devops-mlops.md)
 - [Triển khai môi trường demo](operations/deployment.md)
 - [AI research plan](research/ai-research-plan.md)
+- [Giao thức chạy baseline BKT, DKT và SAKT](research/kt-baselines.md)
 - [Research source log](research/source-log.md)
 
 Các executable contract nằm trong `contracts/`; tài liệu Jira và script đồng bộ backlog nằm trong `docs/jira/` ở môi trường quản trị dự án.
 
 - [Quản trị tenant và tài khoản (TM-109)](engineering/platform-administration.md)
+- [Truy vết audit xuyên hệ thống (TM-112)](engineering/audit-trail.md)
 
 - [Thông báo giao bài và tùy chọn tài khoản — TM-103/TM-104](engineering/assignment-notifications.md)

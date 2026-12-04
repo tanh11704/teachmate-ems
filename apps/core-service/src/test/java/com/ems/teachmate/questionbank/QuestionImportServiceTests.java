@@ -285,6 +285,75 @@ class QuestionImportServiceTests {
             null,
             null);
     assertThat(service.verify(id, 0, command, ExtractedQuestion.FIELDS, false)).isSameAs(saved);
+    ArgumentCaptor<SaveQuestionCommand> capture =
+        ArgumentCaptor.forClass(SaveQuestionCommand.class);
+    verify(metadata).create(capture.capture());
+    assertThat(capture.getValue().concepts()).containsExactly("concept");
+    assertThat(capture.getValue().conceptIds()).isNull();
+    assertThat(capture.getValue().primaryConceptId()).isNull();
+  }
+
+  @Test
+  void individualAndBulkVerificationUseConfirmedConceptIdsInsteadOfTags() {
+    UUID primary = UUID.randomUUID();
+    ExtractedQuestion candidate = ready("Original").conceptMapping(List.of(primary), primary);
+    existing(batch(List.of(candidate)));
+    QuestionView saved = mock(QuestionView.class);
+    when(saved.id()).thenReturn(UUID.randomUUID());
+    when(metadata.create(any())).thenReturn(saved);
+    SaveQuestionCommand corrected =
+        new SaveQuestionCommand(
+            tenant,
+            null,
+            candidate.content(),
+            candidate.type(),
+            candidate.answerItems(),
+            candidate.shortAnswer(),
+            candidate.shortAnswerMaxLength(),
+            null,
+            candidate.subject(),
+            60,
+            candidate.cognitiveLevel(),
+            QuestionVisibility.PRIVATE,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            List.of(),
+            List.of(UUID.randomUUID()),
+            null);
+
+    assertThat(service.verify(id, 0, corrected, ExtractedQuestion.FIELDS, false)).isSameAs(saved);
+    assertThat(service.verifyMany(tenant, id, List.of(0)).getFirst().result())
+        .isEqualTo("VERIFIED");
+
+    ArgumentCaptor<SaveQuestionCommand> capture =
+        ArgumentCaptor.forClass(SaveQuestionCommand.class);
+    verify(metadata, times(2)).create(capture.capture());
+    assertThat(capture.getAllValues())
+        .allSatisfy(
+            command -> {
+              assertThat(command.concepts()).isEmpty();
+              assertThat(command.conceptIds()).containsExactly(primary);
+              assertThat(command.primaryConceptId()).isEqualTo(primary);
+            });
+  }
+
+  @Test
+  void existingCandidateJsonWithoutNewFieldsStillDeserializes() {
+    ExtractedQuestion legacy =
+        new ObjectMapper()
+            .readValue(
+                """
+        {"content":"Câu cũ","concepts":["Nhãn cũ"],"unresolved":["taxonomy"],"pageEstimated":true}
+        """,
+                ExtractedQuestion.class);
+    assertThat(legacy.concepts()).containsExactly("Nhãn cũ");
+    assertThat(legacy.conceptIds()).isEmpty();
+    assertThat(legacy.primaryConceptId()).isNull();
   }
 
   @Test

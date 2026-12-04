@@ -43,6 +43,7 @@ vi.mock("@teachmate/auth/react", () => ({
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
   listQuestionImports: vi.fn(),
+  getImportConceptSuggestions: vi.fn(),
   searchQuestions: vi.fn(),
   getQuestion: vi.fn(),
   createQuestion: vi.fn(),
@@ -111,6 +112,11 @@ const secondConcept = { ...concept, conceptId: "concept-2", name: "Tích phân",
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(api.listQuestionImports).mockResolvedValue([]);
+  vi.mocked(api.getImportConceptSuggestions).mockResolvedValue({
+    modelVersion: "lexical-concept-v1",
+    highConfidenceThreshold: 0.9,
+    items: [],
+  });
   context.workspace = { workspaceId: "workspace-1", workspaceName: "Lớp thử nghiệm" };
   options.read.mockReturnValue({
     subjects: [{ id: "math", name: "Toán" }],
@@ -1310,65 +1316,113 @@ it("keeps import closed until the author opens the dedicated dialog", async () =
   await waitFor(() => expect(api.listQuestionImports).toHaveBeenCalled());
 });
 
-it("keeps a real import editor private and submits explicit field acknowledgement", async () => {
-  const imported: api.QuestionImport = {
-    id: "import-review",
-    fileName: "sample.docx",
-    extractorVersion: "docx-parser-v1",
-    status: "REVIEW_REQUIRED",
-    errorCode: null,
-    attempts: 1,
-    manualRetries: 0,
-    pageCount: 1,
-    pageEstimated: true,
-    subject: "Toán",
-    checkpoint: "{}",
-    createdAt: question.createdAt,
-    updatedAt: question.updatedAt,
-    candidates: [
-      {
-        ...question,
-        concepts: ["Số học"],
-        confidence: { content: 1, type: 1, options: 1, mediaFormula: 1, answer: 1, taxonomy: 1 },
-        unresolved: [],
-        duplicateOf: null,
-        savedQuestionId: null,
-        sourceRef: "I:1",
-        section: "I",
-        pageStart: 1,
-        pageEnd: 1,
-        pageEstimated: true,
-        status: "PENDING",
-      },
-    ],
-  };
-  vi.mocked(api.listQuestionImports).mockResolvedValue([imported]);
-  vi.spyOn(api, "getQuestionImport").mockResolvedValue(imported);
-  const verify = vi.spyOn(api, "verifyImportedQuestion").mockResolvedValue(question);
-  render(<QuestionBank />);
-  fireEvent.click(await screen.findByRole("button", { name: "Nhập từ Word" }));
-  fireEvent.click(await screen.findByRole("button", { name: "sample.docx · Cần duyệt" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Duyệt câu 1" }));
-  const review = within(screen.getByRole("dialog", { name: "Duyệt câu 1" }));
-  const visibility = review.getByRole("combobox", { name: /Phạm vi sở hữu/ }) as HTMLSelectElement;
-  expect(visibility.disabled).toBe(true);
-  expect(visibility.options).toHaveLength(1);
-  expect(visibility.value).toBe("PRIVATE");
-  fireEvent.click(review.getByRole("button", { name: "Đã kiểm tra tất cả" }));
-  fireEvent.click(review.getByRole("button", { name: "Lưu câu hỏi" }));
-  await waitFor(() =>
-    expect(verify).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      "workspace-1",
-      "import-review",
-      0,
-      expect.objectContaining({ visibility: "PRIVATE" }),
-      api.importFields,
-      false,
-    ),
-  );
-});
+it.each([false, true])(
+  "keeps a real import editor private and submits explicit field acknowledgement (locked: %s)",
+  async (locked) => {
+    const imported: api.QuestionImport = {
+      id: "import-review",
+      fileName: "sample.docx",
+      extractorVersion: "docx-parser-v1",
+      status: "REVIEW_REQUIRED",
+      errorCode: null,
+      attempts: 1,
+      manualRetries: 0,
+      pageCount: 1,
+      pageEstimated: true,
+      subject: "Toán",
+      checkpoint: "{}",
+      createdAt: question.createdAt,
+      updatedAt: question.updatedAt,
+      candidates: [
+        {
+          ...question,
+          concepts: ["Số học"],
+          conceptIds: locked ? ["concept-locked"] : undefined,
+          confidence: { content: 1, type: 1, options: 1, mediaFormula: 1, answer: 1, taxonomy: 1 },
+          unresolved: [],
+          duplicateOf: null,
+          savedQuestionId: null,
+          sourceRef: "I:1",
+          section: "I",
+          pageStart: 1,
+          pageEnd: 1,
+          pageEstimated: true,
+          status: "PENDING",
+        },
+      ],
+    };
+    vi.mocked(api.listQuestionImports).mockResolvedValue([imported]);
+    if (locked) {
+      vi.mocked(api.getImportConceptSuggestions).mockResolvedValue({
+        modelVersion: "lexical-concept-v1",
+        highConfidenceThreshold: 0.9,
+        items: [
+          {
+            candidateIndex: 0,
+            candidateStatus: "PENDING",
+            locked: true,
+            open: [],
+            confirmed: [
+              {
+                suggestionId: "suggestion-locked",
+                conceptId: "concept-locked",
+                label: {
+                  name: "Đạo hàm đã chọn",
+                  subjectName: "Toán",
+                  chapterName: "Giải tích",
+                  lessonName: "Đạo hàm",
+                  platform: true,
+                  selectable: true,
+                },
+                confidence: 0.95,
+                highConfidence: true,
+                origin: "AI",
+                modelVersion: "lexical-concept-v1",
+                status: "CONFIRMED",
+                primary: true,
+                reviewedBy: "author-1",
+                reviewedAt: "2026-12-03T07:05:00Z",
+                reviewMode: "BULK",
+              },
+            ],
+          },
+        ],
+      });
+    }
+    vi.spyOn(api, "getQuestionImport").mockResolvedValue(imported);
+    const verify = vi.spyOn(api, "verifyImportedQuestion").mockResolvedValue(question);
+    render(<QuestionBank />);
+    fireEvent.click(await screen.findByRole("button", { name: "Nhập từ Word" }));
+    fireEvent.click(await screen.findByRole("button", { name: "sample.docx · Cần duyệt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Duyệt câu 1" }));
+    const review = within(screen.getByRole("dialog", { name: "Duyệt câu 1" }));
+    const visibility = review.getByRole("combobox", {
+      name: /Phạm vi sở hữu/,
+    }) as HTMLSelectElement;
+    expect(visibility.disabled).toBe(true);
+    expect(visibility.options).toHaveLength(1);
+    expect(visibility.value).toBe("PRIVATE");
+    if (locked) {
+      const chips = await review.findByRole("list", { name: "Khái niệm đã xác nhận" });
+      expect(within(chips).getByText("Đạo hàm đã chọn")).toBeTruthy();
+      expect(review.queryByRole("textbox", { name: /^Khái niệm$/ })).toBeNull();
+    }
+    fireEvent.click(review.getByRole("button", { name: "Đã kiểm tra tất cả" }));
+    fireEvent.click(review.getByRole("button", { name: "Lưu câu hỏi" }));
+    await waitFor(() =>
+      expect(verify).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        "workspace-1",
+        "import-review",
+        0,
+        expect.objectContaining({ visibility: "PRIVATE", concepts: locked ? [] : ["Số học"] }),
+        api.importFields,
+        false,
+      ),
+    );
+  },
+);
 
 it("explains unresolved answer and taxonomy fields and blocks saving until they are filled", async () => {
   const imported: api.QuestionImport = {
