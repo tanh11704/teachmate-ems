@@ -213,7 +213,8 @@ class SecurityConfiguration {
     config.setAllowedHeaders(
         List.of(
             "Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-ID", "X-Tenant-Id"));
-    config.setExposedHeaders(List.of("X-Correlation-ID", "X-RateLimit-Limit", "Retry-After"));
+    config.setExposedHeaders(
+        List.of("X-Correlation-ID", "X-RateLimit-Limit", "Retry-After", "Content-Disposition"));
     config.setAllowCredentials(true);
     config.setMaxAge(3600L);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
