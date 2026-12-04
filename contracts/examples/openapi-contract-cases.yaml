@@ -2145,6 +2145,46 @@ cases:
         meta:
           timestamp: "2026-10-18T08:00:00Z"
           correlationId: contract-curriculum-concept-1
+  - name: search curriculum concepts within a subject
+    operationId: searchCurriculumConcepts
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptController.java
+      symbol: List<ConceptSearchResult> search(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - id: 88888888-8888-4888-8888-888888888888
+            subjectId: 44444444-4444-4444-8444-444444444444
+            chapterId: 55555555-5555-4555-8555-555555555555
+            chapterName: Chương 1. Mệnh đề và tập hợp
+            lessonId: 66666666-6666-4666-8666-666666666666
+            lessonName: Bài 1. Mệnh đề
+            name: Mệnh đề phủ định
+            description: Phủ định của một mệnh đề
+            status: ACTIVE
+        meta:
+          timestamp: "2026-10-18T08:00:00Z"
+          correlationId: contract-concept-search
+  - name: hide concepts of a missing or foreign subject
+    operationId: searchCurriculumConcepts
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptController.java
+      symbol: List<ConceptSearchResult> search(
+    response:
+      status: 404
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/curriculum_not_found
+        title: Không tìm thấy khung chương trình
+        status: 404
+        detail: Không tìm thấy dữ liệu khung chương trình.
+        code: CURRICULUM_NOT_FOUND
+        correlationId: contract-concept-search
   - name: read immutable question grading revision
     operationId: getQuestionRevision
     implementation:
