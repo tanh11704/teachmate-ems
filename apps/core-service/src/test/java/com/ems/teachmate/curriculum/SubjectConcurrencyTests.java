@@ -1,6 +1,7 @@
 package com.ems.teachmate.curriculum;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.Mockito.when;
 
 import com.ems.teachmate.curriculum.application.command.SaveSubjectCommand;
@@ -27,6 +28,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class SubjectConcurrencyTests extends CurriculumPersistenceTestSupport {
@@ -111,6 +113,34 @@ class SubjectConcurrencyTests extends CurriculumPersistenceTestSupport {
     assertThat(changes.findBySubject(teacher, subjectId, 0, 20).items())
         .extracting(change -> change.action().name())
         .containsExactlyElementsOf(expected);
+  }
+
+  @Test
+  void updateSeesCommittedArchiveEvenWhenItsTransactionAlreadyReadTheSubject() {
+    TransactionTemplate archiveTransaction = new TransactionTemplate(transactionManager);
+    archiveTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+    assertThatExceptionOfType(CurriculumConflictException.class)
+        .isThrownBy(
+            () ->
+                transactions.executeWithoutResult(
+                    status -> {
+                      assertThat(subjects.findById(teacher, subjectId).orElseThrow().status())
+                          .isEqualTo(SubjectStatus.ACTIVE);
+                      archiveTransaction.executeWithoutResult(
+                          ignored -> service.archive(teacher, subjectId));
+                      service.update(
+                          new SaveSubjectCommand(teacher, subjectId, "Đại số", "Lớp 11", null));
+                    }))
+        .satisfies(
+            error -> assertThat(error.errorCode()).isEqualTo(CurriculumErrorCode.SUBJECT_ARCHIVED));
+
+    Subject stored = subjects.findById(teacher, subjectId).orElseThrow();
+    assertThat(stored.status()).isEqualTo(SubjectStatus.ARCHIVED);
+    assertThat(stored.name()).isEqualTo("Toán");
+    assertThat(changes.findBySubject(teacher, subjectId, 0, 20).items())
+        .extracting(change -> change.action().name())
+        .containsExactly("ARCHIVED", "CREATED");
   }
 
   @Test

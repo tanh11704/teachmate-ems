@@ -1187,6 +1187,9 @@ paths:
     patch:
       operationId: updateCurriculumSubject
       summary: Update an active subject
+      description: |
+        Returns 409 CURRICULUM_SUBJECT_ARCHIVED if the subject is archived when the update
+        is processed, including after a concurrent archive.
       requestBody:
         required: true
         content:

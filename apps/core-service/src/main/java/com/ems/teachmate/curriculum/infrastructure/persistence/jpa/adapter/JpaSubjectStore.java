@@ -10,6 +10,7 @@ import com.ems.teachmate.curriculum.infrastructure.persistence.jpa.entity.Subjec
 import com.ems.teachmate.curriculum.infrastructure.persistence.jpa.mapper.SubjectMapper;
 import com.ems.teachmate.curriculum.infrastructure.persistence.jpa.repository.JpaSubjectRepository;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -28,6 +29,7 @@ class JpaSubjectStore implements SubjectStore {
       Set.of("uq_subjects_workspace_name_grade_framework");
   private final JpaSubjectRepository repository;
   private final SubjectMapper mapper;
+  private final EntityManager entityManager;
 
   @Override
   public Subject create(TenantContext tenant, Subject subject) {
@@ -46,17 +48,17 @@ class JpaSubjectStore implements SubjectStore {
 
   @Override
   public Optional<Subject> findForUpdate(TenantContext tenant, UUID subjectId) {
-    return repository.findForUpdate(tenant.tenantId(), subjectId).map(mapper::toDomain);
+    return repository.findForUpdate(tenant.tenantId(), subjectId).map(this::refreshLocked);
   }
 
   @Override
   public Optional<Subject> findForUpdateByTopic(TenantContext tenant, UUID topicId) {
-    return repository.findForUpdateByTopic(tenant.tenantId(), topicId).map(mapper::toDomain);
+    return repository.findForUpdateByTopic(tenant.tenantId(), topicId).map(this::refreshLocked);
   }
 
   @Override
   public Optional<Subject> findForUpdateByConcept(TenantContext tenant, UUID conceptId) {
-    return repository.findForUpdateByConcept(tenant.tenantId(), conceptId).map(mapper::toDomain);
+    return repository.findForUpdateByConcept(tenant.tenantId(), conceptId).map(this::refreshLocked);
   }
 
   @Override
@@ -98,5 +100,11 @@ class JpaSubjectStore implements SubjectStore {
         throw new InvalidCurriculumDataException(CurriculumErrorCode.NAME_DUPLICATE, "/name");
       throw exception;
     }
+  }
+
+  private Subject refreshLocked(SubjectEntity entity) {
+    // The locking query can return a managed instance loaded before the lock was acquired.
+    entityManager.refresh(entity);
+    return mapper.toDomain(entity);
   }
 }
