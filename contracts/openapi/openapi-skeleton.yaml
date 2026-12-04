@@ -7173,7 +7173,16 @@ components:
       properties:
         source:
           type: string
-          enum: [PLATFORM_ADMIN, ACCESS_CONTROL, MEMBERSHIP, PLAN, SUBSCRIPTION, ACTIVE_STUDENT, FEATURE_FLAG]
+          enum:
+            [
+              PLATFORM_ADMIN,
+              ACCESS_CONTROL,
+              MEMBERSHIP,
+              PLAN,
+              SUBSCRIPTION,
+              ACTIVE_STUDENT,
+              FEATURE_FLAG,
+            ]
         action: { type: string }
         actor:
           type: object

@@ -4705,7 +4705,8 @@ cases:
     response:
       status: 200
       mediaType: text/csv
-      body: "occurredAt,kind,source,action,actorId,tenantId,targetType,targetId,correlationId,deliveryStatus\r\n\
+      body:
+        "occurredAt,kind,source,action,actorId,tenantId,targetType,targetId,correlationId,deliveryStatus\r\n\
         2026-11-23T01:00:01Z,ACTION,PLATFORM_ADMIN,TENANT_LOCKED,22222222-2222-4222-8222-222222222222,33333333-3333-4333-8333-333333333333,WORKSPACE,33333333-3333-4333-8333-333333333333,contract-audit.55555555-5555-4555-8555-555555555555,\r\n\
         2026-11-23T01:00:00Z,EVENT,,membership.created,,33333333-3333-4333-8333-333333333333,,66666666-6666-4666-8666-666666666666,contract-audit.55555555-5555-4555-8555-555555555555,FAILED\r\n"
   - name: exportAuditTrail exceeds the row limit
