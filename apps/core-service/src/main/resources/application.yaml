@@ -150,6 +150,9 @@ teachmate:
       max-concurrent: ${QUESTION_IMPORT_MAX_CONCURRENT:2}
       poll-delay: ${QUESTION_IMPORT_POLL_DELAY_MS:2000}
       sweep-delay: ${QUESTION_IMPORT_SWEEP_DELAY_MS:30000}
+      concept-suggestion:
+        high-confidence-threshold: ${QUESTION_IMPORT_CONCEPT_HIGH_CONFIDENCE_THRESHOLD:0.9}
+        max-per-candidate: ${QUESTION_IMPORT_CONCEPT_MAX_PER_CANDIDATE:3}
     statistics:
       min-sample-size: ${QUESTION_STATISTICS_MIN_SAMPLE_SIZE:30}
       hard-upper-bound: ${QUESTION_STATISTICS_HARD_UPPER_BOUND:0.40}

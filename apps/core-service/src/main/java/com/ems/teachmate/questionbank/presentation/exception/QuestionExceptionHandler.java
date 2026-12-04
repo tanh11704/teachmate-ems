@@ -16,6 +16,7 @@ import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotReadyException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibilityException;
+import com.ems.teachmate.questionbank.presentation.controller.ConceptSuggestionController;
 import com.ems.teachmate.questionbank.presentation.controller.QuestionImportController;
 import com.ems.teachmate.questionbank.presentation.controller.QuestionMetadataController;
 import jakarta.servlet.http.HttpServletResponse;
@@ -34,7 +35,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 @RestControllerAdvice(
-    assignableTypes = {QuestionMetadataController.class, QuestionImportController.class})
+    assignableTypes = {
+      QuestionMetadataController.class,
+      QuestionImportController.class,
+      ConceptSuggestionController.class
+    })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class QuestionExceptionHandler {
   @ExceptionHandler(
@@ -75,11 +80,12 @@ class QuestionExceptionHandler {
             "Không thể duyệt bản trích xuất",
             exception.getMessage(),
             response);
+    String field =
+        exception.code().equals("QUESTION_IMPORT_SUBJECT_UNAVAILABLE") ? "/subjectId" : "/import";
     result
         .getBody()
         .setProperty(
-            "errors",
-            List.of(new FieldViolation("/import", "INVALID_VALUE", exception.getMessage())));
+            "errors", List.of(new FieldViolation(field, "INVALID_VALUE", exception.getMessage())));
     return result;
   }
 

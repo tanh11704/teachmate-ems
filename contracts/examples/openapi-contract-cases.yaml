@@ -3049,6 +3049,177 @@ cases:
         meta:
           timestamp: 2026-11-08T01:00:00Z
           correlationId: contract-import
+  - name: list import concept suggestions
+    operationId: getImportConceptSuggestions
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/ConceptSuggestionController.java
+      symbol: ConceptSuggestionQueueView queue(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          modelVersion: lexical-concept-v1
+          highConfidenceThreshold: 0.9
+          items:
+            - candidateIndex: 0
+              candidateStatus: PENDING
+              locked: false
+              confirmed: []
+              open: []
+        meta:
+          timestamp: 2026-12-03T01:00:00Z
+          correlationId: contract-import-concepts
+  - name: generate scored concept suggestions
+    operationId: generateImportConceptSuggestions
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/ConceptSuggestionController.java
+      symbol: ConceptSuggestionQueueView generate(
+    request:
+      mediaType: application/json
+      body:
+        subjectId: 33333333-3333-4333-8333-333333333333
+        source: WORKSPACE
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          modelVersion: lexical-concept-v1
+          highConfidenceThreshold: 0.9
+          items:
+            - candidateIndex: 0
+              candidateStatus: PENDING
+              locked: false
+              confirmed: []
+              open:
+                - suggestionId: 44444444-4444-4444-8444-444444444444
+                  conceptId: 55555555-5555-4555-8555-555555555555
+                  label:
+                    name: Đạo hàm
+                    subjectName: Toán 12
+                    chapterName: Giải tích
+                    lessonName: Tính đạo hàm
+                    platform: false
+                    selectable: true
+                  confidence: 0.95
+                  highConfidence: true
+                  origin: AI
+                  modelVersion: lexical-concept-v1
+                  status: SUGGESTED
+                  primary: false
+                  reviewedBy: null
+                  reviewedAt: null
+                  reviewMode: null
+        meta:
+          timestamp: 2026-12-03T01:00:00Z
+          correlationId: contract-import-concepts
+  - name: confirm selected high-confidence suggestions
+    operationId: confirmImportConceptSuggestions
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/ConceptSuggestionController.java
+      symbol: ConfirmConceptSuggestionsResult confirm(
+    request:
+      mediaType: application/json
+      body:
+        suggestionIds:
+          - 44444444-4444-4444-8444-444444444444
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          results:
+            - suggestionId: 44444444-4444-4444-8444-444444444444
+              candidateIndex: 0
+              result: CONFIRMED
+          queue:
+            modelVersion: lexical-concept-v1
+            highConfidenceThreshold: 0.9
+            items:
+              - candidateIndex: 0
+                candidateStatus: PENDING
+                locked: true
+                open: []
+                confirmed:
+                  - suggestionId: 44444444-4444-4444-8444-444444444444
+                    conceptId: 55555555-5555-4555-8555-555555555555
+                    label:
+                      name: Đạo hàm
+                      subjectName: Toán 12
+                      chapterName: Giải tích
+                      lessonName: Tính đạo hàm
+                      platform: false
+                      selectable: true
+                    confidence: 0.95
+                    highConfidence: true
+                    origin: AI
+                    modelVersion: lexical-concept-v1
+                    status: CONFIRMED
+                    primary: true
+                    reviewedBy: 66666666-6666-4666-8666-666666666666
+                    reviewedAt: 2026-12-03T01:00:00Z
+                    reviewMode: BULK
+        meta:
+          timestamp: 2026-12-03T01:00:00Z
+          correlationId: contract-import-concepts
+  - name: set the concept mapping for one pending candidate
+    operationId: reviewImportCandidateConcepts
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/ConceptSuggestionController.java
+      symbol: ConceptSuggestionQueueView reviewCandidate(
+    request:
+      mediaType: application/json
+      body:
+        conceptIds:
+          - 55555555-5555-4555-8555-555555555555
+        primaryConceptId: 55555555-5555-4555-8555-555555555555
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          modelVersion: lexical-concept-v1
+          highConfidenceThreshold: 0.9
+          items:
+            - candidateIndex: 0
+              candidateStatus: PENDING
+              locked: true
+              open: []
+              confirmed:
+                - suggestionId: 44444444-4444-4444-8444-444444444444
+                  conceptId: 55555555-5555-4555-8555-555555555555
+                  label:
+                    name: Đạo hàm
+                    subjectName: Toán 12
+                    chapterName: Giải tích
+                    lessonName: Tính đạo hàm
+                    platform: false
+                    selectable: true
+                  confidence: 0.95
+                  highConfidence: true
+                  origin: AI
+                  modelVersion: lexical-concept-v1
+                  status: CONFIRMED
+                  primary: true
+                  reviewedBy: 66666666-6666-4666-8666-666666666666
+                  reviewedAt: 2026-12-03T01:00:00Z
+                  reviewMode: SINGLE
+        meta:
+          timestamp: 2026-12-03T01:00:00Z
+          correlationId: contract-import-concepts
   - name: partial verification outcomes
     operationId: verifyImportedQuestions
     implementation:

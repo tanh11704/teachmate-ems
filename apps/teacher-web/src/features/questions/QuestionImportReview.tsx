@@ -16,6 +16,9 @@ import {
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import type { LoginSession } from "@teachmate/auth";
 import { QuestionContent } from "./QuestionContent";
+import { ConceptSuggestionQueue, missingConceptLabel } from "./ConceptSuggestionQueue";
+import { fieldInput, primaryButton, secondaryButton } from "./importReviewStyles";
+import { useConceptSuggestions } from "./useConceptSuggestions";
 import { useEntitlement } from "../subscription/useEntitlement";
 import {
   downloadImportSource,
@@ -85,19 +88,14 @@ export type ImportEditorProps = {
   onCancel: () => void;
   onSave: (input: SaveQuestionInput) => Promise<void>;
   importReview?: boolean;
+  lockedConcepts?: { conceptId: string; name: string }[];
   saveDisabled?: boolean;
   saveHint?: ReactNode;
   error?: string;
   onInputChange?: (input: SaveQuestionInput) => void;
 };
-const secondaryButton =
-  "border-brand text-brand enabled:hover:bg-brand-soft aria-pressed:bg-brand aria-pressed:text-white aria-pressed:enabled:hover:bg-brand rounded-md border px-3 py-2 font-semibold disabled:opacity-50";
-const primaryButton =
-  "bg-brand text-white enabled:hover:brightness-95 rounded-md px-4 py-2 font-semibold disabled:opacity-50";
 const caption = "text-muted mb-2 text-xs font-semibold uppercase tracking-wide";
 const countPill = "bg-brand-soft text-brand ml-1.5 rounded-full px-1.5 text-xs font-bold";
-const fieldInput =
-  "border-line focus:border-brand mt-1 block w-full rounded-xl border bg-transparent px-3 py-2";
 type UploadOutcome = { fileName: string; ok: boolean; message: string };
 type Filter = "all" | "unresolved" | "ready" | "VERIFIED" | "DISCARDED";
 const importLockedMessage =
@@ -135,10 +133,7 @@ export function QuestionImportReview({
   const [dragOver, setDragOver] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [loadingBatches, setLoadingBatches] = useState(false);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    onBusyChange?.(busy);
-  }, [busy, onBusyChange]);
+  const [importBusy, setBusy] = useState(false);
   const [pendingAction, setPendingAction] = useState<"taxonomy" | "verification" | null>(null);
   const [error, setError] = useState("");
   const [uploads, setUploads] = useState<UploadOutcome[]>([]);
@@ -157,6 +152,19 @@ export function QuestionImportReview({
       ),
     [],
   );
+  const conceptImportId =
+    batch?.status === "REVIEW_REQUIRED" || batch?.status === "COMPLETED" ? batch.id : null;
+  const conceptSuggestions = useConceptSuggestions(
+    baseUrl,
+    session,
+    workspaceId,
+    conceptImportId,
+    put,
+  );
+  const busy = importBusy || conceptSuggestions.pending !== null;
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
   const refresh = useCallback(async () => {
     setLoadingBatches(true);
     try {
@@ -288,6 +296,15 @@ export function QuestionImportReview({
     });
   }
   const candidate = active === null ? null : batch?.candidates[active];
+  const confirmed = conceptSuggestions.queue?.items.find(
+    (item) => item.candidateIndex === active,
+  )?.confirmed;
+  const lockedConcepts = candidate?.conceptIds?.map((conceptId) => ({
+    conceptId,
+    name: conceptSuggestions.queue
+      ? (confirmed?.find((row) => row.conceptId === conceptId)?.label?.name ?? missingConceptLabel)
+      : "Tên khái niệm chưa tải được",
+  }));
   const initial: SaveQuestionInput | null = candidate
     ? {
         content: candidate.content,
@@ -307,7 +324,7 @@ export function QuestionImportReview({
   // A field ticked earlier stops counting as checked once the draft breaks it again.
   const problems = new Map(
     importFields.flatMap((f) => {
-      const problem = fieldProblem(f, draft);
+      const problem = fieldProblem(f, draft, Boolean(lockedConcepts?.length));
       return problem ? [[f, problem] as const] : [];
     }),
   );
@@ -573,6 +590,16 @@ export function QuestionImportReview({
                 Thử lại ({batch.manualRetries}/3)
               </Button>
             </div>
+          )}
+          {batch && conceptImportId && (
+            <ConceptSuggestionQueue
+              key={conceptImportId}
+              session={session}
+              workspaceId={workspaceId}
+              candidates={batch.candidates}
+              state={conceptSuggestions}
+              disabled={importBusy}
+            />
           )}
           {batch.candidates.length > 0 && (
             <>
@@ -1071,6 +1098,7 @@ export function QuestionImportReview({
                     key={`${batch?.id}:${active}`}
                     initial={initial}
                     importReview
+                    lockedConcepts={lockedConcepts}
                     saving={busy}
                     saveDisabled={candidate.status !== "PENDING" || blockers.length > 0}
                     error={error}

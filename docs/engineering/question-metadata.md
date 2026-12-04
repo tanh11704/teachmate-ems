@@ -350,6 +350,45 @@ Kiểm tra sau 9 điểm review: **247 backend regression tests** (toàn bộ nh
 
 Toàn bộ frontend qua **407 tests / 56 files**. Teacher-web lint, typecheck, build, Prettier/Spotless và diff check qua; 135 operation conventions, 110 REST examples, 5 event contracts và 39 payload schemas hợp lệ. Compatibility với baseline develop qua. Log frontend: `/tmp/tm142-review-web.log`; contracts: `/tmp/tm142-review-contracts.log`. Các import đã lưu kết quả trước khi sửa không tự được parse lại; cần upload lại để nhận dữ liệu parser mới.
 
+## Duyệt gợi ý concept (TM-161)
+
+Giáo viên sở hữu bản nhập DOCX có thể mở hàng đợi khi bản nhập ở trạng thái `REVIEW_REQUIRED` hoặc `COMPLETED`. API yêu cầu membership đang hoạt động và quyền `CONTENT_AUTHOR` trong workspace. Đọc cây chương trình, tra nhãn và kiểm tra concept còn chọn được đều dùng cổng public của curriculum và yêu cầu thêm `CONTENT_READ`.
+
+`lexical-concept-v1` là bộ gợi ý tự động chạy cục bộ qua cổng `ConceptSuggester`. Nó bỏ LaTeX và cú pháp ảnh Markdown, chuẩn hóa tiếng Việt rồi tính điểm theo tỷ lệ từ khớp trong tên concept (70%) và tên bài (30%). Nó trả tối đa ba concept đạt điểm từ 0,2. Điểm thể hiện mức khớp từ vựng. Câu chủ yếu gồm công thức hoặc dùng từ đồng nghĩa có thể cho ít gợi ý. Nhãn UI nên dùng **Gợi ý tự động** cùng `modelVersion`.
+
+- `teachmate.question.import.concept-suggestion.high-confidence-threshold` mặc định là `0.9`. API trả ngưỡng hiện hành và cờ `highConfidence` tính từ điểm đã lưu, kể cả khi đọc lại một gợi ý cũ.
+- `teachmate.question.import.concept-suggestion.max-per-candidate` mặc định là `3`, chấp nhận từ 1 đến 12. Bộ gợi ý hiện tại có giới hạn riêng là ba kết quả.
+
+Các endpoint dùng prefix API cấu hình và đường dẫn gốc `/question-imports/{importId}`. Payload thành công nằm trong `data` của envelope chung.
+
+| Phương thức | Đường dẫn tương đối | Request và kết quả |
+| --- | --- | --- |
+| GET | `/concept-suggestions` | Đọc hàng đợi gồm `modelVersion`, `highConfidenceThreshold` và `items` cho từng câu. |
+| POST | `/concept-suggestions/generate` | Gửi `{subjectId, source}`, với `source` là `WORKSPACE` hoặc `PLATFORM`. Trả hàng đợi mới. |
+| POST | `/concept-suggestions/confirmations` | Gửi `{suggestionIds}` gồm 1–100 UUID khác nhau. Trả `{results, queue}`. |
+| PUT | `/candidates/{candidateIndex}/concept-mapping` | Gửi `{conceptIds, primaryConceptId?}` gồm 1–12 concept hiện còn chọn được. Trả hàng đợi mới. |
+
+Mỗi `items[]` có `candidateIndex` bắt đầu từ 0, `candidateStatus`, `locked`, `confirmed` và `open`. Mỗi hàng chứa ID gợi ý, ID concept, nhãn chương trình, điểm, nguồn, phiên bản và thông tin duyệt. Khi concept đã bị xóa, `label` là `null`; UI có thể hiển thị “Khái niệm không còn tồn tại”. Sau khi xác nhận hoặc sửa, tải lại bản nhập để nhận `conceptIds`, `primaryConceptId` và trạng thái `unresolved` mới nhất.
+
+Trong **Ngân hàng câu hỏi → Nhập từ Word**, hàng đợi **Gợi ý khái niệm tự động** nằm trên danh sách câu hỏi. Giáo viên chọn nguồn và môn trước khi tạo gợi ý. Khi tạo lại, hộp xác nhận báo các gợi ý đang mở sẽ được thay thế. Nhóm đủ điểm có ô chọn và thanh xác nhận tối đa 100 gợi ý mỗi lượt. Nhóm cần duyệt từng câu mở bộ chọn concept, gồm cả lựa chọn concept chính. Hàng đã xác nhận hiển thị nguồn và thời gian theo múi giờ Việt Nam. Form xác minh hiển thị các concept đã khóa và sử dụng các ID đã lưu trong bản nhập.
+
+Kết quả xác nhận hàng loạt giữ thứ tự UUID trong request.
+
+| Kết quả | Điều kiện |
+| --- | --- |
+| `CONFIRMED` | Gợi ý AI còn mở, đủ điểm, concept còn chọn được và câu đang chờ duyệt, chưa khóa. |
+| `SKIPPED_LOW_CONFIDENCE` | Gợi ý còn mở dưới ngưỡng, giáo viên cần duyệt từng câu. |
+| `SKIPPED_LOCKED` | Câu đang chờ duyệt đã có mapping xác nhận trước yêu cầu này. |
+| `SKIPPED_NOT_PENDING` | Câu hết chờ duyệt hoặc gợi ý hết mở. |
+| `SKIPPED_UNAVAILABLE` | Concept đạt điều kiện điểm nhưng không còn chọn được. |
+| `NOT_FOUND` | Gợi ý không thuộc bản nhập đang truy cập hoặc không tồn tại. `candidateIndex` là `null`. |
+
+Tạo gợi ý chỉ ghi `SUGGESTED` cho câu `PENDING` chưa khóa và chuyển gợi ý mở trước đó sang `SUPERSEDED`. Xác nhận hàng loạt khóa câu, chọn concept đủ điều kiện có điểm cao nhất làm concept chính và thay thế các gợi ý còn mở của câu đó. Giáo viên có thể mở lại quyết định bằng PUT cho từng câu `PENDING`. Concept chọn từ gợi ý đang mở giữ nguồn `AI`, điểm và phiên bản. Concept chọn thủ công có nguồn `TEACHER` với điểm và phiên bản là `null`. Gợi ý mở không được chọn chuyển sang `REJECTED` kèm người duyệt. Mapping bị thay thế chuyển sang `SUPERSEDED` và giữ thông tin nguồn tạo gợi ý. Các thao tác ghi cùng khóa hàng bản nhập với xác minh, loại và gán taxonomy. Các endpoint này dùng trạng thái hiện hành của bản nhập, với request không cần `Idempotency-Key`.
+
+Xác minh từng câu và hàng loạt tạo `questionbank.question_concept_mappings` từ các ID đã xác nhận, sau khi curriculum kiểm tra lại khả năng chọn. Nếu câu chưa có ID xác nhận, xác minh tiếp tục dùng các tag cũ. Xác nhận concept giải quyết trường `taxonomy` khi câu đã có môn và mức nhận thức. Cây chương trình dùng để gợi ý concept, còn môn và mức nhận thức do luồng nhập và giáo viên xác minh.
+
+Để truy vết, dùng `questionbank.questions.import_batch` tìm `question_imports.id`, đối chiếu `savedQuestionId` trong mảng `candidates`, rồi đọc hàng `question_import_concept_suggestions` theo workspace, import và `candidate_index`. Hàng xác nhận lưu `reviewed_by`, `reviewed_at`, `review_mode` cùng `origin`, `confidence` và `model_version`. Xóa workspace hoặc bản nhập sẽ xóa các hàng gợi ý theo FK. ID concept trong hàng đợi giữ được sau khi xóa concept.
+
 ## Import có xem lại (TM-53)
 
 TM-53 hoàn thiện UI giáo viên trên API của TM-142: nút **Nhập từ Word** mở hộp thoại riêng, không đẩy danh sách ngân hàng xuống mặc định. Upload hỗ trợ kéo thả nhiều DOCX, kết quả riêng từng tệp, hướng dẫn định dạng và tệp mẫu hai trang. Bản nhập có trạng thái, số câu, thời gian Asia/Ho_Chi_Minh, checkpoint đang xử lý và tiến độ đã duyệt.
