@@ -7,6 +7,7 @@ import com.ems.teachmate.notification.application.port.in.*;
 import com.ems.teachmate.notification.application.port.out.NotificationStore;
 import com.ems.teachmate.notification.domain.Notice;
 import com.ems.teachmate.notification.domain.Notice.DeliveryStatus;
+import com.ems.teachmate.notification.domain.NotificationType;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.util.*;
@@ -54,16 +55,10 @@ public class NotificationService implements Notifications, AssignmentNotificatio
   @Transactional(readOnly = true)
   public Inbox inbox(TenantContext tenant, int page, int size) {
     authorize(tenant);
-    if (page < 0) throw new NotificationInvalidException("page");
-    if (size < 1 || size > 100) throw new NotificationInvalidException("size");
-    List<Notice> rows = store.inbox(tenant.accountId(), page, size);
+    validatePage(page, size);
     // Account-owned inbox: source workspaces may differ from the student's login workspace.
     // The fixed template contains no assignment metadata; detail access checks live eligibility.
-    return new Inbox(
-        rows.stream().limit(size).map(NotificationService::item).toList(),
-        page,
-        size,
-        rows.size() > size);
+    return page(store.inbox(tenant.accountId(), page, size), page, size);
   }
 
   @Transactional(readOnly = true)
@@ -74,11 +69,27 @@ public class NotificationService implements Notifications, AssignmentNotificatio
   @Transactional
   public Item markRead(TenantContext tenant, UUID id) {
     Notice notice = owned(tenant, id);
-    store.markRead(tenant.accountId(), notice.id(), clock.instant());
-    return item(
-        store
-            .find(tenant.accountId(), notice.id())
-            .orElseThrow(() -> new NotificationRejectedException(false)));
+    return markOwnedRead(tenant.accountId(), notice.id());
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Inbox moderationInbox(UUID accountId, int page, int size) {
+    requireActiveAccount(accountId);
+    validatePage(page, size);
+    return page(store.moderationInbox(accountId, page, size), page, size);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Item moderationNotice(UUID accountId, UUID id) {
+    return item(ownedModeration(accountId, id));
+  }
+
+  @Override
+  @Transactional
+  public Item markModerationNoticeRead(UUID accountId, UUID id) {
+    return markOwnedRead(accountId, ownedModeration(accountId, id).id());
   }
 
   @Transactional(readOnly = true)
@@ -96,10 +107,8 @@ public class NotificationService implements Notifications, AssignmentNotificatio
 
   private Notice owned(TenantContext tenant, UUID id) {
     authorize(tenant);
-    Notice notice =
-        store
-            .find(tenant.accountId(), id)
-            .orElseThrow(() -> new NotificationRejectedException(false));
+    Notice notice = findOwned(tenant.accountId(), id);
+    if (notice.kind() == NotificationType.MODERATION) return notice;
     AssignmentEligibility.Eligibility access =
         eligibility.check(tenant.accountId(), notice.assignmentId(), clock.instant());
     if (!access.eligible() || !notice.workspaceId().equals(access.workspaceId()))
@@ -107,21 +116,56 @@ public class NotificationService implements Notifications, AssignmentNotificatio
     return notice;
   }
 
+  private Notice ownedModeration(UUID accountId, UUID id) {
+    requireActiveAccount(accountId);
+    Notice notice = findOwned(accountId, id);
+    if (notice.kind() != NotificationType.MODERATION)
+      throw new NotificationRejectedException(false);
+    return notice;
+  }
+
+  private Notice findOwned(UUID accountId, UUID id) {
+    return store.find(accountId, id).orElseThrow(() -> new NotificationRejectedException(false));
+  }
+
+  private Item markOwnedRead(UUID accountId, UUID id) {
+    store.markRead(accountId, id, clock.instant());
+    return item(findOwned(accountId, id));
+  }
+
+  private void requireActiveAccount(UUID accountId) {
+    if (accounts.activeAccount(accountId).isEmpty()) throw new NotificationRejectedException(true);
+  }
+
   private void authorize(TenantContext tenant) {
-    if (accounts.activeAccount(tenant.accountId()).isEmpty()
-        || !accounts.hasActiveRoleAndPermission(
-            tenant.accountId(), tenant.tenantId(), "STUDENT", "OWN_PROGRESS_READ"))
+    requireActiveAccount(tenant.accountId());
+    if (!accounts.hasActiveRoleAndPermission(
+        tenant.accountId(), tenant.tenantId(), "STUDENT", "OWN_PROGRESS_READ"))
       throw new NotificationRejectedException(true);
+  }
+
+  private static void validatePage(int page, int size) {
+    if (page < 0) throw new NotificationInvalidException("page");
+    if (size < 1 || size > 100) throw new NotificationInvalidException("size");
+  }
+
+  private static Inbox page(List<Notice> rows, int page, int size) {
+    return new Inbox(
+        rows.stream().limit(size).map(NotificationService::item).toList(),
+        page,
+        size,
+        rows.size() > size);
   }
 
   private static Item item(Notice n) {
     return new Item(
         n.id(),
-        Notice.TITLE,
-        Notice.BODY,
+        n.title(),
+        n.body(),
         n.createdAt(),
         n.readAt(),
         n.emailStatus().name(),
-        n.attempts());
+        n.attempts(),
+        n.kind());
   }
 }

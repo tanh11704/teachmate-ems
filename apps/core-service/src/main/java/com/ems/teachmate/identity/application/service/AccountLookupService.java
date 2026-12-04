@@ -48,6 +48,11 @@ public class AccountLookupService implements AccountLookupUseCase {
         .map(WorkspaceProfile::type);
   }
 
+  @Override
+  public Optional<UUID> platformWorkspaceId() {
+    return workspaces.platformWorkspaceId();
+  }
+
   public Optional<AccountSummary> activeAccount(UUID id) {
     return accounts
         .findById(id)

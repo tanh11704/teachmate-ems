@@ -6,7 +6,11 @@ import org.springframework.web.bind.annotation.*;
 
 @org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(
-    assignableTypes = {NotificationController.class, NotificationPreferenceController.class})
+    assignableTypes = {
+      NotificationController.class,
+      NotificationPreferenceController.class,
+      ModerationInboxController.class
+    })
 public class NotificationExceptionHandler {
   @ExceptionHandler(NotificationRejectedException.class)
   ProblemDetail rejected(

@@ -13,6 +13,7 @@ import { SubscriptionsPage } from "../features/subscriptions/SubscriptionsPage";
 import { PlatformAdminPage } from "../features/platform-admin/PlatformAdminPage";
 import { FeatureFlagsPage } from "../features/feature-flags/FeatureFlagsPage";
 import { AuditTrailPage } from "../features/audit-trail/AuditTrailPage";
+import { ModerationPage } from "../features/moderation/ModerationPage";
 import { AuditPage } from "./AuditPage";
 import { AccountsPage } from "./AccountsPage";
 import { AdminLayout } from "./AdminLayout";
@@ -41,6 +42,7 @@ export function App() {
               <Route path="plans" element={<TokenPage page="plans" />} />
               <Route path="subscriptions" element={<TokenPage page="subscriptions" />} />
               <Route path="feature-flags" element={<TokenPage page="feature-flags" />} />
+              <Route path="moderation" element={<TokenPage page="moderation" />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -75,11 +77,24 @@ function TokenPage({
     | "audit"
     | "audit-trail"
     | "plans"
-    | "feature-flags";
+    | "feature-flags"
+    | "moderation";
 }) {
   const session = useAuthSession()?.session;
   const token = session?.accessToken;
   if (!token) return null;
+  if (page === "moderation") {
+    const platform = session.user.memberships.find((item) => item.workspaceType === "PLATFORM");
+    return (
+      <ModerationPage
+        key={token}
+        token={token}
+        currentAccountId={session.user.id}
+        mayModerate={!!platform?.permissions.includes("MODERATION_MANAGE")}
+        mayLock={!!platform?.permissions.includes("SYSTEM_MANAGE")}
+      />
+    );
+  }
   if (page === "subscriptions") return <SubscriptionsPage key={token} token={token} />;
   if (page === "tenants")
     return <PlatformAdminPage token={token} currentAccountId={session.user.id} />;

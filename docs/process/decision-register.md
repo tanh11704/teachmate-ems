@@ -112,3 +112,20 @@ Nguồn: HUMAN DECISIONS do người yêu cầu cung cấp; quyết định củ
 - Email chỉ chứa thông tin chung và liên kết; không chứa điểm hoặc chi tiết nhạy cảm.
 
 TM-103 đã được tích hợp từ develop tại a646ea8. TM-104 bổ sung preference cho bốn loại, thực thi trên luồng assignment delivery/retry hiện có; không giả lập producer cho result/risk/report. Các producer này vẫn thuộc follow-up đã ghi trong TM103-SCOPE. Kiểm tra đầy đủ của automation và PO nghiệm thu vẫn là bước bàn giao riêng.
+
+## TM-111 — kiểm duyệt lạm dụng
+
+| Hạng mục | Quyết định | Trạng thái |
+| --- | --- | --- |
+| Phạm vi đối tượng | `ACCOUNT` cho hành vi, tên hiển thị và ảnh đại diện | Đã chốt |
+| Quyền | `MODERATION_MANAGE` cho `SYSTEM_ADMIN` tại PLATFORM, thêm `SYSTEM_MANAGE` khi khóa hoặc đảo khóa | Đã chốt |
+| Ẩn | Bỏ liên kết ảnh đại diện để dùng ảnh mặc định và giữ media. Thu hồi URL cũ là việc theo dõi | Đã chốt |
+| Người báo cáo | Mọi tài khoản ACTIVE đã xác minh. Slice D1 dùng roster giáo viên và menu của học sinh, phụ huynh | Đã chốt |
+| Thông báo | Inbox cho tài khoản chịu quyết định và phản hồi chung cho người báo cáo khi đóng hồ sơ. Email chung chỉ cho LOCK đến địa chỉ đã xác minh | Đã chốt |
+| Chống spam | Một báo cáo mỗi người trong hồ sơ đang mở và 10 báo cáo trong 24 giờ | Đã chốt |
+| Khiếu nại | Tài khoản chịu quyết định, một lần trong 14 ngày, moderator độc lập xét. Khi bị khóa, liên hệ hỗ trợ có xác minh | Đã chốt |
+| Bằng chứng | Mô tả văn bản tối đa 1.000 ký tự | Đã chốt |
+| Lưu giữ | Tạm giữ toàn bộ. Đề xuất ẩn danh hóa mô tả của hồ sơ đã đóng sau 12 tháng và giữ quyết định, audit theo ADR-008 | Chờ PO và Privacy |
+
+Xem [hợp đồng và quy tắc kiểm duyệt](../engineering/abuse-moderation.md) cho quy trình
+hỗ trợ tài khoản đang bị khóa và cấu hình gửi email.

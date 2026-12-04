@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.ems.teachmate.TestcontainersConfiguration;
 import com.ems.teachmate.notification.application.port.out.NotificationStore;
+import com.ems.teachmate.notification.domain.ModerationLockEmail;
 import com.ems.teachmate.notification.domain.Notice;
 import com.ems.teachmate.notification.domain.Notice.DeliveryStatus;
+import com.ems.teachmate.notification.domain.NotificationType;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
@@ -36,6 +38,43 @@ class NotificationStoreTests {
         null,
         DeliveryStatus.PENDING,
         0);
+  }
+
+  @Test
+  void moderationWritesDeduplicateByRecipientAndLockDecision() {
+    UUID event = UUID.randomUUID(), workspace = UUID.randomUUID(), recipient = UUID.randomUUID();
+    for (int i = 0; i < 2; i++) {
+      store.insert(
+          new Notice(
+              UUID.randomUUID(),
+              event,
+              workspace,
+              recipient,
+              null,
+              now,
+              null,
+              DeliveryStatus.SKIPPED,
+              0,
+              NotificationType.MODERATION,
+              "Tiêu đề mẫu",
+              "Nội dung mẫu."));
+      store.enqueueLockEmail(
+          new ModerationLockEmail(event, recipient, now.plusSeconds(900), "test-correlation", 0),
+          now);
+    }
+    assertThat(store.moderationInbox(recipient, 0, 20))
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.assignmentId()).isNull();
+              assertThat(item.body()).isEqualTo("Nội dung mẫu.");
+              assertThat(item.emailStatus()).isEqualTo(DeliveryStatus.SKIPPED);
+            });
+    List<ModerationLockEmail> pending =
+        new TransactionTemplate(transactions)
+            .execute(status -> store.lockPendingModerationEmails(now, 100));
+    assertThat(pending).filteredOn(email -> event.equals(email.decisionId())).hasSize(1);
+    assertThat(store.lockPending(now, 100)).noneMatch(item -> item.eventId().equals(event));
   }
 
   @Test

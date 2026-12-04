@@ -34,4 +34,17 @@ public class NotificationContactService implements NotificationContactLookup {
         .filter(a -> a.status() == AccountStatus.ACTIVE && a.emailVerifiedAt() != null)
         .map(Account::email);
   }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<String> verifiedModerationEmail(UUID accountId) {
+    return accounts
+        .findById(accountId)
+        .filter(account -> account.emailVerifiedAt() != null)
+        .filter(
+            account ->
+                account.status() == AccountStatus.ACTIVE
+                    || account.status() == AccountStatus.SUSPENDED)
+        .map(Account::email);
+  }
 }

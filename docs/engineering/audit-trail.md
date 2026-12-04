@@ -25,6 +25,7 @@ thao tác cùng những thay đổi và audit riêng trong transaction đó.
 | `SUBSCRIPTION` | `TRIAL_STARTED`, `ACTIVATED`, `RENEWED`, `PAUSED`, `RESUMED`, `CANCELLED`, `EXPIRED`, `PAYMENT_RECORDED`, `INVOICE_VOIDED` | `SUBSCRIPTION`, ID UUID |
 | `ACTIVE_STUDENT` | `ACTIVE_STUDENT_SNAPSHOT_REVISED` | `ACTIVE_STUDENT_SNAPSHOT`, khóa `workspaceId:YYYY-MM` |
 | `FEATURE_FLAG` | `FLAG_CREATED`, `RULE_SET`, `RULE_CLEARED` | `FEATURE_FLAG`, ID UUID |
+| `MODERATION` | `CASE_WARN`, `CASE_HIDE_AVATAR`, `CASE_LOCK`, `CASE_DISMISS`, `APPEAL_UPHELD`, `APPEAL_OVERTURNED` | `MODERATION_CASE`, ID UUID |
 
 Đối soát active-student lần đầu có `previous=null`. Job chốt kỳ tự động chỉ đặt
 correlation, không ghi trail. Hết hạn subscription do job vẫn có trail.

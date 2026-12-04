@@ -16,6 +16,7 @@ public interface PlatformAdministrationUseCase {
 
   TenantScopeView tenantScope(UUID actorId, UUID workspaceId);
 
+  /** An unlock guarded by an earlier lock action returns null if that lock is no longer current. */
   PlatformAdminActionView changeAccountLock(ChangeAccountLockCommand command);
 
   PlatformAdminActionView changeTenantLock(ChangeTenantLockCommand command);

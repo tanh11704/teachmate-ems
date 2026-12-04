@@ -123,6 +123,7 @@ export type EnrollmentPeriod = {
 export type ClassroomStudent = {
   periods?: EnrollmentPeriod[];
   id: string;
+  studentId?: string;
   studentDisplayName?: string | null;
   studentMaskedEmail?: string | null;
   studentEmail: string | null;

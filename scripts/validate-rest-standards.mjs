@@ -27,6 +27,12 @@ const publicPaths = new Set([
   "GET /media/{mediaId}/content",
 ]);
 const idempotencyExceptions = new Set([
+  // Moderation deduplicates one report per active case and one appeal per decision.
+  // Locked state transitions reject repeated decisions or resolutions with 409.
+  "POST /abuse-reports",
+  "POST /admin/moderation/cases/{caseId}/decisions",
+  "POST /admin/moderation/appeals/{appealId}/resolution",
+  "POST /moderation/me/decisions/{decisionId}/appeals",
   // Group names are unique per classroom; retries return 409 STUDENT_GROUP_NAME_TAKEN
   "POST /classrooms/{classroomId}/groups",
   // Adding members is state-idempotent under the class lock

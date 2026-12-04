@@ -14,6 +14,7 @@ import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.notification.application.port.out.NotificationStore;
 import com.ems.teachmate.notification.domain.Notice;
+import com.ems.teachmate.notification.domain.NotificationType;
 import com.ems.teachmate.observability.CorrelationIdFilter;
 import java.time.Instant;
 import java.util.*;
@@ -162,6 +163,46 @@ class NotificationApiTests {
   }
 
   @Test
+  void moderationInboxUsesStoredContentAndReadsWithoutTenantOrAssignmentEligibility()
+      throws Exception {
+    UUID notice = UUID.randomUUID();
+    store.insert(
+        new Notice(
+            notice,
+            UUID.randomUUID(),
+            workspace,
+            student,
+            null,
+            Instant.EPOCH,
+            null,
+            Notice.DeliveryStatus.SKIPPED,
+            0,
+            NotificationType.MODERATION,
+            "Báo cáo của bạn đã được xử lý",
+            "Cảm ơn bạn đã giúp giữ TeachMate an toàn."));
+    String base = "/api/v1/moderation/me/notices";
+    mvc.perform(get(base).with(actor()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.items.length()").value(1))
+        .andExpect(jsonPath("$.data.items[0].kind").value("MODERATION"))
+        .andExpect(jsonPath("$.data.items[0].title").value("Báo cáo của bạn đã được xử lý"))
+        .andExpect(
+            jsonPath("$.data.items[0].body").value("Cảm ơn bạn đã giúp giữ TeachMate an toàn."))
+        .andExpect(jsonPath("$.data.items[0].emailStatus").value("SKIPPED"));
+    mvc.perform(get(base + "/" + id).with(actor())).andExpect(status().isNotFound());
+    mvc.perform(get(base + "/" + notice).with(actor())).andExpect(status().isOk());
+    mvc.perform(put(base + "/" + notice + "/read").with(actor()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.readAt").isNotEmpty());
+    verifyNoInteractions(eligibility);
+    mvc.perform(get("/api/v1/notifications/" + id).with(actor()).header("X-Tenant-Id", personal))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.kind").value("ASSIGNMENT"))
+        .andExpect(jsonPath("$.data.title").value(Notice.TITLE))
+        .andExpect(jsonPath("$.data.body").value(Notice.BODY));
+  }
+
+  @Test
   void validatesPreferenceAndPaginationWithSafeProblems() throws Exception {
     mvc.perform(
             put("/api/v1/notifications/email-preference")
@@ -206,6 +247,14 @@ class NotificationApiTests {
             get("/api/v1/notifications/preferences").with(actor()).header("X-Tenant-Id", personal))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.length()").value(4));
+    mvc.perform(
+            put("/api/v1/notifications/preferences/MODERATION")
+                .with(actor())
+                .header("X-Tenant-Id", personal)
+                .contentType("application/json")
+                .content("{\"inApp\":false,\"email\":false}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.errors[0].field").value("/type"));
     mvc.perform(
             put("/api/v1/notifications/preferences/RESULT")
                 .with(actor())

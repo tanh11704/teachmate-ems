@@ -6,6 +6,7 @@ import com.ems.teachmate.identity.infrastructure.persistence.jpa.mapper.Workspac
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaWorkspaceRepository;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -28,5 +29,10 @@ class JpaWorkspaceStore implements WorkspaceStore {
     return repository.findAllById(ids).stream()
         .map(mapper::toDomain)
         .collect(Collectors.toMap(WorkspaceProfile::id, Function.identity()));
+  }
+
+  @Override
+  public Optional<UUID> platformWorkspaceId() {
+    return repository.platformWorkspaceId();
   }
 }

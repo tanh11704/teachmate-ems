@@ -4,5 +4,6 @@ public enum NotificationType {
   ASSIGNMENT,
   RESULT,
   RISK,
-  REPORT
+  REPORT,
+  MODERATION
 }

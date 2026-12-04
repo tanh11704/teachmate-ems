@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { NavLink, Outlet } from "react-router-dom";
 import { AccountAvatarButton } from "@teachmate/auth/react";
+import { AccountSafetyMenu } from "../../features/abuse-reports/AccountSafetyMenu";
 import { ActiveIndicator, panelTransition } from "@teachmate/ui";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
@@ -18,6 +19,7 @@ export function StudentLayout() {
           <span className="twin-signal" aria-hidden="true" /> TeachMate{" "}
           <small className="text-muted text-sm font-medium">Student</small>
         </a>
+        <AccountSafetyMenu />
         <button
           type="button"
           className={`focus-visible:outline-ink rounded-md border px-3 py-2 font-semibold sm:hidden ${menuOpen ? "border-brand bg-brand-soft text-ink" : "border-line text-muted hover:bg-paper hover:text-ink"}`}

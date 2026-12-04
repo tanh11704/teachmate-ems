@@ -70,6 +70,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 Các executable contract nằm trong `contracts/`; tài liệu Jira và script đồng bộ backlog nằm trong `docs/jira/` ở môi trường quản trị dự án.
 
 - [Quản trị tenant và tài khoản (TM-109)](engineering/platform-administration.md)
+- [Kiểm duyệt lạm dụng (TM-111)](engineering/abuse-moderation.md)
 - [Truy vết audit xuyên hệ thống (TM-112)](engineering/audit-trail.md)
 
 - [Thông báo giao bài và tùy chọn tài khoản — TM-103/TM-104](engineering/assignment-notifications.md)

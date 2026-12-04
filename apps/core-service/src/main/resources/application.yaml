@@ -61,6 +61,10 @@ spring:
       max-file-size: ${API_UPLOAD_MAX_SIZE:15MB}
       max-request-size: ${API_UPLOAD_MAX_REQUEST_SIZE:16MB}
 teachmate:
+  moderation:
+    report-limit:
+      capacity: 10
+      window: PT24H
   notification:
     student-url: ${NOTIFICATION_STUDENT_URL:http://localhost:5174}
     consumer-group: ${NOTIFICATION_CONSUMER_GROUP:assignment-notification-v1}
