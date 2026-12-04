@@ -3,7 +3,9 @@ package com.ems.teachmate.curriculum.presentation.controller;
 import com.ems.teachmate.curriculum.application.command.CreateConceptCommand;
 import com.ems.teachmate.curriculum.application.command.ReorderConceptsCommand;
 import com.ems.teachmate.curriculum.application.command.UpdateConceptCommand;
+import com.ems.teachmate.curriculum.application.port.in.ConceptSearchUseCase;
 import com.ems.teachmate.curriculum.application.port.in.ConceptUseCase;
+import com.ems.teachmate.curriculum.application.query.ConceptSearchResult;
 import com.ems.teachmate.curriculum.application.query.ConceptView;
 import com.ems.teachmate.curriculum.presentation.dto.CreateConceptRequest;
 import com.ems.teachmate.curriculum.presentation.dto.ReorderConceptsRequest;
@@ -18,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -35,6 +39,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class ConceptController {
   private final IdempotentCreate idempotency;
   private final ConceptUseCase concepts;
+  private final ConceptSearchUseCase searches;
+
+  @GetMapping("/concepts")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
+  List<ConceptSearchResult> search(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @RequestParam(required = false) UUID subjectId,
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) Integer limit) {
+    return searches.search(tenant, subjectId, q, limit);
+  }
 
   @PostMapping("/topics/{lessonId}/concepts")
   @ResponseStatus(HttpStatus.CREATED)

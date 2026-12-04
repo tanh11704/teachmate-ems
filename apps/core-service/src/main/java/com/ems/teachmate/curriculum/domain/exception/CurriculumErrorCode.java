@@ -10,6 +10,8 @@ public enum CurriculumErrorCode {
   NAME_DUPLICATE("Tên đã tồn tại trong cùng cấp của khung chương trình."),
   ORDER_INVALID("Danh sách sắp xếp phải gồm đủ và đúng các mục cùng cấp."),
   PAGE_INVALID("Trang phải không âm và số mục mỗi trang phải từ 1 đến 100."),
+  CONCEPT_SEARCH_INVALID(
+      "Hãy chọn môn học và nhập từ khóa từ 1 đến 160 ký tự; số kết quả tối đa từ 1 đến 50."),
   CONCEPT_REFERENCE_LIMIT("Chỉ tra cứu tối đa 100 concept mỗi lần."),
   TAXONOMY_NOTE_INVALID("Ghi chú phát hành phải có từ 1 đến 500 ký tự."),
   TAXONOMY_EXPECTED_VERSION_INVALID("Phiên bản dự kiến phải là số nguyên không âm."),

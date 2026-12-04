@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.55.0
+  version: 0.56.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1612,6 +1612,43 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/concepts:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: subjectId
+        in: query
+        required: true
+        schema: { type: string, format: uuid }
+      - name: q
+        in: query
+        required: true
+        description: Literal substring of the concept name. Surrounding whitespace is trimmed.
+        schema: { type: string, minLength: 1, maxLength: 160 }
+      - name: limit
+        in: query
+        description: Maximum number of results. An omitted or empty value defaults to 20.
+        schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+    get:
+      operationId: searchCurriculumConcepts
+      summary: Search concepts by name within a subject
+      description: >
+        Requires CONTENT_READ in the current workspace. Matching is case-insensitive
+        and accent-sensitive. Results follow chapter, lesson, then concept display
+        order and include ARCHIVED concepts with their status. Archived subjects
+        are searchable. A subject that does not exist in the current workspace returns
+        404 CURRICULUM_NOT_FOUND.
+        Missing or blank required parameters or values outside the supported ranges
+        return 422 CURRICULUM_CONCEPT_SEARCH_INVALID. A malformed UUID or non-integer
+        limit returns 400 INVALID_REQUEST.
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumConceptSearchResults" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /curriculum/concepts/{conceptId}:
@@ -9868,6 +9905,20 @@ components:
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    CurriculumConceptSearchResult:
+      type: object
+      additionalProperties: false
+      required: [id, subjectId, chapterId, chapterName, lessonId, lessonName, name, status]
+      properties:
+        id: { type: string, format: uuid }
+        subjectId: { type: string, format: uuid }
+        chapterId: { type: string, format: uuid }
+        chapterName: { type: string, minLength: 1, maxLength: 160 }
+        lessonId: { type: string, format: uuid }
+        lessonName: { type: string, minLength: 1, maxLength: 160 }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
     CreateCurriculumConceptRequest:
       type: object
       additionalProperties: false
@@ -11441,6 +11492,21 @@ components:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/CurriculumConcept" }
+    CurriculumConceptSearchResults:
+      description: Capped list of matching concepts in the subject's display order.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/CurriculumConceptSearchResult" }
     CurriculumChangePage:
       description: Curriculum history ordered newest first.
       headers:
