@@ -1,5 +1,8 @@
 package com.ems.teachmate.subscription.application.service;
 
+import com.ems.teachmate.audit.application.command.RecordAuditCommand;
+import com.ems.teachmate.audit.application.port.in.AuditTrailRecorder;
+import com.ems.teachmate.audit.domain.model.AuditSource;
 import com.ems.teachmate.classroom.application.port.in.EnrollmentActivityQuery;
 import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase;
 import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase.AccountSummary;
@@ -44,6 +47,7 @@ public class ActiveStudentMeterService implements ActiveStudentMeterUseCase {
   private final ActiveStudentSnapshotStore snapshots;
   private final AccountLookupUseCase accounts;
   private final Clock clock;
+  private final AuditTrailRecorder recorder;
   private final ZoneId zone;
 
   public ActiveStudentMeterService(
@@ -51,11 +55,13 @@ public class ActiveStudentMeterService implements ActiveStudentMeterUseCase {
       ActiveStudentSnapshotStore snapshots,
       AccountLookupUseCase accounts,
       Clock clock,
-      @Value("${teachmate.time-zone:Asia/Ho_Chi_Minh}") ZoneId zone) {
+      @Value("${teachmate.time-zone:Asia/Ho_Chi_Minh}") ZoneId zone,
+      AuditTrailRecorder recorder) {
     this.enrollment = enrollment;
     this.snapshots = snapshots;
     this.accounts = accounts;
     this.clock = clock;
+    this.recorder = recorder;
     this.zone = zone;
   }
 
@@ -187,6 +193,18 @@ public class ActiveStudentMeterService implements ActiveStudentMeterUseCase {
                 command.actorId(),
                 now);
     if (!snapshots.insertIfAbsent(next)) throw new ActiveStudentSnapshotConflictException();
+    recorder.record(
+        new RecordAuditCommand(
+            AuditSource.ACTIVE_STUDENT,
+            "ACTIVE_STUDENT_SNAPSHOT_REVISED",
+            command.actorId(),
+            workspaceId,
+            "ACTIVE_STUDENT_SNAPSHOT",
+            workspaceId + ":" + command.month(),
+            command.reason(),
+            previous.map(this::auditSnapshot).orElse(null),
+            auditSnapshot(next),
+            now));
     return new ActiveStudentMonthView(
         next.cycle(),
         ActiveStudentMeterStatus.CLOSED,
@@ -200,6 +218,10 @@ public class ActiveStudentMeterService implements ActiveStudentMeterUseCase {
   public int provisionalCount(UUID workspaceId) {
     requireWorkspace(workspaceId);
     return counted(workspaceId, BillingCycle.of(now(), zone)).size();
+  }
+
+  private Map<String, Object> auditSnapshot(ActiveStudentSnapshot snapshot) {
+    return Map.of("studentCount", snapshot.studentCount(), "revision", snapshot.revision());
   }
 
   private void requireWorkspace(UUID workspaceId) {

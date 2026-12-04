@@ -1,5 +1,8 @@
 package com.ems.teachmate.identity.application.service;
 
+import com.ems.teachmate.audit.application.command.RecordAuditCommand;
+import com.ems.teachmate.audit.application.port.in.AuditTrailRecorder;
+import com.ems.teachmate.audit.domain.model.AuditSource;
 import com.ems.teachmate.identity.application.port.in.RbacUseCase;
 import com.ems.teachmate.identity.application.port.out.AccessControlChangeStore;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
@@ -22,7 +25,10 @@ import com.ems.teachmate.identity.domain.model.Portal;
 import com.ems.teachmate.identity.domain.model.RoleDefinition;
 import com.ems.teachmate.identity.domain.model.WorkspaceProfile;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,14 +37,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @PreAuthorize("hasAuthority('PERMISSION_SYSTEM_MANAGE')")
-@RequiredArgsConstructor
 public class RbacService implements RbacUseCase {
   private static final String SYSTEM_MANAGE = "SYSTEM_MANAGE";
   private final RbacStore rbac;
@@ -46,6 +50,22 @@ public class RbacService implements RbacUseCase {
   private final AccountStore accounts;
   private final WorkspaceStore workspaces;
   private final Clock clock;
+  private final AuditTrailRecorder recorder;
+
+  public RbacService(
+      RbacStore rbac,
+      AccessControlChangeStore changes,
+      AccountStore accounts,
+      WorkspaceStore workspaces,
+      Clock clock,
+      AuditTrailRecorder recorder) {
+    this.rbac = rbac;
+    this.changes = changes;
+    this.accounts = accounts;
+    this.workspaces = workspaces;
+    this.clock = clock;
+    this.recorder = recorder;
+  }
 
   @Override
   @Transactional(readOnly = true)
@@ -245,18 +265,36 @@ public class RbacService implements RbacUseCase {
       UUID workspace,
       AccessControlSnapshot previous,
       AccessControlSnapshot updated) {
-    if (!Objects.equals(previous, updated))
+    if (!Objects.equals(previous, updated)) {
+      Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
       changes.append(
           new AccessControlChange(
-              UUID.randomUUID(),
+              UUID.randomUUID(), actor, type, role, target, workspace, previous, updated, now));
+      recorder.record(
+          new RecordAuditCommand(
+              AuditSource.ACCESS_CONTROL,
+              type.name(),
               actor,
-              type,
-              role,
-              target,
               workspace,
-              previous,
-              updated,
-              clock.instant()));
+              role != null ? "ROLE" : "ACCOUNT",
+              role != null ? role : target.toString(),
+              null,
+              auditSnapshot(previous),
+              auditSnapshot(updated),
+              now));
+    }
+  }
+
+  private Map<String, Object> auditSnapshot(AccessControlSnapshot snapshot) {
+    if (snapshot == null) return null;
+    Map<String, Object> values = new LinkedHashMap<>();
+    values.put("name", snapshot.name());
+    values.put("description", snapshot.description());
+    values.put("portal", snapshot.portal() == null ? null : snapshot.portal().name());
+    values.put("permissions", snapshot.permissions());
+    values.put("grants", snapshot.grants());
+    values.put("denies", snapshot.denies());
+    return values;
   }
 
   private AccessControlSnapshot roleSnapshot(RoleDefinition role) {

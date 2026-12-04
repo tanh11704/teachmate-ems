@@ -176,4 +176,16 @@ class JpaPlatformAdminStore implements PlatformAdminStore {
             r -> result.put(r.getString(1), r.getLong(2)));
     return result;
   }
+
+  @Override
+  public Map<UUID, String> accountEmails(Collection<UUID> ids) {
+    Map<UUID, String> emails = new HashMap<>();
+    jdbc.query(
+        "SELECT id, email FROM identity.accounts WHERE id IN (:ids)",
+        Map.of("ids", ids),
+        row -> {
+          emails.put(row.getObject("id", UUID.class), row.getString("email"));
+        });
+    return emails;
+  }
 }

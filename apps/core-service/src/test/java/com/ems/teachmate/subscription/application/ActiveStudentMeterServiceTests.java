@@ -3,12 +3,21 @@ package com.ems.teachmate.subscription.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.ems.teachmate.audit.application.port.out.AuditEntryStore;
+import com.ems.teachmate.audit.application.service.AuditTrailRecorderService;
+import com.ems.teachmate.audit.domain.model.AuditAction;
+import com.ems.teachmate.audit.domain.model.AuditEntry;
+import com.ems.teachmate.audit.domain.model.AuditSource;
+import com.ems.teachmate.audit.domain.model.AuditTarget;
 import com.ems.teachmate.classroom.application.port.in.EnrollmentActivityQuery;
 import com.ems.teachmate.classroom.application.query.EnrollmentStint;
 import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase;
@@ -40,6 +49,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 class ActiveStudentMeterServiceTests {
   private static final Instant NOW = Instant.parse("2026-11-30T19:00:00Z");
@@ -48,13 +58,20 @@ class ActiveStudentMeterServiceTests {
   private static final UUID A = new UUID(0, 1);
   private static final UUID B = new UUID(0, 2);
   private static final UUID C = new UUID(0, 3);
+  private final AuditEntryStore audit = mock(AuditEntryStore.class);
   private final UUID workspace = UUID.randomUUID();
   private final UUID admin = UUID.randomUUID();
   private final EnrollmentActivityQuery enrollment = mock(EnrollmentActivityQuery.class);
   private final ActiveStudentSnapshotStore store = mock(ActiveStudentSnapshotStore.class);
   private final AccountLookupUseCase accounts = mock(AccountLookupUseCase.class);
   private final ActiveStudentMeterService meter =
-      new ActiveStudentMeterService(enrollment, store, accounts, Clock.fixed(NOW, ZONE), ZONE);
+      new ActiveStudentMeterService(
+          enrollment,
+          store,
+          accounts,
+          Clock.fixed(NOW, ZONE),
+          ZONE,
+          new AuditTrailRecorderService(audit, () -> "test-correlation"));
 
   @BeforeEach
   void workspaceExists() {
@@ -70,6 +87,7 @@ class ActiveStudentMeterServiceTests {
     assertThatThrownBy(() -> meter.closeCycle(workspace, MONTH.plusMonths(1)))
         .isInstanceOf(InvalidSubscriptionDataException.class)
         .hasFieldOrPropertyWithValue("field", "month");
+    verifyNoInteractions(audit);
   }
 
   @Test
@@ -190,8 +208,49 @@ class ActiveStudentMeterServiceTests {
         ArgumentCaptor.forClass(ActiveStudentSnapshot.class);
     verify(store).insertIfAbsent(captured.capture());
     assertThat(captured.getValue().createdBy()).isEqualTo(admin);
+    assertTrail(null, 1, 1);
     assertThatThrownBy(() -> meter.revise(command(0)))
         .isInstanceOf(ActiveStudentSnapshotConflictException.class);
+  }
+
+  @Test
+  void revisesExistingSnapshot() {
+    recorded(A);
+    live(MONTH, A, B);
+    when(store.insertIfAbsent(any())).thenReturn(true);
+    meter.revise(command(1));
+    assertTrail(Map.of("studentCount", 1, "revision", 1), 2, 2);
+  }
+
+  @Test
+  void propagatesTrailFailure() {
+    live(MONTH, A);
+    when(store.insertIfAbsent(any())).thenReturn(true);
+    RuntimeException failure = new RuntimeException("audit write failed");
+    doThrow(failure).when(audit).append(any());
+    assertThatThrownBy(() -> meter.revise(command(0))).isSameAs(failure);
+  }
+
+  private void assertTrail(Map<String, Object> before, int count, int revision) {
+    ArgumentCaptor<AuditEntry> captured = ArgumentCaptor.forClass(AuditEntry.class);
+    InOrder order = inOrder(store, audit);
+    order.verify(store).insertIfAbsent(any());
+    order.verify(audit).append(captured.capture());
+    AuditEntry entry = captured.getValue();
+    assertThat(entry)
+        .isEqualTo(
+            new AuditEntry(
+                entry.id(),
+                NOW,
+                AuditSource.ACTIVE_STUDENT,
+                new AuditAction("ACTIVE_STUDENT_SNAPSHOT_REVISED"),
+                admin,
+                workspace,
+                new AuditTarget("ACTIVE_STUDENT_SNAPSHOT", workspace + ":" + MONTH),
+                "test-correlation",
+                command(0).reason(),
+                before,
+                Map.of("studentCount", count, "revision", revision)));
   }
 
   @Test
@@ -203,6 +262,7 @@ class ActiveStudentMeterServiceTests {
     assertThatThrownBy(() -> meter.revise(command(1)))
         .isInstanceOf(InvalidSubscriptionDataException.class)
         .hasFieldOrPropertyWithValue("field", "month");
+    verifyNoInteractions(audit);
   }
 
   private void live(YearMonth month, UUID... ids) {

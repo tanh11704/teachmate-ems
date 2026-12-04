@@ -1,5 +1,8 @@
 package com.ems.teachmate.subscription.application.service;
 
+import com.ems.teachmate.audit.application.command.RecordAuditCommand;
+import com.ems.teachmate.audit.application.port.in.AuditTrailRecorder;
+import com.ems.teachmate.audit.domain.model.AuditSource;
 import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase;
 import com.ems.teachmate.subscription.application.command.StartSubscriptionCommand;
 import com.ems.teachmate.subscription.application.command.TransitionSubscriptionCommand;
@@ -40,6 +43,7 @@ public class SubscriptionAdministrationService implements SubscriptionAdministra
   private final PlanStore plans;
   private final AccountLookupUseCase accounts;
   private final Clock clock;
+  private final AuditTrailRecorder recorder;
 
   public SubscriptionAdministrationService(
       SubscriptionStore store,
@@ -47,13 +51,15 @@ public class SubscriptionAdministrationService implements SubscriptionAdministra
       SubscriptionChangeLog changes,
       PlanStore plans,
       AccountLookupUseCase accounts,
-      Clock clock) {
+      Clock clock,
+      AuditTrailRecorder recorder) {
     this.store = store;
     this.invoices = invoices;
     this.changes = changes;
     this.plans = plans;
     this.accounts = accounts;
     this.clock = clock;
+    this.recorder = recorder;
   }
 
   @Transactional(readOnly = true)
@@ -112,7 +118,7 @@ public class SubscriptionAdministrationService implements SubscriptionAdministra
     store.insert(value, actor, now);
     SubscriptionInvoice invoice =
         command.action() == StartSubscriptionCommand.Action.ACTIVATE ? pending(value, now) : null;
-    changes.record(
+    recordChange(
         id, value.workspaceId(), actor, opened.transition(), null, snapshot(value, invoice));
     return view(value, now);
   }
@@ -138,7 +144,7 @@ public class SubscriptionAdministrationService implements SubscriptionAdministra
           case ACTIVATE, RENEW -> pending(value, now);
           default -> null;
         };
-    changes.record(
+    recordChange(
         value.id(), value.workspaceId(), actor, transition, previous, snapshot(value, invoice));
     return view(value, now);
   }
@@ -186,7 +192,7 @@ public class SubscriptionAdministrationService implements SubscriptionAdministra
     invoices.update(after);
     SubscriptionTransition transition =
         new SubscriptionTransition(type, value.status(), value.status(), reason, now);
-    changes.record(
+    recordChange(
         value.id(),
         value.workspaceId(),
         actor,
@@ -209,7 +215,7 @@ public class SubscriptionAdministrationService implements SubscriptionAdministra
     Map<String, Object> previous = snapshot(value, null);
     SubscriptionTransition transition = value.expire(revision, "Hết hạn tự động", now);
     store.update(value, revision, now);
-    changes.record(
+    recordChange(
         value.id(), value.workspaceId(), SYSTEM, transition, previous, snapshot(value, null));
   }
 
@@ -286,5 +292,27 @@ public class SubscriptionAdministrationService implements SubscriptionAdministra
 
   private Instant now() {
     return Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+  }
+
+  private void recordChange(
+      UUID id,
+      UUID workspace,
+      UUID actor,
+      SubscriptionTransition transition,
+      Map<String, Object> before,
+      Map<String, Object> after) {
+    changes.record(id, workspace, actor, transition, before, after);
+    recorder.record(
+        new RecordAuditCommand(
+            AuditSource.SUBSCRIPTION,
+            transition.changeType().name(),
+            actor,
+            workspace,
+            "SUBSCRIPTION",
+            id.toString(),
+            transition.reason(),
+            before,
+            after,
+            transition.at()));
   }
 }

@@ -1,6 +1,7 @@
 package com.ems.teachmate.subscription.infrastructure.jobs;
 
 import com.ems.teachmate.classroom.application.port.in.EnrollmentActivityQuery;
+import com.ems.teachmate.observability.JobCorrelation;
 import com.ems.teachmate.subscription.application.port.in.ActiveStudentMeterUseCase;
 import com.ems.teachmate.subscription.domain.model.BillingCycle;
 import java.time.Clock;
@@ -42,6 +43,10 @@ public class ActiveStudentCycleCloseJob {
       cron = "${teachmate.subscription.meter.cron:0 0 2 1 * *}",
       zone = "${teachmate.time-zone:Asia/Ho_Chi_Minh}")
   public void closePreviousMonth() {
+    JobCorrelation.run("active-student-cycle-close", this::runCycle);
+  }
+
+  private void runCycle() {
     BillingCycle cycle = BillingCycle.of(clock.instant(), zone).previous();
     List<UUID> workspaces =
         enrollment.workspacesWithEnrollmentBetween(cycle.startsAt(zone), cycle.endsAt(zone));

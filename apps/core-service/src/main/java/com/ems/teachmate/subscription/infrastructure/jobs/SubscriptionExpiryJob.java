@@ -1,5 +1,6 @@
 package com.ems.teachmate.subscription.infrastructure.jobs;
 
+import com.ems.teachmate.observability.JobCorrelation;
 import com.ems.teachmate.subscription.application.port.in.SubscriptionAdministrationUseCase;
 import com.ems.teachmate.subscription.application.port.out.SubscriptionStore;
 import java.time.Clock;
@@ -33,6 +34,10 @@ public class SubscriptionExpiryJob {
 
   @Scheduled(fixedDelayString = "${teachmate.subscription.expiry.sweep-delay:60000}")
   public void sweep() {
+    JobCorrelation.run("subscription-expiry", this::runCycle);
+  }
+
+  private void runCycle() {
     Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
     for (UUID id : store.findOpenEndedBefore(now, 100)) {
       try {
