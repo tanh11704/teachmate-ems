@@ -94,6 +94,7 @@ Database thử nghiệm đã áp dụng số cũ cần được xử lý riêng 
 | `idx_change_log_subject_time`, `idx_change_log_node_time` | Query có workspace và môn/node, sắp `occurred_at DESC, id DESC`                                                   |
 
 Thứ tự hiển thị là `sort_order` sắp theo `(sort_order, id)`. Mục mới xếp sau mục cuối (`max + 1`); sắp xếp lại phải gửi đủ và đúng tập anh em, server gán lại `0..n-1`.
+Server kiểm tra cấp của nút cha trước khi đọc danh sách cùng cấp, nên cha sai cấp trả `CURRICULUM_INVALID_PARENT` ngay cả khi danh sách gửi lên rỗng.
 
 ## API
 

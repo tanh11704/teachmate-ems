@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.57.0
+  version: 0.58.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1303,6 +1303,7 @@ paths:
       operationId: reorderCurriculumTopics
       summary: Reorder chapters of a subject or lessons of a chapter; every sibling
         must be listed once
+      description: A non-null `parentId` must identify a chapter of the same subject. A lesson or a chapter from another subject returns 422 `CURRICULUM_INVALID_PARENT` even for an empty list.
       requestBody:
         required: true
         content:
@@ -1605,6 +1606,7 @@ paths:
     put:
       operationId: reorderCurriculumConcepts
       summary: Reorder the concepts of a lesson; every concept must be listed once
+      description: The `lessonId` must identify a lesson. A chapter returns 422 `CURRICULUM_INVALID_PARENT` even for an empty list.
       requestBody:
         required: true
         content:
