@@ -8,7 +8,9 @@ import com.ems.teachmate.curriculum.application.port.out.ConceptStore;
 import com.ems.teachmate.curriculum.application.port.out.CurriculumChangeStore;
 import com.ems.teachmate.curriculum.application.port.out.TopicStore;
 import com.ems.teachmate.curriculum.application.query.ConceptView;
+import com.ems.teachmate.curriculum.domain.exception.CurriculumErrorCode;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumNotFoundException;
+import com.ems.teachmate.curriculum.domain.exception.InvalidCurriculumDataException;
 import com.ems.teachmate.curriculum.domain.model.Concept;
 import com.ems.teachmate.curriculum.domain.model.CurriculumChange;
 import com.ems.teachmate.curriculum.domain.model.SiblingOrder;
@@ -152,6 +154,8 @@ public class ConceptService implements ConceptUseCase {
     access.requireAuthor(tenant);
     access.activeSubjectOfTopic(tenant, command.lessonId());
     Topic lesson = findTopic(tenant, command.lessonId());
+    if (!lesson.isLesson())
+      throw new InvalidCurriculumDataException(CurriculumErrorCode.INVALID_PARENT, "/topicId");
     List<Concept> siblings = concepts.findByLessonForUpdate(tenant, lesson.id());
     SiblingOrder.requireSameSiblings(
         command.conceptIds(), siblings.stream().map(Concept::id).toList(), "/conceptIds");

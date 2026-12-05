@@ -143,6 +143,15 @@ class ConceptApiTests extends CurriculumApiTestSupport {
     String concept = createConcept(teacher, lesson, "Mệnh đề");
 
     assertProblem(postConcept(teacher, chapter, "Tập hợp", null), 422, "CURRICULUM_INVALID_PARENT");
+    assertProblem(
+        send(
+            "PUT",
+            API + "/topics/" + chapter + "/concepts/order",
+            "{\"conceptIds\":[]}",
+            teacher,
+            null),
+        422,
+        "CURRICULUM_INVALID_PARENT");
     assertProblem(postConcept(teacher, lesson, "MỆNH ĐỀ", null), 422, "CURRICULUM_NAME_DUPLICATE");
     assertProblem(
         send(

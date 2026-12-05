@@ -322,6 +322,24 @@ class ConceptServiceTests {
   }
 
   @Test
+  void rejectsReorderingConceptsOfAChapterEvenWhenTheListIsEmpty() {
+    for (List<UUID> ids : List.of(List.<UUID>of(), List.of(first.id()))) {
+      assertThatThrownBy(
+              () -> service.reorder(new ReorderConceptsCommand(TEACHER, chapter.id(), ids)))
+          .isInstanceOfSatisfying(
+              InvalidCurriculumDataException.class,
+              exception -> {
+                assertThat(exception.errorCode()).isEqualTo(CurriculumErrorCode.INVALID_PARENT);
+                assertThat(exception.field()).isEqualTo("/topicId");
+              });
+    }
+
+    verify(concepts, never()).findByLessonForUpdate(any(), any());
+    verify(concepts, never()).saveAll(any(), anyList());
+    verifyNoInteractions(changes);
+  }
+
+  @Test
   void doesNotLogUnchangedOrEmptyReordersIncludingArchivedConceptsAndSortOrderGaps() {
     when(concepts.findByLessonForUpdate(TEACHER, lesson.id()))
         .thenReturn(List.of(first.archive(NOW), second));

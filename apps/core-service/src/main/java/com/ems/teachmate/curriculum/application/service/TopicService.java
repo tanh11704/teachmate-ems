@@ -109,6 +109,8 @@ public class TopicService implements TopicUseCase {
     TenantContext tenant = command.tenant();
     access.requireAuthor(tenant);
     Subject subject = access.activeSubject(tenant, command.subjectId());
+    Topic parent =
+        command.parentId() == null ? null : chapterOf(tenant, subject, command.parentId());
     List<Topic> siblings = topics.findChildren(tenant, subject.id(), command.parentId());
     SiblingOrder.requireSameSiblings(
         command.topicIds(), siblings.stream().map(Topic::id).toList(), "/topicIds");
@@ -123,10 +125,9 @@ public class TopicService implements TopicUseCase {
     CurriculumChange change = null;
     if (!order.equals(siblings.stream().map(Topic::id).toList()))
       change =
-          command.parentId() == null
+          parent == null
               ? CurriculumChange.reordered(subject, tenant.accountId(), now)
-              : CurriculumChange.reordered(
-                  chapterOf(tenant, subject, command.parentId()), tenant.accountId(), now);
+              : CurriculumChange.reordered(parent, tenant.accountId(), now);
     List<Topic> saved = topics.saveAll(tenant, reordered);
     if (change != null) changes.append(tenant, List.of(change));
     return saved.stream().map(TopicView::from).toList();
@@ -134,7 +135,7 @@ public class TopicService implements TopicUseCase {
 
   private Topic chapterOf(TenantContext tenant, Subject subject, UUID chapterId) {
     Topic chapter = find(tenant, chapterId);
-    if (!chapter.subjectId().equals(subject.id()))
+    if (!chapter.subjectId().equals(subject.id()) || chapter.isLesson())
       throw new InvalidCurriculumDataException(CurriculumErrorCode.INVALID_PARENT, "/parentId");
     return chapter;
   }
