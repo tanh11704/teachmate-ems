@@ -22,4 +22,6 @@ public interface AccountLookupUseCase {
   boolean isOrganizationWorkspace(UUID workspaceId);
 
   Optional<WorkspaceType> workspaceType(UUID workspaceId);
+
+  Optional<UUID> platformWorkspaceId();
 }

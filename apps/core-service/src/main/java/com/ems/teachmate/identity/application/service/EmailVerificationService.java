@@ -148,7 +148,9 @@ public class EmailVerificationService {
             .orElseThrow(InvalidEmailVerificationException::new);
     Instant now = clock.instant();
     Account current =
-        accounts.findById(v.accountId()).orElseThrow(InvalidEmailVerificationException::new);
+        accounts
+            .findByIdForUpdate(v.accountId())
+            .orElseThrow(InvalidEmailVerificationException::new);
     boolean pending = current.status() == AccountStatus.PENDING_VERIFICATION;
     boolean validPassword = passwords.matches(command.password(), v.passwordHash());
     if (!v.isUsable(now)

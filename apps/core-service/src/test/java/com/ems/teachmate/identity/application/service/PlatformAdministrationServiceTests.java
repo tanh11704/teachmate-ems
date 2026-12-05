@@ -105,7 +105,7 @@ class PlatformAdministrationServiceTests {
                     new ChangeTenantLockCommand(actor, target, true, "Lý do", null)))
         .isInstanceOf(PlatformAdminAccessDeniedException.class);
     verifyNoInteractions(actions, sessions, audit);
-    verify(directory, never()).saveAccountStatus(any(), any(), any());
+    verify(directory, never()).saveAccountStatus(any(), any(), any(), any());
   }
 
   @Test
@@ -123,18 +123,19 @@ class PlatformAdministrationServiceTests {
     when(rbac.lockActivePlatformAdminAccounts()).thenReturn(List.of(target));
     assertThatThrownBy(() -> service.changeAccountLock(command(true, "Lý do")))
         .isInstanceOf(LastPlatformAdminException.class);
-    verify(directory, never()).saveAccountStatus(any(), any(), any());
+    verify(directory, never()).saveAccountStatus(any(), any(), any(), any());
     verifyNoInteractions(actions, sessions, audit);
   }
 
   @Test
   void locksRevokesAndAppendsTrimmedReasonExactlyOnce() {
     service.changeAccountLock(command(true, "  Điều tra sự cố  "));
-    verify(directory).saveAccountStatus(target, AccountStatus.SUSPENDED, now);
     verify(sessions).revokeAllForAccount(target, now);
     ArgumentCaptor<PlatformAdminAction> captured =
         ArgumentCaptor.forClass(PlatformAdminAction.class);
     verify(actions).append(captured.capture());
+    verify(directory)
+        .saveAccountStatus(target, AccountStatus.SUSPENDED, now, captured.getValue().id());
     assertTrail("ACCOUNT_LOCKED", "ACCOUNT", null, "Điều tra sự cố", "ACTIVE", "SUSPENDED");
     assertThat(captured.getValue().reason()).isEqualTo("Điều tra sự cố");
     assertThat(captured.getValue().actionType()).isEqualTo(PlatformAdminActionType.ACCOUNT_LOCKED);
@@ -176,9 +177,27 @@ class PlatformAdministrationServiceTests {
     when(directory.findAccountForUpdate(target))
         .thenReturn(Optional.of(account(AccountStatus.SUSPENDED)));
     service.changeAccountLock(command(false, "Lý do"));
-    verify(directory).saveAccountStatus(target, AccountStatus.ACTIVE, now);
+    verify(directory).saveAccountStatus(target, AccountStatus.ACTIVE, now, null);
     verifyNoInteractions(sessions);
     assertTrail("ACCOUNT_UNLOCKED", "ACCOUNT", null, "Lý do", "SUSPENDED", "ACTIVE");
+  }
+
+  @Test
+  void guardedUnlockReversesOnlyTheCurrentLockAction() {
+    UUID original = UUID.randomUUID();
+    when(directory.findAccountForUpdate(target))
+        .thenReturn(Optional.of(account(AccountStatus.SUSPENDED)));
+    when(directory.currentLockAction(target)).thenReturn(Optional.of(UUID.randomUUID()));
+    ChangeAccountLockCommand command =
+        new ChangeAccountLockCommand(actor, target, false, "Đã xem lại", "test", original);
+    service.changeAccountLock(command);
+    verify(directory, never()).saveAccountStatus(any(), any(), any(), any());
+    verifyNoInteractions(sessions, actions, audit);
+
+    when(directory.currentLockAction(target)).thenReturn(Optional.of(original));
+    service.changeAccountLock(command);
+    verify(directory).saveAccountStatus(target, AccountStatus.ACTIVE, now, null);
+    assertTrail("ACCOUNT_UNLOCKED", "ACCOUNT", null, "Đã xem lại", "SUSPENDED", "ACTIVE");
   }
 
   @Test

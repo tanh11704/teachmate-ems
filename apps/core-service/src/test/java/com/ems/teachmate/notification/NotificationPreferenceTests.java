@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase;
+import com.ems.teachmate.notification.application.exception.NotificationInvalidException;
 import com.ems.teachmate.notification.application.exception.NotificationRejectedException;
 import com.ems.teachmate.notification.application.port.out.NotificationStore;
 import com.ems.teachmate.notification.application.service.NotificationPreferenceService;
@@ -23,15 +24,33 @@ class NotificationPreferenceTests {
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test");
 
   @Test
-  void preferencesBelongToActorAndSupportEveryTypeWithoutGrantingSourcePermissions() {
+  void preferencesBelongToActorAndSupportAllFourConfigurableTypes() {
     when(accounts.hasActiveMembership(tenant.accountId(), tenant.tenantId())).thenReturn(true);
-    for (NotificationType type : NotificationType.values()) {
+    for (NotificationType type :
+        EnumSet.of(
+            NotificationType.ASSIGNMENT,
+            NotificationType.RESULT,
+            NotificationType.RISK,
+            NotificationType.REPORT)) {
       NotificationPreference value = new NotificationPreference(type, false, true);
       assertThat(service.set(tenant, value)).isEqualTo(value);
       verify(store).setPreference(tenant.accountId(), value, now);
     }
     service.get(tenant);
     verify(store).preferences(tenant.accountId());
+  }
+
+  @Test
+  void moderationNoticeIsNotAConfigurablePreference() {
+    when(accounts.hasActiveMembership(tenant.accountId(), tenant.tenantId())).thenReturn(true);
+    assertThatThrownBy(
+            () ->
+                service.set(
+                    tenant, new NotificationPreference(NotificationType.MODERATION, false, false)))
+        .isInstanceOfSatisfying(
+            NotificationInvalidException.class,
+            error -> assertThat(error.field()).isEqualTo("type"));
+    verifyNoInteractions(store);
   }
 
   @Test

@@ -6,6 +6,7 @@ import java.util.UUID;
 
 public record GuardianLinkHistoryView(
     UUID linkId,
+    UUID counterpartAccountId,
     String counterpartDisplayName,
     GuardianLinkStatus status,
     Instant linkedAt,

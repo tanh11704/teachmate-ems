@@ -1,6 +1,7 @@
 package com.ems.teachmate.notification.infrastructure.persistence;
 
 import com.ems.teachmate.notification.application.port.out.NotificationStore;
+import com.ems.teachmate.notification.domain.ModerationLockEmail;
 import com.ems.teachmate.notification.domain.Notice;
 import com.ems.teachmate.notification.domain.Notice.DeliveryStatus;
 import com.ems.teachmate.notification.domain.NotificationPreference;
@@ -72,6 +73,24 @@ public class JdbcNotificationStore implements NotificationStore {
   }
 
   public void insert(Notice n) {
+    if (n.kind() == NotificationType.MODERATION) {
+      jdbc.update(
+          """
+          INSERT INTO notification.notices
+            (id,event_id,workspace_id,recipient_id,created_at,email_status,next_attempt_at,kind,title,body)
+          VALUES (?,?,?,?,?,'SKIPPED',?,'MODERATION',?,?)
+          ON CONFLICT(workspace_id,event_id,recipient_id) DO NOTHING
+          """,
+          n.id(),
+          n.eventId(),
+          n.workspaceId(),
+          n.recipientId(),
+          Timestamp.from(n.createdAt()),
+          Timestamp.from(n.createdAt()),
+          n.title(),
+          n.body());
+      return;
+    }
     jdbc.update(
         "insert into notification.notices(id,event_id,workspace_id,recipient_id,assignment_id,created_at,email_status,next_attempt_at,in_app_visible) values (?,?,?,?,?,?,?,?,coalesce((select in_app from notification.preferences where account_id=? and type='ASSIGNMENT'),true)) on conflict(workspace_id,event_id,recipient_id) do nothing",
         n.id(),
@@ -88,6 +107,18 @@ public class JdbcNotificationStore implements NotificationStore {
   public List<Notice> inbox(UUID accountId, int page, int size) {
     return jdbc.query(
         "select * from notification.notices where recipient_id = ? and in_app_visible order by created_at desc, id desc limit ? offset ?",
+        this::row,
+        accountId,
+        size + 1,
+        (long) page * size);
+  }
+
+  public List<Notice> moderationInbox(UUID accountId, int page, int size) {
+    return jdbc.query(
+        """
+        SELECT * FROM notification.notices WHERE recipient_id = ? AND kind = 'MODERATION'
+        ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+        """,
         this::row,
         accountId,
         size + 1,
@@ -132,8 +163,54 @@ public class JdbcNotificationStore implements NotificationStore {
         n.id());
   }
 
+  public void enqueueLockEmail(ModerationLockEmail email, Instant now) {
+    jdbc.update(
+        """
+        INSERT INTO notification.moderation_lock_emails
+          (decision_id,recipient_id,appeal_deadline,correlation_id,next_attempt_at)
+        VALUES (?,?,?,?,?) ON CONFLICT(decision_id) DO NOTHING
+        """,
+        email.decisionId(),
+        email.recipientId(),
+        Timestamp.from(email.appealDeadline()),
+        email.correlationId(),
+        Timestamp.from(now));
+  }
+
+  public List<ModerationLockEmail> lockPendingModerationEmails(Instant now, int size) {
+    return jdbc.query(
+        """
+        SELECT decision_id,recipient_id,appeal_deadline,correlation_id,attempts
+        FROM notification.moderation_lock_emails WHERE status = 'PENDING' AND next_attempt_at <= ?
+        ORDER BY next_attempt_at, decision_id LIMIT ? FOR UPDATE SKIP LOCKED
+        """,
+        (rs, index) ->
+            new ModerationLockEmail(
+                rs.getObject("decision_id", UUID.class),
+                rs.getObject("recipient_id", UUID.class),
+                rs.getTimestamp("appeal_deadline").toInstant(),
+                rs.getString("correlation_id"),
+                rs.getInt("attempts")),
+        Timestamp.from(now),
+        size);
+  }
+
+  public void moderationEmailDelivery(
+      ModerationLockEmail email, DeliveryStatus status, int attempts, Instant next) {
+    jdbc.update(
+        """
+        UPDATE notification.moderation_lock_emails SET status = ?, attempts = ?, next_attempt_at = ?
+        WHERE decision_id = ?
+        """,
+        status.name(),
+        attempts,
+        Timestamp.from(next),
+        email.decisionId());
+  }
+
   private Notice row(ResultSet rs, int index) throws SQLException {
     Timestamp read = rs.getTimestamp("read_at");
+    NotificationType kind = NotificationType.valueOf(rs.getString("kind"));
     return new Notice(
         rs.getObject("id", UUID.class),
         rs.getObject("event_id", UUID.class),
@@ -143,6 +220,9 @@ public class JdbcNotificationStore implements NotificationStore {
         rs.getTimestamp("created_at").toInstant(),
         read == null ? null : read.toInstant(),
         DeliveryStatus.valueOf(rs.getString("email_status")),
-        rs.getInt("attempts"));
+        rs.getInt("attempts"),
+        kind,
+        kind == NotificationType.ASSIGNMENT ? Notice.TITLE : rs.getString("title"),
+        kind == NotificationType.ASSIGNMENT ? Notice.BODY : rs.getString("body"));
   }
 }

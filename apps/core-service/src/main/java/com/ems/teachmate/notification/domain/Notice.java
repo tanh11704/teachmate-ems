@@ -12,7 +12,35 @@ public record Notice(
     Instant createdAt,
     Instant readAt,
     DeliveryStatus emailStatus,
-    int attempts) {
+    int attempts,
+    NotificationType kind,
+    String title,
+    String body) {
+  public Notice(
+      UUID id,
+      UUID eventId,
+      UUID workspaceId,
+      UUID recipientId,
+      UUID assignmentId,
+      Instant createdAt,
+      Instant readAt,
+      DeliveryStatus emailStatus,
+      int attempts) {
+    this(
+        id,
+        eventId,
+        workspaceId,
+        recipientId,
+        assignmentId,
+        createdAt,
+        readAt,
+        emailStatus,
+        attempts,
+        NotificationType.ASSIGNMENT,
+        TITLE,
+        BODY);
+  }
+
   public enum DeliveryStatus {
     SKIPPED,
     PENDING,

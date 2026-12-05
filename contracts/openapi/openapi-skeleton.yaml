@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.56.0
+  version: 0.57.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -94,7 +94,9 @@ paths:
       operationId: listNotifications
       summary: listNotifications
       description: >-
-        Requires current STUDENT membership and OWN_PROGRESS_READ. Account-owned inbox across source workspaces; never accepts a recipient ID. Detail and read also require current assignment eligibility in its source workspace. Email is opt-in and defaults off; enabling affects future assignments only.
+        Requires current STUDENT membership and OWN_PROGRESS_READ. The account-owned inbox includes
+        visible assignment notices across source workspaces and the caller's moderation notices.
+        Assignment email is opt-in and defaults off. Enabling affects future assignments only.
       parameters:
         - name: page
           in: query
@@ -135,7 +137,8 @@ paths:
       operationId: getNotification
       summary: getNotification
       description: >-
-        Requires current STUDENT membership and OWN_PROGRESS_READ. Account-owned inbox across source workspaces; never accepts a recipient ID. Detail and read also require current assignment eligibility in its source workspace. Email is opt-in and defaults off; enabling affects future assignments only.
+        Requires current STUDENT membership and OWN_PROGRESS_READ. The caller must own the notice.
+        Assignment notices also require current assignment eligibility in the source workspace.
       responses:
         "200":
           description: Thành công
@@ -169,7 +172,9 @@ paths:
       operationId: readNotification
       summary: readNotification
       description: >-
-        Requires current STUDENT membership and OWN_PROGRESS_READ. Account-owned inbox across source workspaces; never accepts a recipient ID. Detail and read also require current assignment eligibility in its source workspace. Email is opt-in and defaults off; enabling affects future assignments only.
+        Requires current STUDENT membership and OWN_PROGRESS_READ. The caller must own the notice.
+        Assignment notices also require current assignment eligibility in the source workspace.
+        Repeated requests preserve the initial read time.
       responses:
         "200":
           description: Thành công
@@ -2437,6 +2442,501 @@ paths:
         "403":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /abuse-reports:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    post:
+      operationId: submitAbuseReport
+      summary: Gửi báo cáo lạm dụng
+      description: >-
+        Tài khoản ACTIVE đã xác minh có thể báo cáo ACCOUNT khác. targetType khác ACCOUNT trả
+        VALIDATION_ERROR tại /targetType. Chỉ nhận mô tả văn bản. Trả MODERATION_REPORT_DUPLICATE
+        cho báo cáo trùng trong hồ sơ mở, MODERATION_SELF_REPORT cho tự báo cáo và
+        MODERATION_REPORT_RATE_LIMITED khi đạt giới hạn. Biên nhận chỉ xác nhận đã nhận báo cáo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitAbuseReportRequest"
+            example:
+              {
+                "targetType": "ACCOUNT",
+                "targetId": "11111111-1111-4111-8111-111111111111",
+                "category": "HARASSMENT",
+                "description": "Mô tả bằng chứng mẫu.",
+              }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/AbuseReportReceipt" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          description: Đạt giới hạn gửi báo cáo.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+            Retry-After:
+              schema: { type: integer, minimum: 1 }
+              description: Số giây trước khi thử lại.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://teachmate.example/problems/moderation_report_rate_limited
+                title: Không thể xử lý yêu cầu kiểm duyệt
+                status: 429
+                code: MODERATION_REPORT_RATE_LIMITED
+                detail: Bạn đã đạt giới hạn gửi báo cáo. Vui lòng thử lại sau.
+                correlationId: contract-moderation-rate
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/moderation/cases:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "status",
+          "in": "query",
+          "schema": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+        }
+      - {
+          "name": "limit",
+          "in": "query",
+          "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 },
+        }
+      - {
+          "name": "cursor",
+          "in": "query",
+          "schema": { "type": "string", "maxLength": 100 },
+          "description": "Con trỏ opaque từ trang trước với cùng bộ lọc.",
+        }
+    get:
+      operationId: listModerationCases
+      summary: Liệt kê hồ sơ kiểm duyệt
+      description: >-
+        Yêu cầu MODERATION_MANAGE hiện hành. Sắp xếp giảm dần theo openedAt và id. Bỏ status để xem mọi trạng thái.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/ModerationCasePage" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/moderation/cases/{caseId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "caseId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" },
+        }
+    get:
+      operationId: getModerationCase
+      summary: Xem hồ sơ và bằng chứng kiểm duyệt
+      description: >-
+        Yêu cầu MODERATION_MANAGE. Báo cáo chỉ có nhóm lý do, mô tả và thời điểm.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/ModerationCaseDetail" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/moderation/cases/{caseId}/decisions:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "caseId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" },
+        }
+    post:
+      operationId: decideModerationCase
+      summary: Ra quyết định kiểm duyệt
+      description: >-
+        Yêu cầu MODERATION_MANAGE và thêm SYSTEM_MANAGE với LOCK. expectedVersion cũ hoặc hồ sơ đã đóng trả MODERATION_STATE_CONFLICT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecideModerationCaseRequest"
+            example:
+              { "action": "WARN", "reason": "Đã xác minh bằng chứng mẫu.", "expectedVersion": 1 }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/ModerationDecision" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/moderation/appeals:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "status",
+          "in": "query",
+          "schema": { "type": "string", "enum": ["OPEN", "UPHELD", "OVERTURNED"] },
+        }
+      - {
+          "name": "limit",
+          "in": "query",
+          "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 },
+        }
+      - {
+          "name": "cursor",
+          "in": "query",
+          "schema": { "type": "string", "maxLength": 100 },
+          "description": "Con trỏ opaque từ trang trước với cùng bộ lọc.",
+        }
+    get:
+      operationId: listModerationAppeals
+      summary: Liệt kê khiếu nại kiểm duyệt
+      description: >-
+        Yêu cầu MODERATION_MANAGE. Sắp xếp giảm dần theo createdAt và id.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/ModerationAppealPage" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/moderation/appeals/{appealId}/resolution:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "appealId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" },
+        }
+    post:
+      operationId: resolveModerationAppeal
+      summary: Giải quyết khiếu nại kiểm duyệt
+      description: >-
+        Yêu cầu MODERATION_MANAGE. Người ra quyết định và người khiếu nại không thể giải quyết khiếu nại đó. OVERTURN đối với LOCK cần thêm SYSTEM_MANAGE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveModerationAppealRequest"
+            example: { "outcome": "UPHOLD", "reason": "Đã xem xét khiếu nại." }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/ModerationAdminAppeal" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /moderation/me/notices:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    get:
+      operationId: listMyModerationNotices
+      summary: Xem thông báo kiểm duyệt của tôi
+      description: >-
+        Dành cho tài khoản ACTIVE. Dùng danh tính từ phiên đăng nhập và chỉ truy cập
+        thông báo kiểm duyệt của chính tài khoản.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationInbox" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /moderation/me/notices/{id}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getMyModerationNotice
+      summary: Xem một thông báo kiểm duyệt của tôi
+      description: >-
+        Dành cho tài khoản ACTIVE. Dùng danh tính từ phiên đăng nhập và chỉ truy cập
+        thông báo kiểm duyệt của chính tài khoản.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationItem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /moderation/me/notices/{id}/read:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: readMyModerationNotice
+      summary: Đánh dấu đã đọc thông báo kiểm duyệt
+      description: >-
+        Dành cho tài khoản ACTIVE. Dùng danh tính từ phiên đăng nhập và chỉ truy cập
+        thông báo kiểm duyệt của chính tài khoản.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationItem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /moderation/me/decisions:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    get:
+      operationId: listMyModerationDecisions
+      summary: Liệt kê quyết định kiểm duyệt của tôi
+      description: >-
+        Chỉ trả quyết định áp dụng với tài khoản đăng nhập. Lý do hiển thị là thông điệp công khai theo hành động. appealDeadline là thời hạn cuối không bao gồm thời điểm đó.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        {
+                          "type": "array",
+                          "items": { "$ref": "#/components/schemas/MyModerationDecision" },
+                        }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /moderation/me/decisions/{decisionId}/appeals:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "decisionId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" },
+        }
+    post:
+      operationId: submitModerationAppeal
+      summary: Gửi khiếu nại quyết định kiểm duyệt
+      description: >-
+        Chủ tài khoản bị áp dụng có thể khiếu nại một lần trong 14 ngày. Trả MODERATION_APPEAL_EXISTS khi trùng, MODERATION_APPEAL_NOT_ALLOWED nếu quyết định không đủ điều kiện hoặc không thuộc tài khoản, và MODERATION_APPEAL_WINDOW_CLOSED khi hết hạn.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitModerationAppealRequest"
+            example: { "statement": "Đề nghị xem lại bằng chứng." }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/MyModerationAppeal" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
@@ -6439,11 +6939,15 @@ components:
       required: [id, title, body, createdAt, readAt, emailStatus, emailAttempts]
       properties:
         id: { type: string, format: uuid }
+        kind: { type: string, enum: [ASSIGNMENT, MODERATION] }
         title: { type: string }
         body: { type: string }
         createdAt: { type: string, format: date-time }
         readAt: { type: [string, "null"], format: date-time }
-        emailStatus: { type: string, enum: [SKIPPED, PENDING, SENT, FAILED] }
+        emailStatus:
+          type: string
+          enum: [SKIPPED, PENDING, SENT, FAILED]
+          description: Trạng thái email của thông báo giao bài. Thông báo MODERATION có giá trị SKIPPED.
         emailAttempts: { type: integer, minimum: 0 }
     NotificationInbox:
       type: object
@@ -7206,6 +7710,293 @@ components:
             kind: { const: EVENT }
             action: { type: "null" }
             event: { type: object }
+    ModerationTargetType: { "type": "string", "enum": ["ACCOUNT"] }
+    ModerationReportCategory:
+      {
+        "type": "string",
+        "enum": ["HARASSMENT", "SPAM", "INAPPROPRIATE_CONTENT", "IMPERSONATION", "OTHER"],
+      }
+    SubmitAbuseReportRequest:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["targetType", "targetId", "category"],
+        "properties":
+          {
+            "targetType": { "$ref": "#/components/schemas/ModerationTargetType" },
+            "targetId": { "type": "string", "format": "uuid" },
+            "category": { "$ref": "#/components/schemas/ModerationReportCategory" },
+            "description": { "type": ["string", "null"], "maxLength": 1000 },
+          },
+      }
+    AbuseReportReceipt:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "createdAt", "status"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "status": { "const": "RECEIVED" },
+          },
+      }
+    ModerationTarget:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "displayName", "status"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "displayName": { "type": ["string", "null"] },
+            "status":
+              {
+                "type": ["string", "null"],
+                "enum": ["ACTIVE", "SUSPENDED", "PENDING_VERIFICATION", "DISABLED", null],
+              },
+          },
+      }
+    ModerationModerator:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "email"],
+        "properties":
+          { "id": { "type": "string", "format": "uuid" }, "email": { "type": ["string", "null"] } },
+      }
+    ModerationCaseItem:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "targetType",
+            "target",
+            "status",
+            "reportCount",
+            "openedAt",
+            "resolvedAt",
+            "version",
+            "topCategory",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "targetType": { "$ref": "#/components/schemas/ModerationTargetType" },
+            "target": { "$ref": "#/components/schemas/ModerationTarget" },
+            "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+            "reportCount": { "type": "integer", "minimum": 0 },
+            "openedAt": { "type": "string", "format": "date-time" },
+            "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
+            "version": { "type": "integer", "minimum": 0 },
+            "topCategory":
+              {
+                "type": ["string", "null"],
+                "enum":
+                  ["HARASSMENT", "SPAM", "INAPPROPRIATE_CONTENT", "IMPERSONATION", "OTHER", null],
+              },
+          },
+      }
+    ModerationCasePage:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor", "hasMore"],
+        "properties":
+          {
+            "items":
+              { "type": "array", "items": { "$ref": "#/components/schemas/ModerationCaseItem" } },
+            "nextCursor": { "type": ["string", "null"] },
+            "hasMore": { "type": "boolean" },
+          },
+      }
+    ModerationCaseDetail:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "targetType",
+            "target",
+            "status",
+            "reportCount",
+            "openedAt",
+            "resolvedAt",
+            "version",
+            "reports",
+            "decisions",
+            "appeals",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "targetType": { "$ref": "#/components/schemas/ModerationTargetType" },
+            "target": { "$ref": "#/components/schemas/ModerationTarget" },
+            "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+            "reportCount": { "type": "integer", "minimum": 0 },
+            "openedAt": { "type": "string", "format": "date-time" },
+            "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
+            "version": { "type": "integer", "minimum": 0 },
+            "reports":
+              { "type": "array", "items": { "$ref": "#/components/schemas/ModerationEvidence" } },
+            "decisions":
+              { "type": "array", "items": { "$ref": "#/components/schemas/ModerationDecision" } },
+            "appeals":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ModerationAdminAppeal" },
+              },
+          },
+      }
+    ModerationEvidence:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["category", "description", "createdAt"],
+        "properties":
+          {
+            "category": { "$ref": "#/components/schemas/ModerationReportCategory" },
+            "description": { "type": ["string", "null"] },
+            "createdAt": { "type": "string", "format": "date-time" },
+          },
+      }
+    DecideModerationCaseRequest:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action", "reason", "expectedVersion"],
+        "properties":
+          {
+            "action": { "type": "string", "enum": ["WARN", "HIDE_AVATAR", "LOCK", "DISMISS"] },
+            "reason": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+            "expectedVersion": { "type": "integer", "minimum": 0 },
+          },
+      }
+    ModerationDecision:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "action", "reason", "moderator", "decidedAt", "appealId"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "action":
+              { "type": "string", "enum": ["WARN", "HIDE_AVATAR", "LOCK", "DISMISS", "REVERSE"] },
+            "reason": { "type": "string" },
+            "moderator": { "$ref": "#/components/schemas/ModerationModerator" },
+            "decidedAt": { "type": "string", "format": "date-time" },
+            "appealId": { "type": ["string", "null"], "format": "uuid" },
+          },
+      }
+    ModerationAdminAppeal:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "caseId",
+            "decisionId",
+            "action",
+            "target",
+            "statement",
+            "status",
+            "resolver",
+            "resolutionReason",
+            "createdAt",
+            "resolvedAt",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "caseId": { "type": "string", "format": "uuid" },
+            "decisionId": { "type": "string", "format": "uuid" },
+            "action": { "type": "string", "enum": ["WARN", "HIDE_AVATAR", "LOCK"] },
+            "target": { "$ref": "#/components/schemas/ModerationTarget" },
+            "statement": { "type": "string" },
+            "status": { "type": "string", "enum": ["OPEN", "UPHELD", "OVERTURNED"] },
+            "resolver":
+              {
+                "oneOf":
+                  [{ "$ref": "#/components/schemas/ModerationModerator" }, { "type": "null" }],
+              },
+            "resolutionReason": { "type": ["string", "null"] },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
+          },
+      }
+    ModerationAppealPage:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor", "hasMore"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ModerationAdminAppeal" },
+              },
+            "nextCursor": { "type": ["string", "null"] },
+            "hasMore": { "type": "boolean" },
+          },
+      }
+    ResolveModerationAppealRequest:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome", "reason"],
+        "properties":
+          {
+            "outcome": { "type": "string", "enum": ["UPHOLD", "OVERTURN"] },
+            "reason": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+          },
+      }
+    MyModerationDecision:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "action", "reason", "decidedAt", "appealDeadline", "appeal"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "action": { "type": "string", "enum": ["WARN", "HIDE_AVATAR", "LOCK", "REVERSE"] },
+            "reason": { "type": "string" },
+            "decidedAt": { "type": "string", "format": "date-time" },
+            "appealDeadline": { "type": ["string", "null"], "format": "date-time" },
+            "appeal":
+              {
+                "oneOf":
+                  [{ "$ref": "#/components/schemas/MyModerationAppeal" }, { "type": "null" }],
+              },
+          },
+      }
+    SubmitModerationAppealRequest:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["statement"],
+        "properties":
+          {
+            "statement": { "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S" },
+          },
+      }
+    MyModerationAppeal:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "createdAt", "resolvedAt"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "status": { "type": "string", "enum": ["OPEN", "UPHELD", "OVERTURNED"] },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
+          },
+      }
     AuditTimelineAction:
       type: object
       additionalProperties: false
@@ -7222,6 +8013,7 @@ components:
               SUBSCRIPTION,
               ACTIVE_STUDENT,
               FEATURE_FLAG,
+              MODERATION,
             ]
         action: { type: string }
         actor:
@@ -8419,6 +9211,10 @@ components:
       properties:
         linkId: *a2
         counterpartDisplayName: *a3
+        counterpartAccountId:
+          type: [string, "null"]
+          format: uuid
+          description: Tài khoản phụ huynh ACTIVE trên liên kết ACTIVE của học sinh đang đăng nhập.
         status:
           type: string
           enum:

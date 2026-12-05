@@ -9,6 +9,7 @@ const items = [
   ["/roles", "Vai trò & quyền"],
   ["/accounts", "Tài khoản"],
   ["/tenants", "Tenant & tài khoản"],
+  ["/moderation", "Kiểm duyệt"],
   ["/audit", "Nhật ký quyền"],
   ["/audit-trail", "Truy vết hệ thống"],
   ["/curriculum", "Chương trình chuẩn"],
@@ -19,7 +20,7 @@ const items = [
 
 export function AdminLayout() {
   return (
-    <div className="bg-app text-ink min-h-screen lg:grid lg:grid-cols-[264px_1fr]">
+    <div className="bg-app text-ink min-h-screen lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
       <aside className="border-line bg-paper border-b px-5 py-5 lg:min-h-screen lg:border-b-0 lg:border-r lg:px-6 lg:py-8">
         <div className="flex items-center justify-between gap-3">
           <a
@@ -40,7 +41,7 @@ export function AdminLayout() {
               key={path}
               to={path}
               className={({ isActive }) =>
-                `relative isolate whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-semibold no-underline active:scale-[0.98] ${isActive ? "text-brand" : "text-muted hover:bg-app hover:text-ink"}`
+                `focus-visible:ring-brand/30 relative isolate cursor-pointer whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-semibold no-underline focus-visible:ring-4 active:scale-[0.98] ${isActive ? "text-brand" : "text-muted hover:bg-app hover:text-ink"}`
               }
             >
               {({ isActive }) => (
@@ -55,12 +56,12 @@ export function AdminLayout() {
         <button
           type="button"
           onClick={logoutCompletely}
-          className="border-line text-muted hover:border-danger/40 hover:bg-danger-soft hover:text-danger mt-6 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold lg:absolute lg:bottom-8"
+          className="border-line text-muted hover:border-danger/40 hover:bg-danger-soft hover:text-danger mt-6 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold"
         >
           Đăng xuất
         </button>
       </aside>
-      <main className="p-5 md:p-10">
+      <main className="min-w-0 p-5 md:p-10">
         <Outlet />
       </main>
     </div>

@@ -19,6 +19,9 @@ public interface AccountStore {
 
   Optional<Account> findById(UUID id);
 
+  /** Read the latest account under a write lock before replacing its fields. */
+  Optional<Account> findByIdForUpdate(UUID id);
+
   /**
    * Lock the account row FOR SHARE. Session rotation takes this before locking refresh tokens so it
    * uses the same account-then-token order as administrative account locks.

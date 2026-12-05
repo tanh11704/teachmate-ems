@@ -13,7 +13,11 @@ public interface PlatformAdminStore {
 
   Optional<AdminAccountSummary> findAccountForUpdate(UUID id);
 
-  void saveAccountStatus(UUID id, AccountStatus status, Instant now);
+  Optional<UUID> currentLockAction(UUID id);
+
+  void saveAccountStatus(UUID id, AccountStatus status, Instant now, UUID lockActionId);
+
+  boolean clearAvatar(UUID id, Instant now);
 
   Optional<AdminTenantSummary> findTenantForUpdate(UUID id);
 

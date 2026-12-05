@@ -85,6 +85,9 @@ class GuardianLinkIntegrationTests {
     Delivery mail = mailbox.get(parent.email());
     JsonNode linked = data(accept(parent, mail.code()));
     String linkId = linked.path("linkId").asString();
+    JsonNode activeLinks = data(call("GET", BASE + "/student", null, student)).path("links");
+    assertThat(activeLinks.get(0).path("counterpartAccountId").asString()).isEqualTo(parent.id());
+    assertThat(data(call("GET", BASE + "/student", null, other)).path("links").size()).isZero();
     JsonNode children = data(call("GET", BASE + "/children", null, parent));
     assertThat(children.size()).isEqualTo(1);
     assertThat(children.get(0).path("studentId").asString()).isEqualTo(student.id());
@@ -104,6 +107,8 @@ class GuardianLinkIntegrationTests {
         404,
         "GUARDIAN_LINK_NOT_FOUND");
     data(call("POST", BASE + "/" + linkId + "/revoke", Map.of("reason", "Lý do mẫu"), parent));
+    JsonNode revokedLinks = data(call("GET", BASE + "/student", null, student)).path("links");
+    assertThat(revokedLinks.get(0).path("counterpartAccountId").isNull()).isTrue();
     assertThat(data(call("GET", BASE + "/children", null, parent)).size()).isZero();
     problem(
         call("GET", BASE + "/children/" + student.id(), null, parent),

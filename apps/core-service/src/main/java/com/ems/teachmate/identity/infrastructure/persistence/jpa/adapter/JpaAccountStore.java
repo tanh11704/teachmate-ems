@@ -6,6 +6,7 @@ import com.ems.teachmate.identity.domain.model.Account;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.mapper.AccountMapper;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaAccountRepository;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +49,19 @@ class JpaAccountStore implements AccountStore {
   @Override
   public Optional<Account> findById(UUID id) {
     return repository.findById(id).map(mapper::toDomain);
+  }
+
+  @Override
+  public Optional<Account> findByIdForUpdate(UUID id) {
+    return repository
+        .findById(id)
+        .map(
+            entity -> {
+              // A previous lookup in this transaction may have loaded the account before a
+              // moderation write.
+              entityManager.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
+              return mapper.toDomain(entity);
+            });
   }
 
   @Override

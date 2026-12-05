@@ -4,7 +4,11 @@ public class NotificationInvalidException extends RuntimeException {
   private final String field;
 
   public NotificationInvalidException(String field) {
-    super("Tham số phân trang không hợp lệ.");
+    this(field, "Tham số phân trang không hợp lệ.");
+  }
+
+  public NotificationInvalidException(String field, String message) {
+    super(message);
     this.field = field;
   }
 

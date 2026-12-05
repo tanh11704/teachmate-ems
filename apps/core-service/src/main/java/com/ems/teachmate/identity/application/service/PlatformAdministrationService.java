@@ -159,12 +159,21 @@ public class PlatformAdministrationService implements PlatformAdministrationUseC
             .findAccountForUpdate(command.accountId())
             .orElseThrow(AdminTargetNotFoundException::new);
     AccountStatus expected = command.lock() ? AccountStatus.ACTIVE : AccountStatus.SUSPENDED;
+    if (command.expectedLockActionId() != null
+        && (target.status() != expected
+            || directory
+                .currentLockAction(target.id())
+                .filter(command.expectedLockActionId()::equals)
+                .isEmpty())) {
+      return null;
+    }
     if (target.status() != expected) throw new AdminStateConflictException();
     if (command.lock() && admins.contains(target.id()) && admins.size() <= 1)
       throw new LastPlatformAdminException();
     AccountStatus next = command.lock() ? AccountStatus.SUSPENDED : AccountStatus.ACTIVE;
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    directory.saveAccountStatus(target.id(), next, now);
+    UUID actionId = UUID.randomUUID();
+    directory.saveAccountStatus(target.id(), next, now, command.lock() ? actionId : null);
     if (command.lock()) sessions.revokeAllForAccount(target.id(), now);
     PlatformAdminActionType type =
         command.lock()
@@ -173,7 +182,7 @@ public class PlatformAdministrationService implements PlatformAdministrationUseC
     PlatformAdminActionView result =
         actions.append(
             new PlatformAdminAction(
-                UUID.randomUUID(),
+                actionId,
                 command.actorId(),
                 type,
                 target.id(),

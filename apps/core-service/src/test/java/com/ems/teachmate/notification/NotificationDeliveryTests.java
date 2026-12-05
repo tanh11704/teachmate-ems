@@ -7,6 +7,7 @@ import com.ems.teachmate.assessment.application.port.in.AssignmentEligibility;
 import com.ems.teachmate.identity.application.port.in.NotificationContactLookup;
 import com.ems.teachmate.notification.application.port.out.*;
 import com.ems.teachmate.notification.application.service.NotificationDeliveryService;
+import com.ems.teachmate.notification.domain.ModerationLockEmail;
 import com.ems.teachmate.notification.domain.Notice;
 import com.ems.teachmate.notification.domain.Notice.DeliveryStatus;
 import java.time.*;
@@ -48,6 +49,16 @@ class NotificationDeliveryTests {
                 now,
                 now,
                 AssignmentEligibility.Window.OPEN));
+  }
+
+  @Test
+  void lockDeliverySkipsMissingVerifiedMailboxWithoutCheckingAssignment() {
+    ModerationLockEmail request =
+        new ModerationLockEmail(UUID.randomUUID(), UUID.randomUUID(), now, "test", 0);
+    when(store.lockPendingModerationEmails(now, 20)).thenReturn(List.of(request));
+    delivery.deliverModerationLocks(20, 5);
+    verify(store).moderationEmailDelivery(request, DeliveryStatus.SKIPPED, 0, now);
+    verifyNoInteractions(mailer, eligibility);
   }
 
   @Test

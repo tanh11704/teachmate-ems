@@ -7,5 +7,6 @@ public enum AuditSource {
   PLAN,
   SUBSCRIPTION,
   ACTIVE_STUDENT,
-  FEATURE_FLAG
+  FEATURE_FLAG,
+  MODERATION
 }

@@ -2,10 +2,11 @@ import { useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { hasPermission } from "@teachmate/auth/react";
 import type { LoginSession } from "@teachmate/auth";
-import { ConfirmDialog } from "@teachmate/ui";
+import { Button, ConfirmDialog } from "@teachmate/ui";
 import type { Classroom, ClassroomStudent } from "./api";
 import { SchoolGuardianInviteDialog } from "../guardian-links/SchoolGuardianInviteDialog";
 import { useClassroomRoster } from "./useClassroomRoster";
+import { ReportDialog, type ReportTarget } from "../abuse-reports/ReportDialog";
 type RosterProps = {
   session: LoginSession;
   tenantId: string;
@@ -48,6 +49,7 @@ export function RosterContent({
     null,
   );
   const [inviteStudent, setInviteStudent] = useState<ClassroomStudent | null>(null);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const canInvite = hasPermission(session, "GUARDIAN_LINK_SCHOOL_INVITE", tenantId);
   const canManage =
     hasPermission(session, "CLASSROOM_MANAGE", tenantId) &&
@@ -113,6 +115,20 @@ export function RosterContent({
                   )}
                 </td>
                 <td className="block pt-3 empty:hidden sm:table-cell sm:px-3 sm:py-4">
+                  {student.studentId && student.studentId !== session.user.id && (
+                    <Button
+                      type="button"
+                      className="text-brand focus-visible:ring-brand/30 hover:bg-brand-soft mb-2 w-full rounded-md px-3 py-2 text-start font-semibold focus-visible:ring-4 sm:w-auto"
+                      onClick={() =>
+                        setReportTarget({
+                          id: student.studentId!,
+                          name: student.studentDisplayName || "Học sinh chưa cập nhật tên",
+                        })
+                      }
+                    >
+                      Báo cáo
+                    </Button>
+                  )}
                   {canInvite && student.status === "ACTIVE" && (
                     <button
                       className="action-link text-brand mb-3 block"
@@ -231,6 +247,15 @@ export function RosterContent({
         </nav>
       )}
       <AnimatePresence>
+        {reportTarget && (
+          <ReportDialog
+            key={`report:${reportTarget.id}`}
+            token={session.accessToken}
+            targets={[reportTarget]}
+            fixed
+            onClose={() => setReportTarget(null)}
+          />
+        )}
         {inviteStudent && (
           <SchoolGuardianInviteDialog
             key={inviteStudent.id}

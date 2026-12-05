@@ -28,4 +28,9 @@ public class NotificationMailJob {
   public void run() {
     delivery.deliver(batchSize, maxAttempts);
   }
+
+  @Scheduled(fixedDelayString = "${teachmate.notification.mail.delay:PT10S}")
+  public void runModerationLocks() {
+    delivery.deliverModerationLocks(batchSize, maxAttempts);
+  }
 }

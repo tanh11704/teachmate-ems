@@ -1,5 +1,6 @@
 package com.ems.teachmate.notification.application.port.out;
 
+import com.ems.teachmate.notification.domain.ModerationLockEmail;
 import com.ems.teachmate.notification.domain.Notice;
 import com.ems.teachmate.notification.domain.Notice.DeliveryStatus;
 import com.ems.teachmate.notification.domain.NotificationPreference;
@@ -21,6 +22,8 @@ public interface NotificationStore {
 
   List<Notice> inbox(UUID accountId, int page, int size);
 
+  List<Notice> moderationInbox(UUID accountId, int page, int size);
+
   Optional<Notice> find(UUID accountId, UUID id);
 
   void markRead(UUID accountId, UUID id, Instant now);
@@ -28,4 +31,11 @@ public interface NotificationStore {
   List<Notice> lockPending(Instant now, int size);
 
   void delivery(Notice notice, DeliveryStatus status, int attempts, Instant nextAttemptAt);
+
+  void enqueueLockEmail(ModerationLockEmail email, Instant now);
+
+  List<ModerationLockEmail> lockPendingModerationEmails(Instant now, int size);
+
+  void moderationEmailDelivery(
+      ModerationLockEmail email, DeliveryStatus status, int attempts, Instant nextAttemptAt);
 }
