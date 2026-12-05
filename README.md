@@ -111,7 +111,11 @@ cd teachmate-ems
 make dev
 ```
 
-Lệnh này tạo `.env` với mật khẩu PostgreSQL, Redis và MinIO ngẫu nhiên (chỉ khi chưa có), tạo cấu hình backend local không được Git theo dõi, cài dependency đúng phiên bản lockfile, đợi PostgreSQL, Redis và MinIO sẵn sàng rồi chạy backend cùng các web. Truy cập backend tại `http://localhost:8080`, auth web tại `http://localhost:5176`, teacher web tại `http://localhost:5173`, student web tại `http://localhost:5174`, parent web tại `http://localhost:5175` và admin web tại `http://localhost:5177`. Nhấn `Ctrl+C` để dừng các ứng dụng; `make down` dừng hạ tầng local nhưng giữ dữ liệu.
+Lệnh này tạo `.env` với mật khẩu PostgreSQL, Redis và MinIO ngẫu nhiên (chỉ khi chưa có), tạo cấu hình backend local không được Git theo dõi, cài dependency đúng phiên bản lockfile, đợi PostgreSQL, Redis và MinIO sẵn sàng rồi chạy backend cùng các web. `make dev` bật hai profile Compose `cache` (Redis) và `objects` (MinIO). MinIO lưu ảnh từ trình soạn câu hỏi, ảnh đại diện tài khoản và logo tổ chức. Nếu MinIO không chạy, các lượt tải ảnh lên sẽ thất bại.
+
+Truy cập backend tại `http://localhost:8080`, auth web tại `http://localhost:5176`, teacher web tại `http://localhost:5173`, student web tại `http://localhost:5174`, parent web tại `http://localhost:5175` và admin web tại `http://localhost:5177`.
+
+Nhấn `Ctrl+C` để dừng các ứng dụng. `make down` dừng các container và giữ mọi volume, gồm `teachmate_teachmate-minio-data`, nên ảnh đã tải lên vẫn còn. `make reset` xóa volume này cùng dữ liệu local khác. Xem [Hạ tầng local](#hạ-tầng-local).
 
 Yêu cầu: JDK 21, Node.js 22+, pnpm 10.17.1, Docker Compose và Docker engine đang chạy. Nếu máy chưa có pnpm, chạy `corepack enable` hoặc cài phiên bản được khai báo trong `package.json`. Các hướng dẫn kỹ thuật được tập trung tại [mục lục tài liệu](docs/README.md).
 
@@ -121,7 +125,7 @@ Backend có health, metrics và trace/correlation ID; cấu hình vận hành đ
 
 ### Hạ tầng local
 
-`make dev` và `make dev-infra` khởi động PostgreSQL, Redis và MinIO. MinIO lưu ảnh câu hỏi và ảnh hồ sơ; thiếu MinIO thì upload ảnh lỗi.
+`make dev` (qua `make setup`) và `make dev-infra` chạy Compose với `--profile cache --profile objects` để khởi động PostgreSQL, Redis và MinIO. Khi MinIO khởi động, Compose tạo volume dữ liệu nếu chưa có hoặc dùng lại volume hiện có. Với tên project Compose mặc định `teachmate`, volume này có tên `teachmate_teachmate-minio-data`.
 
 | Service                     | Profile         | Target bật                                                             | Dùng để làm gì                                                                           |
 | --------------------------- | --------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -133,15 +137,16 @@ Backend có health, metrics và trace/correlation ID; cấu hình vận hành đ
 | ClickHouse                  | `analytics`     | Chưa có target bật                                                     | Chưa dùng ở runtime                                                                      |
 | OpenSearch                  | `search`        | Chưa có target bật                                                     | Chưa dùng ở runtime                                                                      |
 
-| Lệnh                               | Tác dụng                                                                                     |
-| ---------------------------------- | -------------------------------------------------------------------------------------------- |
-| `make dev-infra`                   | Khởi động PostgreSQL, Redis và MinIO                                                         |
-| `make stack`                       | Khởi động PostgreSQL, Redis, MinIO và Kafka                                                  |
-| `make stack-observability`         | Khởi động stack có Kafka, MinIO và bộ observability                                          |
-| `make down` hoặc `make stack-down` | Dừng mọi container của project, giữ các volume dữ liệu                                       |
-| `make reset`                       | **Xóa toàn bộ volume dữ liệu local**: PostgreSQL, Redis, MinIO, Kafka, Prometheus và Grafana |
+| Lệnh                               | Tác dụng                                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `make dev`                         | Khởi động PostgreSQL, Redis và MinIO rồi chạy backend cùng các web                                                             |
+| `make dev-infra`                   | Khởi động PostgreSQL, Redis và MinIO                                                                                           |
+| `make stack`                       | Khởi động PostgreSQL, Redis, MinIO và Kafka                                                                                    |
+| `make stack-observability`         | Khởi động stack có Kafka, MinIO và bộ observability                                                                            |
+| `make down` hoặc `make stack-down` | Dừng mọi container của project và giữ mọi volume, gồm `teachmate_teachmate-minio-data`, nên ảnh đã tải lên vẫn còn             |
+| `make reset`                       | Chạy `down -v` với cả sáu profile và **xóa toàn bộ volume dữ liệu local**, gồm MinIO, ClickHouse và OpenSearch nếu đã được tạo |
 
-**Cảnh báo:** `make reset` làm mất dữ liệu database và ảnh đã upload trong `teachmate_teachmate-minio-data`. Các volume khác bị xóa là `teachmate_teachmate-postgres-data`, `teachmate_teachmate-redis-data`, `teachmate_teachmate-kafka-data`, `teachmate_teachmate-prometheus-data` và `teachmate_teachmate-grafana-data`. Chỉ chạy khi không có dữ liệu cần giữ.
+**Cảnh báo:** `make reset` làm mất dữ liệu database và ảnh đã upload trong `teachmate_teachmate-minio-data`. Với project mặc định `teachmate`, lệnh cũng xóa các volume sau nếu đã được tạo: `teachmate_teachmate-postgres-data`, `teachmate_teachmate-redis-data`, `teachmate_teachmate-kafka-data`, `teachmate_teachmate-prometheus-data`, `teachmate_teachmate-grafana-data`, `teachmate_teachmate-clickhouse-data` và `teachmate_teachmate-opensearch-data`. Chỉ chạy khi không có dữ liệu cần giữ.
 
 Để chỉ xóa ảnh trong MinIO, xóa container MinIO rồi xóa riêng volume của nó (mọi ảnh đã upload sẽ mất):
 
@@ -198,13 +203,13 @@ Không chạy `npm install` riêng bên trong từng thư mục web vì project 
 
 ### 1. Khởi động Docker
 
-Backend local có hai cách dùng PostgreSQL: Docker Compose cho database giữ dữ liệu giữa các lần chạy, hoặc Testcontainers cho phiên chạy tạm thời. Bảo đảm Docker Desktop hoặc OrbStack đang chạy.
+Backend local có hai cách dùng PostgreSQL: Docker Compose cho database giữ dữ liệu giữa các lần chạy, hoặc Testcontainers cho phiên chạy tạm thời. `make dev-infra` khởi động cả Redis và MinIO cùng PostgreSQL trong Docker Compose. Bảo đảm Docker Desktop hoặc OrbStack đang chạy.
 
-`make dev` tự tạo `.env` và `application-local.yaml` nếu cần. Không commit hai file này. Xem [kiến trúc dữ liệu](docs/architecture/data-event-api.md) để biết thêm chi tiết.
+`make bootstrap` tạo `.env` và `application-local.yaml` nếu cần. `make dev` tự gọi bước này. Không commit hai file này. Xem [kiến trúc dữ liệu](docs/architecture/data-event-api.md) để biết thêm chi tiết.
 
 ### 2. Chạy backend
 
-Với PostgreSQL Compose, từ thư mục gốc:
+Với hạ tầng Compose (PostgreSQL, Redis, MinIO), từ thư mục gốc:
 
 ```bash
 make dev-infra
@@ -218,6 +223,8 @@ cd apps/core-service
 ./mvnw spring-boot:test-run \
   -Dspring-boot.run.main-class=com.ems.teachmate.TestTeachMateApplication
 ```
+
+`TestTeachMateApplication` chỉ khởi động một PostgreSQL Testcontainer. Để tải ảnh lên, chạy MinIO riêng từ thư mục gốc bằng `docker compose --env-file .env -f infrastructure/compose.yaml --profile objects up -d --wait minio` và truyền `MINIO_ROOT_USER` cùng `MINIO_ROOT_PASSWORD` từ `.env` vào môi trường chạy backend hoặc cấu hình thông tin xác thực tương ứng trong `application-local.yaml` khi dùng profile `local`. Nếu MinIO không chạy hoặc thông tin xác thực không khớp, các lượt tải ảnh lên sẽ thất bại.
 
 Nhấn `Ctrl+C` để dừng backend; PostgreSQL Testcontainer sẽ được thu hồi. Không chạy hai cách cùng lúc trên cùng cổng backend.
 
@@ -389,13 +396,17 @@ make build-web
 make test-backend
 make format
 make check
+make dev
 make dev-infra
+make backend
 make stack
+make stack-observability
+make stack-down
 make down
 make reset
 ```
 
-`make backend` chạy với profile `local` và kết nối PostgreSQL trên `localhost:5432`; `make down` dừng Compose nhưng giữ volume dữ liệu; `make reset` xóa toàn bộ volume dữ liệu local, gồm ảnh MinIO.
+`make backend` chạy với profile `local` và kết nối PostgreSQL mặc định trên `localhost:5432`. `make down` giữ mọi volume, gồm `teachmate_teachmate-minio-data`. `make reset` xóa toàn bộ volume dữ liệu local, gồm volume chứa ảnh MinIO.
 
 ## CI/CD
 

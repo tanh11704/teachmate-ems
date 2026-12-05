@@ -23,8 +23,10 @@ another account's media is rejected.
 
 ## Local environment
 
-`make setup`, `make dev-infra`, `make stack` and `make stack-observability` enable the Compose `objects` profile. Required local
-configuration is generated from `.env.example`:
+`make dev` (via `make setup`), `make dev-infra`, `make stack` and `make stack-observability` enable the Compose `objects` profile.
+`make down` keeps the `teachmate_teachmate-minio-data` volume, and `make reset` deletes it. See [Hạ tầng local](../../README.md#hạ-tầng-local).
+
+Required local configuration is generated from `.env.example`:
 
 - `MINIO_ROOT_USER`
 - `MINIO_ROOT_PASSWORD`
