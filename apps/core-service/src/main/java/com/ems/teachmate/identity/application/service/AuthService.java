@@ -30,6 +30,7 @@ import com.ems.teachmate.identity.domain.model.AccountStatus;
 import com.ems.teachmate.identity.domain.model.AuthorizationCode;
 import com.ems.teachmate.identity.domain.model.Membership;
 import com.ems.teachmate.identity.domain.model.OnboardingIntent;
+import com.ems.teachmate.identity.domain.model.Portal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -229,7 +230,9 @@ public class AuthService implements AuthUseCase {
       throw new PortalAccessDeniedException();
     List<Membership> activeMemberships = memberships.findActiveByAccountId(command.accountId());
     if (activeMemberships.stream()
-        .noneMatch(value -> rbac.roleAllowsPortal(value.role(), command.portal())))
+            .noneMatch(value -> rbac.roleAllowsPortal(value.role(), command.portal()))
+        && !(command.portal() == Portal.ADMIN
+            && accountViews.hasPackAuthorPortal(command.accountId(), activeMemberships)))
       throw new PortalAccessDeniedException();
     String rawCode = OpaqueTokens.generate();
     Instant now = clock.instant();

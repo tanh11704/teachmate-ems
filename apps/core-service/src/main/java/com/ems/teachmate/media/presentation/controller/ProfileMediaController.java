@@ -3,6 +3,7 @@ package com.ems.teachmate.media.presentation.controller;
 import com.ems.teachmate.media.application.port.in.ProfileMediaUseCase;
 import com.ems.teachmate.media.application.port.out.ObjectStorage.StoredObject;
 import com.ems.teachmate.media.application.query.MediaView;
+import com.ems.teachmate.media.domain.exception.MediaAccessDeniedException;
 import com.ems.teachmate.media.domain.model.MediaPurpose;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ public class ProfileMediaController {
       @RequestParam MediaPurpose purpose,
       @RequestParam MultipartFile file,
       @RequestHeader(name = "X-Tenant-Id", required = false) UUID workspaceId) {
+    if (purpose == MediaPurpose.QUESTION_PACK_COVER) throw new MediaAccessDeniedException();
     return media.upload(UUID.fromString(jwt.getSubject()), workspaceId, purpose, file);
   }
 

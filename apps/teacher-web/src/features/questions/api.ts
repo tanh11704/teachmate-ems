@@ -4,7 +4,16 @@ import { requestApi } from "@teachmate/api-client";
 export type CognitiveLevel = "NHAN_BIET" | "THONG_HIEU" | "VAN_DUNG" | "VAN_DUNG_CAO";
 export type EmpiricalDifficulty = "INSUFFICIENT_DATA" | "HARD" | "MEDIUM" | "EASY";
 export type QuestionType = "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "ESSAY";
-export type QuestionLifecycle = "DRAFT" | "READY" | "REVIEW" | "APPROVED" | "ARCHIVED";
+export type QuestionLifecycle =
+  | "DRAFT"
+  | "READY"
+  | "REVIEW"
+  | "APPROVED"
+  | "ARCHIVED"
+  | "PILOT"
+  | "CALIBRATED"
+  | "PRODUCTION"
+  | "RETIRED";
 export type QuestionQuality = "INSUFFICIENT_DATA" | "SUFFICIENT_SAMPLE";
 export type QuestionExposure = "UNUSED" | "USED";
 export type QuestionVisibility = "PRIVATE" | "ORGANIZATION" | "PLATFORM" | "LICENSED";

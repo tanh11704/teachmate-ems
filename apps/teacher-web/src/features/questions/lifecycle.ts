@@ -9,7 +9,7 @@ export type LifecyclePermissions = {
 
 export function canEditQuestion(question: Question): boolean {
   return (
-    question.lifecycle !== "ARCHIVED" &&
+    !["ARCHIVED", "PILOT", "CALIBRATED", "PRODUCTION", "RETIRED"].includes(question.lifecycle) &&
     !(question.visibility !== "PRIVATE" && ["REVIEW", "APPROVED"].includes(question.lifecycle))
   );
 }

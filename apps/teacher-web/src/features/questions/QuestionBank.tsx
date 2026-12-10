@@ -83,6 +83,10 @@ const typeNames: Record<QuestionType, string> = {
   ESSAY: "Tự luận",
 };
 const lifecycleNames: Record<QuestionLifecycle, string> = {
+  PILOT: "Thử nghiệm",
+  CALIBRATED: "Đã hiệu chuẩn",
+  PRODUCTION: "Đang sử dụng",
+  RETIRED: "Ngừng sử dụng",
   DRAFT: "Nháp",
   READY: "Sẵn sàng",
   REVIEW: "Chờ duyệt",
@@ -425,7 +429,7 @@ export function QuestionBank() {
               Nhập từ Word
             </Button>
             <Button
-              className="bg-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white shadow-sm transition hover:opacity-90"
+              className="bg-brand focus-visible:ring-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white shadow-sm transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.98]"
               onClick={() => startEditing("new")}
               type="button"
             >
@@ -778,6 +782,7 @@ function QuestionFiltersForm({
       onSubmit={submit}
       onClear={() => onApply({})}
       className="mt-9"
+      filtersClassName="sm:grid-cols-2 xl:grid-cols-3"
     >
       <input
         aria-label="Môn học"
@@ -855,14 +860,14 @@ function FilterSelect({
   children: ReactNode;
 }) {
   return (
-    <label>
-      <span className="sr-only">{label}</span>
+    <label className="grid min-w-0 gap-1.5">
+      <span className="text-sm font-medium">{label}</span>
       <select
-        className="border-line focus:border-brand h-full w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
+        className="border-line focus-visible:ring-brand hover:border-brand/40 w-full min-w-0 cursor-pointer rounded-xl border bg-transparent px-4 py-3 focus-visible:ring-2"
         defaultValue={defaultValue ?? ""}
         name={name}
       >
-        <option value="">{label}: Tất cả</option>
+        <option value="">Tất cả</option>
         {children}
       </select>
     </label>
