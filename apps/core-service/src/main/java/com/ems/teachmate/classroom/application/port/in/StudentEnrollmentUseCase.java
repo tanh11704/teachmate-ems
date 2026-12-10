@@ -20,7 +20,8 @@ public interface StudentEnrollmentUseCase {
   Map<UUID, UUID> currentStudentsOfEnrollments(
       TenantContext tenant, UUID classroomId, Collection<UUID> enrollmentIds);
 
-  boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
+  /** Internal account-scoped check for one classroom in the server-resolved workspace. */
+  boolean hasCurrentEnrollment(UUID studentId, UUID workspaceId, UUID classroomId);
 
   /** Internal account-scoped lookup. The caller must authorize the student. */
   List<CurrentStudentClassroom> currentClassrooms(UUID studentId);

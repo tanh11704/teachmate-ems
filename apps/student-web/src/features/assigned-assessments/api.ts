@@ -1,5 +1,6 @@
 import { requestApi } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
+import type { StudentAttempt } from "../exam-session/api";
 
 export type AssignmentFilter = "OPEN" | "UPCOMING" | "DONE";
 
@@ -9,7 +10,7 @@ export type StudentAssignment = {
   classroomName: string;
   subject: string | null;
   title: string;
-  assessmentType: "QUIZ" | "HOMEWORK" | "DIAGNOSTIC" | "MOCK" | "DRILL";
+  assessmentType: StudentAttempt["assessmentType"];
   opensAt: string;
   closesAt: string;
   durationSeconds: number;
@@ -18,6 +19,7 @@ export type StudentAssignment = {
   attemptsRemaining: number;
   status: "UPCOMING" | "OPEN" | "COMPLETED" | "MISSED";
   startable: boolean;
+  resumable?: boolean;
 };
 
 export type StudentAssignmentPage = {
@@ -42,5 +44,12 @@ export function assignedAssessmentApi(session: LoginSession, tenantId: string) {
         `/api/v1/student-assignments?status=${status}&page=${page}&size=10`,
         { headers, signal },
       ),
+    start: (assignmentId: string, signal?: AbortSignal) =>
+      requestApi<StudentAttempt>(baseUrl, "/api/v1/attempts", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ assignmentId }),
+        signal,
+      }),
   };
 }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.58.0
+  version: 0.60.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -19,7 +19,7 @@ paths:
       description: >-
         Yêu cầu tài khoản hoạt động và membership STUDENT đang hoạt động có ASSESSMENT_READ trong tenant của request. Bài phải có người nhận tường minh là tài khoản hiện tại và enrollment hiện hành trong lớp thuộc workspace nguồn do server xác định.
         OPEN sắp theo hạn chót tăng dần, UPCOMING theo giờ mở tăng dần, DONE theo hạn chót giảm dần. Các bài cùng mốc được sắp theo assignmentId tăng dần.
-        Trả trang rỗng khi không có bài phù hợp. Khung giờ và số lượt chỉ dùng để báo trạng thái. Bắt đầu làm bài thuộc TM-61.
+        Trả trang rỗng khi không có bài phù hợp. Bài có lượt đang làm còn hạn ở trạng thái OPEN với resumable và startable bằng true, kể cả khi attemptsRemaining bằng 0. Dùng startAttempt để bắt đầu hoặc tiếp tục bài làm.
       parameters:
         - name: status
           in: query
@@ -64,7 +64,7 @@ paths:
       description: >-
         Yêu cầu tài khoản hoạt động và membership STUDENT đang hoạt động có ASSESSMENT_READ trong tenant của request. Bài phải có người nhận tường minh là tài khoản hiện tại và enrollment hiện hành trong lớp thuộc workspace nguồn do server xác định.
         Trả ASSIGNMENT_NOT_FOUND nếu bài không tồn tại, học sinh không phải người nhận hoặc ghi danh không còn hiệu lực.
-        Chỉ trả metadata kể cả khi bài chưa mở hoặc đã đóng. Bắt đầu làm bài và kiểm tra khung giờ khi bắt đầu thuộc TM-61.
+        Chỉ trả metadata kể cả khi bài chưa mở hoặc đã đóng. Dùng startAttempt để bắt đầu hoặc tiếp tục bài làm. Server kiểm tra lại quyền, khung giờ và số lượt.
       responses:
         "200":
           description: Thành công
@@ -3785,6 +3785,88 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /attempts:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    post:
+      operationId: startAttempt
+      summary: Bắt đầu hoặc mở lại lượt làm bài đang diễn ra
+      description: >-
+        Yêu cầu membership STUDENT có ASSESSMENT_TAKE, là người nhận bài và còn ghi danh.
+        Server xác định phiên bản đề và policy, khung giờ hiệu lực, hạn nộp và số lượt
+        từ lần giao bài. Các giá trị do client gửi thêm bị bỏ qua.
+        Trả 200 với cùng attemptId nếu chủ lượt làm đã có lượt còn hạn.
+        Trả 409 ATTEMPT_WINDOW_CLOSED, ATTEMPT_LIMIT_EXCEEDED hoặc ATTEMPT_CONFLICT khi không thể bắt đầu.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartAttemptRequest" }
+      responses:
+        "201":
+          description: Đã tạo lượt làm bài
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttempt" }
+        "200":
+          description: Lượt làm bài còn hạn của học sinh
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttempt" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+    get:
+      operationId: getAttempt
+      summary: Đọc snapshot của lượt làm bài
+      description: >-
+        Chỉ chủ lượt làm có membership STUDENT với ASSESSMENT_TAKE, là người nhận bài
+        và còn ghi danh được đọc. Trả EXPIRED nếu đã tới hạn nộp và không cập nhật dữ liệu.
+      responses:
+        "200":
+          description: Snapshot và thứ tự câu hỏi của lượt làm bài
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttempt" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
   /attempts/{attemptId}/submit:
     parameters: *correlationParams
     post:
@@ -11327,6 +11409,66 @@ components:
         joinedAt:
           type: string
           format: date-time
+    StartAttemptRequest:
+      type: object
+      required: [assignmentId]
+      properties:
+        assignmentId: { type: string, format: uuid }
+    StudentAttempt:
+      type: object
+      additionalProperties: false
+      description: Dữ liệu làm bài dành cho học sinh, loại trừ đáp án, điểm và quy tắc chấm.
+      required:
+        - attemptId
+        - assignmentId
+        - attemptNumber
+        - maxAttempts
+        - status
+        - startedAt
+        - deadline
+        - serverTime
+        - durationSeconds
+        - title
+        - assessmentType
+        - items
+      properties:
+        attemptId: { type: string, format: uuid }
+        assignmentId: { type: string, format: uuid }
+        attemptNumber: { type: integer, minimum: 1, maximum: 100 }
+        maxAttempts: { type: integer, minimum: 1, maximum: 100 }
+        status: { type: string, enum: [IN_PROGRESS, EXPIRED] }
+        startedAt: { type: string, format: date-time }
+        deadline: { type: string, format: date-time }
+        serverTime: { type: string, format: date-time }
+        durationSeconds: { type: integer, minimum: 0, maximum: 604800 }
+        title: { type: string }
+        assessmentType: { $ref: "#/components/schemas/AssessmentType" }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: "#/components/schemas/StudentAttemptItem" }
+    StudentAttemptItem:
+      type: object
+      additionalProperties: false
+      required: [position, questionId, type, content, options, expectedTimeSeconds]
+      properties:
+        position: { type: integer, minimum: 1, maximum: 200 }
+        questionId: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/QuestionType" }
+        content: { type: string }
+        options:
+          type: array
+          items: { $ref: "#/components/schemas/StudentAttemptOption" }
+        shortAnswerMaxLength: { type: [integer, "null"] }
+        expectedTimeSeconds: { type: integer }
+    StudentAttemptOption:
+      type: object
+      additionalProperties: false
+      required: [itemKey, content]
+      properties:
+        itemKey: { type: string }
+        content: { type: string }
     StudentAssignment:
       type: object
       additionalProperties: false
@@ -11364,7 +11506,7 @@ components:
         attemptsUsed:
           type: integer
           minimum: 0
-          description: TM-60 trả 0. Số lượt thực tế sẽ được nối trong TM-61.
+          description: Tổng số lượt đã tạo của học sinh cho lần giao bài, kể cả lượt đã hết hạn.
         attemptsRemaining: { type: integer, minimum: 0 }
         status:
           type: string
@@ -11372,7 +11514,10 @@ components:
           description: MISSED là bài đã đến hạn đóng mà học sinh chưa dùng lượt nào.
         startable:
           type: boolean
-          description: True khi status là OPEN. TM-61 kiểm tra lại quyền và trạng thái khi bắt đầu.
+          description: True khi bài đang mở và còn lượt mới hoặc có thể tiếp tục lượt đang làm. Server kiểm tra lại quyền và trạng thái khi gọi startAttempt.
+        resumable:
+          type: boolean
+          description: True nếu có lượt IN_PROGRESS của học sinh còn hạn tại thời điểm truy vấn. Lượt này đã tính vào attemptsUsed. Gọi startAttempt với assignmentId để lấy lại cùng attemptId.
     StudentAssignmentPage:
       type: object
       required: [items, page, size, totalItems, totalPages, hasNext]

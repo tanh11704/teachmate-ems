@@ -56,7 +56,8 @@ public class ClassroomRecipientDirectory implements ClassroomRecipients {
     return translate(() -> enrollments.currentStudentsOfEnrollments(t, c, ids));
   }
 
-  public boolean hasCurrentEnrollment(UUID s, UUID c) {
-    return enrollments.hasCurrentEnrollment(s, c);
+  @Override
+  public boolean hasCurrentEnrollment(UUID studentId, UUID workspaceId, UUID classroomId) {
+    return enrollments.hasCurrentEnrollment(studentId, workspaceId, classroomId);
   }
 }

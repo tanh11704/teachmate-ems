@@ -7,6 +7,7 @@ import com.ems.teachmate.assessment.application.port.out.StudentAssignmentCatalo
 import com.ems.teachmate.assessment.application.port.out.StudentAssignmentCatalog.Row;
 import com.ems.teachmate.assessment.application.port.out.StudentAssignmentCatalog.Slice;
 import com.ems.teachmate.assessment.application.port.out.StudentAttempts;
+import com.ems.teachmate.assessment.application.port.out.StudentAttempts.Summary;
 import com.ems.teachmate.assessment.application.port.out.StudentClassrooms;
 import com.ems.teachmate.assessment.application.port.out.StudentClassrooms.CurrentClassroom;
 import com.ems.teachmate.assessment.application.query.StudentAssignmentPage;
@@ -64,12 +65,14 @@ public class StudentAssignmentService implements StudentAssignments {
             size);
     List<Row> rows =
         slice.rows().stream().filter(row -> current.containsKey(row.classroomId())).toList();
-    Map<UUID, Integer> used =
+    Map<UUID, Summary> summaries =
         rows.isEmpty()
             ? Map.of()
-            : attempts.used(studentId, rows.stream().map(Row::assignmentId).toList());
+            : attempts.summaries(studentId, rows.stream().map(Row::assignmentId).toList(), now);
     List<StudentAssignmentView> items =
-        rows.stream().map(row -> view(row, current.get(row.classroomId()), used, now)).toList();
+        rows.stream()
+            .map(row -> view(row, current.get(row.classroomId()), summaries, now))
+            .toList();
     int totalPages = Math.toIntExact(Math.ceilDiv(slice.total(), size));
     return new StudentAssignmentPage(
         items, page, size, slice.total(), totalPages, page < totalPages - 1);
@@ -91,7 +94,10 @@ public class StudentAssignmentService implements StudentAssignments {
             .filter(candidate -> current.containsKey(candidate.classroomId()))
             .orElseThrow(StudentAssignmentService::notFound);
     return view(
-        row, current.get(row.classroomId()), attempts.used(studentId, List.of(assignmentId)), now);
+        row,
+        current.get(row.classroomId()),
+        attempts.summaries(studentId, List.of(assignmentId), now),
+        now);
   }
 
   private Map<UUID, CurrentClassroom> currentClassrooms(UUID studentId) {
@@ -111,11 +117,17 @@ public class StudentAssignmentService implements StudentAssignments {
   }
 
   private static StudentAssignmentView view(
-      Row row, CurrentClassroom classroom, Map<UUID, Integer> used, Instant now) {
-    int attemptsUsed = used.getOrDefault(row.assignmentId(), 0);
+      Row row, CurrentClassroom classroom, Map<UUID, Summary> summaries, Instant now) {
+    Summary summary = summaries.getOrDefault(row.assignmentId(), new Summary(0, false));
+    int attemptsUsed = summary.used();
     StudentAssignmentState status =
         StudentAssignmentState.of(
-            row.opensAt(), row.closesAt(), row.maxAttempts(), attemptsUsed, now);
+            row.opensAt(),
+            row.closesAt(),
+            row.maxAttempts(),
+            attemptsUsed,
+            summary.resumable(),
+            now);
     return new StudentAssignmentView(
         row.assignmentId(),
         row.classroomId(),
@@ -130,6 +142,7 @@ public class StudentAssignmentService implements StudentAssignments {
         attemptsUsed,
         StudentAssignmentState.remaining(row.maxAttempts(), attemptsUsed),
         status,
-        status.startable());
+        status.startable(),
+        status.startable() && summary.resumable());
   }
 }

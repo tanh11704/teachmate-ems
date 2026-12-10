@@ -10,6 +10,7 @@ import com.ems.teachmate.assessment.application.port.out.StudentAssignmentCatalo
 import com.ems.teachmate.assessment.application.port.out.StudentAssignmentCatalog.Row;
 import com.ems.teachmate.assessment.application.port.out.StudentAssignmentCatalog.Slice;
 import com.ems.teachmate.assessment.application.port.out.StudentAttempts;
+import com.ems.teachmate.assessment.application.port.out.StudentAttempts.Summary;
 import com.ems.teachmate.assessment.application.port.out.StudentClassrooms;
 import com.ems.teachmate.assessment.application.port.out.StudentClassrooms.CurrentClassroom;
 import com.ems.teachmate.assessment.application.query.StudentAssignmentPage;
@@ -83,12 +84,12 @@ class StudentAssignmentServiceTests {
     Row mismatched = row(UUID.randomUUID());
     when(catalog.page(tenant.accountId(), List.of(classroom.key()), Bucket.OPEN, NOW, 0, 1))
         .thenReturn(new Slice(List.of(visible, mismatched), 2));
-    when(attempts.used(tenant.accountId(), List.of(visible.assignmentId())))
-        .thenReturn(Map.of(visible.assignmentId(), 1));
+    when(attempts.summaries(tenant.accountId(), List.of(visible.assignmentId()), NOW))
+        .thenReturn(Map.of(visible.assignmentId(), new Summary(1, false)));
 
     StudentAssignmentPage page = service.list(tenant, Bucket.OPEN, 0, 1);
     verify(classrooms).current(tenant.accountId());
-    verify(attempts).used(tenant.accountId(), List.of(visible.assignmentId()));
+    verify(attempts).summaries(tenant.accountId(), List.of(visible.assignmentId()), NOW);
     assertThat(page.totalItems()).isEqualTo(2);
     assertThat(page.totalPages()).isEqualTo(2);
     assertThat(page.hasNext()).isTrue();
@@ -100,6 +101,7 @@ class StudentAssignmentServiceTests {
               assertThat(item.classroomName()).isEqualTo(classroom.name());
               assertThat(item.status()).isEqualTo(StudentAssignmentState.OPEN);
               assertThat(item.startable()).isTrue();
+              assertThat(item.resumable()).isFalse();
               assertThat(item.attemptsUsed()).isEqualTo(1);
               assertThat(item.attemptsRemaining()).isEqualTo(1);
             });
@@ -119,13 +121,14 @@ class StudentAssignmentServiceTests {
     Row visible = row(classroom.classroomId());
     when(catalog.find(tenant.accountId(), visible.assignmentId(), List.of(classroom.key())))
         .thenReturn(Optional.of(visible));
-    when(attempts.used(tenant.accountId(), List.of(visible.assignmentId())))
-        .thenReturn(Map.of(visible.assignmentId(), 2));
+    when(attempts.summaries(tenant.accountId(), List.of(visible.assignmentId()), NOW))
+        .thenReturn(Map.of(visible.assignmentId(), new Summary(2, false)));
 
     StudentAssignmentView detail = service.get(tenant, visible.assignmentId());
     assertThat(detail.status()).isEqualTo(StudentAssignmentState.COMPLETED);
     assertThat(detail.attemptsRemaining()).isZero();
     assertThat(detail.startable()).isFalse();
+    assertThat(detail.resumable()).isFalse();
   }
 
   private void allowedIn(CurrentClassroom... current) {

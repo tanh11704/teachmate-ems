@@ -9,6 +9,10 @@ public interface AssessmentPublicationStore {
 
   Optional<AssessmentPublication> find(TenantContext tenant, UUID id);
 
+  Optional<AssessmentPublication> find(UUID workspaceId, UUID id);
+
+  boolean lockAssessmentForStart(UUID workspaceId, UUID assessmentId);
+
   Optional<AssessmentPublication> findByVersions(
       TenantContext tenant, UUID assessmentId, int policyVersion, int itemsVersion);
 

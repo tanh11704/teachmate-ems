@@ -2,11 +2,13 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import type { LoginSession } from "@teachmate/auth";
 import { useAuthSession } from "@teachmate/auth/react";
 import { Button } from "@teachmate/ui";
+import { attemptMembership } from "../exam-session/membership";
 import type { AssignmentFilter } from "./api";
 import { AssignmentCard } from "./AssignmentCard";
 import { assignedAssessmentAssets } from "./assets";
 import { ClipboardIcon, EmptyIcon } from "./icons";
 import { useAssignedAssessments } from "./useAssignedAssessments";
+import { useStartAttempt } from "./useStartAttempt";
 
 const tabs = [
   { filter: "OPEN", label: "Đang mở" },
@@ -21,13 +23,15 @@ const emptyTitle: Record<AssignmentFilter, string> = {
 };
 
 const actionClass =
-  "border-line bg-paper text-ink enabled:hover:border-brand enabled:hover:bg-brand-soft focus-visible:outline-ink min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50";
+  "border-line bg-paper text-ink enabled:hover:border-brand enabled:hover:bg-brand-soft enabled:active:brightness-95 focus-visible:outline-ink min-h-11 cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function AssignedAssessmentsPage() {
   const session = useAuthSession()?.session;
-  const membership = session?.user.memberships.find(
+  const memberships = session?.user.memberships.filter(
     (item) => item.roles.includes("STUDENT") && item.permissions.includes("ASSESSMENT_READ"),
   );
+  const membership =
+    memberships?.find((item) => item.permissions.includes("ASSESSMENT_TAKE")) ?? memberships?.[0];
   if (!session || !membership)
     return (
       <p
@@ -37,11 +41,13 @@ export function AssignedAssessmentsPage() {
         Bạn cần tư cách học sinh đang hoạt động để xem bài được giao.
       </p>
     );
+  const taker = attemptMembership(session);
   return (
     <AssignedAssessmentsContent
-      key={`${session.user.id}:${membership.workspaceId}`}
+      key={`${session.user.id}:${membership.workspaceId}:${taker?.workspaceId}`}
       session={session}
       tenantId={membership.workspaceId}
+      takeTenantId={taker?.workspaceId}
     />
   );
 }
@@ -49,16 +55,35 @@ export function AssignedAssessmentsPage() {
 export function AssignedAssessmentsContent({
   session,
   tenantId,
+  takeTenantId,
 }: {
   session: LoginSession;
   tenantId: string;
+  takeTenantId?: string;
 }) {
   const { filter, page, result, pagination, selectFilter, selectPage, refresh } =
     useAssignedAssessments(session, tenantId);
+  const { state: startState, start, clearError } = useStartAttempt(session, takeTenantId, refresh);
+  const pending = startState.kind === "pending";
+  const error = startState.kind === "error" ? startState : null;
+  const showPanelError =
+    error &&
+    (result.kind !== "ready" ||
+      !result.data.items.some(({ assignmentId }) => assignmentId === error.assignmentId));
   const prefix = useId();
   const titleId = `${prefix}-title`;
   const panelId = `${prefix}-panel`;
   const tablist = useRef<HTMLDivElement>(null);
+
+  function changeFilter(next: AssignmentFilter) {
+    if (next !== filter) clearError();
+    selectFilter(next);
+  }
+
+  function changePage(next: number) {
+    clearError();
+    selectPage(next);
+  }
 
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let nextIndex: number;
@@ -79,7 +104,7 @@ export function AssignedAssessmentsContent({
         return;
     }
     event.preventDefault();
-    selectFilter(tabs[nextIndex].filter);
+    changeFilter(tabs[nextIndex].filter);
     tablist.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]?.focus();
   }
 
@@ -116,9 +141,9 @@ export function AssignedAssessmentsContent({
               aria-selected={selected}
               aria-controls={panelId}
               tabIndex={selected ? 0 : -1}
-              onClick={() => selectFilter(tab.filter)}
+              onClick={() => changeFilter(tab.filter)}
               onKeyDown={(event) => onTabKey(event, index)}
-              className={`focus-visible:outline-ink wrap-anywhere min-h-11 w-full min-w-0 cursor-pointer rounded-lg border px-2 py-2 text-sm font-semibold leading-snug ${
+              className={`focus-visible:outline-ink wrap-anywhere min-h-11 w-full min-w-0 cursor-pointer rounded-lg border px-2 py-2 text-sm font-semibold leading-snug focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90 ${
                 selected
                   ? "border-brand bg-brand text-ink hover:brightness-95"
                   : "border-line bg-paper text-ink hover:border-brand hover:bg-brand-soft"
@@ -136,6 +161,19 @@ export function AssignedAssessmentsContent({
         tabIndex={0}
         className="focus-visible:outline-ink min-w-0 space-y-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4"
       >
+        {pending && (
+          <span className="sr-only" role="status">
+            Đang bắt đầu bài làm…
+          </span>
+        )}
+        {showPanelError && (
+          <p
+            role="alert"
+            className="border-danger bg-danger-soft wrap-anywhere rounded-lg border p-3 text-sm"
+          >
+            {error.message}
+          </p>
+        )}
         {result.kind === "loading" && <LoadingCards />}
         {(result.kind === "error" || result.kind === "denied") && (
           <div className="border-danger bg-danger-soft space-y-3 rounded-xl border p-5">
@@ -158,7 +196,13 @@ export function AssignedAssessmentsContent({
             <ul className="grid min-w-0 gap-3 lg:grid-cols-2">
               {result.data.items.map((item) => (
                 <li key={item.assignmentId} className="min-w-0">
-                  <AssignmentCard assignment={item} />
+                  <AssignmentCard
+                    assignment={item}
+                    onStart={takeTenantId ? () => void start(item.assignmentId) : undefined}
+                    pending={pending && startState.assignmentId === item.assignmentId}
+                    startDisabled={pending}
+                    error={error?.assignmentId === item.assignmentId ? error.message : undefined}
+                  />
                 </li>
               ))}
             </ul>
@@ -172,7 +216,7 @@ export function AssignedAssessmentsContent({
               type="button"
               className={`${actionClass} w-full min-w-0 sm:w-auto sm:justify-self-start`}
               disabled={result.kind === "loading" || page === 0}
-              onClick={() => selectPage(page - 1)}
+              onClick={() => changePage(page - 1)}
             >
               Trang trước
             </Button>
@@ -183,7 +227,7 @@ export function AssignedAssessmentsContent({
               type="button"
               className={`${actionClass} w-full min-w-0 sm:w-auto sm:justify-self-end`}
               disabled={result.kind === "loading" || !pagination.hasNext}
-              onClick={() => selectPage(page + 1)}
+              onClick={() => changePage(page + 1)}
             >
               Trang sau
             </Button>

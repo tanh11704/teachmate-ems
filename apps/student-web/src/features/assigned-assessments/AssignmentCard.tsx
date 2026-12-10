@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
+import { Button } from "@teachmate/ui";
 import type { StudentAssignment } from "./api";
 import { attempts, dateTime, duration } from "./format";
-import { CalendarIcon, ClassIcon, RepeatIcon, TimerIcon } from "./icons";
+import { CalendarIcon, ClassIcon, PlayIcon, RepeatIcon, TimerIcon } from "./icons";
 
 const statusDetails = {
   OPEN: {
@@ -29,7 +30,19 @@ const statusDetails = {
 const dayInMs = 24 * 60 * 60 * 1000;
 const badgeClass = "rounded-full px-3 py-1 text-xs font-semibold";
 
-export function AssignmentCard({ assignment }: { assignment: StudentAssignment }) {
+export function AssignmentCard({
+  assignment,
+  onStart,
+  pending,
+  startDisabled,
+  error,
+}: {
+  assignment: StudentAssignment;
+  onStart?: () => void;
+  pending: boolean;
+  startDisabled: boolean;
+  error?: string;
+}) {
   const details = statusDetails[assignment.status];
   const upcoming = assignment.status === "UPCOMING";
   const untilClose = Date.parse(assignment.closesAt) - Date.now();
@@ -38,7 +51,9 @@ export function AssignmentCard({ assignment }: { assignment: StudentAssignment }
   return (
     <article className="border-line bg-paper flex h-full min-w-0 flex-col gap-4 rounded-xl border p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`${badgeClass} ${details.classes}`}>{details.badge}</span>
+        <span className={`${badgeClass} ${details.classes}`}>
+          {assignment.resumable ? "Đang làm" : details.badge}
+        </span>
         {dueSoon && <span className={`${badgeClass} bg-attention/25 text-ink`}>Sắp hết hạn</span>}
       </div>
       <div className="min-w-0 space-y-2">
@@ -73,6 +88,37 @@ export function AssignmentCard({ assignment }: { assignment: StudentAssignment }
         </AssignmentFact>
       </dl>
       <p className="text-muted text-sm">{details.footer}</p>
+      {assignment.startable && onStart && (
+        <Button
+          type="button"
+          disabled={startDisabled}
+          aria-busy={pending}
+          onClick={onStart}
+          className="bg-brand text-ink focus-visible:outline-ink inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 enabled:hover:brightness-95 enabled:active:brightness-90 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:self-start"
+        >
+          {pending ? (
+            <span
+              aria-hidden="true"
+              className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"
+            />
+          ) : (
+            <PlayIcon />
+          )}
+          {pending
+            ? "Đang bắt đầu…"
+            : assignment.resumable
+              ? "Tiếp tục làm bài"
+              : "Bắt đầu làm bài"}
+        </Button>
+      )}
+      {error && (
+        <p
+          role="alert"
+          className="border-danger bg-danger-soft wrap-anywhere rounded-lg border p-3 text-sm"
+        >
+          {error}
+        </p>
+      )}
     </article>
   );
 }

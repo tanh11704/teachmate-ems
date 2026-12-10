@@ -19,4 +19,5 @@ public record StudentAssignmentView(
     int attemptsUsed,
     int attemptsRemaining,
     StudentAssignmentState status,
-    boolean startable) {}
+    boolean startable,
+    boolean resumable) {}

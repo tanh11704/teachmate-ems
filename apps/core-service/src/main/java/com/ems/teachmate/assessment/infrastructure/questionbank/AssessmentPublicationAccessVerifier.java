@@ -15,12 +15,18 @@ import org.springframework.stereotype.Component;
 public class AssessmentPublicationAccessVerifier implements AssessmentAccessVerifier {
   private final AssessmentPublicationStore publications;
   private final WorkspacePermissions permissions;
+  private final AttemptOwnership attempts;
 
   public void verify(
       TenantContext tenant,
       UUID assessmentId,
       UUID attemptId,
       AssessmentSnapshotPermission permission) {
+    if (permission == AssessmentSnapshotPermission.CONTENT_FOR_ATTEMPT
+        && attemptId != null
+        && attempts.ownsSnapshot(tenant.tenantId(), assessmentId, attemptId, tenant.accountId())) {
+      return;
+    }
     if (permission != AssessmentSnapshotPermission.PUBLISH
         || attemptId != null
         || !permissions.has(tenant, "ASSESSMENT_MANAGE")

@@ -27,7 +27,15 @@ public class JpaAssessmentPublicationStore implements AssessmentPublicationStore
   }
 
   public Optional<AssessmentPublication> find(TenantContext tenant, UUID id) {
-    return publications.findByWorkspaceIdAndId(tenant.tenantId(), id).map(e -> domain(tenant, e));
+    return find(tenant.tenantId(), id);
+  }
+
+  public Optional<AssessmentPublication> find(UUID workspaceId, UUID id) {
+    return publications.findByWorkspaceIdAndId(workspaceId, id).map(e -> domain(workspaceId, e));
+  }
+
+  public boolean lockAssessmentForStart(UUID workspaceId, UUID assessmentId) {
+    return assessments.findIdForShare(workspaceId, assessmentId).isPresent();
   }
 
   public Optional<AssessmentPublication> findByVersions(
@@ -35,13 +43,13 @@ public class JpaAssessmentPublicationStore implements AssessmentPublicationStore
     return publications
         .findByWorkspaceIdAndAssessmentIdAndPolicyVersionAndItemsVersion(
             tenant.tenantId(), id, policy, version)
-        .map(e -> domain(tenant, e));
+        .map(e -> domain(tenant.tenantId(), e));
   }
 
   public Optional<AssessmentPublication> latest(TenantContext tenant, UUID id) {
     return publications
         .findFirstByWorkspaceIdAndAssessmentIdOrderByRevisionNumberDesc(tenant.tenantId(), id)
-        .map(e -> domain(tenant, e));
+        .map(e -> domain(tenant.tenantId(), e));
   }
 
   public boolean existsElsewhere(UUID id, UUID workspaceId) {
@@ -63,13 +71,11 @@ public class JpaAssessmentPublicationStore implements AssessmentPublicationStore
     assessments.markPublished(tenant.tenantId(), id);
   }
 
-  private AssessmentPublication domain(TenantContext tenant, AssessmentPublicationEntity e) {
+  private AssessmentPublication domain(UUID workspaceId, AssessmentPublicationEntity e) {
     return mapper.toDomain(
         e,
-        reader.snapshot(tenant, e.getAssessmentId(), e.getPolicyVersion()).orElseThrow(),
-        items
-            .findByWorkspaceIdAndPublicationIdOrderByPosition(tenant.tenantId(), e.getId())
-            .stream()
+        reader.snapshot(workspaceId, e.getAssessmentId(), e.getPolicyVersion()).orElseThrow(),
+        items.findByWorkspaceIdAndPublicationIdOrderByPosition(workspaceId, e.getId()).stream()
             .map(mapper::item)
             .toList());
   }

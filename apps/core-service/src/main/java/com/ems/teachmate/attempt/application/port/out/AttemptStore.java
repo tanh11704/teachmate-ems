@@ -1,0 +1,25 @@
+package com.ems.teachmate.attempt.application.port.out;
+
+import com.ems.teachmate.attempt.domain.model.Attempt;
+import com.ems.teachmate.attempt.domain.model.AttemptItem;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface AttemptStore {
+  void lockSlot(UUID workspaceId, UUID assignmentId, UUID studentId);
+
+  Optional<Attempt> findInProgress(UUID workspaceId, UUID assignmentId, UUID studentId);
+
+  int countUsed(UUID workspaceId, UUID assignmentId, UUID studentId);
+
+  void markExpired(Attempt attempt);
+
+  void insert(Attempt attempt);
+
+  void insertItems(Attempt attempt, List<AttemptItem> items);
+
+  Optional<Attempt> findOwned(UUID studentId, UUID attemptId);
+
+  List<AttemptItem> items(Attempt attempt);
+}

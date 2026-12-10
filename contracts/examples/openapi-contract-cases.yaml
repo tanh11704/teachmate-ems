@@ -6099,6 +6099,44 @@ cases:
           timestamp: "2026-11-27T00:00:00Z"
           correlationId: tm60-list
 
+  - name: listStudentAssignments resumable at attempt limit
+    operationId: listStudentAssignments
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/StudentAssignmentController.java
+      symbol: "@GetMapping"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          items:
+            - assignmentId: 11111111-1111-4111-8111-111111111111
+              classroomId: 22222222-2222-4222-8222-222222222222
+              classroomName: Lớp Toán
+              subject: Toán
+              title: Ôn tập phân số
+              assessmentType: HOMEWORK
+              opensAt: "2026-12-04T09:00:00Z"
+              closesAt: "2026-12-04T12:00:00Z"
+              durationSeconds: 1800
+              maxAttempts: 1
+              attemptsUsed: 1
+              attemptsRemaining: 0
+              status: OPEN
+              startable: true
+              resumable: true
+          page: 0
+          size: 20
+          totalItems: 1
+          totalPages: 1
+          hasNext: false
+        meta:
+          timestamp: "2026-12-04T09:35:00Z"
+          correlationId: tm61-list-resumable
+
   - name: getStudentAssignment success
     operationId: getStudentAssignment
     implementation:
@@ -6126,6 +6164,7 @@ cases:
           attemptsRemaining: 2
           status: MISSED
           startable: false
+          resumable: false
         meta:
           timestamp: "2026-11-27T00:00:00Z"
           correlationId: tm60-detail
@@ -6145,6 +6184,136 @@ cases:
         code: ASSIGNMENT_NOT_FOUND
         detail: Không tìm thấy lần giao bài.
         correlationId: tm60-hidden
+
+  - name: startAttempt created
+    operationId: startAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: "@PostMapping"
+    request:
+      mediaType: application/json
+      body: { assignmentId: 11111111-1111-4111-8111-111111111111 }
+    response:
+      status: 201
+      mediaType: application/json
+      forbiddenProperties:
+        "#/data": [workspaceId, assessmentId, publicationId, policyVersion, points, totalPoints]
+        "#/data/items/0": [points, correctAnswer, shortAnswer, scoringRule, explanation]
+        "#/data/items/0/options/0": [correct, points]
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data: &studentAttempt
+          attemptId: 22222222-2222-4222-8222-222222222222
+          assignmentId: 11111111-1111-4111-8111-111111111111
+          attemptNumber: 1
+          maxAttempts: 1
+          status: IN_PROGRESS
+          startedAt: "2026-12-04T09:30:00Z"
+          deadline: "2026-12-04T10:00:00Z"
+          serverTime: "2026-12-04T09:30:00Z"
+          durationSeconds: 7200
+          title: Ôn tập phân số
+          assessmentType: HOMEWORK
+          items:
+            - position: 1
+              questionId: 33333333-3333-4333-8333-333333333333
+              type: MULTIPLE_CHOICE
+              content: Phân số nào lớn hơn?
+              options:
+                - { itemKey: A, content: "1/3" }
+                - { itemKey: B, content: "1/2" }
+              shortAnswerMaxLength: null
+              expectedTimeSeconds: 60
+        meta:
+          timestamp: "2026-12-04T09:30:00Z"
+          correlationId: tm61-contract
+
+  - name: startAttempt resumed
+    operationId: startAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: "@PostMapping"
+    request:
+      mediaType: application/json
+      body: { assignmentId: 11111111-1111-4111-8111-111111111111 }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *studentAttempt
+        meta:
+          timestamp: "2026-12-04T09:30:00Z"
+          correlationId: tm61-contract
+
+  - name: startAttempt limit exceeded
+    operationId: startAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: "@PostMapping"
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/attempt_limit_exceeded
+        title: Không thể xử lý yêu cầu bài làm
+        status: 409
+        code: ATTEMPT_LIMIT_EXCEEDED
+        detail: Bạn đã dùng hết số lượt làm bài.
+        correlationId: tm61-contract
+
+  - name: startAttempt concealed assignment
+    operationId: startAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: "@PostMapping"
+    response:
+      status: 404
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/assignment_not_found
+        title: Không thể xử lý yêu cầu bài làm
+        status: 404
+        code: ASSIGNMENT_NOT_FOUND
+        detail: Không tìm thấy lần giao bài.
+        correlationId: tm61-contract
+
+  - name: getAttempt success
+    operationId: getAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@GetMapping("/{attemptId}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *studentAttempt
+        meta:
+          timestamp: "2026-12-04T09:30:00Z"
+          correlationId: tm61-contract
+
+  - name: getAttempt not found
+    operationId: getAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@GetMapping("/{attemptId}")'
+    response:
+      status: 404
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/attempt_not_found
+        title: Không thể xử lý yêu cầu bài làm
+        status: 404
+        code: ATTEMPT_NOT_FOUND
+        detail: Không tìm thấy bài làm.
+        correlationId: tm61-contract
 
   - name: listNotifications success
     operationId: listNotifications

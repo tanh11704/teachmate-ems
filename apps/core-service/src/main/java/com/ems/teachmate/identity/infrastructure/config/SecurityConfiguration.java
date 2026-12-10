@@ -181,6 +181,10 @@ class SecurityConfiguration {
                 apiPrefix + "/student-assignments", tenantProblems, "ASSESSMENT_ACCESS_DENIED"),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
+            new TenantContextFilter(
+                apiPrefix + "/attempts", tenantProblems, "ASSESSMENT_ACCESS_DENIED"),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/curriculum/", tenantProblems),
             BearerTokenAuthenticationFilter.class);
     return http.build();
