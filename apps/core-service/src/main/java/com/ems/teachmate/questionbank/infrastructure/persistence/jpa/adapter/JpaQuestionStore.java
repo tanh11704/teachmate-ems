@@ -183,6 +183,12 @@ class JpaQuestionStore implements QuestionStore {
               (root, ignored, builder) ->
                   builder.equal(root.get("visibility"), criteria.visibility()));
     }
+    if (!criteria.excludedAuthorIds().isEmpty()) {
+      specification =
+          specification.and(
+              (root, ignored, builder) ->
+                  builder.not(root.get("authorId").in(criteria.excludedAuthorIds())));
+    }
     PageRequest pageable =
         PageRequest.of(
             criteria.page(),

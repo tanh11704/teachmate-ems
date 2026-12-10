@@ -129,3 +129,11 @@ TM-103 đã được tích hợp từ develop tại a646ea8. TM-104 bổ sung pr
 
 Xem [hợp đồng và quy tắc kiểm duyệt](../engineering/abuse-moderation.md) cho quy trình
 hỗ trợ tài khoản đang bị khóa và cấu hình gửi email.
+
+## TM-173 — câu hỏi khi tác giả rời tổ chức (04/12/2026)
+
+- Câu `ORGANIZATION` thuộc tổ chức. Owner hoặc manager đang hoạt động, có `MEMBERSHIP_MANAGE` và `CONTENT_READ`, được bàn giao cho thành viên khác có membership `ACTIVE` và `CONTENT_AUTHOR` trong cùng workspace.
+- Tác giả đủ điều kiện khi không còn bất kỳ membership `ACTIVE` nào trong workspace. Tính cả trường hợp mọi membership bị đình chỉ và trường hợp không còn bản ghi membership.
+- Lưu trữ thay tác giả cần thêm `CONTENT_REVIEW` và chỉ chuyển `APPROVED` sang `ARCHIVED`. Cả hai thao tác cần lý do. Câu `PRIVATE` tiếp tục thuộc tác giả, được giữ kín và giữ lại. Các đề đã phát hành tiếp tục dùng snapshot đã ghim.
+
+Đã chốt theo HUMAN DECISIONS của người yêu cầu khi tiếp tục TM-173. Chi tiết vận hành và kiểm thử nằm trong [Question metadata](../engineering/question-metadata.md#bàn-giao-câu-hỏi-tm-173).

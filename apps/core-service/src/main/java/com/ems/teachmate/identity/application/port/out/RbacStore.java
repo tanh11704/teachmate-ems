@@ -43,6 +43,8 @@ public interface RbacStore {
 
   boolean hasEffectivePermission(UUID accountId, UUID workspaceId, String permissionCode);
 
+  List<UUID> findActiveAccountsWithPermission(UUID workspaceId, String permissionCode);
+
   List<PermissionOverride> findAccountOverrides(UUID accountId, UUID workspaceId);
 
   void replaceAccountOverrides(

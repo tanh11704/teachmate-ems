@@ -75,6 +75,25 @@ public interface JpaPermissionRepository extends JpaRepository<PermissionEntity,
   @Query(
       value =
           """
+          SELECT DISTINCT m.account_id
+          FROM identity.memberships m
+          JOIN identity.accounts a ON a.id = m.account_id AND a.status = 'ACTIVE'
+          JOIN organization.workspaces w ON w.id = m.workspace_id AND w.status = 'ACTIVE'
+          LEFT JOIN identity.account_permission_overrides o
+            ON o.account_id = m.account_id AND o.workspace_id = m.workspace_id
+              AND o.permission_code = :permissionCode
+          WHERE m.workspace_id = :workspaceId AND m.status = 'ACTIVE'
+            AND (o.effect = 'GRANT' OR (o.effect IS NULL AND EXISTS (
+              SELECT 1 FROM identity.role_permissions rp
+              WHERE rp.role = m.role AND rp.permission_code = :permissionCode
+            )))
+          """,
+      nativeQuery = true)
+  List<UUID> findActiveAccountsWithPermission(UUID workspaceId, String permissionCode);
+
+  @Query(
+      value =
+          """
           SELECT EXISTS (
             SELECT 1 FROM identity.memberships m
             JOIN identity.accounts a ON a.id = m.account_id AND a.status = 'ACTIVE'

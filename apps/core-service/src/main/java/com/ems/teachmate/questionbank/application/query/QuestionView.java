@@ -47,13 +47,15 @@ public record QuestionView(
     List<ConceptMappingView> conceptMappings,
     StatisticsView statistics,
     Instant createdAt,
-    Instant updatedAt) {
+    Instant updatedAt,
+    boolean handoverEligible) {
   public static QuestionView from(
       Question question,
       String authorEmail,
       QuestionStatistics statistics,
       QuestionDifficultyPolicyV1 policy,
-      Map<UUID, QuestionConceptLabel> conceptLabels) {
+      Map<UUID, QuestionConceptLabel> conceptLabels,
+      boolean handoverEligible) {
     return new QuestionView(
         question.id(),
         question.workspaceId(),
@@ -96,7 +98,8 @@ public record QuestionView(
             .toList(),
         StatisticsView.from(statistics, policy),
         question.createdAt(),
-        question.updatedAt());
+        question.updatedAt(),
+        handoverEligible);
   }
 
   /** Labels are null when the curriculum no longer exposes the concept to this workspace. */

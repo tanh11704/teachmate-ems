@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase;
 import com.ems.teachmate.identity.domain.model.MembershipStatus;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.MembershipEntity;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaAccountRepository;
@@ -47,6 +48,7 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -91,6 +93,7 @@ class QuestionMetadataTests {
   @Autowired JpaQuestionRepository questions;
   @Autowired JpaAccountRepository accounts;
   @Autowired JpaMembershipRepository memberships;
+  @Autowired AccountLookupUseCase identityLookup;
   @Autowired JdbcTemplate jdbc;
   @Autowired EntityManager entityManager;
   @Autowired TransactionTemplate transactions;
@@ -1412,6 +1415,416 @@ class QuestionMetadataTests {
     assertThat(history.get(0).path("toLifecycle").asString()).isEqualTo("ARCHIVED");
     assertThat(send("GET", "/api/v1/questions/" + id + "/versions/5", null, manager).statusCode())
         .isEqualTo(200);
+  }
+
+  @Test
+  void departedAuthorHandoverPreservesPrivateQuestionsAndAllowsTheRecipientToEdit()
+      throws Exception {
+    OrganizationFixture org = organizationFixture();
+    OrganizationMember author = addOrganizationMember(org, "TEACHER");
+    OrganizationMember recipient = addOrganizationMember(org, "TEACHER");
+    OrganizationMember reviewer = addOrganizationMember(org, "REVIEWER");
+    String draft = createHandoverQuestion(author.session(), "Câu dùng chung", "ORGANIZATION");
+    String privateId = createHandoverQuestion(author.session(), "Câu riêng tư", "PRIVATE");
+    String path = "/api/v1/questions/" + draft;
+    String transfer = path + "/ownership-transfers";
+    String input = handoverTransfer(recipient.accountId(), 1, "  Chuyển cho giáo viên mới  ");
+
+    assertProblem(send("POST", transfer, input, org.owner()), 409, "QUESTION_AUTHOR_STILL_ACTIVE");
+    setMembershipStatus(org.owner(), author.membershipId(), "SUSPENDED");
+    UUID reviewerMembership =
+        insertMembership(author.accountId(), org.owner().tenantId(), "REVIEWER");
+    assertProblem(send("POST", transfer, input, org.owner()), 409, "QUESTION_AUTHOR_STILL_ACTIVE");
+    assertProblem(
+        send("POST", path + "/handover-archives", handoverArchive(1), org.owner()),
+        409,
+        "QUESTION_AUTHOR_STILL_ACTIVE");
+    setMembershipStatus(org.owner(), reviewerMembership, "SUSPENDED");
+
+    for (Session denied : List.of(recipient.session(), reviewer.session())) {
+      assertThat(send("POST", transfer, input, denied).statusCode()).isEqualTo(403);
+      assertThat(send("GET", "/api/v1/questions?handoverOnly=true", null, denied).statusCode())
+          .isEqualTo(403);
+    }
+    grantPermission(reviewer.accountId(), org.owner().tenantId(), "MEMBERSHIP_MANAGE");
+    assertThat(send("POST", transfer, input, reviewer.session()).statusCode()).isEqualTo(403);
+    String privatePath = "/api/v1/questions/" + privateId;
+    for (String suffix : List.of("", "/audit", "/versions/1", "/handover-targets")) {
+      assertThat(send("GET", privatePath + suffix, null, org.owner()).statusCode()).isEqualTo(404);
+    }
+    assertThat(send("POST", privatePath + "/ownership-transfers", input, org.owner()).statusCode())
+        .isEqualTo(404);
+    assertThat(
+            send("POST", privatePath + "/handover-archives", handoverArchive(1), org.owner())
+                .statusCode())
+        .isEqualTo(404);
+    OrganizationFixture other = organizationFixture();
+    assertThat(send("POST", transfer, input, other.owner()).statusCode()).isEqualTo(404);
+    assertThat(
+            send(
+                    "POST",
+                    transfer,
+                    input,
+                    new Session(other.owner().token(), org.owner().tenantId()))
+                .statusCode())
+        .isEqualTo(403);
+    assertProblem(
+        send("POST", transfer, handoverTransfer(other.ownerId(), 1, "Chuyển"), org.owner()),
+        422,
+        "HANDOVER_TARGET_INVALID");
+    assertProblem(
+        send("POST", transfer, handoverTransfer(author.accountId(), 1, "Chuyển"), org.owner()),
+        422,
+        "HANDOVER_TARGET_INVALID");
+    assertProblem(
+        send(
+            "POST",
+            transfer,
+            json.writeValueAsString(
+                Map.of("expectedVersion", 1, "newAuthorAccountId", recipient.accountId())),
+            org.owner()),
+        422,
+        "VALIDATION_ERROR");
+    assertProblem(
+        send(
+            "POST",
+            transfer,
+            handoverTransfer(recipient.accountId(), 1, "x".repeat(501)),
+            org.owner()),
+        422,
+        "VALIDATION_ERROR");
+    assertProblem(
+        send("POST", path + "/handover-archives", handoverArchive(1), org.owner()),
+        409,
+        "QUESTION_LIFECYCLE_TRANSITION_INVALID");
+
+    assertProblem(
+        reactivateWhileTransferWaits(org.owner(), author.membershipId(), transfer, input),
+        409,
+        "QUESTION_AUTHOR_STILL_ACTIVE");
+    assertThat(questions.findById(UUID.fromString(draft)).orElseThrow().getVersion()).isEqualTo(1);
+    setMembershipStatus(org.owner(), author.membershipId(), "SUSPENDED");
+
+    JsonNode list =
+        handoverData(
+            send(
+                "GET",
+                "/api/v1/questions?handoverOnly=true&visibility=PRIVATE",
+                null,
+                org.owner()));
+    assertThat(list.path("totalItems").asInt()).isEqualTo(1);
+    assertThat(list.path("items").get(0).path("id").asString()).isEqualTo(draft);
+    assertThat(list.path("items").get(0).path("handoverEligible").asBoolean()).isTrue();
+    JsonNode targets = handoverData(send("GET", path + "/handover-targets", null, org.owner()));
+    assertThat(targets.toString())
+        .contains(recipient.accountId().toString())
+        .doesNotContain(
+            author.accountId().toString(),
+            reviewer.accountId().toString(),
+            other.ownerId().toString());
+
+    try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+      CountDownLatch start = new CountDownLatch(1);
+      Callable<HttpResponse<String>> task =
+          () -> {
+            start.await();
+            return send("POST", transfer, input, org.owner());
+          };
+      Future<HttpResponse<String>> first = executor.submit(task);
+      Future<HttpResponse<String>> second = executor.submit(task);
+      start.countDown();
+      HttpResponse<String> firstResult = first.get(30, TimeUnit.SECONDS);
+      HttpResponse<String> secondResult = second.get(30, TimeUnit.SECONDS);
+      assertThat(List.of(firstResult.statusCode(), secondResult.statusCode()))
+          .containsExactlyInAnyOrder(200, 409);
+      JsonNode transferred =
+          handoverData(firstResult.statusCode() == 200 ? firstResult : secondResult);
+      assertThat(transferred.path("authorId").asString())
+          .isEqualTo(recipient.accountId().toString());
+      assertThat(transferred.path("version").asInt()).isEqualTo(2);
+      assertThat(transferred.path("lifecycle").asString()).isEqualTo("DRAFT");
+      assertThat(transferred.path("content").asString()).isEqualTo("Câu dùng chung");
+    }
+    JsonNode audit = handoverData(send("GET", path + "/audit", null, org.owner()));
+    assertThat(audit.size()).isEqualTo(2);
+    JsonNode entry = audit.get(0);
+    assertThat(entry.path("action").asString()).isEqualTo("OWNERSHIP_TRANSFERRED");
+    assertThat(entry.path("actorId").asString()).isEqualTo(org.ownerId().toString());
+    assertThat(entry.path("previousAuthorId").asString()).isEqualTo(author.accountId().toString());
+    assertThat(entry.path("newAuthorId").asString()).isEqualTo(recipient.accountId().toString());
+    assertThat(entry.path("reason").asString()).isEqualTo("Chuyển cho giáo viên mới");
+    assertThat(entry.path("authorMembershipState").asString()).isEqualTo("NO_ACTIVE_MEMBERSHIP");
+    assertThat(Instant.parse(entry.path("occurredAt").asString())).isBeforeOrEqualTo(Instant.now());
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    "UPDATE questionbank.question_audit SET reason='rewrite' WHERE question_id=? AND action='OWNERSHIP_TRANSFERRED'",
+                    UUID.fromString(draft)))
+        .isInstanceOf(DataAccessException.class);
+    assertThat(
+            handoverData(send("GET", path + "/versions/1", null, recipient.session()))
+                .path("authorId")
+                .asString())
+        .isEqualTo(author.accountId().toString());
+    assertThat(
+            send("PATCH", path, organizationEssay("Câu đã sửa", 2), recipient.session())
+                .statusCode())
+        .isEqualTo(200);
+    assertThat(
+            handoverData(send("GET", "/api/v1/questions?handoverOnly=true", null, org.owner()))
+                .path("totalItems")
+                .asInt())
+        .isZero();
+
+    assertThat(questions.findById(UUID.fromString(privateId)).orElseThrow().getVersion())
+        .isEqualTo(1);
+    setMembershipStatus(org.owner(), author.membershipId(), "ACTIVE");
+    assertThat(
+            handoverData(send("GET", privatePath, null, author.session()))
+                .path("content")
+                .asString())
+        .isEqualTo("Câu riêng tư");
+    assertThat(
+            send(
+                    "PATCH",
+                    privatePath,
+                    essayPayload("Sửa câu riêng tư", "Source", 1),
+                    author.session())
+                .statusCode())
+        .isEqualTo(200);
+  }
+
+  @Test
+  void reasonedManagerArchiveAndApprovedTransferPreservePinnedAssessmentContent() throws Exception {
+    OrganizationFixture org = organizationFixture();
+    OrganizationMember author = addOrganizationMember(org, "TEACHER");
+    OrganizationMember manager = addOrganizationMember(org, "ORG_MANAGER");
+    OrganizationMember recipient = addOrganizationMember(org, "TEACHER");
+    String input =
+        organizationEssay("Câu ghim trong đề", null)
+            .replace("\"concepts\":[]", mappedConceptField(author.session()));
+    String archiveId =
+        handoverData(send("POST", "/api/v1/questions", input, author.session()))
+            .path("id")
+            .asString();
+    String transferId =
+        handoverData(send("POST", "/api/v1/questions", input, author.session()))
+            .path("id")
+            .asString();
+    String reviewId =
+        handoverData(send("POST", "/api/v1/questions", input, author.session()))
+            .path("id")
+            .asString();
+    assertThat(transition(author.session(), reviewId, "REVIEW", 1).statusCode()).isEqualTo(200);
+    UUID workspaceId = UUID.fromString(org.owner().tenantId());
+    UUID assessmentId = UUID.randomUUID();
+    UUID attemptId = UUID.randomUUID();
+    Reference publication =
+        assessmentAccess.grant(
+            workspaceId,
+            assessmentId,
+            author.accountId(),
+            attemptId,
+            Set.of(AssessmentSnapshotPermission.values()));
+    for (String id : List.of(archiveId, transferId)) {
+      assertThat(transition(author.session(), id, "REVIEW", 1).statusCode()).isEqualTo(200);
+      assertThat(transition(manager.session(), id, "APPROVED", 2).statusCode()).isEqualTo(200);
+      snapshots.publish(publication.tenant(), assessmentId, UUID.fromString(id), 3);
+    }
+    setMembershipStatus(org.owner(), author.membershipId(), "SUSPENDED");
+    assertProblem(
+        transition(manager.session(), archiveId, "ARCHIVED", 3), 409, "QUESTION_HANDOVER_REQUIRED");
+    String archive = "/api/v1/questions/" + archiveId + "/handover-archives";
+    assertProblem(
+        send(
+            "POST",
+            "/api/v1/questions/" + reviewId + "/handover-archives",
+            handoverArchive(2),
+            manager.session()),
+        409,
+        "QUESTION_LIFECYCLE_TRANSITION_INVALID");
+    JsonNode stillReview =
+        handoverData(send("GET", "/api/v1/questions/" + reviewId, null, manager.session()));
+    assertThat(stillReview.path("version").asInt()).isEqualTo(2);
+    assertThat(stillReview.path("lifecycle").asString()).isEqualTo("REVIEW");
+    JsonNode archived = handoverData(send("POST", archive, handoverArchive(3), manager.session()));
+    assertThat(archived.path("lifecycle").asString()).isEqualTo("ARCHIVED");
+    assertThat(archived.path("version").asInt()).isEqualTo(4);
+    assertProblem(
+        send("POST", archive, handoverArchive(4), manager.session()),
+        409,
+        "QUESTION_LIFECYCLE_TRANSITION_INVALID");
+    JsonNode audit =
+        handoverData(
+                send("GET", "/api/v1/questions/" + archiveId + "/audit", null, manager.session()))
+            .get(0);
+    assertThat(audit.path("action").asString()).isEqualTo("TRANSITIONED");
+    assertThat(audit.path("actorId").asString()).isEqualTo(manager.accountId().toString());
+    assertThat(audit.path("reason").asString()).isEqualTo("Câu thuộc chương trình cũ");
+    assertThat(audit.path("authorMembershipState").asString()).isEqualTo("NO_ACTIVE_MEMBERSHIP");
+    assertThat(audit.path("occurredAt").asString()).endsWith("Z");
+    JsonNode transferred =
+        handoverData(
+            send(
+                "POST",
+                "/api/v1/questions/" + transferId + "/ownership-transfers",
+                handoverTransfer(recipient.accountId(), 3, "Bàn giao câu đã phát hành"),
+                manager.session()));
+    assertThat(transferred.path("lifecycle").asString()).isEqualTo("APPROVED");
+    assertThat(transferred.path("authorId").asString()).isEqualTo(recipient.accountId().toString());
+    for (String id : List.of(archiveId, transferId)) {
+      AttemptQuestionContent pinned =
+          contentForAttemptWithReference(publication, UUID.fromString(id));
+      assertThat(pinned.version()).isEqualTo(3);
+      assertThat(pinned.content()).isEqualTo("Câu ghim trong đề");
+      assertThat(
+              snapshots
+                  .gradingKey(publication.tenant(), assessmentId, UUID.fromString(id))
+                  .gradingGuide())
+          .isEqualTo("Guide");
+    }
+  }
+
+  private record OrganizationFixture(Session owner, UUID ownerId) {}
+
+  private record OrganizationMember(Session session, UUID accountId, UUID membershipId) {}
+
+  private OrganizationFixture organizationFixture() throws Exception {
+    String email = "handover-owner-" + UUID.randomUUID() + "@example.test";
+    Session personal = registerTeacher(email);
+    HttpResponse<String> organization =
+        send(
+            "POST",
+            "/api/v1/organizations",
+            json.writeValueAsString(
+                Map.of(
+                    "name",
+                    "Tổ chức thử bàn giao",
+                    "slug",
+                    "handover-" + UUID.randomUUID(),
+                    "contactEmail",
+                    "contact@example.test")),
+            personal);
+    assertThat(organization.statusCode()).isEqualTo(201);
+    String workspace = handoverData(organization).path("id").asString();
+    return new OrganizationFixture(
+        loginTeacher(email, workspace), accounts.findByEmail(email).orElseThrow().getId());
+  }
+
+  private OrganizationMember addOrganizationMember(OrganizationFixture organization, String role)
+      throws Exception {
+    String email = "handover-member-" + UUID.randomUUID() + "@example.test";
+    registerTeacher(email);
+    UUID account = accounts.findByEmail(email).orElseThrow().getId();
+    String workspace = organization.owner().tenantId();
+    UUID membership = insertMembership(account, workspace, role);
+    return new OrganizationMember(loginTeacher(email, workspace), account, membership);
+  }
+
+  private UUID insertMembership(UUID account, String workspace, String role) {
+    MembershipEntity member = new MembershipEntity();
+    member.setId(UUID.randomUUID());
+    member.setAccountId(account);
+    member.setWorkspaceId(UUID.fromString(workspace));
+    member.setRole(role);
+    member.setStatus(MembershipStatus.ACTIVE);
+    member.setCreatedAt(Instant.now());
+    return memberships.saveAndFlush(member).getId();
+  }
+
+  private void setMembershipStatus(Session owner, UUID member, String status) throws Exception {
+    HttpResponse<String> result =
+        send(
+            "PUT",
+            "/api/v1/organizations/current/members/" + member + "/status",
+            json.writeValueAsString(
+                Map.of("status", status, "reason", "Thay đổi thành viên trong kiểm thử")),
+            owner);
+    assertThat(result.statusCode()).withFailMessage(result.body()).isEqualTo(200);
+  }
+
+  private HttpResponse<String> reactivateWhileTransferWaits(
+      Session owner, UUID membershipId, String transfer, String input) throws Exception {
+    try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+      Future<HttpResponse<String>> result =
+          transactions.execute(
+              status -> {
+                UUID workspace = UUID.fromString(owner.tenantId());
+                identityLookup.lockWorkspaceMembershipChanges(workspace);
+                Future<HttpResponse<String>> pending =
+                    executor.submit(() -> send("POST", transfer, input, owner));
+                boolean waiting = false;
+                for (int attempt = 0; attempt < 100 && !waiting; attempt++) {
+                  waiting =
+                      Boolean.TRUE.equals(
+                          jdbc.queryForObject(
+                              """
+              SELECT EXISTS (
+                SELECT 1 FROM pg_locks holder
+                JOIN pg_locks waiter USING (locktype, database, classid, objid, objsubid)
+                WHERE holder.pid = pg_backend_pid() AND holder.locktype = 'advisory'
+                  AND holder.granted AND NOT waiter.granted
+              )
+              """,
+                              Boolean.class));
+                  if (!waiting) {
+                    try {
+                      TimeUnit.MILLISECONDS.sleep(40);
+                    } catch (InterruptedException exception) {
+                      Thread.currentThread().interrupt();
+                      throw new AssertionError(exception);
+                    }
+                  }
+                }
+                assertThat(waiting)
+                    .as("handover is waiting for the membership transaction")
+                    .isTrue();
+                assertThat(
+                        jdbc.update(
+                            "UPDATE identity.memberships SET status='ACTIVE' WHERE id=? AND workspace_id=?",
+                            membershipId,
+                            workspace))
+                    .isEqualTo(1);
+                return pending;
+              });
+      return result.get(30, TimeUnit.SECONDS);
+    }
+  }
+
+  private String createHandoverQuestion(Session session, String content, String visibility)
+      throws Exception {
+    return handoverData(
+            send(
+                "POST",
+                "/api/v1/questions",
+                essayPayload(content, "Source", null).replace("PRIVATE", visibility),
+                session))
+        .path("id")
+        .asString();
+  }
+
+  private String organizationEssay(String content, Integer expectedVersion) {
+    return essayPayload(content, "Source", expectedVersion).replace("PRIVATE", "ORGANIZATION");
+  }
+
+  private String handoverTransfer(UUID recipient, int version, String reason) {
+    return json.writeValueAsString(
+        Map.of("newAuthorAccountId", recipient, "reason", reason, "expectedVersion", version));
+  }
+
+  private String handoverArchive(int version) {
+    return json.writeValueAsString(
+        Map.of("reason", "Câu thuộc chương trình cũ", "expectedVersion", version));
+  }
+
+  private JsonNode handoverData(HttpResponse<String> response) {
+    assertThat(response.statusCode()).withFailMessage(response.body()).isBetween(200, 201);
+    return json.readTree(response.body()).path("data");
+  }
+
+  private void assertProblem(HttpResponse<String> response, int status, String code) {
+    assertThat(response.statusCode()).withFailMessage(response.body()).isEqualTo(status);
+    assertThat(json.readTree(response.body()).path("code").asString()).isEqualTo(code);
   }
 
   @Test

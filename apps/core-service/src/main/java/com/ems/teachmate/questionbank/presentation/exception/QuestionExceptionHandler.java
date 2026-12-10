@@ -7,6 +7,7 @@ import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionTransition
 import com.ems.teachmate.questionbank.domain.exception.PlatformVisibilityForbiddenException;
 import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionHandoverException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionHasAttemptHistoryException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionImportConflictException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionImportException;
@@ -219,6 +220,32 @@ class QuestionExceptionHandler {
         "Không có quyền với ngân hàng câu hỏi",
         exception.getMessage(),
         response);
+  }
+
+  @ExceptionHandler(QuestionHandoverException.class)
+  ResponseEntity<ProblemDetail> handoverRejected(
+      QuestionHandoverException exception, HttpServletResponse response) {
+    String field =
+        switch (exception.rejection()) {
+          case HANDOVER_TARGET_INVALID -> "/newAuthorAccountId";
+          case HANDOVER_REASON_INVALID -> "/reason";
+          case QUESTION_AUTHOR_STILL_ACTIVE, QUESTION_HANDOVER_REQUIRED -> null;
+        };
+    ResponseEntity<ProblemDetail> result =
+        problem(
+            field == null ? HttpStatus.CONFLICT : HttpStatus.UNPROCESSABLE_CONTENT,
+            exception.rejection().name(),
+            "Không thể xử lý câu hỏi của tác giả đã rời tổ chức",
+            exception.getMessage(),
+            response);
+    if (field != null)
+      result
+          .getBody()
+          .setProperty(
+              "errors",
+              List.of(
+                  new FieldViolation(field, exception.rejection().name(), exception.getMessage())));
+    return result;
   }
 
   @ExceptionHandler(QuestionHasAttemptHistoryException.class)
