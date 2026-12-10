@@ -32,7 +32,7 @@ Server không suy ra đã dạy từ nội dung đề/kết quả, không bắt 
 
 ## Port cho TM-60/61
 
-AssignmentEligibility.check(studentId, assignmentId, now) chỉ trả publication/workspace/window nếu có recipient tường minh và StudentEnrollmentUseCase.hasCurrentEnrollment trả true. Không phải recipient trả NOT_RECIPIENT; REMOVED/WITHDRAWN, lớp archived hoặc không có period mở trả ENROLLMENT_INACTIVE. Window UPCOMING/OPEN/CLOSED được báo, không cưỡng chế; start/submit theo D01 thuộc TM-61.
+AssignmentEligibility.check(studentId, assignmentId, now) trả publication/workspace/window nếu có recipient tường minh và ghi danh hiện hành tại đúng cặp workspace và lớp. Không phải recipient trả NOT_RECIPIENT. REMOVED/WITHDRAWN, lớp archived, sai workspace hoặc không có period mở trả ENROLLMENT_INACTIVE. Eligibility báo Window UPCOMING/OPEN/CLOSED. Use case start của TM-61 thực thi cửa sổ theo D01.
 
 Restore/rejoin khôi phục quyền với những assignment đã nhận trước khi rời lớp nếu enrollment hiện tại hợp lệ; joinedAt/statusChangedAt không cắt quyền. Assignment giao trong thời gian vắng không tự thêm học sinh khi quay lại. lateJoinerEnrollmentIds của CLASSROOM gồm mọi enrollment hiện hành chưa nhận assessment qua bất kỳ assignment nào trong workspace, cả người được restore; giáo viên tự quyết định giao bổ sung và xác nhận concept.
 
@@ -54,7 +54,7 @@ Các writer được hỗ trợ khóa hàng assessment, nên lỗi unique sau fl
 GET danh sách batch-load recipient/concept; kiểm tra quyền và tải enrollment một lần mỗi lớp, rồi loại những người đã nhận assessment bằng một truy vấn chung. Classroom port chỉ kiểm tra CLASSROOM_READ; quyền assessment ở AssessmentAuthorization. classroomStatus là lookup tenant-scoped nội bộ, caller phải kiểm tra quyền trước.
 
 
-TM-60/61 lấy studentId từ tài khoản xác thực và yêu cầu tài khoản hoạt động với membership STUDENT hiện hành có ASSESSMENT_READ trong tenant của request. AssignmentEligibility là lookup theo tài khoản xuyên workspace. Workspace nguồn là workspace của assignment và học sinh phải là recipient tường minh, còn ghi danh hiện tại trong đúng lớp thuộc workspace nguồn. Header tenant của học sinh xác định membership gọi API và không cấp quyền vào tài nguyên của giáo viên. TM-61 cưỡng chế khung giờ khi bắt đầu làm bài. Xem [Bài được giao cho học sinh](student-assignments.md).
+TM-60/61 lấy studentId từ tài khoản xác thực và yêu cầu tài khoản hoạt động với membership STUDENT hiện hành trong tenant của request. TM-60 dùng ASSESSMENT_READ, còn TM-61 dùng ASSESSMENT_TAKE. `AssignmentEligibility` là lookup theo tài khoản xuyên workspace. Workspace nguồn thuộc assignment. Học sinh phải là recipient tường minh và còn ghi danh trong đúng lớp thuộc workspace nguồn. Header tenant xác định membership của request. Xem [Bài được giao cho học sinh](student-assignments.md) và [Bắt đầu và đọc lượt làm bài](attempt-start.md).
 
 Request có targetType/kind ngoài enum được từ chối ngay khi đọc JSON: 400 INVALID_REQUEST, không có pointer từng field. SUPPLEMENTARY + CLASSROOM trả 422 ASSIGNMENT_TARGET_INVALID (/targetType); STANDARD có concept hoặc xác nhận trả 422 ASSIGNMENT_CONCEPTS_NOT_ALLOWED (/conceptIds).
 

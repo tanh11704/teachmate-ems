@@ -1,0 +1,11 @@
+package com.ems.teachmate.attempt.domain.exception;
+
+public enum AttemptError {
+  ASSESSMENT_ACCESS_DENIED,
+  ASSIGNMENT_NOT_FOUND,
+  ATTEMPT_NOT_FOUND,
+  ATTEMPT_WINDOW_CLOSED,
+  ATTEMPT_LIMIT_EXCEEDED,
+  ATTEMPT_CONFLICT,
+  ATTEMPT_SNAPSHOT_UNAVAILABLE
+}

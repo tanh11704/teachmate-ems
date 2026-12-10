@@ -60,8 +60,13 @@ class JpaAssessmentStore implements AssessmentReader, AssessmentWriter {
 
   @Override
   public Optional<PolicySnapshot> snapshot(TenantContext tenant, UUID id, int version) {
+    return snapshot(tenant.tenantId(), id, version);
+  }
+
+  @Override
+  public Optional<PolicySnapshot> snapshot(UUID workspaceId, UUID id, int version) {
     return snapshots
-        .findByWorkspaceIdAndAssessmentIdAndVersion(tenant.tenantId(), id, version)
+        .findByWorkspaceIdAndAssessmentIdAndVersion(workspaceId, id, version)
         .map(mapper::toDomain);
   }
 

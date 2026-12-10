@@ -29,10 +29,9 @@ public interface AssignmentEligibility {
   }
 
   /**
-   * Internal account-scoped lookup; this does not authorize a request tenant. TM-60/61 consumers
-   * must reject access unless an eligible result's workspaceId equals tenant.tenantId() from the
-   * authenticated request context. The caller must also derive studentId from the authenticated
-   * account, never from an untrusted request parameter.
+   * Internal account-scoped lookup for explicit recipients with current enrollment. The caller
+   * checks the request membership and derives studentId from the authenticated account. The
+   * returned workspace belongs to the assignment and may differ from the request tenant.
    */
   Eligibility check(UUID studentId, UUID assignmentId, Instant now);
 }

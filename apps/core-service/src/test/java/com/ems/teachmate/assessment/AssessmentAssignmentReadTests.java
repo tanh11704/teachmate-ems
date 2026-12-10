@@ -1,7 +1,9 @@
 package com.ems.teachmate.assessment;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
+import com.ems.teachmate.assessment.application.port.out.ClassroomRecipients;
 import com.ems.teachmate.assessment.application.service.*;
 import com.ems.teachmate.assessment.domain.exception.AssignmentRecipientsException;
 import com.ems.teachmate.assessment.domain.model.*;
@@ -60,20 +62,13 @@ class AssessmentAssignmentReadTests {
             return result;
           }
         };
-    AssignmentEligibilityTests.StubClassrooms classes =
-        new AssignmentEligibilityTests.StubClassrooms() {
-          @Override
-          public void requireReadable(TenantContext t, UUID id) {
-            assertThat(id).isEqualTo(classroom);
-          }
-
-          @Override
-          public List<CurrentEnrollment> currentEnrollments(TenantContext t, UUID id) {
-            return List.of(original, late, restored).stream()
+    TenantContext tenant = new TenantContext(workspace, actor, "late-joiner-regression");
+    ClassroomRecipients classes = mock(ClassroomRecipients.class);
+    when(classes.currentEnrollments(tenant, classroom))
+        .thenReturn(
+            List.of(original, late, restored).stream()
                 .map(r -> new CurrentEnrollment(r.enrollmentId(), r.studentId()))
-                .toList();
-          }
-        };
+                .toList());
     AssessmentAssignmentService service =
         new AssessmentAssignmentService(
             null,
@@ -85,13 +80,13 @@ class AssessmentAssignmentReadTests {
             new AssessmentAuthorization((t, p) -> true),
             null,
             Clock.fixed(now, ZoneOffset.UTC));
-    TenantContext tenant = new TenantContext(workspace, actor, "late-joiner-regression");
     assertThat(service.get(tenant, assessment, classAssignment.id()).lateJoinerEnrollmentIds())
         .containsExactly(late.enrollmentId(), restored.enrollmentId());
     received.add(late.studentId());
     assertThat(service.get(tenant, assessment, classAssignment.id()).lateJoinerEnrollmentIds())
         .containsExactly(restored.enrollmentId());
     assertThat(classAssignment.recipients()).containsExactly(original);
+    verify(classes, times(2)).requireReadable(tenant, classroom);
   }
 
   @Test

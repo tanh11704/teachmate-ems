@@ -40,6 +40,6 @@ class StudentAssignmentStateTests {
   }
 
   private static StudentAssignmentState at(Instant now, int used) {
-    return StudentAssignmentState.of(OPENS, CLOSES, 2, used, now);
+    return StudentAssignmentState.of(OPENS, CLOSES, 2, used, false, now);
   }
 }

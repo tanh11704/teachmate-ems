@@ -197,6 +197,10 @@ VALUES (?, ?, 'ASSESSMENT_READ', 'DENY')
         other.id(),
         mismatched);
     hidden(other, mismatched.toString());
+    problem(
+        call(other, post("/api/v1/attempts"), Map.of("assignmentId", mismatched)),
+        404,
+        "ASSIGNMENT_NOT_FOUND");
 
     String enrollmentPath =
         "/api/v1/classrooms/" + classroom.path("id").asString() + "/enrollments/" + enrollment;

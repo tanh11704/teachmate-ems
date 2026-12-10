@@ -74,8 +74,8 @@ public class StudentEnrollmentService implements StudentEnrollmentUseCase {
 
   @Override
   @Transactional(readOnly = true)
-  public boolean hasCurrentEnrollment(UUID studentId, UUID classroomId) {
-    return store.hasCurrentEnrollment(studentId, classroomId);
+  public boolean hasCurrentEnrollment(UUID studentId, UUID workspaceId, UUID classroomId) {
+    return store.hasCurrentEnrollment(studentId, workspaceId, classroomId);
   }
 
   @Override

@@ -45,6 +45,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Phát hành đề (TM-58)](engineering/assessment-publication.md)
 - [Giao bài bất biến (TM-59)](engineering/assessment-assignment.md)
 - [Bài được giao cho học sinh (TM-60)](engineering/student-assignments.md)
+- [Bắt đầu và đọc lượt làm bài (TM-61)](engineering/attempt-start.md)
 - [Curriculum knowledge graph](engineering/curriculum-knowledge-graph.md)
 
 ## Process

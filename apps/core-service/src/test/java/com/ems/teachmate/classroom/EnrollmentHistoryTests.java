@@ -59,9 +59,17 @@ class EnrollmentHistoryTests {
         data(post("/api/v1/classrooms/join", join, student.token(), student.tenantId()));
     String id = original.path("id").asString();
     UUID studentId = UUID.fromString(original.path("studentId").asString());
+    UUID classroomWorkspace = UUID.fromString(teacher.tenantId());
     String withdrawal = "/api/v1/classrooms/my-enrollments/" + id + "/withdraw";
     String lifecycle = path + "/enrollments/" + id;
-    assertThat(eligibility.hasCurrentEnrollment(studentId, UUID.fromString(classId))).isTrue();
+    assertThat(
+            eligibility.hasCurrentEnrollment(
+                studentId, classroomWorkspace, UUID.fromString(classId)))
+        .isTrue();
+    assertThat(
+            eligibility.hasCurrentEnrollment(
+                studentId, UUID.fromString(student.tenantId()), UUID.fromString(classId)))
+        .isFalse();
     com.ems.teachmate.tenancy.domain.TenantContext scope =
         new com.ems.teachmate.tenancy.domain.TenantContext(
             UUID.fromString(teacher.tenantId()), UUID.randomUUID(), "tm59-enrollment");
@@ -143,8 +151,14 @@ class EnrollmentHistoryTests {
                 .get(0)
                 .path("periods"))
         .isEqualTo(periods);
-    assertThat(eligibility.hasCurrentEnrollment(studentId, UUID.fromString(classId))).isFalse();
-    assertThat(eligibility.hasCurrentEnrollment(studentId, UUID.fromString(cloneId))).isFalse();
+    assertThat(
+            eligibility.hasCurrentEnrollment(
+                studentId, classroomWorkspace, UUID.fromString(classId)))
+        .isFalse();
+    assertThat(
+            eligibility.hasCurrentEnrollment(
+                studentId, classroomWorkspace, UUID.fromString(cloneId)))
+        .isFalse();
     JsonNode next =
         data(
             post(
@@ -153,14 +167,20 @@ class EnrollmentHistoryTests {
                     Map.of("code", clone.path("joinCode").asString(), "classroomId", cloneId)),
                 student.token(),
                 student.tenantId()));
-    assertThat(eligibility.hasCurrentEnrollment(studentId, UUID.fromString(cloneId))).isTrue();
+    assertThat(
+            eligibility.hasCurrentEnrollment(
+                studentId, classroomWorkspace, UUID.fromString(cloneId)))
+        .isTrue();
     data(
         post(
             "/api/v1/classrooms/my-enrollments/" + next.path("id").asString() + "/withdraw",
             "",
             student.token(),
             student.tenantId()));
-    assertThat(eligibility.hasCurrentEnrollment(studentId, UUID.fromString(cloneId))).isFalse();
+    assertThat(
+            eligibility.hasCurrentEnrollment(
+                studentId, classroomWorkspace, UUID.fromString(cloneId)))
+        .isFalse();
     Session outsider = session(registerTeacher("outsider-" + UUID.randomUUID() + "@example.test"));
     assertThat(get(path + "/enrollments", outsider.token(), outsider.tenantId()).statusCode())
         .isIn(403, 404);
@@ -268,6 +288,7 @@ class EnrollmentHistoryTests {
     assertThat(
             eligibility.hasCurrentEnrollment(
                 UUID.fromString(enrollment.path("studentId").asString()),
+                UUID.fromString(teacher.tenantId()),
                 UUID.fromString(classroom.path("id").asString())))
         .isFalse();
     data(

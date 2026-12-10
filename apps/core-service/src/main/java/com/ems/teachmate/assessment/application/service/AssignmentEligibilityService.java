@@ -19,7 +19,7 @@ public class AssignmentEligibilityService implements AssignmentEligibility {
   public Eligibility check(UUID student, UUID id, Instant now) {
     AssessmentAssignment a = assignments.findRecipient(student, id).orElse(null);
     if (a == null) return new Eligibility(Reason.NOT_RECIPIENT, null, null, null, null, null);
-    if (!classrooms.hasCurrentEnrollment(student, a.classroomId()))
+    if (!classrooms.hasCurrentEnrollment(student, a.workspaceId(), a.classroomId()))
       return new Eligibility(Reason.ENROLLMENT_INACTIVE, null, null, null, null, null);
     return new Eligibility(
         Reason.ELIGIBLE,

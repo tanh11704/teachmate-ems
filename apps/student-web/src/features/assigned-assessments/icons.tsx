@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
-function Icon({ children }: { children: ReactNode }) {
+function Icon({ children, color = "text-brand" }: { children: ReactNode; color?: string }) {
   return (
     <svg
       aria-hidden="true"
-      className="text-brand h-5 w-5 shrink-0"
+      className={`${color} h-5 w-5 shrink-0`}
       fill="none"
       viewBox="0 0 24 24"
       stroke="currentColor"
@@ -49,6 +49,14 @@ export function RepeatIcon() {
   return (
     <Icon>
       <path d="m17 2 4 4-4 4m4-4H7a4 4 0 0 0-4 4v1m4 11-4-4 4-4m-4 4h14a4 4 0 0 0 4-4v-1" />
+    </Icon>
+  );
+}
+
+export function PlayIcon() {
+  return (
+    <Icon color="text-current">
+      <path d="m9 5 11 7-11 7z" />
     </Icon>
   );
 }

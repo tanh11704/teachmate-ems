@@ -8,7 +8,7 @@ Hai endpoint yêu cầu Bearer token và header `X-Tenant-Id`. Prefix mặc đ�
 - `GET /student-assignments/{assignmentId}` trả metadata của bài đã giao. Lỗi 404 `ASSIGNMENT_NOT_FOUND` dùng chung cho ID không tồn tại, người gọi không phải người nhận hoặc ghi danh hết hiệu lực.
 - Thiếu token trả 401, thiếu hoặc sai định dạng tenant trả 400, thiếu tư cách hoặc quyền trả 403 `ASSESSMENT_ACCESS_DENIED`. Bộ lọc ngoài enum trả 422 `STUDENT_ASSIGNMENT_FILTER_INVALID` với con trỏ `/status`. Lỗi dùng `application/problem+json` với correlation ID.
 
-Metadata gồm ID bài và lớp, tên lớp, môn (có thể null), tên và loại đề từ bản phát hành, khung giờ mở/đóng, thời lượng, số lượt tối đa/đã dùng/còn lại, trạng thái và `startable`. API trao đổi thời gian theo UTC/ISO 8601. Portal hiển thị theo `Asia/Ho_Chi_Minh`. Thời lượng `durationSeconds: 0` biểu thị không giới hạn theo bộ đếm thời lượng. Hạn đóng vẫn áp dụng.
+Metadata gồm ID bài và lớp, tên lớp, môn (có thể null), tên và loại đề từ bản phát hành, khung giờ mở/đóng, thời lượng, số lượt tối đa/đã dùng/còn lại, trạng thái, `startable` và `resumable`. API trao đổi thời gian theo UTC/ISO 8601. Portal hiển thị theo `Asia/Ho_Chi_Minh`. Thời lượng `durationSeconds: 0` biểu thị không giới hạn theo bộ đếm thời lượng. Hạn đóng vẫn áp dụng.
 
 Vì quyền riêng tư, truy vấn và response chủ đích loại `groupLabel`, `kind`, `targetType`, `conceptIds`, `publicationId`, `workspaceId`, `items` và câu hỏi khỏi dữ liệu học sinh. ID workspace chỉ dùng nội bộ để đối chiếu cặp workspace–lớp khi phân quyền. Bài giao bổ sung hiển thị như các bài khác.
 
@@ -27,17 +27,19 @@ Server lấy một thời điểm UTC cho mỗi request. Thứ tự phụ là ID
 | Bộ lọc | Điều kiện TM-60 | Trạng thái | Thứ tự chính |
 | --- | --- | --- | --- |
 | UPCOMING | `now < opensAt` | UPCOMING | Giờ mở tăng dần |
-| OPEN | `opensAt <= now < closesAt` | OPEN | Hạn đóng tăng dần |
+| OPEN | `opensAt <= now < closesAt` | OPEN khi còn lượt mới hoặc có lượt đang làm còn hạn. COMPLETED khi đã hết lượt mới và lượt cũ đã kết thúc. | Hạn đóng tăng dần |
 | DONE | `closesAt <= now` | MISSED khi chưa dùng lượt. COMPLETED khi đã dùng lượt. | Hạn đóng giảm dần |
 
-`attemptsRemaining = max(0, maxAttempts - attemptsUsed)`. Chỉ OPEN có `startable: true`. Trong TM-60, `NoStudentAttempts` trả 0 lượt đã dùng, vì vậy mọi bài đã đóng là MISSED. Portal dùng tab **Đã làm / Đã kết thúc**, badge **Đã hết hạn** và footer “Bài đã hết hạn và không thể mở lại.” cho MISSED.
+`attemptsRemaining = max(0, maxAttempts - attemptsUsed)`. Số lượt đã dùng bao gồm cả lượt đang làm và lượt hết giờ chưa nộp. `JdbcStudentAttempts` trả thêm `resumable` khi lượt của học sinh có trạng thái `IN_PROGRESS` và thời gian server nhỏ hơn deadline. Bài có lượt có thể tiếp tục giữ trạng thái OPEN với `startable=true` cả khi `attemptsRemaining=0`. Portal dùng tab **Đã làm / Đã kết thúc**, badge **Đã hết hạn** và footer “Bài đã hết hạn và không thể mở lại.” cho MISSED.
 
 ## Đối chiếu AC và bàn giao TM-61
 
 - AC1 và AC2 dùng trạng thái do server tính, thông tin thời lượng và hạn từ snapshot/assignment, cùng phân trang trên các bài hợp lệ.
-- AC3 và AC4 dùng đồng thời recipient và ghi danh hiện hành, kể cả khi đọc một ID cụ thể. Detail chỉ đọc metadata, còn thao tác mở nội dung để làm bài thuộc TM-61.
+- AC3 và AC4 dùng đồng thời recipient và ghi danh hiện hành, kể cả khi đọc một ID cụ thể. Detail trả metadata. Portal gọi [API lượt làm bài](attempt-start.md) để mở nội dung.
 - AC5 không có điều kiện Diagnostic. Học sinh chưa làm hoặc bỏ qua Diagnostic vẫn có quyền đối với bài được giao hợp lệ.
-- TM-61 phải giữ cùng quy tắc phân quyền theo tài khoản khi bắt đầu, cưỡng chế khung giờ nửa mở theo D01 và kiểm tra số lượt trong giao dịch start. TM-61 thay `NoStudentAttempts` bằng dữ liệu thật và chuyển bài đã hết lượt từ OPEN sang DONE ở mức truy vấn trước khi đếm và phân trang.
+- TM-61 thực thi quyền ASSESSMENT_TAKE, khung giờ nửa mở theo D01 và giới hạn lượt trong giao dịch start. Khi hết lượt, `POST /attempts` sau khi lượt hiện tại hết hạn trả 409 `ATTEMPT_LIMIT_EXCEEDED`.
+- Khi `startable=true`, portal hiển thị **Tiếp tục làm bài** nếu `resumable=true` và **Bắt đầu làm bài** nếu `resumable=false`. Cả hai gọi cùng `POST /attempts` với `assignmentId`. Server trả 200 với cùng attemptId khi lượt còn hạn.
+- Bài đã hết lượt và hết hạn làm lượt hiện tại vẫn xuất hiện ở tab OPEN cho tới khi khung giờ giao bài đóng. Lúc này `attemptsRemaining=0`, `startable=false` và `resumable=false`. Portal ẩn nút làm bài khi `startable=false`. Việc chuyển bài sang DONE ở mức truy vấn được chuyển sang ticket follow-up vì truy vấn catalog thuộc assessment còn số lượt thuộc attempt. Follow-up cần read model hoặc truy vấn cross-schema được duyệt để lọc trước khi đếm và phân trang.
 
 ## Bàn giao ảnh cho portal học sinh
 

@@ -10,6 +10,7 @@ import {
 } from "@teachmate/auth/react";
 import { useEffect } from "react";
 import { AssignedAssessmentsPage } from "../../features/assigned-assessments/AssignedAssessmentsPage";
+import { AttemptReadyPage } from "../../features/exam-session/AttemptReadyPage";
 import { pendingJoinCodeKey } from "../../features/classrooms/invitation";
 import {
   notificationReturnPath,
@@ -49,6 +50,7 @@ export function AppRouter() {
             <Route path="guardians" element={<GuardianLinks />} />
             <Route path="classrooms" element={<StudentClassrooms />} />
             <Route path="assessments" element={<AssignedAssessmentsPage />} />
+            <Route path="attempts/:attemptId" element={<AttemptReadyPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

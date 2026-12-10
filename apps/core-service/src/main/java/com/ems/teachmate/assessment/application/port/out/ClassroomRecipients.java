@@ -16,5 +16,5 @@ public interface ClassroomRecipients {
 
   Map<UUID, UUID> resolveEnrollments(TenantContext tenant, UUID classroomId, Collection<UUID> ids);
 
-  boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
+  boolean hasCurrentEnrollment(UUID studentId, UUID workspaceId, UUID classroomId);
 }

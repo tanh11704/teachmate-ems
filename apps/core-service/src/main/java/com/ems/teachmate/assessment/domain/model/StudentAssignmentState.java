@@ -11,13 +11,18 @@ public enum StudentAssignmentState {
   MISSED;
 
   public static StudentAssignmentState of(
-      Instant opensAt, Instant closesAt, int maxAttempts, int attemptsUsed, Instant now) {
+      Instant opensAt,
+      Instant closesAt,
+      int maxAttempts,
+      int attemptsUsed,
+      boolean resumable,
+      Instant now) {
     if (attemptsUsed < 0)
       throw new AssessmentPolicyException(
           AssessmentPolicyError.INVALID_ASSESSMENT_POLICY, "attemptsUsed");
     if (now.isBefore(opensAt)) return UPCOMING;
     if (!now.isBefore(closesAt)) return attemptsUsed == 0 ? MISSED : COMPLETED;
-    return attemptsUsed < maxAttempts ? OPEN : COMPLETED;
+    return resumable || attemptsUsed < maxAttempts ? OPEN : COMPLETED;
   }
 
   public boolean startable() {

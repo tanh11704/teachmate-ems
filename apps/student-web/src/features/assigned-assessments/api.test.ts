@@ -42,3 +42,29 @@ it("sends the selected status and page using the authenticated student tenant", 
     },
   );
 });
+
+it.each([200, 201])("sends only assignmentId and accepts a %s attempt response", async (status) => {
+  vi.stubEnv("VITE_API_BASE_URL", "http://api.example.test");
+  const attempt = { attemptId: "attempt-id" };
+  const fetch = vi.fn().mockResolvedValue(
+    new Response(JSON.stringify({ success: true, data: attempt }), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const { signal } = new AbortController();
+  await expect(
+    assignedAssessmentApi(session, "personal").start("assigned", signal),
+  ).resolves.toEqual(attempt);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("http://api.example.test/api/v1/attempts", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer test-access",
+      "X-Tenant-Id": "personal",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ assignmentId: "assigned" }),
+    signal,
+  });
+});

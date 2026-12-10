@@ -181,7 +181,15 @@ class AssessmentPublicationServiceTests {
     public void lockId(UUID id) {}
 
     public Optional<AssessmentPublication> find(TenantContext t, UUID id) {
-      return Optional.ofNullable(rows.get(id)).filter(p -> p.workspaceId().equals(t.tenantId()));
+      return find(t.tenantId(), id);
+    }
+
+    public Optional<AssessmentPublication> find(UUID workspaceId, UUID id) {
+      return Optional.ofNullable(rows.get(id)).filter(p -> p.workspaceId().equals(workspaceId));
+    }
+
+    public boolean lockAssessmentForStart(UUID workspaceId, UUID assessmentId) {
+      throw new AssertionError("Starting attempts is outside this publication fixture");
     }
 
     public Optional<AssessmentPublication> findByVersions(

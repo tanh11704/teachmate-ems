@@ -24,7 +24,7 @@ public interface EnrollmentLifecycleStore {
   Map<UUID, UUID> currentStudentsOfEnrollments(
       TenantContext tenant, UUID classroomId, Collection<UUID> enrollmentIds);
 
-  boolean hasCurrentEnrollment(UUID studentId, UUID classroomId);
+  boolean hasCurrentEnrollment(UUID studentId, UUID workspaceId, UUID classroomId);
 
   List<CurrentStudentClassroom> currentClassrooms(UUID studentId);
 

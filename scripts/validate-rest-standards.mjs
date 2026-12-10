@@ -37,6 +37,8 @@ const idempotencyExceptions = new Set([
   "POST /classrooms/{classroomId}/groups",
   // Adding members is state-idempotent under the class lock
   "POST /classrooms/{classroomId}/groups/{groupId}/members",
+  // Retry resumes the student's live attempt under the assignment/student lock.
+  "POST /attempts",
   // Platform locks use row locks and strict status transitions; replay returns 409 without another audit.
   "POST /admin/accounts/{accountId}/lock",
   "POST /admin/accounts/{accountId}/unlock",

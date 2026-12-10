@@ -50,8 +50,8 @@ class JpaEnrollmentLifecycleStore implements EnrollmentLifecycleStore {
   }
 
   @Override
-  public boolean hasCurrentEnrollment(UUID studentId, UUID classroomId) {
-    return enrollments.hasCurrentEnrollment(studentId, classroomId);
+  public boolean hasCurrentEnrollment(UUID studentId, UUID workspaceId, UUID classroomId) {
+    return enrollments.hasCurrentEnrollment(studentId, workspaceId, classroomId);
   }
 
   @Override

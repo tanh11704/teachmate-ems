@@ -1,6 +1,7 @@
 package com.ems.teachmate.assessment;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import com.ems.teachmate.assessment.application.port.in.AssignmentEligibility;
 import com.ems.teachmate.assessment.application.port.out.*;
@@ -14,14 +15,14 @@ class AssignmentEligibilityTests {
   @Test
   void currentEnrollmentIsRequiredButWindowIsOnlyReported() {
     StubStore store = new StubStore();
-    StubClassrooms classrooms = new StubClassrooms();
+    ClassroomRecipients classrooms = mock(ClassroomRecipients.class);
     AssignmentEligibility service = new AssignmentEligibilityService(store, classrooms);
     UUID student = UUID.randomUUID(), id = UUID.randomUUID(), classroom = UUID.randomUUID();
     Instant opens = Instant.parse("2099-01-01T00:00:00Z"), closes = opens.plusSeconds(60);
 
     assertThat(service.check(student, id, opens).reason())
         .isEqualTo(AssignmentEligibility.Reason.NOT_RECIPIENT);
-    assertThat(classrooms.checks).isZero();
+    verifyNoInteractions(classrooms);
     AssessmentAssignment a =
         new AssessmentAssignment(
             id,
@@ -43,7 +44,8 @@ class AssignmentEligibilityTests {
     store.assignment = a;
     assertThat(service.check(student, id, opens).reason())
         .isEqualTo(AssignmentEligibility.Reason.ENROLLMENT_INACTIVE);
-    classrooms.active = true;
+    verify(classrooms).hasCurrentEnrollment(student, a.workspaceId(), classroom);
+    when(classrooms.hasCurrentEnrollment(student, a.workspaceId(), classroom)).thenReturn(true);
     assertThat(service.check(student, id, opens.minusSeconds(1)).window())
         .isEqualTo(AssignmentEligibility.Window.UPCOMING);
     assertThat(service.check(student, id, opens).window())
@@ -51,9 +53,9 @@ class AssignmentEligibilityTests {
     assertThat(service.check(student, id, closes).window())
         .isEqualTo(AssignmentEligibility.Window.CLOSED);
     assertThat(service.check(student, id, closes).eligible()).isTrue();
-    classrooms.active = false;
+    when(classrooms.hasCurrentEnrollment(student, a.workspaceId(), classroom)).thenReturn(false);
     assertThat(service.check(student, id, opens).eligible()).isFalse();
-    classrooms.active = true;
+    when(classrooms.hasCurrentEnrollment(student, a.workspaceId(), classroom)).thenReturn(true);
     assertThat(service.check(student, id, opens).publicationId()).isEqualTo(a.publicationId());
   }
 
@@ -88,38 +90,6 @@ class AssignmentEligibilityTests {
     }
 
     public void save(com.ems.teachmate.tenancy.domain.TenantContext t, AssessmentAssignment a) {
-      throw new AssertionError();
-    }
-  }
-
-  static class StubClassrooms implements ClassroomRecipients {
-    boolean active;
-    int checks;
-
-    public boolean hasCurrentEnrollment(UUID s, UUID c) {
-      checks++;
-      return active;
-    }
-
-    public void requireManageable(com.ems.teachmate.tenancy.domain.TenantContext t, UUID c) {
-      throw new AssertionError();
-    }
-
-    public void requireReadable(com.ems.teachmate.tenancy.domain.TenantContext t, UUID c) {
-      throw new AssertionError();
-    }
-
-    public boolean isArchived(com.ems.teachmate.tenancy.domain.TenantContext t, UUID c) {
-      throw new AssertionError();
-    }
-
-    public List<com.ems.teachmate.classroom.application.query.CurrentEnrollment> currentEnrollments(
-        com.ems.teachmate.tenancy.domain.TenantContext t, UUID c) {
-      throw new AssertionError();
-    }
-
-    public Map<UUID, UUID> resolveEnrollments(
-        com.ems.teachmate.tenancy.domain.TenantContext t, UUID c, Collection<UUID> ids) {
       throw new AssertionError();
     }
   }
