@@ -375,10 +375,11 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   }
 
   private static boolean isReadOnly(Question question) {
-    return question.lifecycle() == QuestionLifecycle.ARCHIVED
-        || (question.visibility() != QuestionVisibility.PRIVATE
-            && (question.lifecycle() == QuestionLifecycle.REVIEW
-                || question.lifecycle() == QuestionLifecycle.APPROVED));
+    return switch (question.lifecycle()) {
+      case ARCHIVED, RETIRED, PILOT, CALIBRATED, PRODUCTION -> true;
+      case REVIEW, APPROVED -> question.visibility() != QuestionVisibility.PRIVATE;
+      default -> false;
+    };
   }
 
   private void requireAuthor(TenantContext tenant, Question question) {

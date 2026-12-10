@@ -938,6 +938,176 @@ cases:
           timestamp: "2026-10-27T02:00:00Z"
           correlationId: contract-membership-1
 
+  - name: create platform question pack draft
+    operationId: createQuestionPack
+    implementation:
+      path: &packController apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionPackController.java
+      symbol: ApiResponse<?> create(
+    request:
+      mediaType: application/json
+      body: &packDraftInput
+        title: Ôn tập đạo hàm
+        subject: Toán
+        coverage: Khối 12, đạo hàm và ứng dụng
+        coverMediaId: 11111111-1111-4111-8111-111111111111
+        terms: Sử dụng trong bài đánh giá của lớp.
+        items:
+          - questionId: &packQuestionId 22222222-2222-4222-8222-222222222222
+            version: 3
+            rightsBasis: PLATFORM_AUTHORED
+            evidenceReference: TM-CONTENT-01
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data: &packDraftData
+          id: 33333333-3333-4333-8333-333333333333
+          title: Ôn tập đạo hàm
+          subject: Toán
+          coverage: Khối 12, đạo hàm và ứng dụng
+          coverMediaId: 11111111-1111-4111-8111-111111111111
+          terms: Sử dụng trong bài đánh giá của lớp.
+          status: DRAFT
+          draftRevision: 1
+          createdBy: &packActor 44444444-4444-4444-8444-444444444444
+          updatedBy: *packActor
+          createdAt: &packTime "2026-12-04T00:00:00Z"
+          updatedAt: *packTime
+          items:
+            - questionId: *packQuestionId
+              version: 3
+              excerpt: Tính đạo hàm của x².
+              provenance: { sourceDocument: Ngân hàng câu hỏi nền tảng }
+              declaration:
+                rightsBasis: PLATFORM_AUTHORED
+                evidenceReference: TM-CONTENT-01
+                declaredBy: *packActor
+                declaredAt: *packTime
+                status: DECLARED
+        meta: &packMeta { timestamp: "2026-12-04T00:00:00Z", correlationId: contract-pack-1 }
+
+  - name: list platform question pack drafts
+    operationId: listQuestionPackDrafts
+    implementation: { path: *packController, symbol: "Page<DraftSummary> drafts(" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          hasNext: false
+          items:
+            - id: 33333333-3333-4333-8333-333333333333
+              title: Ôn tập đạo hàm
+              subject: Toán
+              questionCount: 1
+              updatedAt: *packTime
+        meta: *packMeta
+
+  - name: search eligible platform question revisions
+    operationId: listQuestionPackCandidates
+    implementation: { path: *packController, symbol: "Page<Candidate> candidates(" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          hasNext: false
+          items:
+            [
+              {
+                questionId: *packQuestionId,
+                version: 3,
+                excerpt: Tính đạo hàm của x².,
+                subject: Toán,
+              },
+            ]
+        meta: *packMeta
+
+  - name: read a platform question pack draft
+    operationId: getQuestionPackDraft
+    implementation: { path: *packController, symbol: "QuestionPack get(" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *packDraftData
+        meta: *packMeta
+
+  - name: reject stale platform question pack draft update
+    operationId: replaceQuestionPackDraft
+    implementation: { path: *packController, symbol: "QuestionPack update(" }
+    request:
+      mediaType: application/json
+      body: *packDraftInput
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/pack_draft_revision_conflict
+        title: Không thể xử lý yêu cầu về gói câu hỏi
+        status: 409
+        code: PACK_DRAFT_REVISION_CONFLICT
+        correlationId: contract-pack-stale
+
+  - name: reject a question pack item with undeclared provenance
+    operationId: createQuestionPack
+    implementation: { path: *packController, symbol: "ApiResponse<?> create(" }
+    request:
+      mediaType: application/json
+      body: *packDraftInput
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/pack_validation_error
+        title: Không thể xử lý yêu cầu về gói câu hỏi
+        status: 422
+        code: PACK_VALIDATION_ERROR
+        correlationId: contract-pack-2
+        errors:
+          - field: /items/0/questionId
+            code: PACK_QUESTION_PROVENANCE_UNDECLARED
+            message: Câu hỏi chưa khai báo nguồn gốc.
+
+  - name: upload a private question pack cover
+    operationId: uploadQuestionPackCover
+    implementation: { path: *packController, symbol: "ApiResponse<?> uploadCover(" }
+    request:
+      mediaType: multipart/form-data
+      body: { file: cover.png }
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          purpose: QUESTION_PACK_COVER
+          url: /api/v1/marketplace/question-packs/cover-images/11111111-1111-4111-8111-111111111111/content
+        meta: *packMeta
+
+  - name: read private question pack cover bytes
+    operationId: getQuestionPackCover
+    implementation: { path: *packController, symbol: "ResponseEntity<InputStreamResource> cover(" }
+    response:
+      status: 200
+      mediaType: image/png
+      body: cover.png
+
   - name: create question metadata successfully
     operationId: createQuestion
     implementation:

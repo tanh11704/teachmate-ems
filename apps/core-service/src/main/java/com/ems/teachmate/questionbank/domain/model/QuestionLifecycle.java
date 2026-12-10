@@ -5,5 +5,9 @@ public enum QuestionLifecycle {
   READY,
   REVIEW,
   APPROVED,
-  ARCHIVED
+  ARCHIVED,
+  PILOT,
+  CALIBRATED,
+  PRODUCTION,
+  RETIRED
 }

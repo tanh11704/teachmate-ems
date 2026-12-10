@@ -72,6 +72,29 @@ Repository luôn lọc đồng thời `question_id` và `workspace_id`. Vì vậ
 
 ## Giao diện
 
+### Bản nháp gói câu hỏi nền tảng (TM-153)
+
+Trong ExamTwin Admin, mục **Gói câu hỏi** yêu cầu `QUESTION_PACK_AUTHOR` trong workspace
+`PLATFORM` đang hoạt động. Permission được seed cho `SYSTEM_ADMIN`. Có thể cấp thêm qua override
+`GRANT` hoặc role tùy chỉnh trong workspace nền tảng. Quyền hiệu lực và trạng thái membership
+được kiểm tra lại mỗi yêu cầu. Người giữ quyền dùng chung các bản nháp của nền tảng.
+
+API `/marketplace/question-packs` tạo bản nháp bằng khóa idempotency. Danh sách và chỉnh sửa nằm
+dưới `/authoring/drafts`. Danh sách `/candidates` cung cấp phiên bản hiện hành có nguồn gốc đã khai báo.
+Mỗi dòng giữ `questionId` và `version`, nguồn gốc của phiên bản đó, căn cứ, dẫn chứng và
+người/thời điểm khai báo do server ghi. Trạng thái `DECLARED` thể hiện khai báo chưa xác minh.
+Yêu cầu chỉnh sửa dùng `expectedDraftRevision`. Lỗi một câu hủy toàn bộ lần lưu. Audit ghi
+người tạo, người sửa và số lần lưu, cùng các thao tác thêm, bỏ câu hoặc sửa khai báo trong cùng giao dịch.
+
+Ảnh bìa PNG/JPEG dùng media riêng tư với mục đích `QUESTION_PACK_COVER`. Ảnh xem trước yêu cầu
+quyền biên soạn đúng workspace. Đổi ảnh giữ dữ liệu ảnh đã tải để bảo toàn tham chiếu lịch sử.
+
+`QuestionPackPublication.freezeReviewedDraft` là application port nội bộ để TM-154 gọi trong
+cùng giao dịch duyệt và phát hành. Port khóa đúng lần lưu mà reviewer đã xem, kiểm lại điều kiện
+câu hỏi và ghi `packVersion` cùng bản chụp nguồn gốc, khai báo và metadata. PostgreSQL bảo vệ
+snapshot và audit theo cơ chế chỉ ghi thêm. TM-154 chịu trách nhiệm xác minh khai báo, định giá,
+công bố catalog và phát sự kiện marketplace.
+
 Teacher web có route `/questions` với các trạng thái loading, empty, error và permission-aware. Giáo viên có thể lọc danh sách, xem toàn bộ metadata, tạo câu hỏi và chỉnh sửa câu hỏi. Thông báo lỗi backend bằng tiếng Việt được hiển thị qua API client chung.
 
 Nội dung câu hỏi dùng Markdown kết hợp LaTeX và được xem trước bằng KaTeX. Giáo viên không cần nhớ cú pháp: MathLive cung cấp vùng soạn trực quan, bàn phím toán học và mẫu cho phân số, căn, lũy thừa, tích phân, tổng, giới hạn, hệ phương trình và ma trận. Mỗi lần xác nhận chèn một công thức inline hoặc riêng dòng tại con trỏ, vì vậy một câu có thể chứa nhiều công thức xen kẽ chữ và ảnh. HTML thô không được thực thi. Editor cho phép tải ảnh PNG/JPEG tối đa 15 MB; backend kiểm tra MIME type và chữ ký file, kiểm tra quyền `CONTENT_AUTHOR`, sau đó lưu object vào MinIO với purpose `QUESTION_CONTENT`.

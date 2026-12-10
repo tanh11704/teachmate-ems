@@ -14,6 +14,8 @@ import { PlatformAdminPage } from "../features/platform-admin/PlatformAdminPage"
 import { FeatureFlagsPage } from "../features/feature-flags/FeatureFlagsPage";
 import { AuditTrailPage } from "../features/audit-trail/AuditTrailPage";
 import { ModerationPage } from "../features/moderation/ModerationPage";
+import { packAuthorWorkspace } from "../features/question-packs/api";
+import { QuestionPacksPage } from "../features/question-packs/QuestionPacksPage";
 import { AuditPage } from "./AuditPage";
 import { AccountsPage } from "./AccountsPage";
 import { AdminLayout } from "./AdminLayout";
@@ -32,17 +34,20 @@ export function App() {
           <Route path="/auth/callback" element={<AuthorizationCallback />} />
           <Route element={<ProtectedAdmin />}>
             <Route element={<AdminLayout />}>
-              <Route index element={<Dashboard />} />
-              <Route path="roles" element={<TokenPage page="roles" />} />
-              <Route path="audit" element={<TokenPage page="audit" />} />
-              <Route path="audit-trail" element={<TokenPage page="audit-trail" />} />
-              <Route path="accounts" element={<TokenPage page="accounts" />} />
-              <Route path="tenants" element={<TokenPage page="tenants" />} />
-              <Route path="curriculum" element={<CurriculumRoute />} />
-              <Route path="plans" element={<TokenPage page="plans" />} />
-              <Route path="subscriptions" element={<TokenPage page="subscriptions" />} />
-              <Route path="feature-flags" element={<TokenPage page="feature-flags" />} />
-              <Route path="moderation" element={<TokenPage page="moderation" />} />
+              <Route path="question-packs" element={<QuestionPacksRoute />} />
+              <Route element={<SystemRoutes />}>
+                <Route index element={<Dashboard />} />
+                <Route path="roles" element={<TokenPage page="roles" />} />
+                <Route path="audit" element={<TokenPage page="audit" />} />
+                <Route path="audit-trail" element={<TokenPage page="audit-trail" />} />
+                <Route path="accounts" element={<TokenPage page="accounts" />} />
+                <Route path="tenants" element={<TokenPage page="tenants" />} />
+                <Route path="curriculum" element={<CurriculumRoute />} />
+                <Route path="plans" element={<TokenPage page="plans" />} />
+                <Route path="subscriptions" element={<TokenPage page="subscriptions" />} />
+                <Route path="feature-flags" element={<TokenPage page="feature-flags" />} />
+                <Route path="moderation" element={<TokenPage page="moderation" />} />
+              </Route>
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -55,10 +60,36 @@ export function App() {
 function ProtectedAdmin() {
   const auth = useAuthSession();
   const session = auth?.session;
-  if (!session || !hasPortalAccess(session, "ADMIN") || !hasPermission(session, "SYSTEM_MANAGE")) {
+  if (
+    !session ||
+    (!packAuthorWorkspace(session) &&
+      !(hasPortalAccess(session, "ADMIN") && hasPermission(session, "SYSTEM_MANAGE")))
+  ) {
     return <CentralAuthRedirect authUrl={authUrl} path="login" />;
   }
   return <Outlet />;
+}
+
+function SystemRoutes() {
+  const session = useAuthSession()?.session;
+  if (session && hasPortalAccess(session, "ADMIN") && hasPermission(session, "SYSTEM_MANAGE"))
+    return <Outlet />;
+  return <Navigate to="/question-packs" replace />;
+}
+
+function QuestionPacksRoute() {
+  const session = useAuthSession()?.session;
+  if (!session) return null;
+  const workspaceId = packAuthorWorkspace(session);
+  if (!workspaceId)
+    return (
+      <p role="alert" className="bg-danger-soft text-danger rounded-xl p-4">
+        Bạn không có quyền quản lý gói câu hỏi.
+      </p>
+    );
+  return (
+    <QuestionPacksPage key={workspaceId} workspaceId={workspaceId} token={session.accessToken} />
+  );
 }
 
 function CurriculumRoute() {

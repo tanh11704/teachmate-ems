@@ -7,9 +7,12 @@ import java.util.UUID;
 public record MediaView(UUID id, MediaPurpose purpose, String url) {
   public static MediaView from(MediaAsset asset) {
     String path =
-        asset.purpose() == MediaPurpose.QUESTION_CONTENT
-            ? "/api/v1/media/question-images/" + asset.id() + "/content"
-            : "/api/v1/media/" + asset.id() + "/content";
+        switch (asset.purpose()) {
+          case QUESTION_CONTENT -> "/api/v1/media/question-images/" + asset.id() + "/content";
+          case QUESTION_PACK_COVER ->
+              "/api/v1/marketplace/question-packs/cover-images/" + asset.id() + "/content";
+          default -> "/api/v1/media/" + asset.id() + "/content";
+        };
     return new MediaView(asset.id(), asset.purpose(), path);
   }
 }

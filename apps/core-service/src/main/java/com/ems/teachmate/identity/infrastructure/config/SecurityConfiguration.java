@@ -168,6 +168,9 @@ class SecurityConfiguration {
             new TenantContextFilter(apiPrefix + "/question-imports", tenantProblems),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
+            new TenantContextFilter(apiPrefix + "/marketplace/question-packs", tenantProblems),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/questions", tenantProblems),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
