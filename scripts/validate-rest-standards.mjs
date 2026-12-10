@@ -51,6 +51,9 @@ const idempotencyExceptions = new Set([
   "POST /question-imports/{importId}/verifications",
   "POST /question-imports/{importId}/concept-suggestions/generate",
   "POST /question-imports/{importId}/concept-suggestions/confirmations",
+  // TM-173 locks the question and rejects repeated expectedVersion values with 409.
+  "POST /questions/{questionId}/ownership-transfers",
+  "POST /questions/{questionId}/handover-archives",
   // expectedVersion is compare-and-set; retries return STALE without another release.
   "POST /curriculum/platform/releases",
   // Plan codes are unique; retries return 409 PLAN_CODE_TAKEN.

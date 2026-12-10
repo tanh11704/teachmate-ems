@@ -44,6 +44,7 @@ export type Question = {
   workspaceId: string;
   authorId: string;
   authorEmail: string;
+  handoverEligible?: boolean;
   content: string;
   type: QuestionType;
   answerItems: AnswerItem[];
@@ -106,6 +107,7 @@ export type QuestionFilters = {
   quality?: QuestionQuality;
   exposure?: QuestionExposure;
   visibility?: QuestionVisibility;
+  handoverOnly?: boolean;
   page?: number;
   size?: number;
 };
@@ -127,7 +129,11 @@ export type QuestionImage = {
 
 export type QuestionAuditEntry = {
   actorId: string;
-  action: "CREATED" | "UPDATED" | "TRANSITIONED";
+  action: "CREATED" | "UPDATED" | "TRANSITIONED" | "OWNERSHIP_TRANSFERRED";
+  previousAuthorId?: string | null;
+  newAuthorId?: string | null;
+  reason?: string | null;
+  authorMembershipState?: "NO_ACTIVE_MEMBERSHIP" | null;
   lifecycle?: QuestionLifecycle | null;
   fromLifecycle?: QuestionLifecycle | null;
   toLifecycle?: QuestionLifecycle | null;
@@ -160,6 +166,7 @@ export async function searchQuestions(
   filters: QuestionFilters = {},
 ): Promise<QuestionPage> {
   const query = new URLSearchParams();
+  if (filters.handoverOnly) query.set("handoverOnly", "true");
   if (filters.query) query.set("q", filters.query);
   if (filters.subject) query.set("subject", filters.subject);
   if (filters.conceptId) query.set("conceptId", filters.conceptId);
@@ -322,6 +329,41 @@ export function transitionQuestionLifecycle(
       "Idempotency-Key": crypto.randomUUID(),
     },
     body: JSON.stringify(input),
+  });
+}
+
+export type QuestionHandoverTarget = {
+  accountId: string;
+  displayName?: string | null;
+  email: string;
+};
+
+export function listQuestionHandoverTargets(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+): Promise<QuestionHandoverTarget[]> {
+  return requestApi(baseUrl, `/api/v1/questions/${questionId}/handover-targets`, {
+    headers: headers(session, workspaceId),
+  });
+}
+
+export function saveQuestionHandover(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+  input:
+    | { action: "transfer"; newAuthorAccountId: string; expectedVersion: number; reason: string }
+    | { action: "archive"; expectedVersion: number; reason: string },
+): Promise<Question> {
+  const { action, ...body } = input;
+  const path = action === "transfer" ? "ownership-transfers" : "handover-archives";
+  return requestApi(baseUrl, `/api/v1/questions/${questionId}/${path}`, {
+    method: "POST",
+    headers: { ...headers(session, workspaceId), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
 }
 

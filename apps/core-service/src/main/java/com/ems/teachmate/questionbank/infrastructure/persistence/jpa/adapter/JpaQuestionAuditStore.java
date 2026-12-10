@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 class JpaQuestionAuditStore implements QuestionAuditStore {
+  private static final String NO_ACTIVE_MEMBERSHIP = "NO_ACTIVE_MEMBERSHIP";
   private final JpaQuestionAuditRepository repository;
 
   @Override
@@ -23,10 +24,34 @@ class JpaQuestionAuditStore implements QuestionAuditStore {
 
   @Override
   public void appendTransition(Question question, UUID actorId, QuestionLifecycle from) {
+    repository.save(transition(question, actorId, from));
+  }
+
+  @Override
+  public void appendHandoverArchive(
+      Question question, UUID actorId, QuestionLifecycle from, String reason) {
+    QuestionAuditEntity entry = transition(question, actorId, from);
+    entry.setReason(reason);
+    entry.setAuthorMembershipState(NO_ACTIVE_MEMBERSHIP);
+    repository.save(entry);
+  }
+
+  @Override
+  public void appendOwnershipTransfer(
+      Question question, UUID actorId, UUID previousAuthorId, String reason) {
+    QuestionAuditEntity entry = entry(question, actorId, "OWNERSHIP_TRANSFERRED");
+    entry.setPreviousAuthorId(previousAuthorId);
+    entry.setNewAuthorId(question.authorId());
+    entry.setReason(reason);
+    entry.setAuthorMembershipState(NO_ACTIVE_MEMBERSHIP);
+    repository.save(entry);
+  }
+
+  private QuestionAuditEntity transition(Question question, UUID actorId, QuestionLifecycle from) {
     QuestionAuditEntity entry = entry(question, actorId, "TRANSITIONED");
     entry.setFromLifecycle(from);
     entry.setToLifecycle(question.lifecycle());
-    repository.save(entry);
+    return entry;
   }
 
   private QuestionAuditEntity entry(Question question, UUID actorId, String action) {
@@ -70,7 +95,11 @@ class JpaQuestionAuditStore implements QuestionAuditStore {
                     entry.getOccurredAt(),
                     entry.getLifecycle(),
                     entry.getFromLifecycle(),
-                    entry.getToLifecycle()))
+                    entry.getToLifecycle(),
+                    entry.getPreviousAuthorId(),
+                    entry.getNewAuthorId(),
+                    entry.getReason(),
+                    entry.getAuthorMembershipState()))
         .toList();
   }
 }

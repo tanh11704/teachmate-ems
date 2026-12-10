@@ -6,6 +6,14 @@ import java.util.*;
 public interface AccountLookupUseCase {
   boolean hasActiveMembership(UUID accountId, UUID workspaceId);
 
+  boolean hasActiveMembershipRow(UUID accountId, UUID workspaceId);
+
+  Set<UUID> activeMembershipAccountIds(UUID workspaceId);
+
+  void lockWorkspaceMembershipChanges(UUID workspaceId);
+
+  List<AccountSummary> activeAccountsWithPermission(UUID workspaceId, String permission);
+
   long countActiveStaff(UUID workspaceId);
 
   record AccountSummary(UUID id, String email, String displayName) {}

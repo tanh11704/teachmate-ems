@@ -2,11 +2,13 @@ package com.ems.teachmate.questionbank.presentation.controller;
 
 import com.ems.teachmate.platform.presentation.ApiResponse;
 import com.ems.teachmate.platform.presentation.IdempotentCreate;
+import com.ems.teachmate.questionbank.application.command.QuestionHandoverCommand;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.command.TransitionQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
 import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCase;
 import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
+import com.ems.teachmate.questionbank.application.query.QuestionHandoverTarget;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
 import com.ems.teachmate.questionbank.application.query.QuestionRevisionView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
@@ -51,6 +53,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("${teachmate.api.prefix}/questions")
 @RequiredArgsConstructor
 public class QuestionMetadataController {
+  private static final String HANDOVER_ACCESS =
+      "@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')"
+          + " and @tenantAuthorization.hasPermission(authentication, #tenant, 'MEMBERSHIP_MANAGE')";
   private final IdempotentCreate idempotency;
   private final QuestionMetadataUseCase questions;
   private final QuestionSnapshotUseCase snapshots;
@@ -70,6 +75,7 @@ public class QuestionMetadataController {
       @RequestParam(required = false) QuestionQuality quality,
       @RequestParam(required = false) QuestionExposure exposure,
       @RequestParam(required = false) QuestionVisibility visibility,
+      @RequestParam(defaultValue = "false") boolean handoverOnly,
       @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
     return questions.search(
@@ -84,6 +90,7 @@ public class QuestionMetadataController {
         quality,
         exposure,
         visibility,
+        handoverOnly,
         page,
         size);
   }
@@ -158,6 +165,54 @@ public class QuestionMetadataController {
     return questions.transition(
         new TransitionQuestionCommand(
             tenant, questionId, request.targetLifecycle(), request.expectedVersion()));
+  }
+
+  @GetMapping("/{questionId}/handover-targets")
+  @PreAuthorize(HANDOVER_ACCESS)
+  List<QuestionHandoverTarget> handoverTargets(
+      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID questionId) {
+    return questions.handoverTargets(tenant, questionId);
+  }
+
+  @PostMapping("/{questionId}/ownership-transfers")
+  @PreAuthorize(HANDOVER_ACCESS)
+  QuestionView transferOwnership(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID questionId,
+      @Valid @RequestBody OwnershipTransferRequest request) {
+    return questions.transferOwnership(
+        new QuestionHandoverCommand(
+            tenant, questionId, request.expectedVersion(), request.reason()),
+        request.newAuthorAccountId());
+  }
+
+  @PostMapping("/{questionId}/handover-archives")
+  @PreAuthorize(
+      HANDOVER_ACCESS
+          + " and @tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_REVIEW')")
+  QuestionView archiveForDepartedAuthor(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID questionId,
+      @Valid @RequestBody HandoverArchiveRequest request) {
+    return questions.archiveForDepartedAuthor(
+        new QuestionHandoverCommand(
+            tenant, questionId, request.expectedVersion(), request.reason()));
+  }
+
+  record OwnershipTransferRequest(
+      @NotNull UUID newAuthorAccountId,
+      @NotBlank @Size(max = 500) String reason,
+      @NotNull @Min(1) Integer expectedVersion) {
+    OwnershipTransferRequest {
+      if (reason != null) reason = reason.strip();
+    }
+  }
+
+  record HandoverArchiveRequest(
+      @NotBlank @Size(max = 500) String reason, @NotNull @Min(1) Integer expectedVersion) {
+    HandoverArchiveRequest {
+      if (reason != null) reason = reason.strip();
+    }
   }
 
   record TransitionQuestionRequest(

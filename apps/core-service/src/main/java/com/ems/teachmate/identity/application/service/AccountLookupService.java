@@ -6,6 +6,7 @@ import com.ems.teachmate.identity.domain.model.*;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -31,6 +32,35 @@ public class AccountLookupService implements AccountLookupUseCase {
     return activeAccount(accountId).isPresent()
         && memberships.findActiveByAccountId(accountId).stream()
             .anyMatch(m -> m.workspaceId().equals(workspaceId));
+  }
+
+  @Override
+  public boolean hasActiveMembershipRow(UUID accountId, UUID workspaceId) {
+    return memberships.hasActiveMembershipRow(accountId, workspaceId);
+  }
+
+  @Override
+  public Set<UUID> activeMembershipAccountIds(UUID workspaceId) {
+    return memberships.activeMembershipAccountIds(workspaceId);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void lockWorkspaceMembershipChanges(UUID workspaceId) {
+    memberships.lockSeats(workspaceId);
+  }
+
+  @Override
+  public List<AccountSummary> activeAccountsWithPermission(UUID workspaceId, String permission) {
+    return activeAccounts(permissions.findActiveAccountsWithPermission(workspaceId, permission))
+        .values()
+        .stream()
+        .sorted(
+            Comparator.comparing(
+                    AccountSummary::displayName,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                .thenComparing(AccountSummary::email))
+        .toList();
   }
 
   public long countActiveStaff(UUID workspaceId) {

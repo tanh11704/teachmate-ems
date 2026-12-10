@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.61.0
+  version: 0.62.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -3596,6 +3596,13 @@ paths:
         - name: visibility
           in: query
           schema: { $ref: "#/components/schemas/QuestionVisibility" }
+        - name: handoverOnly
+          in: query
+          description: Requires an active ORG_OWNER or ORG_MANAGER with MEMBERSHIP_MANAGE
+            and CONTENT_READ. Forces ORGANIZATION visibility and returns only questions
+            whose current author has no active membership in this workspace. Counts follow
+            the same filter.
+          schema: { type: boolean, default: false }
         - name: page
           in: query
           description: Zero-based page index.
@@ -3678,7 +3685,7 @@ paths:
     delete:
       operationId: deleteQuestion
       summary: Delete an authored question only if it has never been published
-      description: Requires current CONTENT_AUTHOR, original authorship and
+      description: Requires current CONTENT_AUTHOR, current authorship and
         expectedVersion. Published questions return QUESTION_ALREADY_PUBLISHED
         (409) and must be archived. Legacy attempt contributions also block
         deletion with QUESTION_HAS_ATTEMPT_HISTORY (409). ARCHIVED questions and
@@ -3715,8 +3722,10 @@ paths:
         submission additionally requires CONTENT_PUBLISH. Review approval/return
         requires CONTENT_REVIEW; PLATFORM approval requires a different reviewer
         from the author. Archiving approved ORGANIZATION content requires
-        CONTENT_REVIEW; archiving approved PLATFORM content requires
-        CONTENT_PUBLISH. ORGANIZATION authors may approve their own content with
+        CONTENT_REVIEW; if the author has no active membership in the organization workspace,
+        this operation returns 409 QUESTION_HANDOVER_REQUIRED and the reasoned handover archive
+        must be used. Archiving approved PLATFORM content requires CONTENT_PUBLISH.
+        ORGANIZATION authors may approve their own content with
         CONTENT_REVIEW. READY/REVIEW requires a classified subject and at least
         one concept. Every transition increments version and retains an
         immutable revision.
@@ -3736,6 +3745,71 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /questions/{questionId}/handover-targets:
+    parameters: &questionHandoverParameters
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { $ref: "#/components/parameters/QuestionId" }
+    get:
+      operationId: listQuestionHandoverTargets
+      summary: List eligible recipients for an organization question
+      description: For an active ORG_OWNER or ORG_MANAGER with MEMBERSHIP_MANAGE and CONTENT_READ.
+        The question must be ORGANIZATION and its author must have no active membership
+        in the workspace. Recipients have active membership and CONTENT_AUTHOR in the same workspace.
+      responses:
+        "200": { $ref: "#/components/responses/QuestionHandoverTargetList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /questions/{questionId}/ownership-transfers:
+    parameters: *questionHandoverParameters
+    post:
+      operationId: transferQuestionOwnership
+      summary: Transfer an organization question to an eligible recipient
+      description: Requires an active ORG_OWNER or ORG_MANAGER with MEMBERSHIP_MANAGE and
+        CONTENT_READ. The current author must have no active membership in this workspace.
+        The recipient must be different and have active membership and CONTENT_AUTHOR here.
+        Private, non-organization and foreign-tenant questions return 404. A stale version or
+        current active author returns 409. An invalid recipient returns 422 HANDOVER_TARGET_INVALID.
+        Saves a new revision and an OWNERSHIP_TRANSFERRED audit entry without altering the
+        lifecycle or any pinned assessment revision. Repeating the same expectedVersion returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionOwnershipTransferRequest" }
+      responses: &questionHandoverResponses
+        "200": { $ref: "#/components/responses/Question" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /questions/{questionId}/handover-archives:
+    parameters: *questionHandoverParameters
+    post:
+      operationId: archiveQuestionForDepartedAuthor
+      summary: Archive an approved organization question with a reason
+      description: Requires an active ORG_OWNER or ORG_MANAGER with MEMBERSHIP_MANAGE,
+        CONTENT_READ and CONTENT_REVIEW. Only an APPROVED ORGANIZATION question whose author
+        has no active membership in the workspace is eligible. Other visibilities and
+        foreign-tenant questions return 404. Returns 409 QUESTION_AUTHOR_STILL_ACTIVE for
+        an active author, QUESTION_VERSION_CONFLICT for a stale expectedVersion, or
+        QUESTION_LIFECYCLE_TRANSITION_INVALID for any lifecycle other than APPROVED.
+        Appends a TRANSITIONED audit entry with the reason and membership state and preserves
+        pinned assessment revisions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionHandoverArchiveRequest" }
+      responses: *questionHandoverResponses
   /questions/{questionId}/audit:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -10251,6 +10325,11 @@ components:
         version: { type: integer, minimum: 1, readOnly: true }
         authorId: { type: string, format: uuid, readOnly: true }
         authorEmail: { type: string, format: email, readOnly: true }
+        handoverEligible:
+          type: boolean
+          readOnly: true
+          description: True for eligible organization managers when this organization question's
+            author has no active membership in the workspace. Archive also requires APPROVED and CONTENT_REVIEW.
         concepts:
           type: array
           maxItems: 12
@@ -10822,13 +10901,38 @@ components:
         chapterName: { type: [string, "null"] }
         lessonName: { type: [string, "null"] }
         source: { type: [string, "null"], enum: [WORKSPACE, PLATFORM, null] }
+    QuestionHandoverTarget:
+      type: object
+      additionalProperties: false
+      required: [accountId, email]
+      properties:
+        accountId: { type: string, format: uuid }
+        displayName: { type: [string, "null"] }
+        email: { type: string, format: email }
+    QuestionOwnershipTransferRequest:
+      type: object
+      required: [newAuthorAccountId, reason, expectedVersion]
+      properties:
+        newAuthorAccountId: { type: string, format: uuid }
+        reason: { $ref: "#/components/schemas/QuestionHandoverReason" }
+        expectedVersion: { type: integer, minimum: 1 }
+    QuestionHandoverArchiveRequest:
+      type: object
+      required: [reason, expectedVersion]
+      properties:
+        reason: { $ref: "#/components/schemas/QuestionHandoverReason" }
+        expectedVersion: { type: integer, minimum: 1 }
+    QuestionHandoverReason:
+      type: string
+      description: Reason with 1 to 500 characters after trimming edge whitespace.
+      pattern: '^\s*\S(?:[\s\S]{0,498}\S)?\s*$'
     QuestionAuditEntry:
       type: object
       additionalProperties: false
       required: [actorId, action, version, visibility, occurredAt]
       properties:
         actorId: { type: string, format: uuid }
-        action: { type: string, enum: [CREATED, UPDATED, TRANSITIONED] }
+        action: { type: string, enum: [CREATED, UPDATED, TRANSITIONED, OWNERSHIP_TRANSFERRED] }
         version: { type: integer, minimum: 1 }
         visibility: { $ref: "#/components/schemas/QuestionVisibility" }
         source: { type: [string, "null"], maxLength: 500 }
@@ -10843,6 +10947,10 @@ components:
           anyOf: [{ $ref: "#/components/schemas/QuestionLifecycle" }, { type: "null" }]
         toLifecycle:
           anyOf: [{ $ref: "#/components/schemas/QuestionLifecycle" }, { type: "null" }]
+        previousAuthorId: { type: [string, "null"], format: uuid }
+        newAuthorId: { type: [string, "null"], format: uuid }
+        reason: { type: [string, "null"], maxLength: 500 }
+        authorMembershipState: { type: [string, "null"], enum: [NO_ACTIVE_MEMBERSHIP, null] }
         occurredAt: { type: string, format: date-time }
     Classroom:
       type: object
@@ -12874,6 +12982,20 @@ components:
                       totalItems: { type: integer, format: int64, minimum: 0 }
                       totalPages: { type: integer, minimum: 0 }
                       hasNext: { type: boolean }
+    QuestionHandoverTargetList:
+      description: Active recipients authorized to author content in the current organization.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/QuestionHandoverTarget" }
     QuestionAuditList:
       description: Versioned ownership and provenance audit history.
       headers:

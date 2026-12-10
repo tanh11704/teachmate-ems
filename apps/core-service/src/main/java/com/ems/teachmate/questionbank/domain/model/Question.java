@@ -65,10 +65,18 @@ public record Question(
   }
 
   public Question transitionTo(QuestionLifecycle target, Instant updatedAt) {
+    return revise(authorId, target, updatedAt);
+  }
+
+  public Question transferTo(UUID newAuthorId, Instant updatedAt) {
+    return revise(newAuthorId, lifecycle, updatedAt);
+  }
+
+  private Question revise(UUID author, QuestionLifecycle target, Instant updatedAt) {
     return new Question(
         id,
         workspaceId,
-        authorId,
+        author,
         content,
         type,
         answerItems,

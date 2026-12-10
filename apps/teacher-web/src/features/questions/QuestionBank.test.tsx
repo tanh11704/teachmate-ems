@@ -23,7 +23,12 @@ const context = vi.hoisted(() => ({
     expiresAt: "2099-01-01T00:00:00Z",
     user: { id: "author-1", email: "teacher@example.test", avatarUrl: "", memberships: [] },
   } satisfies LoginSession,
-  workspace: { workspaceId: "workspace-1", workspaceName: "Lớp thử nghiệm" },
+  workspace: {
+    workspaceId: "workspace-1",
+    workspaceName: "Lớp thử nghiệm",
+    workspaceType: "PERSONAL",
+    roles: ["TEACHER"],
+  },
   canAuthor: true,
   canReview: false,
   canPublish: false,
@@ -51,6 +56,8 @@ vi.mock("./api", async (importOriginal) => ({
   transitionQuestionLifecycle: vi.fn(),
   getQuestionAudit: vi.fn(),
   getQuestionRevision: vi.fn(),
+  listQuestionHandoverTargets: vi.fn(),
+  saveQuestionHandover: vi.fn(),
   deleteQuestion: vi.fn(),
 }));
 const question: api.Question = {
@@ -117,7 +124,12 @@ beforeEach(() => {
     highConfidenceThreshold: 0.9,
     items: [],
   });
-  context.workspace = { workspaceId: "workspace-1", workspaceName: "Lớp thử nghiệm" };
+  context.workspace = {
+    workspaceId: "workspace-1",
+    workspaceName: "Lớp thử nghiệm",
+    workspaceType: "PERSONAL",
+    roles: ["TEACHER"],
+  };
   options.read.mockReturnValue({
     subjects: [{ id: "math", name: "Toán" }],
     selectedSubjectId: "math",
@@ -182,6 +194,147 @@ function listQuestion(value: api.Question) {
     hasNext: false,
   });
 }
+
+describe("organization question handover", () => {
+  const shared = {
+    ...question,
+    visibility: "ORGANIZATION",
+    lifecycle: "APPROVED",
+    handoverEligible: true,
+  } as const;
+
+  it("filters the bank and transfers with a selected recipient and trimmed reason", async () => {
+    context.workspace = {
+      ...context.workspace,
+      workspaceType: "ORGANIZATION",
+      roles: ["ORG_OWNER"],
+    };
+    context.canReview = true;
+    listQuestion(shared);
+    let resolveRecipients!: (recipients: api.QuestionHandoverTarget[]) => void;
+    vi.mocked(api.listQuestionHandoverTargets).mockReturnValue(
+      new Promise((resolve) => {
+        resolveRecipients = resolve;
+      }),
+    );
+    let resolveTransfer!: (saved: api.Question) => void;
+    vi.mocked(api.saveQuestionHandover).mockReturnValue(
+      new Promise((resolve) => {
+        resolveTransfer = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    render(<QuestionBank />);
+    await user.click(screen.getByRole("button", { name: "Câu hỏi cần bàn giao" }));
+    expect(api.searchQuestions).toHaveBeenLastCalledWith(
+      expect.any(String),
+      context.session,
+      "workspace-1",
+      expect.objectContaining({ handoverOnly: true, page: 0 }),
+    );
+    await user.click(await screen.findByRole("button", { name: /Nội dung ban đầu/ }));
+    expect(screen.queryByRole("button", { name: "Lưu trữ" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Bàn giao quyền sửa" }));
+    expect(screen.getByText("Đang tải danh sách người nhận…")).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Xác nhận bàn giao" }).disabled,
+    ).toBe(true);
+    await act(async () =>
+      resolveRecipients([
+        { accountId: "new-author", displayName: "Giáo viên mới", email: "new@example.test" },
+      ]),
+    );
+    await user.selectOptions(screen.getByLabelText("Người nhận bàn giao"), "new-author");
+    await user.type(screen.getByLabelText("Lý do"), "  Bàn giao học kỳ hai  ");
+    await user.click(screen.getByRole("button", { name: "Xác nhận bàn giao" }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Đang xử lý…" }).disabled).toBe(
+      true,
+    );
+    expect(api.saveQuestionHandover).toHaveBeenCalledWith(
+      expect.any(String),
+      context.session,
+      "workspace-1",
+      question.id,
+      {
+        action: "transfer",
+        reason: "Bàn giao học kỳ hai",
+        expectedVersion: 1,
+        newAuthorAccountId: "new-author",
+      },
+    );
+    vi.mocked(api.searchQuestions).mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 20,
+      totalItems: 0,
+      totalPages: 0,
+      hasNext: false,
+    });
+    await act(async () =>
+      resolveTransfer({ ...shared, authorId: "new-author", version: 2, handoverEligible: false }),
+    );
+    expect(await screen.findByText("Đã bàn giao quyền sửa câu hỏi.")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Chi tiết câu hỏi" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Bàn giao quyền sửa" })).toBeNull();
+  });
+
+  it("shows an archive conflict and refreshes eligibility without resubmitting", async () => {
+    context.workspace = {
+      ...context.workspace,
+      workspaceType: "ORGANIZATION",
+      roles: ["ORG_MANAGER"],
+    };
+    context.canReview = true;
+    listQuestion(shared);
+    vi.mocked(api.saveQuestionHandover).mockRejectedValue(
+      new ApiError(409, {
+        code: "QUESTION_AUTHOR_STILL_ACTIVE",
+        detail: "Tác giả đã hoạt động trở lại.",
+      }),
+    );
+    vi.mocked(api.getQuestion).mockResolvedValue({ ...shared, handoverEligible: false });
+    const { user } = await detail();
+    await user.click(screen.getByRole("button", { name: "Lưu trữ thay tác giả" }));
+    await user.type(screen.getByLabelText("Lý do"), "Câu đã cũ");
+    await user.click(screen.getByRole("button", { name: "Xác nhận lưu trữ" }));
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Tác giả đã hoạt động trở lại.",
+    );
+    expect(api.saveQuestionHandover).toHaveBeenCalledWith(
+      expect.any(String),
+      context.session,
+      "workspace-1",
+      question.id,
+      {
+        action: "archive",
+        reason: "Câu đã cũ",
+        expectedVersion: 1,
+      },
+    );
+    listQuestion({ ...shared, handoverEligible: false });
+    await user.click(screen.getByRole("button", { name: "Tải lại câu hỏi" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Lưu trữ thay tác giả" })).toBeNull(),
+    );
+    expect(api.saveQuestionHandover).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides all handover controls for a reviewer", async () => {
+    context.workspace = {
+      ...context.workspace,
+      workspaceType: "ORGANIZATION",
+      roles: ["REVIEWER"],
+    };
+    context.canReview = true;
+    listQuestion(shared);
+    await detail();
+    expect(screen.queryByRole("button", { name: "Câu hỏi cần bàn giao" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bàn giao quyền sửa" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Lưu trữ thay tác giả" })).toBeNull();
+  });
+});
+
 const selectedConcepts = () => within(screen.getByRole("list", { name: "Khái niệm đã chọn" }));
 
 describe("concept question filter", () => {
@@ -274,7 +427,11 @@ describe("concept question filter", () => {
       }),
     );
     const view = render(<QuestionBank />);
-    context.workspace = { workspaceId: "workspace-2", workspaceName: "Không gian mới" };
+    context.workspace = {
+      ...context.workspace,
+      workspaceId: "workspace-2",
+      workspaceName: "Không gian mới",
+    };
     view.rerender(<QuestionBank />);
     await screen.findByRole("button", { name: /Nội dung ban đầu/ });
     expect(vi.mocked(api.searchQuestions).mock.calls.at(-1)?.[2]).toBe("workspace-2");

@@ -58,13 +58,13 @@ Các endpoint nằm dưới `/api/v1/questions`, đều yêu cầu bearer token 
 - `GET /questions/{questionId}`: cần `CONTENT_READ`;
 - `POST /questions`: cần `CONTENT_AUTHOR`;
 - `PATCH /questions/{questionId}`: cần `CONTENT_AUTHOR`;
-- `DELETE /questions/{questionId}?expectedVersion=N`: cần `CONTENT_AUTHOR`, tác giả gốc và chưa có publication/lịch sử attempt.
+- `DELETE /questions/{questionId}?expectedVersion=N`: cần `CONTENT_AUTHOR`, tác giả hiện tại và chưa có publication/lịch sử attempt.
 
 Repository luôn lọc đồng thời `question_id` và `workspace_id`. Vì vậy một ID tồn tại ở workspace khác vẫn trả `404`, không làm lộ dữ liệu tenant. Author không xuất hiện trong request và không đổi khi chỉnh sửa.
 
 ### Ownership visibility and provenance (TM-141)
 
-- `visibility` separates `PRIVATE`, `ORGANIZATION`, and `PLATFORM` content in search, the editor, and question details. New and migrated questions default to `PRIVATE`. Private questions are readable only by their author; other workspace members receive `404` for detail/audit and cannot find them in search. Only the original author with `CONTENT_AUTHOR` may edit a question. Organization and platform references are readable only when the caller's current, database-backed workspace permissions include `CONTENT_READ`.
+- `visibility` separates `PRIVATE`, `ORGANIZATION`, and `PLATFORM` content in search, the editor, and question details. New and migrated questions default to `PRIVATE`. Private questions are readable only by their author; other workspace members receive `404` for detail/audit and cannot find them in search. Editing requires current authorship and `CONTENT_AUTHOR`. TM-173 defines how current authorship can change for organization questions. Organization and platform references are readable only when the caller's current, database-backed workspace permissions include `CONTENT_READ`.
 - `LICENSED` is a reserved marketplace-managed classification, not a grant of ownership or visibility. Teacher APIs reject attempts to assign it, exclude it from normal search, and return `404` for direct detail/audit access. A future marketplace flow must verify server-side entitlement before exposing licensed content; UI state or workspace membership is never sufficient.
 - `sourceDocument`, `sourceVersion`, `sourceExam`, and `importBatch` hold human-readable source references; `sourcePage` is a positive page number. The existing free-text `source` remains supported. `sourceVersion` identifies the source revision and is distinct from the question's edit version. Missing provenance is shown explicitly as undeclared rather than treated as verified.
 - `version` starts at 1 and advances on each successful update. Update requests must send `expectedVersion`; after taking a tenant-scoped row lock the service rejects a stale version with `409 Conflict`. This prevents two tabs from silently overwriting one another. Failed or stale updates neither increment the version nor append audit. The metadata PATCH retains the existing full-form replacement semantics; an omitted visibility keeps its previous value.
@@ -283,6 +283,16 @@ Rebase trước PR: migration lifecycle dùng `V202610280002` để tránh trùn
 
 
 Kiểm tra sau rebase lên develop `9baa1c6`: từ build sạch, `make check` PASS với **349 backend tests** và **210 Vitest tests**, không failure/error/skip; toàn bộ lint/typecheck, web builds, API/event validation, Spotless và Maven verify/package đều qua. `pnpm test:contracts` PASS 61 REST examples và 4 event contracts. Collision Flyway phát hiện ở lần chạy đầu đã được xử lý bằng số migration TM-49 mới như trên.
+
+## Bàn giao câu hỏi (TM-173)
+
+Trong teacher web, owner hoặc manager mở **Ngân hàng câu hỏi** và bật **Câu hỏi cần bàn giao**. Danh sách và tổng số chỉ tính câu `ORGANIZATION` có tác giả không còn dòng membership `ACTIVE` trong tổ chức. Chi tiết câu đủ điều kiện hiển thị thao tác bàn giao, và hiển thị lưu trữ thay tác giả nếu câu đang `APPROVED` và người thao tác có `CONTENT_REVIEW`.
+
+API sử dụng `GET /questions?handoverOnly=true`, `GET /questions/{questionId}/handover-targets`, `POST /questions/{questionId}/ownership-transfers` và `POST /questions/{questionId}/handover-archives`. Hai thao tác ghi yêu cầu `expectedVersion` và `reason` (1–500 ký tự sau khi bỏ khoảng trắng hai đầu). Bàn giao nhận thêm `newAuthorAccountId`. API kiểm tra lại quyền hiện hành, giới hạn tổ chức và yêu cầu workspace có kiểu `ORGANIZATION`. Câu `PRIVATE`, `PLATFORM`, `LICENSED` và câu ngoài tenant đều được che trong luồng này.
+
+Thao tác ghi khóa câu hỏi theo workspace, sau đó khóa thay đổi membership dùng chung với TM-34 và nhận lời mời. Dữ liệu được đọc lại sau khi có khóa. Nếu tác giả còn bất kỳ membership `ACTIVE` nào, API trả `409 QUESTION_AUTHOR_STILL_ACTIVE`. Gửi lại phiên bản đã được xử lý trả `409 QUESTION_VERSION_CONFLICT`. Nếu dùng thao tác chuyển trạng thái thường để lưu trữ câu `ORGANIZATION` `APPROVED` của tác giả đã rời, API trả `409 QUESTION_HANDOVER_REQUIRED` để yêu cầu lưu trữ có lý do.
+
+Bàn giao đổi `authorId`, tăng `version`, thêm revision và audit `OWNERSHIP_TRANSFERRED` trong cùng giao dịch. Người nhận có thể sửa theo vòng đời hiện hành, ví dụ với `DRAFT`. Lưu trữ dùng quy tắc TM-49, thêm lý do và `authorMembershipState=NO_ACTIVE_MEMBERSHIP` vào audit `TRANSITIONED`. Migration `V202612090900__record_question_handover_audit.sql` thêm trường audit và chặn cập nhật hoặc xóa trực tiếp bản ghi bàn giao. Xóa hợp lệ cả câu chưa từng phát hành vẫn tuân theo quy tắc cascade và tombstone TM-48. Các revision hiện có và tham chiếu đã ghim vào đề tiếp tục được đọc theo TM-48.
 
 ## Nhập DOCX và giáo viên duyệt (TM-142)
 
