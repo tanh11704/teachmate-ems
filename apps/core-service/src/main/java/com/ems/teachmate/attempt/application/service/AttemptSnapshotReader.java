@@ -1,6 +1,7 @@
 package com.ems.teachmate.attempt.application.service;
 
 import com.ems.teachmate.assessment.domain.model.AssessmentType;
+import com.ems.teachmate.attempt.application.port.out.AttemptReviewStore;
 import com.ems.teachmate.attempt.application.query.AttemptView;
 import com.ems.teachmate.attempt.application.query.AttemptView.ItemView;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class AttemptSnapshotReader {
   private final QuestionSnapshotUseCase questions;
+  private final AttemptReviewStore reviews;
 
   AttemptQuestionContent question(
       TenantContext request, Attempt attempt, UUID questionId, int questionVersion) {
@@ -69,6 +71,7 @@ class AttemptSnapshotReader {
         attempt.durationSeconds(),
         title,
         type,
+        reviews.find(attempt),
         items.stream()
             .map(
                 item ->

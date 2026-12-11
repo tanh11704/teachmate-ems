@@ -7,6 +7,7 @@ import com.ems.teachmate.attempt.domain.model.AnswerValue.ChoiceAnswer;
 import com.ems.teachmate.attempt.domain.model.AnswerValue.ShortTextAnswer;
 import com.ems.teachmate.attempt.domain.model.AnswerValue.TrueFalseAnswer;
 import com.ems.teachmate.attempt.domain.model.AttemptAnswer;
+import com.ems.teachmate.attempt.domain.model.AttemptReview;
 import com.ems.teachmate.attempt.domain.model.AttemptStatus;
 import com.ems.teachmate.questionbank.application.query.AttemptQuestionContent;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
@@ -31,6 +32,7 @@ public final class AttemptResponses {
       int durationSeconds,
       String title,
       AssessmentType assessmentType,
+      StudentAttemptReview review,
       List<StudentAttemptItem> items) {
 
     static StudentAttempt from(AttemptView view) {
@@ -46,7 +48,14 @@ public final class AttemptResponses {
           view.durationSeconds(),
           view.title(),
           view.assessmentType(),
+          StudentAttemptReview.from(view.review()),
           view.items().stream().map(StudentAttemptItem::from).toList());
+    }
+  }
+
+  public record StudentAttemptReview(boolean open, List<UUID> flaggedQuestionIds) {
+    static StudentAttemptReview from(AttemptReview review) {
+      return new StudentAttemptReview(review.open(), review.flaggedQuestionIds());
     }
   }
 

@@ -17,12 +17,14 @@ import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackDetail
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackReleaseMode;
 import com.ems.teachmate.attempt.application.port.in.StartAttempt.Result;
 import com.ems.teachmate.attempt.application.port.out.AttemptAnswerStore;
+import com.ems.teachmate.attempt.application.port.out.AttemptReviewStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptStore;
 import com.ems.teachmate.attempt.application.port.out.TakerAccess;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
 import com.ems.teachmate.attempt.domain.exception.AttemptException;
 import com.ems.teachmate.attempt.domain.model.Attempt;
 import com.ems.teachmate.attempt.domain.model.AttemptItem;
+import com.ems.teachmate.attempt.domain.model.AttemptReview;
 import com.ems.teachmate.attempt.domain.model.AttemptStatus;
 import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCase;
 import com.ems.teachmate.questionbank.application.query.AttemptQuestionContent;
@@ -258,6 +260,8 @@ class AttemptStartServiceTests {
   }
 
   private AttemptStartService service(AttemptPolicyEnforcement policy) {
+    AttemptReviewStore reviews = mock(AttemptReviewStore.class);
+    when(reviews.find(any())).thenReturn(new AttemptReview(false, List.of()));
     return new AttemptStartService(
         access,
         source,
@@ -265,7 +269,7 @@ class AttemptStartServiceTests {
         store,
         answers,
         policy,
-        new AttemptSnapshotReader(questions),
+        new AttemptSnapshotReader(questions, reviews),
         () -> new Random(1),
         events,
         clock);

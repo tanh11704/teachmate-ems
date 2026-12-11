@@ -37,7 +37,10 @@ export type StudentAttempt = {
   title: string;
   assessmentType: "QUIZ" | "HOMEWORK" | "DIAGNOSTIC" | "MOCK" | "DRILL";
   items: StudentAttemptItem[];
+  review?: AttemptReview;
 };
+
+export type AttemptReview = { open: boolean; flaggedQuestionIds: string[] };
 
 export function examSessionApi(session: LoginSession, tenantId: string) {
   const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
@@ -48,9 +51,28 @@ export function examSessionApi(session: LoginSession, tenantId: string) {
   const attemptPath = (id: string) => `/api/v1/attempts/${encodeURIComponent(id)}`;
   const answerPath = (id: string, questionId: string) =>
     `${attemptPath(id)}/answers/${encodeURIComponent(questionId)}`;
+  const updateReview = (path: string, enabled: boolean, signal: AbortSignal) =>
+    requestApi<AttemptReview>(baseUrl, path, {
+      method: "PUT",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+      signal,
+    });
   return {
     get: (attemptId: string, signal: AbortSignal) =>
-      requestApi<StudentAttempt>(baseUrl, attemptPath(attemptId), { headers, signal }),
+      requestApi<StudentAttempt>(baseUrl, attemptPath(attemptId), {
+        headers,
+        signal,
+        cache: "no-store",
+      }),
+    setReviewOpen: (id: string, open: boolean, signal: AbortSignal) =>
+      updateReview(`${attemptPath(id)}/reviews/current`, open, signal),
+    setQuestionFlag: (id: string, questionId: string, flagged: boolean, signal: AbortSignal) =>
+      updateReview(
+        `${attemptPath(id)}/question-flags/${encodeURIComponent(questionId)}`,
+        flagged,
+        signal,
+      ),
     saveAnswer: (attemptId: string, questionId: string, body: SaveAnswerRequest) =>
       requestApi<StudentAttemptAnswer>(baseUrl, answerPath(attemptId, questionId), {
         method: "PUT",
@@ -66,3 +88,7 @@ export function examSessionApi(session: LoginSession, tenantId: string) {
 }
 
 export type ExamAnswerApi = Pick<ReturnType<typeof examSessionApi>, "saveAnswer" | "clearAnswer">;
+export type ExamReviewApi = Pick<
+  ReturnType<typeof examSessionApi>,
+  "setReviewOpen" | "setQuestionFlag"
+>;

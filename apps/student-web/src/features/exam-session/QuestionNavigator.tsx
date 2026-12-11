@@ -1,22 +1,21 @@
 import { Button } from "@teachmate/ui";
 import { ClipboardIcon } from "../assigned-assessments/icons";
 import type { StudentAttemptItem } from "./api";
-import { isAnswered } from "./answers";
-import type { AnswerWorkspace, DraftState } from "./useAnswerDrafts";
-
-function questionStatus(item: StudentAttemptItem, state: DraftState) {
-  if (state.status === "error" || state.status === "dirty") return "chưa lưu";
-  if (isAnswered(state.draft, item)) return "đã trả lời";
-  if (state.draft) return "đang làm";
-  return "chưa trả lời";
-}
+import { FlagIcon } from "./icons";
+import { ReviewSaveIcon } from "./ReviewSaveFeedback";
+import { questionStatus, type AnswerWorkspace } from "./useAnswerDrafts";
+import type { ReviewWorkspace } from "./useAttemptReview";
 
 export function QuestionNavigator({
   items,
   workspace,
+  review,
+  onReview,
 }: {
   items: StudentAttemptItem[];
   workspace: AnswerWorkspace;
+  review: ReviewWorkspace;
+  onReview: () => void;
 }) {
   return (
     <nav
@@ -36,6 +35,7 @@ export function QuestionNavigator({
           const state = workspace.drafts[item.questionId];
           const status = questionStatus(item, state);
           const current = workspace.index === index;
+          const flagged = review.flaggedQuestionIds.includes(item.questionId);
           const appearance = {
             "chưa lưu": "border-danger bg-danger-soft",
             "đã trả lời": "border-brand bg-brand-soft",
@@ -46,12 +46,20 @@ export function QuestionNavigator({
             <li className="min-w-0" key={item.questionId}>
               <Button
                 type="button"
-                className={`text-ink focus-visible:outline-ink hover:border-ink relative flex min-h-11 w-full items-center justify-center rounded-lg border px-1 text-sm font-bold tabular-nums ${current ? "border-brand bg-brand" : appearance}`}
+                className={`text-ink focus-visible:outline-ink hover:border-ink relative flex min-h-11 w-full items-center justify-center rounded-lg border px-1 text-sm font-bold tabular-nums ${current ? "outline-brand outline-2 -outline-offset-2" : ""} ${appearance}`}
                 aria-current={current ? "step" : undefined}
-                aria-label={`Câu ${item.position}, ${status}`}
+                aria-label={`Câu ${item.position}, ${status}${flagged ? ", đã đánh dấu" : ""}`}
                 onClick={() => workspace.goTo(index)}
               >
                 {item.position}
+                {flagged && (
+                  <span
+                    className="absolute left-1 top-0 origin-top-left scale-75"
+                    aria-hidden="true"
+                  >
+                    <FlagIcon />
+                  </span>
+                )}
                 {status === "chưa lưu" && (
                   <span
                     aria-hidden="true"
@@ -74,11 +82,30 @@ export function QuestionNavigator({
           <span className="border-brand bg-brand-soft size-2.5 rounded-sm border" /> Đã trả lời
         </span>
         <span className="flex items-center gap-1.5">
+          <span className="border-line bg-app size-2.5 rounded-sm border" /> Chưa trả lời
+        </span>
+        <span className="flex items-center gap-1.5">
           <span className="bg-attention size-2.5 rounded-full" /> Đang làm
         </span>
         <span className="flex items-center gap-1.5">
           <span className="bg-danger size-2.5 rounded-full" /> Chưa lưu
         </span>
+        <span className="flex items-center gap-1.5">
+          <FlagIcon /> Đã đánh dấu
+        </span>
+      </div>
+      <div>
+        <Button
+          type="button"
+          className="border-brand bg-brand text-ink focus-visible:outline-ink flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold enabled:hover:brightness-95 disabled:opacity-45 aria-disabled:opacity-60"
+          aria-label="Xem lại bài làm"
+          onClick={onReview}
+        >
+          <ReviewSaveIcon pending={review.modeFeedback?.status === "pending"}>
+            <ClipboardIcon color="text-current" />
+          </ReviewSaveIcon>
+          Xem lại bài làm
+        </Button>
       </div>
     </nav>
   );

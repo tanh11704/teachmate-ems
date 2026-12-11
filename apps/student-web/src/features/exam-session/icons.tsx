@@ -83,3 +83,21 @@ export function EraserIcon() {
     </svg>
   );
 }
+
+export function FlagIcon({ filled = false }: { filled?: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="size-4 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 21V4" />
+      <path d="M5 5c6-4 8 4 14 0v10c-6 4-8-4-14 0Z" fill={filled ? "currentColor" : "none"} />
+    </svg>
+  );
+}

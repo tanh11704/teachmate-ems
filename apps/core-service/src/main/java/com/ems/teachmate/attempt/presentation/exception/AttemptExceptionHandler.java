@@ -30,7 +30,8 @@ class AttemptExceptionHandler {
               ATTEMPT_CONFLICT,
               ATTEMPT_NOT_IN_PROGRESS ->
               HttpStatus.CONFLICT;
-          case ANSWER_INVALID, ANSWER_TYPE_UNSUPPORTED -> HttpStatus.UNPROCESSABLE_CONTENT;
+          case ANSWER_INVALID, ANSWER_TYPE_UNSUPPORTED, REVIEW_INVALID ->
+              HttpStatus.UNPROCESSABLE_CONTENT;
           case ATTEMPT_SNAPSHOT_UNAVAILABLE -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
     String message = AttemptMessages.of(exception.error());

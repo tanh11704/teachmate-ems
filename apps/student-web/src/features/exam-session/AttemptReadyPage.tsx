@@ -5,12 +5,14 @@ import { useAuthSession } from "@teachmate/auth/react";
 import { Button } from "@teachmate/ui";
 import { dateTime } from "../assigned-assessments/format";
 import { CalendarIcon, ClipboardIcon, RepeatIcon, TimerIcon } from "../assigned-assessments/icons";
-import type { ExamAnswerApi, StudentAttempt } from "./api";
+import type { examSessionApi, StudentAttempt } from "./api";
 import { attemptReadyAssets } from "./assets";
 import { ExamWorkspace } from "./ExamWorkspace";
 import { attemptMembership } from "./membership";
 import { useAnswerDrafts } from "./useAnswerDrafts";
 import { useAttempt } from "./useAttempt";
+import { useAttemptCountdown } from "./useAttemptCountdown";
+import { useAttemptReview } from "./useAttemptReview";
 
 const sectionClass = "w-full min-w-0 max-w-5xl space-y-5 self-start";
 const secondaryAction =
@@ -60,7 +62,13 @@ function AttemptReadyContent({
   return (
     <section className={sectionClass} aria-label="Bài làm">
       {result.kind === "loading" && <LoadingAttempt />}
-      {result.kind === "ready" && <AttemptSnapshot attempt={result.attempt} api={api} />}
+      {result.kind === "ready" && (
+        <AttemptSnapshot
+          attempt={result.attempt}
+          api={api}
+          monotonicDeadline={result.monotonicDeadline}
+        />
+      )}
       {result.kind === "notFound" && <AttemptProblem message="Không tìm thấy bài làm." />}
       {result.kind === "denied" && <AttemptProblem message="Bạn không có quyền làm bài này." />}
       {result.kind === "error" && (
@@ -71,8 +79,26 @@ function AttemptReadyContent({
   );
 }
 
-function AttemptSnapshot({ attempt, api }: { attempt: StudentAttempt; api: ExamAnswerApi }) {
-  const workspace = useAnswerDrafts(attempt, api);
+function AttemptSnapshot({
+  attempt,
+  api,
+  monotonicDeadline,
+}: {
+  attempt: StudentAttempt;
+  api: ReturnType<typeof examSessionApi>;
+  monotonicDeadline: number;
+}) {
+  const seconds = useAttemptCountdown(monotonicDeadline);
+  const workspace = useAnswerDrafts(attempt, api, seconds === 0);
+  const review = useAttemptReview(attempt, api, workspace.locked, workspace.lock);
+  const remaining = workspace.locked ? 0 : seconds;
+  const countdown = [
+    Math.floor(remaining / 3600),
+    Math.floor((remaining % 3600) / 60),
+    remaining % 60,
+  ]
+    .map((unit) => String(unit).padStart(2, "0"))
+    .join(":");
 
   return (
     <>
@@ -83,8 +109,20 @@ function AttemptSnapshot({ attempt, api }: { attempt: StudentAttempt; api: ExamA
           </span>
           <h1 className="wrap-anywhere text-2xl font-bold sm:text-3xl">{attempt.title}</h1>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="border-line bg-app flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 text-sm">
+              <TimerIcon />
+              <span>Thời gian còn lại</span>
+              <span
+                aria-label="Thời gian còn lại"
+                className="font-semibold tabular-nums"
+                role="timer"
+              >
+                {countdown}
+              </span>
+            </div>
             <span
-              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${workspace.locked ? "bg-app text-muted" : "bg-brand-soft text-ink"}`}
+              className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${workspace.locked ? "bg-danger-soft text-danger" : "bg-brand-soft text-ink"}`}
+              role="status"
             >
               {workspace.locked ? "Đã hết giờ" : "Đang làm"}
             </span>
@@ -109,7 +147,7 @@ function AttemptSnapshot({ attempt, api }: { attempt: StudentAttempt; api: ExamA
           {attempt.attemptNumber}/{attempt.maxAttempts}
         </AttemptFact>
       </dl>
-      <ExamWorkspace items={attempt.items} workspace={workspace} />
+      <ExamWorkspace items={attempt.items} workspace={workspace} review={review} />
     </>
   );
 }
