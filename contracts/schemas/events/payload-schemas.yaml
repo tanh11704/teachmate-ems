@@ -1,4 +1,4 @@
-version: 9
+version: 10
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
@@ -145,7 +145,14 @@ schemas:
       { interventionId: *id, completion: *number, masteryDelta: *number, workload: *number }
   question-pack.published:
     required: [packId, version, price, currency, licenseType]
-    properties: { packId: *id, version: *integer, price: *number, currency: *id, licenseType: *id }
+    properties:
+      packId: *id
+      version: *integer
+      price: *number
+      currency: *id
+      licenseType: *id
+      priceVersion: *integer
+      publishedAt: { type: string, format: date-time }
   marketplace.order.created:
     required: [orderId, buyerId, packId, priceSnapshot]
     properties: { orderId: *id, buyerId: *id, packId: *id, priceSnapshot: *object }

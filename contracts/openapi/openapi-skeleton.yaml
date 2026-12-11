@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.64.0
+  version: 0.65.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -4195,7 +4195,8 @@ paths:
       operationId: replaceQuestionPackDraft
       summary: Lưu toàn bộ bản nháp và audit thay đổi câu, khai báo
       description: >-
-        Chỉ sửa bản nháp. Lần lưu cũ, gói đã phát hành hoặc câu trùng trong gói trả 409.
+        Chỉ sửa gói ở trạng thái DRAFT. Gói chờ duyệt trả PACK_IN_REVIEW.
+        Lần lưu cũ, gói đã phát hành hoặc câu trùng trong gói trả 409.
         Mọi thay đổi được lưu cùng giao dịch sau khi kiểm tra tất cả câu.
       parameters:
         - name: expectedDraftRevision
@@ -4293,15 +4294,328 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/authoring/drafts/{packId}/review-submissions:
+    parameters: &questionPackResource
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { $ref: "#/components/parameters/PackId" }
+    post:
+      operationId: submitQuestionPackForReview
+      summary: Gửi bản nháp đã lưu để duyệt
+      description: >-
+        Yêu cầu QUESTION_PACK_AUTHOR. Giữ nguyên số phiên bản bản nháp. Gửi lại cùng phiên bản đang chờ duyệt trả về bản đã gửi.
+      parameters:
+        - name: expectedDraftRevision
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackDraft" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/reviews:
+    parameters: *questionPackTenant
+    get:
+      operationId: listQuestionPackReviews
+      summary: Liệt kê gói câu hỏi chờ duyệt
+      description: >-
+        Yêu cầu QUESTION_PACK_REVIEW trong workspace PLATFORM. Sắp theo thời điểm gửi, cũ nhất trước.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackReviewPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/reviews/{packId}:
+    parameters: *questionPackResource
+    get:
+      operationId: getQuestionPackReview
+      summary: Xem bản nháp đang chờ duyệt và dẫn chứng phân phối
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackReviewDraft" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/reviews/{packId}/returns:
+    parameters: *questionPackResource
+    post:
+      operationId: returnQuestionPackToDraft
+      summary: Trả gói về bản nháp kèm lý do
+      description: >-
+        Giữ nguyên số phiên bản nội dung, xóa thông tin gửi duyệt và ghi audit với lý do.
+      parameters:
+        - name: expectedDraftRevision
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReturnQuestionPack" }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackReviewDraft" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /marketplace/question-packs/{packId}/publish:
-    parameters: *correlationParams
+    parameters: *questionPackResource
     post:
       operationId: publishQuestionPack
-      summary: Publish a reviewed question pack
+      summary: Xác minh quyền phân phối và phát hành gói câu hỏi
+      description: >-
+        Yêu cầu QUESTION_PACK_REVIEW trong workspace PLATFORM. Người phát hành phải khác người gửi duyệt
+        và người chỉnh sửa cuối. Danh sách xác minh phải khớp toàn bộ câu hỏi và phiên bản của bản nháp.
+        Cùng Idempotency-Key và cùng yêu cầu trả lại biên nhận cũ trong 24 giờ. Với khóa mới, gói đang bán
+        trả listing hiện tại và gói đã gỡ trả PACK_UNLISTED.
       parameters:
-        - { $ref: "#/components/parameters/PackId" }
         - { $ref: "#/components/parameters/IdempotencyKey" }
-      responses: *okResponses
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublishQuestionPack" }
+      responses:
+        "200":
+          description: Gói đã phát hành trước đó, trả thông tin listing hiện tại.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content: &packListingDetailContent
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingDetail" }
+        "201":
+          description: Đã phát hành lần đầu hoặc phát lại biên nhận của lần phát hành đó.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content: *packListingDetailContent
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/listings:
+    parameters: *questionPackTenant
+    get:
+      operationId: listQuestionPackListings
+      summary: Liệt kê gói đang bán hoặc đã gỡ
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/QuestionPackListingStatus" }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/listings/{packId}:
+    parameters: *questionPackResource
+    get:
+      operationId: getQuestionPackListing
+      summary: Xem gói đã phát hành và lịch sử giá
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/listings/{packId}/price-versions:
+    parameters: *questionPackResource
+    post:
+      operationId: createQuestionPackPriceVersion
+      summary: Tạo phiên bản giá và điều khoản mới
+      description: >-
+        Chỉ áp dụng cho gói đang bán. Yêu cầu khớp phiên bản giá hiện tại. Các phiên bản cũ được giữ nguyên.
+      parameters:
+        - name: expectedPriceVersion
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetQuestionPackPrice" }
+      responses:
+        "201":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/listings/{packId}/unlisting:
+    parameters: *questionPackResource
+    post:
+      operationId: unlistQuestionPack
+      summary: Gỡ gói khỏi danh sách đang bán
+      description: >-
+        Gỡ là vĩnh viễn và giữ nguyên bản phát hành, lịch sử giá và giấy phép đã cấp.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UnlistQuestionPack" }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/reviews/cover-images/{mediaId}/content:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: mediaId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getQuestionPackReviewCover
+      summary: Xem ảnh bìa riêng tư với quyền duyệt
+      responses:
+        "200":
+          description: Dữ liệu ảnh bìa riêng tư.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /marketplace/orders:
     parameters: *correlationParams
     get:
@@ -7376,7 +7690,7 @@ components:
       schema: { type: string, format: uuid }
     AttemptId: { name: attemptId, in: path, required: true, schema: { type: string, minLength: 1 } }
     StudentId: { name: studentId, in: path, required: true, schema: { type: string, minLength: 1 } }
-    PackId: { name: packId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    PackId: { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
     ProfileId: { name: profileId, in: path, required: true, schema: { type: string, minLength: 1 } }
     QuestionId:
       name: questionId
@@ -10214,6 +10528,21 @@ components:
               version: { type: integer, minimum: 1 }
               rightsBasis: { $ref: "#/components/schemas/PackRightsBasis" }
               evidenceReference: { type: string, minLength: 1, maxLength: 1000 }
+    QuestionPackStatus:
+      type: string
+      enum: [DRAFT, REVIEW]
+    QuestionPackDeclarationStatus:
+      type: string
+      enum: [DECLARED, VERIFIED]
+    QuestionPackProvenance:
+      type: object
+      properties:
+        source: { type: [string, "null"] }
+        sourceDocument: { type: [string, "null"] }
+        sourceVersion: { type: [string, "null"] }
+        sourceExam: { type: [string, "null"] }
+        importBatch: { type: [string, "null"] }
+        sourcePage: { type: [integer, "null"] }
     QuestionPackDraft:
       type: object
       required:
@@ -10234,7 +10563,7 @@ components:
         ]
       properties:
         id: { type: string, format: uuid }
-        status: { type: string, const: DRAFT }
+        status: { $ref: "#/components/schemas/QuestionPackStatus" }
         title: { type: string }
         subject: { type: string }
         coverage: { type: string }
@@ -10245,6 +10574,8 @@ components:
         updatedBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        submittedBy: { type: [string, "null"], format: uuid }
+        submittedAt: { type: [string, "null"], format: date-time }
         items:
           type: array
           items:
@@ -10254,15 +10585,7 @@ components:
               questionId: { type: string, format: uuid }
               version: { type: integer, minimum: 1 }
               excerpt: { type: string }
-              provenance:
-                type: object
-                properties:
-                  source: { type: [string, "null"] }
-                  sourceDocument: { type: [string, "null"] }
-                  sourceVersion: { type: [string, "null"] }
-                  sourceExam: { type: [string, "null"] }
-                  importBatch: { type: [string, "null"] }
-                  sourcePage: { type: [integer, "null"] }
+              provenance: { $ref: "#/components/schemas/QuestionPackProvenance" }
               declaration:
                 type: object
                 required: [rightsBasis, evidenceReference, declaredBy, declaredAt, status]
@@ -10271,7 +10594,9 @@ components:
                   evidenceReference: { type: string, minLength: 1, maxLength: 1000 }
                   declaredBy: { type: string, format: uuid }
                   declaredAt: { type: string, format: date-time }
-                  status: { type: string, const: DECLARED }
+                  status: { $ref: "#/components/schemas/QuestionPackDeclarationStatus" }
+                  verifiedBy: { type: [string, "null"], format: uuid }
+                  verifiedAt: { type: [string, "null"], format: date-time }
     QuestionPackDraftPage:
       type: object
       required: [items, hasNext]
@@ -10288,6 +10613,192 @@ components:
               subject: { type: string }
               questionCount: { type: integer, minimum: 0 }
               updatedAt: { type: string, format: date-time }
+              status: { $ref: "#/components/schemas/QuestionPackStatus" }
+    ActorRef:
+      type: object
+      required: [id, displayName]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+    QuestionPackReviewDraft:
+      type: object
+      required:
+        [
+          id,
+          title,
+          subject,
+          coverage,
+          coverMediaId,
+          terms,
+          status,
+          draftRevision,
+          createdBy,
+          updatedBy,
+          createdAt,
+          updatedAt,
+          items,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        subject: { type: string }
+        coverage: { type: string }
+        coverMediaId: { type: string, format: uuid }
+        terms: { type: string }
+        status: { $ref: "#/components/schemas/QuestionPackStatus" }
+        draftRevision: { type: integer, minimum: 1 }
+        createdBy: { $ref: "#/components/schemas/ActorRef" }
+        updatedBy: { $ref: "#/components/schemas/ActorRef" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        submittedBy:
+          anyOf:
+            - $ref: "#/components/schemas/ActorRef"
+            - type: "null"
+        submittedAt: { type: [string, "null"], format: date-time }
+        items:
+          type: array
+          items:
+            type: object
+            required: [questionId, version, excerpt, provenance, declaration]
+            properties:
+              questionId: { type: string, format: uuid }
+              version: { type: integer, minimum: 1 }
+              excerpt: { type: string }
+              provenance: { $ref: "#/components/schemas/QuestionPackProvenance" }
+              declaration:
+                type: object
+                required: [rightsBasis, evidenceReference, declaredBy, declaredAt, status]
+                properties:
+                  rightsBasis: { $ref: "#/components/schemas/PackRightsBasis" }
+                  evidenceReference: { type: string, minLength: 1, maxLength: 1000 }
+                  declaredBy: { $ref: "#/components/schemas/ActorRef" }
+                  declaredAt: { type: string, format: date-time }
+                  status: { $ref: "#/components/schemas/QuestionPackDeclarationStatus" }
+    QuestionPackReviewPage:
+      type: object
+      required: [items, hasNext]
+      properties:
+        hasNext: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, title, subject, questionCount, draftRevision, submittedBy, submittedAt]
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              subject: { type: string }
+              questionCount: { type: integer, minimum: 1 }
+              draftRevision: { type: integer, minimum: 1 }
+              submittedBy: { $ref: "#/components/schemas/ActorRef" }
+              submittedAt: { type: string, format: date-time }
+    ReturnQuestionPack:
+      type: object
+      required: [note]
+      properties:
+        note: { type: string, minLength: 1, maxLength: 500 }
+    UnlistQuestionPack:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    PackPrice:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: integer, format: int64, minimum: 1 }
+        currency: { type: string, enum: [VND] }
+    SetQuestionPackPrice:
+      allOf:
+        - $ref: "#/components/schemas/PackPrice"
+        - type: object
+          required: [licenseTerms]
+          properties:
+            licenseTerms: { type: string, minLength: 1, maxLength: 10000 }
+            changeNote: { type: [string, "null"], maxLength: 500 }
+    PublishQuestionPack:
+      allOf:
+        - $ref: "#/components/schemas/SetQuestionPackPrice"
+        - type: object
+          required: [reviewedDraftRevision, verifiedItems]
+          properties:
+            reviewedDraftRevision: { type: integer, minimum: 1 }
+            verifiedItems:
+              type: array
+              description: Mỗi câu hỏi và phiên bản trong gói phải có đúng một xác nhận.
+              items:
+                type: object
+                required: [questionId, version]
+                properties:
+                  questionId: { type: string, format: uuid }
+                  version: { type: integer, minimum: 1 }
+    QuestionPackPriceVersion:
+      allOf:
+        - $ref: "#/components/schemas/SetQuestionPackPrice"
+        - type: object
+          required: [id, version, licenseType, createdBy, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            version: { type: integer, minimum: 1 }
+            licenseType: { type: string, enum: [STANDARD] }
+            createdBy: { $ref: "#/components/schemas/ActorRef" }
+            createdAt: { type: string, format: date-time }
+    QuestionPackListingStatus:
+      type: string
+      enum: [PUBLISHED, UNLISTED]
+    QuestionPackListing:
+      type: object
+      required:
+        [
+          packId,
+          packVersion,
+          title,
+          subject,
+          questionCount,
+          coverMediaId,
+          status,
+          currentPriceVersion,
+          publishedBy,
+          publishedAt,
+          updatedAt,
+        ]
+      properties:
+        packId: { type: string, format: uuid }
+        packVersion: { type: integer, minimum: 1 }
+        title: { type: string }
+        subject: { type: string }
+        questionCount: { type: integer, minimum: 1 }
+        coverMediaId: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/QuestionPackListingStatus" }
+        currentPriceVersion: { type: integer, minimum: 1 }
+        publishedBy: { $ref: "#/components/schemas/ActorRef" }
+        publishedAt: { type: string, format: date-time }
+        unlistedBy:
+          anyOf:
+            - $ref: "#/components/schemas/ActorRef"
+            - type: "null"
+        unlistedAt: { type: [string, "null"], format: date-time }
+        unlistReason: { type: [string, "null"], maxLength: 500 }
+        updatedAt: { type: string, format: date-time }
+    QuestionPackListingDetail:
+      type: object
+      required: [listing, currentPrice, priceHistory]
+      properties:
+        listing: { $ref: "#/components/schemas/QuestionPackListing" }
+        currentPrice: { $ref: "#/components/schemas/QuestionPackPriceVersion" }
+        priceHistory:
+          type: array
+          description: Các phiên bản giá theo thứ tự mới nhất trước, gồm cả phiên bản hiện tại.
+          items: { $ref: "#/components/schemas/QuestionPackPriceVersion" }
+    QuestionPackListingPage:
+      type: object
+      required: [items, hasNext]
+      properties:
+        hasNext: { type: boolean }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/QuestionPackListing" }
     QuestionPackCandidatePage:
       type: object
       required: [items, hasNext]

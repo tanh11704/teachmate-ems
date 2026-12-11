@@ -22,6 +22,9 @@ public interface AccountLookupUseCase {
 
   Map<UUID, AccountSummary> activeAccounts(Collection<UUID> accountIds);
 
+  /** Display names for historical actors, including inactive accounts. */
+  Map<UUID, String> accountDisplayNames(Collection<UUID> accountIds);
+
   boolean hasActiveRoleAndPermission(
       UUID accountId, UUID workspaceId, String role, String permission);
 

@@ -232,7 +232,7 @@ public class AuthService implements AuthUseCase {
     if (activeMemberships.stream()
             .noneMatch(value -> rbac.roleAllowsPortal(value.role(), command.portal()))
         && !(command.portal() == Portal.ADMIN
-            && accountViews.hasPackAuthorPortal(command.accountId(), activeMemberships)))
+            && accountViews.hasPackAdminPortal(command.accountId(), activeMemberships)))
       throw new PortalAccessDeniedException();
     String rawCode = OpaqueTokens.generate();
     Instant now = clock.instant();

@@ -1007,6 +1007,7 @@ cases:
               subject: Toán
               questionCount: 1
               updatedAt: *packTime
+              status: DRAFT
         meta: *packMeta
 
   - name: search eligible platform question revisions
@@ -1103,6 +1104,378 @@ cases:
   - name: read private question pack cover bytes
     operationId: getQuestionPackCover
     implementation: { path: *packController, symbol: "ResponseEntity<InputStreamResource> cover(" }
+    response:
+      status: 200
+      mediaType: image/png
+      body: cover.png
+
+  - name: submit a saved question pack for review
+    operationId: submitQuestionPackForReview
+    implementation: { path: *packController, symbol: "QuestionPack submit(" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 33333333-3333-4333-8333-333333333333
+          title: Ôn tập đạo hàm
+          subject: Toán
+          coverage: Khối 12, đạo hàm và ứng dụng
+          coverMediaId: 11111111-1111-4111-8111-111111111111
+          terms: Sử dụng trong bài đánh giá của lớp.
+          draftRevision: 1
+          createdBy: 44444444-4444-4444-8444-444444444444
+          updatedBy: 44444444-4444-4444-8444-444444444444
+          createdAt: "2026-12-04T00:00:00Z"
+          updatedAt: "2026-12-04T00:00:00Z"
+          status: REVIEW
+          submittedBy: 44444444-4444-4444-8444-444444444444
+          submittedAt: "2026-12-04T00:00:00Z"
+          items:
+            - questionId: 22222222-2222-4222-8222-222222222222
+              version: 3
+              excerpt: Tính đạo hàm của x².
+              provenance: { sourceDocument: Ngân hàng câu hỏi nền tảng }
+              declaration:
+                rightsBasis: PLATFORM_AUTHORED
+                evidenceReference: TM-CONTENT-01
+                declaredBy: 44444444-4444-4444-8444-444444444444
+                declaredAt: "2026-12-04T00:00:00Z"
+                status: DECLARED
+        meta: *packMeta
+
+  - name: reject edits while a question pack awaits review
+    operationId: replaceQuestionPackDraft
+    implementation: { path: *packController, symbol: "QuestionPack update(" }
+    request: { mediaType: application/json, body: *packDraftInput }
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/pack_in_review
+        title: Không thể xử lý yêu cầu về gói câu hỏi
+        status: 409
+        code: PACK_IN_REVIEW
+        correlationId: contract-pack-in-review
+
+  - name: list packs awaiting verification
+    operationId: listQuestionPackReviews
+    implementation:
+      path: &packListingController apps/core-service/src/main/java/com/ems/teachmate/marketplace/presentation/controller/QuestionPackListingController.java
+      symbol: Page<ReviewSummaryView> reviews(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          hasNext: false
+          items:
+            - id: 33333333-3333-4333-8333-333333333333
+              title: Ôn tập đạo hàm
+              subject: Toán
+              questionCount: 1
+              draftRevision: 1
+              submittedBy:
+                &packAuthorRef {
+                  id: 44444444-4444-4444-8444-444444444444,
+                  displayName: Người biên soạn,
+                }
+              submittedAt: "2026-12-04T00:00:00Z"
+        meta: *packMeta
+
+  - name: read a pack awaiting verification
+    operationId: getQuestionPackReview
+    implementation: { path: *packListingController, symbol: "ReviewView review(" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 33333333-3333-4333-8333-333333333333
+          title: Ôn tập đạo hàm
+          subject: Toán
+          coverage: Khối 12, đạo hàm và ứng dụng
+          coverMediaId: 11111111-1111-4111-8111-111111111111
+          terms: Sử dụng trong bài đánh giá của lớp.
+          status: REVIEW
+          draftRevision: 1
+          createdBy: *packAuthorRef
+          updatedBy: *packAuthorRef
+          createdAt: "2026-12-04T00:00:00Z"
+          updatedAt: "2026-12-04T00:00:00Z"
+          submittedBy: *packAuthorRef
+          submittedAt: "2026-12-04T00:00:00Z"
+          items: &reviewDraftItems
+            - questionId: 22222222-2222-4222-8222-222222222222
+              version: 3
+              excerpt: Tính đạo hàm của x².
+              provenance: { sourceDocument: Ngân hàng câu hỏi nền tảng }
+              declaration:
+                rightsBasis: PLATFORM_AUTHORED
+                evidenceReference: TM-CONTENT-01
+                declaredBy: *packAuthorRef
+                declaredAt: "2026-12-04T00:00:00Z"
+                status: DECLARED
+        meta: *packMeta
+
+  - name: return a review to draft
+    operationId: returnQuestionPackToDraft
+    implementation: { path: *packListingController, symbol: "ReviewView returnToDraft(" }
+    request: { mediaType: application/json, body: { note: Bổ sung dẫn chứng. } }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 33333333-3333-4333-8333-333333333333
+          title: Ôn tập đạo hàm
+          subject: Toán
+          coverage: Khối 12, đạo hàm và ứng dụng
+          coverMediaId: 11111111-1111-4111-8111-111111111111
+          terms: Sử dụng trong bài đánh giá của lớp.
+          draftRevision: 1
+          createdBy: *packAuthorRef
+          updatedBy: *packAuthorRef
+          createdAt: "2026-12-04T00:00:00Z"
+          updatedAt: "2026-12-04T00:00:00Z"
+          status: DRAFT
+          submittedBy: null
+          submittedAt: null
+          items: *reviewDraftItems
+        meta: *packMeta
+
+  - name: verify rights and publish the initial price
+    operationId: publishQuestionPack
+    implementation: { path: *packListingController, symbol: "ApiResponse<?> publish(" }
+    request:
+      mediaType: application/json
+      body: &packPublishInput
+        reviewedDraftRevision: 1
+        verifiedItems: [{ questionId: 22222222-2222-4222-8222-222222222222, version: 3 }]
+        amount: 99000
+        currency: VND
+        licenseTerms: Dùng trong lớp.
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data: &packListingDetail
+          listing: &packListing
+            packId: 33333333-3333-4333-8333-333333333333
+            packVersion: 1
+            title: Ôn tập đạo hàm
+            subject: Toán
+            questionCount: 1
+            coverMediaId: 11111111-1111-4111-8111-111111111111
+            status: PUBLISHED
+            currentPriceVersion: 1
+            publishedBy:
+              &packReviewerRef {
+                id: 55555555-5555-4555-8555-555555555555,
+                displayName: Người duyệt,
+              }
+            publishedAt: "2026-12-04T00:00:00Z"
+            updatedAt: "2026-12-04T00:00:00Z"
+          currentPrice: &packPriceV1
+            id: 66666666-6666-4666-8666-666666666666
+            version: 1
+            amount: 99000
+            currency: VND
+            licenseType: STANDARD
+            licenseTerms: Dùng trong lớp.
+            createdBy: *packReviewerRef
+            createdAt: "2026-12-04T00:00:00Z"
+          priceHistory: [*packPriceV1]
+        meta: *packMeta
+
+  - name: return the current listing for a previously published pack
+    operationId: publishQuestionPack
+    implementation: { path: *packListingController, symbol: "ApiResponse<?> publish(" }
+    request: { mediaType: application/json, body: *packPublishInput }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *packListingDetail
+        meta: *packMeta
+
+  - name: reject incomplete verification for publication
+    operationId: publishQuestionPack
+    implementation: { path: *packListingController, symbol: "ApiResponse<?> publish(" }
+    request:
+      mediaType: application/json
+      body:
+        reviewedDraftRevision: 1
+        verifiedItems: []
+        amount: 99000
+        currency: VND
+        licenseTerms: Dùng trong lớp.
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/pack_validation_error
+        title: Không thể xử lý yêu cầu về gói câu hỏi
+        status: 422
+        code: PACK_VALIDATION_ERROR
+        correlationId: contract-pack-unverified
+        errors:
+          - field: /verifiedItems
+            code: PACK_RIGHTS_UNVERIFIED
+            message: Cần xác minh quyền phân phối của tất cả câu hỏi.
+
+  - name: reject a new publish attempt for an unlisted pack
+    operationId: publishQuestionPack
+    implementation: { path: *packListingController, symbol: "ApiResponse<?> publish(" }
+    request: { mediaType: application/json, body: *packPublishInput }
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/pack_unlisted
+        title: Không thể xử lý yêu cầu về gói câu hỏi
+        status: 409
+        code: PACK_UNLISTED
+        correlationId: contract-pack-unlisted
+
+  - name: list published marketplace packs
+    operationId: listQuestionPackListings
+    implementation: { path: *packListingController, symbol: "Page<ListingView> listings(" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { hasNext: false, items: [*packListing] }
+        meta: *packMeta
+
+  - name: read the offer and immutable price history
+    operationId: getQuestionPackListing
+    implementation: { path: *packListingController, symbol: "ListingDetailView listing(" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *packListingDetail
+        meta: *packMeta
+
+  - name: add a new price without replacing the old price
+    operationId: createQuestionPackPriceVersion
+    implementation:
+      { path: *packListingController, symbol: "ListingDetailView createPriceVersion(" }
+    request:
+      mediaType: application/json
+      body: &packNewPrice
+        amount: 109000
+        currency: VND
+        licenseTerms: Dùng trong bài đánh giá nội bộ.
+        changeNote: Cập nhật điều khoản.
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          listing:
+            packId: 33333333-3333-4333-8333-333333333333
+            packVersion: 1
+            title: Ôn tập đạo hàm
+            subject: Toán
+            questionCount: 1
+            coverMediaId: 11111111-1111-4111-8111-111111111111
+            status: PUBLISHED
+            currentPriceVersion: 2
+            publishedBy: *packReviewerRef
+            publishedAt: "2026-12-04T00:00:00Z"
+            updatedAt: "2026-12-04T00:00:00Z"
+          currentPrice: &packPriceV2
+            id: 77777777-7777-4777-8777-777777777777
+            version: 2
+            amount: 109000
+            currency: VND
+            licenseType: STANDARD
+            licenseTerms: Dùng trong bài đánh giá nội bộ.
+            changeNote: Cập nhật điều khoản.
+            createdBy: *packReviewerRef
+            createdAt: "2026-12-04T00:00:00Z"
+          priceHistory: [*packPriceV2, *packPriceV1]
+        meta: *packMeta
+
+  - name: reject a stale attempt to create a price version
+    operationId: createQuestionPackPriceVersion
+    implementation:
+      { path: *packListingController, symbol: "ListingDetailView createPriceVersion(" }
+    request: { mediaType: application/json, body: *packNewPrice }
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/pack_price_version_conflict
+        title: Không thể xử lý yêu cầu về gói câu hỏi
+        status: 409
+        code: PACK_PRICE_VERSION_CONFLICT
+        correlationId: contract-pack-price-conflict
+
+  - name: unlist while retaining the published version and price history
+    operationId: unlistQuestionPack
+    implementation: { path: *packListingController, symbol: "ListingDetailView unlist(" }
+    request: { mediaType: application/json, body: { reason: Dừng bán gói. } }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          listing:
+            packId: 33333333-3333-4333-8333-333333333333
+            packVersion: 1
+            title: Ôn tập đạo hàm
+            subject: Toán
+            questionCount: 1
+            coverMediaId: 11111111-1111-4111-8111-111111111111
+            status: UNLISTED
+            currentPriceVersion: 1
+            publishedBy: *packReviewerRef
+            publishedAt: "2026-12-04T00:00:00Z"
+            unlistedBy: *packReviewerRef
+            unlistedAt: "2026-12-04T00:00:00Z"
+            unlistReason: Dừng bán gói.
+            updatedAt: "2026-12-04T00:00:00Z"
+          currentPrice: *packPriceV1
+          priceHistory: [*packPriceV1]
+        meta: *packMeta
+
+  - name: read a private cover as a reviewer
+    operationId: getQuestionPackReviewCover
+    implementation:
+      { path: *packListingController, symbol: "ResponseEntity<InputStreamResource> cover(" }
     response:
       status: 200
       mediaType: image/png

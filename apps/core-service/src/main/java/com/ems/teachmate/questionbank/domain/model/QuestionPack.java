@@ -17,6 +17,8 @@ public record QuestionPack(
     UUID updatedBy,
     Instant createdAt,
     Instant updatedAt,
+    UUID submittedBy,
+    Instant submittedAt,
     List<Item> items) {
 
   public QuestionPack {
@@ -31,11 +33,13 @@ public record QuestionPack(
   }
 
   public enum DeclarationStatus {
-    DECLARED
+    DECLARED,
+    VERIFIED
   }
 
   public enum Status {
-    DRAFT
+    DRAFT,
+    REVIEW
   }
 
   public record Declaration(
@@ -43,7 +47,88 @@ public record QuestionPack(
       String evidenceReference,
       UUID declaredBy,
       Instant declaredAt,
-      DeclarationStatus status) {}
+      DeclarationStatus status,
+      UUID verifiedBy,
+      Instant verifiedAt) {
+    public Declaration verify(UUID reviewer, Instant at) {
+      return new Declaration(
+          rightsBasis,
+          evidenceReference,
+          declaredBy,
+          declaredAt,
+          DeclarationStatus.VERIFIED,
+          reviewer,
+          at);
+    }
+  }
+
+  public QuestionPack submit(UUID actor, Instant at) {
+    return new QuestionPack(
+        id,
+        title,
+        subject,
+        coverage,
+        coverMediaId,
+        terms,
+        Status.REVIEW,
+        draftRevision,
+        createdBy,
+        updatedBy,
+        createdAt,
+        at,
+        actor,
+        at,
+        items);
+  }
+
+  public QuestionPack returnToDraft(Instant at) {
+    return new QuestionPack(
+        id,
+        title,
+        subject,
+        coverage,
+        coverMediaId,
+        terms,
+        Status.DRAFT,
+        draftRevision,
+        createdBy,
+        updatedBy,
+        createdAt,
+        at,
+        null,
+        null,
+        items);
+  }
+
+  public QuestionPack verifiedSnapshot(UUID reviewer, Instant at) {
+    List<Item> verified =
+        items.stream()
+            .map(
+                item ->
+                    new Item(
+                        item.questionId(),
+                        item.version(),
+                        item.excerpt(),
+                        item.provenance(),
+                        item.declaration().verify(reviewer, at)))
+            .toList();
+    return new QuestionPack(
+        id,
+        title,
+        subject,
+        coverage,
+        coverMediaId,
+        terms,
+        status,
+        draftRevision,
+        createdBy,
+        updatedBy,
+        createdAt,
+        updatedAt,
+        submittedBy,
+        submittedAt,
+        verified);
+  }
 
   public record Provenance(
       String source,
