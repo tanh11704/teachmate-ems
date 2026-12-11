@@ -4,6 +4,7 @@ import com.ems.teachmate.attempt.domain.exception.AttemptException;
 import com.ems.teachmate.attempt.presentation.controller.AttemptController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -22,13 +23,24 @@ class AttemptExceptionHandler {
     HttpStatus status =
         switch (exception.error()) {
           case ASSESSMENT_ACCESS_DENIED -> HttpStatus.FORBIDDEN;
-          case ASSIGNMENT_NOT_FOUND, ATTEMPT_NOT_FOUND -> HttpStatus.NOT_FOUND;
-          case ATTEMPT_WINDOW_CLOSED, ATTEMPT_LIMIT_EXCEEDED, ATTEMPT_CONFLICT ->
+          case ASSIGNMENT_NOT_FOUND, ATTEMPT_NOT_FOUND, ATTEMPT_ITEM_NOT_FOUND ->
+              HttpStatus.NOT_FOUND;
+          case ATTEMPT_WINDOW_CLOSED,
+              ATTEMPT_LIMIT_EXCEEDED,
+              ATTEMPT_CONFLICT,
+              ATTEMPT_NOT_IN_PROGRESS ->
               HttpStatus.CONFLICT;
+          case ANSWER_INVALID, ANSWER_TYPE_UNSUPPORTED -> HttpStatus.UNPROCESSABLE_CONTENT;
           case ATTEMPT_SNAPSHOT_UNAVAILABLE -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
-    return problem(
-        status, exception.error().name(), AttemptMessages.of(exception.error()), response);
+    String message = AttemptMessages.of(exception.error());
+    ProblemDetail detail = problem(status, exception.error().name(), message, response);
+    if (exception.field() != null) {
+      detail.setProperty(
+          "errors",
+          List.of(Map.of("field", exception.field(), "code", "INVALID_VALUE", "message", message)));
+    }
+    return detail;
   }
 
   @ExceptionHandler({

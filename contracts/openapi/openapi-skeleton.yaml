@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.62.0
+  version: 0.64.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -3920,7 +3920,8 @@ paths:
       summary: Đọc snapshot của lượt làm bài
       description: >-
         Chỉ chủ lượt làm có membership STUDENT với ASSESSMENT_TAKE, là người nhận bài
-        và còn ghi danh được đọc. Trả EXPIRED nếu đã tới hạn nộp và không cập nhật dữ liệu.
+        và còn ghi danh được đọc. Trả câu trả lời đã lưu theo từng item và trạng thái
+        EXPIRED nếu đã tới hạn nộp. Thao tác chỉ đọc.
       responses:
         "200":
           description: Snapshot và thứ tự câu hỏi của lượt làm bài
@@ -3938,6 +3939,73 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}/answers/{questionId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+      - $ref: "#/components/parameters/QuestionId"
+    put:
+      operationId: saveAttemptAnswer
+      summary: Lưu câu trả lời của lượt làm bài
+      description: >-
+        Chỉ chủ lượt làm đủ điều kiện như GET được ghi khi lượt đang IN_PROGRESS và còn trước
+        deadline. Loại câu và phương án hợp lệ lấy từ snapshot. Ghi đè toàn bộ câu trả lời và
+        tăng version sau mỗi lần ghi. Kiểm tra expectedVersion thuộc TM-64.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveAttemptAnswerRequest" }
+      responses:
+        "200":
+          description: Câu trả lời đã lưu
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttemptAnswer" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: clearAttemptAnswer
+      summary: Xóa câu trả lời của lượt làm bài
+      description: >-
+        Chỉ chủ lượt làm đủ điều kiện như GET được xóa câu thuộc snapshot khi lượt đang
+        IN_PROGRESS và còn trước deadline. Đặt giá trị về null và tăng version sau mỗi lần xóa.
+        Response trả questionId, version và updatedAt. Kiểm tra expectedVersion thuộc TM-64.
+      responses:
+        "200":
+          description: Metadata của lần xóa
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ClearedAttemptAnswer" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
         "default": { $ref: "#/components/responses/Problem" }
@@ -11921,6 +11989,11 @@ components:
           items: { $ref: "#/components/schemas/StudentAttemptOption" }
         shortAnswerMaxLength: { type: [integer, "null"] }
         expectedTimeSeconds: { type: integer }
+        answer:
+          description: Câu trả lời đã lưu của học sinh. Null nếu chưa trả lời hoặc đã xóa.
+          oneOf:
+            - $ref: "#/components/schemas/StudentAttemptAnswer"
+            - type: "null"
     StudentAttemptOption:
       type: object
       additionalProperties: false
@@ -11928,6 +12001,55 @@ components:
       properties:
         itemKey: { type: string }
         content: { type: string }
+    SaveAttemptAnswerRequest:
+      type: object
+      additionalProperties: false
+      description: Gửi đúng một trường ứng với loại câu trong snapshot.
+      oneOf: &attemptAnswerValueRequired
+        - required: [selectedKey]
+          properties: { selectedKey: {} }
+        - required: [statements]
+          properties: { statements: {} }
+        - required: [text]
+          properties: { text: {} }
+      properties:
+        selectedKey: { type: string, maxLength: 8 }
+        statements:
+          type: object
+          minProperties: 1
+          maxProperties: 4
+          propertyNames: { maxLength: 8 }
+          additionalProperties: { type: boolean }
+        text:
+          type: string
+          maxLength: 32
+          description: Server cắt khoảng trắng ở đầu và cuối, rồi kiểm tra bản nháp theo giới hạn trong snapshot.
+    StudentAttemptAnswer:
+      type: object
+      additionalProperties: false
+      description: Câu trả lời đã lưu với đúng một trường giá trị theo loại câu.
+      required: [questionId, version, updatedAt]
+      oneOf: *attemptAnswerValueRequired
+      properties:
+        questionId: { type: string, format: uuid }
+        selectedKey: { type: string, maxLength: 8 }
+        statements:
+          type: object
+          minProperties: 1
+          maxProperties: 4
+          propertyNames: { maxLength: 8 }
+          additionalProperties: { type: boolean }
+        text: { type: string, maxLength: 32 }
+        version: { type: integer, minimum: 1 }
+        updatedAt: { type: string, format: date-time }
+    ClearedAttemptAnswer:
+      type: object
+      additionalProperties: false
+      required: [questionId, version, updatedAt]
+      properties:
+        questionId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        updatedAt: { type: string, format: date-time }
     StudentAssignment:
       type: object
       additionalProperties: false

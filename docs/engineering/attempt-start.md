@@ -1,8 +1,8 @@
-# Bắt đầu và đọc lượt làm bài (TM-61)
+# Bắt đầu lượt làm bài và ghi câu trả lời (TM-61, TM-62)
 
 ## API dành cho học sinh
 
-Hai endpoint dùng prefix mặc định `/api/v1`, Bearer token và header `X-Tenant-Id`.
+Các endpoint dùng prefix mặc định `/api/v1`, Bearer token và header `X-Tenant-Id`.
 Membership STUDENT hiện hành phải có `ASSESSMENT_TAKE`. Server kiểm tra quyền trong
 cơ sở dữ liệu ở controller và use case. Assignment phải có người nhận tường minh
 là tài khoản đang gọi, còn ghi danh trong lớp đang hoạt động.
@@ -15,8 +15,9 @@ là tài khoản đang gọi, còn ghi danh trong lớp đang hoạt động.
 Cả hai trả `data` kiểu `StudentAttempt` với `attemptId`, `assignmentId`, `attemptNumber`,
 `maxAttempts`, `status`, `startedAt`, `deadline`, `serverTime`, `durationSeconds`, `title`,
 `assessmentType` và `items`. Mỗi item có vị trí, ID, loại và nội dung câu, các phương án theo
-thứ tự đã lưu, giới hạn độ dài câu trả lời ngắn nếu có và thời gian dự kiến. Các phương án
-gồm `itemKey` và `content`. DTO loại trừ điểm, đáp án, quy tắc chấm, giải thích và các
+thứ tự đã lưu, giới hạn độ dài câu trả lời ngắn nếu có, thời gian dự kiến và câu trả lời
+đã lưu của học sinh. Các phương án gồm `itemKey` và `content`. DTO loại trừ điểm, đáp án đúng,
+quy tắc chấm, giải thích và các
 ID nội bộ của assessment, workspace, publication hoặc phiên bản policy.
 Dùng `serverTime` và `deadline` để hiển thị thời gian còn lại. Timestamp trao đổi theo UTC,
 portal hiển thị theo `Asia/Ho_Chi_Minh`.
@@ -79,6 +80,37 @@ lưu chuyển trạng thái. Lỗi dùng `application/problem+json` cùng correl
   gồm `attemptId`, `studentId`, `assessmentId`, `startedAt` và metadata liên kết
   `assignmentId`, `publicationId`, `policyVersion`, `attemptNumber`, `deadline`.
 
+## Câu trả lời (TM-62)
+
+`PUT /api/v1/attempts/{attemptId}/answers/{questionId}` lưu hoặc ghi đè toàn bộ giá trị.
+`DELETE` cùng đường dẫn xóa giá trị. Hai thao tác dùng cùng trình kiểm tra chính chủ,
+quyền và eligibility với GET. Attempt phải đang `IN_PROGRESS` và thời điểm kiểm tra
+trên server phải nhỏ hơn deadline. Server xác định loại câu và phương án từ snapshot của
+attempt. Khóa ngoại của `attempt.attempt_answers` kiểm tra lại bộ workspace, attempt
+và question.
+
+| Loại trong snapshot | Body PUT và quy tắc |
+| --- | --- |
+| `MULTIPLE_CHOICE` | `{"selectedKey":"B"}` với key thuộc câu hỏi. |
+| `TRUE_FALSE` | `{"statements":{"A":true,"C":false}}` với ít nhất một ý, mọi key thuộc câu hỏi và mọi giá trị là boolean. Gửi toàn bộ các ý đang chọn, kể cả khi chưa chọn đủ. |
+| `SHORT_ANSWER` | `{"text":"1,"}`. Server trim rồi kiểm tra từ 1 đến `shortAnswerMaxLength` ký tự và mẫu `^-?[0-9]*(,[0-9]*)?$`. Bản nháp như `-` hoặc `1,` được chấp nhận. |
+| `ESSAY` | Chỉ đọc. PUT và DELETE đều từ chối. |
+
+PUT và DELETE trả 200 với `data` gồm `questionId`, `version` và `updatedAt` theo UTC.
+PUT còn trả đúng một trường giá trị như bảng trên. Mỗi lần ghi tăng version của câu đó
+từ 1. DELETE lưu tombstone với giá trị SQL NULL và vẫn tăng version. GET và POST
+khi resume trả giá trị đã lưu trong `items[].answer`, hoặc `null` nếu chưa có giá trị
+hay đã xóa. Các response loại trừ đáp án đúng, điểm và kết quả chấm.
+
+| HTTP | Mã và tình huống |
+| --- | --- |
+| 400 | `INVALID_REQUEST` khi JSON hoặc ID sai định dạng, hay body có trường không được khai báo. |
+| 403 / 404 | `ASSESSMENT_ACCESS_DENIED` hoặc `ATTEMPT_NOT_FOUND` theo quy tắc GET. |
+| 404 | `ATTEMPT_ITEM_NOT_FOUND` khi câu không thuộc snapshot của attempt. |
+| 409 | `ATTEMPT_NOT_IN_PROGRESS` khi đã tới hạn hoặc lượt làm không còn nhận câu trả lời. Không ghi dữ liệu. |
+| 422 | `ANSWER_INVALID` kèm `errors[0].field` là `/selectedKey`, `/statements` hoặc `/text`. Chuỗi rỗng và map rỗng bị từ chối. Dùng DELETE để xóa. |
+| 422 | `ANSWER_TYPE_UNSUPPORTED` khi gửi PUT hoặc DELETE cho câu tự luận. |
+
 ## Bàn giao
 
 - Portal học sinh dùng `startable` từ [danh sách bài được giao](student-assignments.md)
@@ -90,10 +122,21 @@ lưu chuyển trạng thái. Lỗi dùng `application/problem+json` cùng correl
   thuộc TM-62. Chuyển bài hết lượt từ tab OPEN sang DONE
   ở mức truy vấn cần một ticket follow-up với read model hoặc truy vấn cross-schema
   được duyệt, vì catalog assessment và dữ liệu attempt thuộc hai module.
-- TM-62 dùng nội dung, vị trí và `itemKey` từ GET để render câu và ghi nhận câu trả lời.
-  TM-64 chịu trách nhiệm lưu câu trả lời theo phiên bản. TM-66 dùng deadline và điểm
-  đã lưu để nộp và chấm; TM-66 bổ sung trạng thái SUBMITTED. Các lượt EXPIRED vẫn
-  tính vào số lượt đã sử dụng.
+- Portal lưu trắc nghiệm và đúng/sai ngay khi chọn. Trả lời ngắn lưu khi blur,
+  nhấn Enter hoặc chuyển câu còn bản nháp. Khi có lần ghi đang gửi, các lần ghi tiếp
+  theo của cùng câu chạy theo thứ tự thao tác. Học sinh vẫn chuyển câu và trả lời
+  câu khác trong lúc lưu. Khi ghi lỗi, portal giữ bản nháp trong bộ nhớ và hiển thị
+  nút thử lại. Khi nhận `ATTEMPT_NOT_IN_PROGRESS`, portal khóa các ô nhập. Đếm câu đúng/sai
+  đã trả lời khi đủ tất cả ý. Hiển thị tự luận chỉ đọc và loại khỏi mẫu số.
+- TM-62 áp dụng ghi sau cùng thắng. TM-64 bổ sung `expectedVersion`, 409 khi ghi
+  với version cũ và cơ chế autosave. TM-66 bổ sung nộp bài và trạng thái SUBMITTED.
+  TM-67 chấm theo quy tắc của snapshot. Các lượt EXPIRED vẫn tính vào số lượt đã sử dụng.
+- Portal dùng ô giữ chỗ cho ảnh trong đề và hiển thị văn bản của liên kết. PO tạo ticket
+  tiếp theo cho endpoint đọc ảnh học sinh. Quyền đọc cần kiểm tra đúng workspace,
+  attempt thuộc sở hữu của học sinh và media thực sự có trong nội dung snapshot của attempt đó.
+- Kiểm tra eligibility hiện hành xác minh người nhận bài và ghi danh. TM-185 tiếp nhận
+  chính sách và kiểm tra đồng ý của người giám hộ trước khi triển khai thu dữ liệu cho
+  nhóm học sinh cần sự đồng ý. Xem [D21-TM-171](../process/decision-register.md#d21-tm-171).
 - TM-65 đang Done trên Jira và phần reconnect chưa có code trong repo tại thời điểm bàn
   giao. Reconnect sẽ thêm gate `AttemptPolicyEnforcement.reconnect` vào GET hoặc một
   endpoint riêng, giữ DTO hiện có. TM-61 cung cấp GET chỉ đọc và dùng nguyên deadline

@@ -16,6 +16,7 @@ import com.ems.teachmate.assessment.domain.model.*;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackDetailLevel;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackReleaseMode;
 import com.ems.teachmate.attempt.application.port.in.StartAttempt.Result;
+import com.ems.teachmate.attempt.application.port.out.AttemptAnswerStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptStore;
 import com.ems.teachmate.attempt.application.port.out.TakerAccess;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
@@ -57,6 +58,7 @@ class AttemptStartServiceTests {
   private final AttemptStartSource source = mock(AttemptStartSource.class);
   private final AssignmentEligibility eligibility = mock(AssignmentEligibility.class);
   private final AttemptStore store = mock(AttemptStore.class);
+  private final AttemptAnswerStore answers = mock(AttemptAnswerStore.class);
   private final AttemptStartedEvents events = mock(AttemptStartedEvents.class);
   private final QuestionSnapshotUseCase questions = mock(QuestionSnapshotUseCase.class);
   private final AttemptStartService start = service(new AttemptPolicyService(clock));
@@ -261,6 +263,7 @@ class AttemptStartServiceTests {
         source,
         eligibility,
         store,
+        answers,
         policy,
         new AttemptSnapshotReader(questions),
         () -> new Random(1),

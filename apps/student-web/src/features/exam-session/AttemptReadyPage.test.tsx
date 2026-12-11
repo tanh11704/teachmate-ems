@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { LoginSession } from "@teachmate/auth";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AttemptReadyPage } from "./AttemptReadyPage";
-import type { StudentAttempt } from "./api";
+import type { AttemptAnswerReceipt, StudentAttempt, StudentAttemptAnswer } from "./api";
 
 const mocks = vi.hoisted(() => ({ useAuthSession: vi.fn() }));
 vi.mock("@teachmate/auth/react", () => ({ useAuthSession: mocks.useAuthSession }));
@@ -27,7 +27,7 @@ const attempt: StudentAttempt = {
       questionId: "q3",
       type: "TRUE_FALSE",
       content: "Nội dung câu đúng sai",
-      options: [],
+      options: [{ itemKey: "A", content: "Nội dung mệnh đề A" }],
       expectedTimeSeconds: 120,
     },
     {
@@ -35,7 +35,11 @@ const attempt: StudentAttempt = {
       questionId: "q1",
       type: "MULTIPLE_CHOICE",
       content: "Nội dung trắc nghiệm",
-      options: [{ itemKey: "A", content: "Nội dung phương án A" }],
+      options: [
+        { itemKey: "A", content: "Nội dung phương án A" },
+        { itemKey: "B", content: "Nội dung phương án B" },
+        { itemKey: "C", content: "Nội dung phương án C" },
+      ],
       expectedTimeSeconds: 60,
     },
     {
@@ -81,18 +85,25 @@ const session: LoginSession = {
   },
 };
 
-function renderPage() {
-  return render(
+function page() {
+  return (
     <MemoryRouter initialEntries={[`/attempts/${attempt.attemptId}`]}>
       <Routes>
         <Route path="/attempts/:attemptId" element={<AttemptReadyPage />} />
         <Route path="/assessments" element={<h1>Danh sách bài</h1>} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 
-function response(status: number, data: StudentAttempt = attempt) {
+function renderPage() {
+  return render(page());
+}
+
+function response(
+  status: number,
+  data: StudentAttempt | StudentAttemptAnswer | AttemptAnswerReceipt = attempt,
+) {
   return new Response(JSON.stringify(status === 200 ? { success: true, data } : {}), {
     status,
     headers: { "Content-Type": "application/json" },
@@ -119,15 +130,16 @@ it("loads a bookmarked attempt with the tenant preferred by the assignment list 
   expect(screen.getByRole("heading", { name: attempt.title })).toBeTruthy();
   expect(screen.getByText(/17:00/).tagName).toBe("TIME");
   expect(screen.getByText(/16:30/).tagName).toBe("TIME");
-  expect(screen.getByText("Đang làm")).toBeTruthy();
+  expect(screen.getByText("Đang làm", { selector: "header span" })).toBeTruthy();
   expect(screen.getByText("1/2")).toBeTruthy();
-  const navigator = screen.getByRole("region", { name: "Danh sách câu hỏi" });
+  const navigator = screen.getByRole("navigation", { name: "Điều hướng câu hỏi" });
   expect(
     within(navigator)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual(["1Đúng–Sai", "2Trắc nghiệm", "3Tự luận"]);
-  expect(screen.queryByText(/Nội dung (câu đúng sai|trắc nghiệm|tự luận|phương án A)/)).toBeNull();
+  ).toEqual(["1", "2", "3"]);
+  expect(screen.getByText("Nội dung câu đúng sai")).toBeTruthy();
+  expect(screen.queryByText(/Nội dung (trắc nghiệm|tự luận|phương án A)/)).toBeNull();
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
     `http://api.example.test/api/v1/attempts/${attempt.attemptId}`,
     {
@@ -137,6 +149,73 @@ it("loads a bookmarked attempt with the tenant preferred by the assignment list 
   );
   fireEvent.click(screen.getByRole("link", { name: "Quay lại danh sách bài" }));
   expect(screen.getByRole("heading", { name: "Danh sách bài" })).toBeTruthy();
+});
+
+it("sends authenticated PUT, PUT and DELETE for selecting, changing and clearing an answer", async () => {
+  const saved = { questionId: "q1", updatedAt: attempt.serverTime };
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(response(200))
+    .mockResolvedValueOnce(response(200, { ...saved, selectedKey: "B", version: 1 }))
+    .mockResolvedValueOnce(response(200, { ...saved, selectedKey: "C", version: 2 }))
+    .mockResolvedValueOnce(response(200, { ...saved, version: 3 }));
+  vi.stubGlobal("fetch", fetch);
+  renderPage();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Câu 2, chưa trả lời" }));
+  fireEvent.click(screen.getByRole("radio", { name: /phương án B/ }));
+  await screen.findByText("Đã lưu lúc 16:35");
+  fireEvent.click(screen.getByRole("radio", { name: /phương án C/ }));
+  await screen.findByText("Đã lưu lúc 16:35");
+  fireEvent.click(screen.getByRole("button", { name: "Xóa câu trả lời" }));
+  await screen.findByText("Đã lưu lúc 16:35");
+
+  const url = `http://api.example.test/api/v1/attempts/${attempt.attemptId}/answers/q1`;
+  const headers = { Authorization: "Bearer test-access", "X-Tenant-Id": "personal" };
+  expect(fetch.mock.calls.slice(1)).toEqual([
+    [
+      url,
+      {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: '{"selectedKey":"B"}',
+      },
+    ],
+    [
+      url,
+      {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: '{"selectedKey":"C"}',
+      },
+    ],
+    [url, { method: "DELETE", headers }],
+  ]);
+  expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+});
+
+it("keeps the workspace mounted after a token refresh and uses the new credentials on save", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(response(200))
+    .mockResolvedValueOnce(
+      response(200, {
+        questionId: "q1",
+        selectedKey: "B",
+        version: 1,
+        updatedAt: attempt.serverTime,
+      }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  const view = renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Câu 2, chưa trả lời" }));
+
+  mocks.useAuthSession.mockReturnValue({ session: { ...session, accessToken: "new-access" } });
+  view.rerender(page());
+  fireEvent.click(screen.getByRole("radio", { name: /phương án B/ }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(fetch.mock.calls[1]?.[1]?.headers).toMatchObject({ Authorization: "Bearer new-access" });
+  expect(await screen.findByText("Đã lưu lúc 16:35")).toBeTruthy();
 });
 
 it.each([
@@ -149,7 +228,11 @@ it.each([
   );
   renderPage();
   expect(await screen.findByText("Đã hết giờ")).toBeTruthy();
-  expect(screen.queryByText("Đang làm")).toBeNull();
+  expect(screen.queryByText("Đang làm", { selector: "header span" })).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("không còn nhận câu trả lời");
+  expect(
+    (screen.getByRole("radio", { name: "Đúng" }) as HTMLInputElement).matches(":disabled"),
+  ).toBe(true);
 });
 
 it.each([

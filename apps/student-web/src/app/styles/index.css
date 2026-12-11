@@ -1,4 +1,5 @@
 @import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap");
+@import "katex/dist/katex.min.css";
 @import "tailwindcss" source("../../../../..");
 @import "@teachmate/ui/styles.css";
 
@@ -6,4 +7,39 @@
   --brand-primary: #55bfae;
   --brand-soft: #eef8f6;
   --app-background: #f8fafb;
+}
+
+.question-content p + p,
+.question-content ul,
+.question-content ol,
+.question-content blockquote {
+  margin-top: 0.75rem;
+}
+
+.question-content ul,
+.question-content ol {
+  padding-inline-start: 1.5rem;
+}
+
+.question-content ul {
+  list-style: disc;
+}
+
+.question-content ol {
+  list-style: decimal;
+}
+
+.question-content .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.5rem;
+}
+
+.question-content .katex:not(.katex-display .katex) {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
 }

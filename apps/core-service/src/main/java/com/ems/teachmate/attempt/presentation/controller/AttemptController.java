@@ -1,8 +1,10 @@
 package com.ems.teachmate.attempt.presentation.controller;
 
+import com.ems.teachmate.attempt.application.port.in.AttemptAnswers;
 import com.ems.teachmate.attempt.application.port.in.AttemptQueries;
 import com.ems.teachmate.attempt.application.port.in.StartAttempt;
 import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttempt;
+import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttemptAnswer;
 import com.ems.teachmate.attempt.presentation.exception.AttemptAccessDeniedHandler;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.*;
 public class AttemptController {
   private final StartAttempt start;
   private final AttemptQueries queries;
+  private final AttemptAnswers answers;
 
   @PostMapping
   ResponseEntity<StudentAttempt> start(
@@ -37,5 +40,23 @@ public class AttemptController {
   StudentAttempt get(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID attemptId) {
     return StudentAttempt.from(queries.get(tenant, attemptId));
+  }
+
+  @PutMapping("/{attemptId}/answers/{questionId}")
+  StudentAttemptAnswer saveAnswer(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID attemptId,
+      @PathVariable UUID questionId,
+      @RequestBody SaveAnswerRequest request) {
+    return StudentAttemptAnswer.from(
+        answers.save(tenant, attemptId, questionId, request.command()));
+  }
+
+  @DeleteMapping("/{attemptId}/answers/{questionId}")
+  StudentAttemptAnswer clearAnswer(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID attemptId,
+      @PathVariable UUID questionId) {
+    return StudentAttemptAnswer.from(answers.clear(tenant, attemptId, questionId));
   }
 }

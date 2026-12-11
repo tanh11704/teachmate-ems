@@ -1,0 +1,318 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { ApiError } from "@teachmate/api-client";
+import { afterEach, expect, it, vi } from "vitest";
+import type { ExamAnswerApi, StudentAttempt, StudentAttemptAnswer } from "./api";
+import { ExamWorkspace } from "./ExamWorkspace";
+import { useAnswerDrafts } from "./useAnswerDrafts";
+
+const time = "2026-12-04T09:35:00Z";
+const attempt: StudentAttempt = {
+  attemptId: "a1",
+  assignmentId: "a2",
+  attemptNumber: 1,
+  maxAttempts: 1,
+  status: "IN_PROGRESS",
+  startedAt: "2026-12-04T09:30:00Z",
+  deadline: "2026-12-04T10:00:00Z",
+  serverTime: time,
+  durationSeconds: 1800,
+  title: "Ôn tập",
+  assessmentType: "HOMEWORK",
+  items: [
+    {
+      position: 1,
+      questionId: "short",
+      type: "SHORT_ANSWER",
+      shortAnswerMaxLength: 4,
+      content: "Viết kết quả.",
+      options: [],
+      expectedTimeSeconds: 60,
+    },
+    {
+      position: 2,
+      questionId: "tf",
+      type: "TRUE_FALSE",
+      content: "Đánh giá các mệnh đề.",
+      options: [
+        { itemKey: "A", content: "Mệnh đề A" },
+        { itemKey: "C", content: "Mệnh đề C" },
+      ],
+      expectedTimeSeconds: 120,
+    },
+    {
+      position: 3,
+      questionId: "mc",
+      type: "MULTIPLE_CHOICE",
+      content: "Chọn kết quả.",
+      options: [
+        { itemKey: "B", content: "Một nửa" },
+        { itemKey: "C", content: "Một phần tư" },
+      ],
+      expectedTimeSeconds: 90,
+    },
+    {
+      position: 4,
+      questionId: "essay",
+      type: "ESSAY",
+      content: "Giải thích cách làm.",
+      options: [],
+      expectedTimeSeconds: 180,
+    },
+  ],
+};
+
+afterEach(cleanup);
+
+function apiFixture() {
+  let version = 0;
+  return {
+    saveAnswer: vi.fn<ExamAnswerApi["saveAnswer"]>(async (_attempt, questionId, body) => ({
+      ...body,
+      questionId,
+      updatedAt: time,
+      version: ++version,
+    })),
+    clearAnswer: vi.fn<ExamAnswerApi["clearAnswer"]>(async (_attempt, questionId) => ({
+      questionId,
+      updatedAt: time,
+      version: ++version,
+    })),
+  };
+}
+
+function renderWorkspace(api: ExamAnswerApi, data = attempt) {
+  function Harness() {
+    const workspace = useAnswerDrafts(data, api);
+    return <ExamWorkspace items={data.items} workspace={workspace} />;
+  }
+  return render(<Harness />);
+}
+
+function next() {
+  fireEvent.click(screen.getByRole("button", { name: "Câu sau" }));
+}
+
+function previous() {
+  fireEvent.click(screen.getByRole("button", { name: "Câu trước" }));
+}
+
+function textInput() {
+  return screen.getByRole<HTMLInputElement>("textbox", { name: "Câu trả lời của bạn" });
+}
+
+it("flushes a short draft once on blur and navigation and focuses the new heading", async () => {
+  const api = apiFixture();
+  renderWorkspace(api);
+  fireEvent.change(textInput(), { target: { value: "1," } });
+  await act(async () => {
+    fireEvent.blur(textInput());
+    next();
+  });
+  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short", { text: "1," });
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Câu 2 trên 4" }));
+  previous();
+  expect(textInput().value).toBe("1,");
+  expect(screen.getByText("Đã lưu lúc 16:35")).toBeTruthy();
+});
+
+it("saves on navigation without blur, Enter saves once, and removing text never sends an empty PUT", async () => {
+  const api = apiFixture();
+  renderWorkspace(api);
+  fireEvent.change(textInput(), { target: { value: "-" } });
+  next();
+  expect(api.saveAnswer).toHaveBeenNthCalledWith(1, "a1", "short", { text: "-" });
+  previous();
+  fireEvent.change(textInput(), { target: { value: "-1,5" } });
+  await act(async () => {
+    fireEvent.keyDown(textInput(), { key: "Enter" });
+    fireEvent.blur(textInput());
+  });
+  expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "short", { text: "-1,5" });
+  expect(api.saveAnswer).toHaveBeenCalledTimes(2);
+  fireEvent.change(textInput(), { target: { value: "" } });
+  fireEvent.blur(textInput());
+  expect(api.clearAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short");
+  expect(await screen.findByText("Đã lưu lúc 16:35")).toBeTruthy();
+});
+
+it("sanitizes pasted text before applying the snapshot length limit", async () => {
+  const api = apiFixture();
+  renderWorkspace(api);
+  const input = textInput();
+  fireEvent.change(input, { target: { value: "1,2" } });
+  input.setSelectionRange(0, 1);
+  fireEvent.paste(input, { clipboardData: { getData: () => "  -a5" } });
+  expect(input.value).toBe("-5,2");
+  expect(api.saveAnswer).not.toHaveBeenCalled();
+  fireEvent.blur(input);
+  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short", { text: "-5,2" });
+  expect(await screen.findByText("Đã lưu lúc 16:35")).toBeTruthy();
+});
+
+it("remembers partial true-false selections and counts them once all keys are set", async () => {
+  const api = apiFixture();
+  renderWorkspace(api);
+  next();
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "Ý A" })).getByRole("radio", {
+      name: "Đúng",
+      description: "Mệnh đề A",
+    }),
+  );
+  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "tf", { statements: { A: true } });
+  expect(screen.getByRole("button", { name: "Câu 2, đang làm" })).toBeTruthy();
+  expect(screen.getByText("Đã trả lời 0/3")).toBeTruthy();
+  next();
+  previous();
+  expect(
+    within(screen.getByRole("group", { name: "Ý A" })).getByRole("radio", {
+      name: "Đúng",
+      checked: true,
+    }),
+  ).toBeTruthy();
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "Ý C" })).getByRole("radio", { name: "Sai" }),
+  );
+  expect(screen.getByText("Đã trả lời 1/3")).toBeTruthy();
+  await screen.findByText("Đã lưu lúc 16:35");
+  expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "tf", {
+    statements: { A: true, C: false },
+  });
+});
+
+it("keeps failed edits in memory across navigation and retries only when asked", async () => {
+  const api = apiFixture();
+  api.saveAnswer.mockRejectedValueOnce(
+    new ApiError(403, { detail: "Bạn không có quyền làm bài này." }),
+  );
+  renderWorkspace(api);
+  fireEvent.change(textInput(), { target: { value: "12" } });
+  next();
+  await screen.findByRole("button", { name: "Câu 1, chưa lưu" });
+  previous();
+  expect(textInput().value).toBe("12");
+  expect(screen.getByText("Bạn không có quyền làm bài này.")).toBeTruthy();
+  expect(api.saveAnswer).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+  expect(await screen.findByText("Đã lưu lúc 16:35")).toBeTruthy();
+  expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "short", { text: "12" });
+});
+
+it("retries a failed clear as DELETE while keeping the draft empty", async () => {
+  const api = apiFixture();
+  api.clearAnswer.mockRejectedValueOnce(new ApiError(0, { detail: "Kết nối gián đoạn." }));
+  const data = {
+    ...attempt,
+    items: attempt.items.map((item) =>
+      item.type === "SHORT_ANSWER"
+        ? {
+            ...item,
+            answer: { questionId: "short", version: 1, updatedAt: time, text: "1," },
+          }
+        : item,
+    ),
+  };
+  renderWorkspace(api, data);
+  expect(textInput().value).toBe("1,");
+  fireEvent.click(screen.getByRole("button", { name: "Xóa câu trả lời" }));
+  expect(textInput().value).toBe("");
+  fireEvent.click(await screen.findByRole("button", { name: "Thử lại" }));
+  await screen.findByText("Đã lưu lúc 16:35");
+  expect(api.clearAnswer).toHaveBeenCalledTimes(2);
+  expect(api.saveAnswer).not.toHaveBeenCalled();
+});
+
+it("clears a short answer in one click even if blur just started saving", async () => {
+  const api = apiFixture();
+  let finish!: (answer: StudentAttemptAnswer) => void;
+  api.saveAnswer.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  renderWorkspace(api);
+  fireEvent.change(textInput(), { target: { value: "1," } });
+  fireEvent.blur(textInput());
+  fireEvent.click(screen.getByRole("button", { name: "Xóa câu trả lời" }));
+  expect(textInput().value).toBe("");
+  expect(api.clearAnswer).not.toHaveBeenCalled();
+  await act(async () => finish({ questionId: "short", text: "1,", version: 1, updatedAt: time }));
+  expect(api.clearAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short");
+});
+
+it("locks all input kinds on deadline conflict and keeps navigation available", async () => {
+  const api = apiFixture();
+  api.saveAnswer.mockRejectedValueOnce(new ApiError(409, { code: "ATTEMPT_NOT_IN_PROGRESS" }));
+  renderWorkspace(api);
+  fireEvent.change(textInput(), { target: { value: "-" } });
+  fireEvent.keyDown(textInput(), { key: "Enter" });
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(textInput().readOnly).toBe(true);
+  next();
+  expect(screen.getAllByRole("radio").every((input) => input.matches(":disabled"))).toBe(true);
+  next();
+  expect(screen.getAllByRole("radio").every((input) => input.matches(":disabled"))).toBe(true);
+  next();
+  expect(screen.getByText("Giải thích cách làm.")).toBeTruthy();
+  expect(screen.getByText("Câu tự luận chưa hỗ trợ trả lời trực tuyến.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Xóa câu trả lời" })).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(api.saveAnswer).toHaveBeenCalledTimes(1);
+});
+
+it("serializes rapid writes to one question without blocking navigation", async () => {
+  const api = apiFixture();
+  let finish!: (answer: StudentAttemptAnswer) => void;
+  api.saveAnswer.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  renderWorkspace(api);
+  next();
+  next();
+  fireEvent.click(screen.getByRole("radio", { name: /Một nửa/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /Một phần tư/ }));
+  expect(screen.getByRole("radio", { name: /Một phần tư/, checked: true })).toBeTruthy();
+  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "mc", { selectedKey: "B" });
+  previous();
+  expect(screen.getByText("Đánh giá các mệnh đề.")).toBeTruthy();
+  await act(async () =>
+    finish({ questionId: "mc", selectedKey: "B", version: 1, updatedAt: time }),
+  );
+  expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "mc", { selectedKey: "C" });
+  next();
+  expect(screen.getByRole("radio", { name: /Một phần tư/, checked: true })).toBeTruthy();
+});
+
+it("renders safe question and option Markdown, formulae, and image placeholders", () => {
+  const content = [
+    "Nội dung $x^2$ có <b>chữ đậm thô</b>.",
+    "![đồ thị](/api/v1/media/question-images/x/content) ![](/another-image)",
+    "[Liên kết không mở](javascript:alert%281%29)",
+    '<img src="/raw-image" onerror="alert(1)">',
+    "<script>alert(1)</script>",
+  ].join("\n\n");
+  renderWorkspace(apiFixture(), {
+    ...attempt,
+    items: [
+      {
+        ...attempt.items[2],
+        content,
+        options: [{ itemKey: "B", content: "![hình phương án](/option-image)" }],
+      },
+    ],
+  });
+  const article = screen.getByRole("article");
+  expect(article.querySelector(".katex")).toBeTruthy();
+  expect(article.querySelector("script, img, a, b, [onerror]")).toBeNull();
+  expect(screen.getByText("Liên kết không mở").tagName).toBe("SPAN");
+  expect(screen.getByText("Hình minh họa: đồ thị (chưa hiển thị trên bài làm)")).toBeTruthy();
+  expect(screen.getByText("Hình minh họa (chưa hiển thị trên bài làm)")).toBeTruthy();
+  expect(
+    screen.getByText("Hình minh họa: hình phương án (chưa hiển thị trên bài làm)"),
+  ).toBeTruthy();
+});

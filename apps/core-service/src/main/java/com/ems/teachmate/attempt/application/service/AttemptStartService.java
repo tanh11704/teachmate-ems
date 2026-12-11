@@ -10,6 +10,7 @@ import com.ems.teachmate.assessment.domain.model.AssessmentItem;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy;
 import com.ems.teachmate.assessment.domain.model.PolicySnapshot;
 import com.ems.teachmate.attempt.application.port.in.StartAttempt;
+import com.ems.teachmate.attempt.application.port.out.AttemptAnswerStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptRandom;
 import com.ems.teachmate.attempt.application.port.out.AttemptStore;
 import com.ems.teachmate.attempt.application.port.out.TakerAccess;
@@ -37,6 +38,7 @@ public class AttemptStartService implements StartAttempt {
   private final AttemptStartSource source;
   private final AssignmentEligibility eligibility;
   private final AttemptStore store;
+  private final AttemptAnswerStore answers;
   private final AttemptPolicyEnforcement enforcement;
   private final AttemptSnapshotReader snapshots;
   private final AttemptRandom random;
@@ -67,6 +69,7 @@ public class AttemptStartService implements StartAttempt {
                 assignment.title(),
                 assignment.type(),
                 store.items(active),
+                answers.findAll(active),
                 item ->
                     snapshots.question(tenant, active, item.questionId(), item.questionVersion()),
                 now),
@@ -134,6 +137,7 @@ public class AttemptStartService implements StartAttempt {
             assignment.title(),
             assignment.type(),
             items,
+            List.of(),
             item -> content.get(item.questionId()),
             clock.instant()),
         true);

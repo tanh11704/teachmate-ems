@@ -198,13 +198,19 @@ it.each([
 ] as const)(
   "refreshes the list and keeps the start error visible for %s %s",
   async (status, code, message) => {
+    const refreshedTitle = "Bài tập đã cập nhật";
     mocks.start.mockRejectedValue(new ApiError(status, { code }));
     mocks.list
       .mockResolvedValueOnce(page([item]))
-      .mockResolvedValueOnce(page(status === 404 ? [] : [{ ...item, startable: false }]));
+      .mockResolvedValueOnce(
+        page(status === 404 ? [] : [{ ...item, title: refreshedTitle, startable: false }]),
+      );
     render(<AssignedAssessmentsPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Bắt đầu làm bài" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(message);
+    await screen.findByRole("heading", {
+      name: status === 404 ? "Hiện chưa có bài nào đang mở" : refreshedTitle,
+    });
+    expect(screen.getByRole("alert").textContent).toBe(message);
     expect(mocks.list).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: "Bắt đầu làm bài" })).toBeNull();
   },
