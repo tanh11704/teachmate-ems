@@ -17,9 +17,9 @@ function Icon({ children, color = "text-brand" }: { children: ReactNode; color?:
   );
 }
 
-export function ClipboardIcon() {
+export function ClipboardIcon({ color }: { color?: string }) {
   return (
-    <Icon>
+    <Icon color={color}>
       <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2" />
       <rect x="8" y="2" width="8" height="5" rx="2" />
       <path d="m8 14 3 3 5-5" />

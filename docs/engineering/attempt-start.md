@@ -1,5 +1,29 @@
 # Bắt đầu lượt làm bài và ghi câu trả lời (TM-61, TM-62)
 
+## Đồng hồ, đánh dấu và xem lại (TM-63)
+
+- Student Web đọc lại `serverTime` và `deadline` khi tải trang và đếm lùi bằng
+  đồng hồ đơn điệu của trình duyệt. Khi trang hiện lại, được khôi phục hoặc có
+  kết nối trở lại, ứng dụng đồng bộ lại mốc thời gian mà vẫn giữ bản nháp.
+  Khi hết giờ, giao diện khóa ghi và vẫn hiển
+  thị nội dung đã tải. Server quyết định hạn ghi theo D01.
+- GET lượt làm và POST start/resume trả `review.open` và
+  `review.flaggedQuestionIds`. Lượt làm cũ mặc định đóng xem lại và chưa có dấu.
+  Navigator và màn hình xem lại phân loại câu từ bản nháp TM-62. Mở màn hình
+  xem lại không nộp bài.
+- Mở hoặc đóng xem lại có hiệu lực ngay trên giao diện. Khi còn giờ, ứng dụng
+  lưu chế độ ở nền theo thứ tự và ưu tiên lựa chọn mới nhất. Lỗi lưu cho phép
+  thử lại trong khi học sinh vẫn làm bài. Yêu cầu lưu chế độ và đánh dấu có
+  thời hạn chờ 10 giây. Sau khi hết giờ, học sinh vẫn có thể mở hoặc đóng xem
+  lại ở chế độ chỉ đọc.
+- PUT `/attempts/{attemptId}/reviews/current` và PUT
+  `/attempts/{attemptId}/question-flags/{questionId}` nhận `{"enabled":true}`
+  hoặc `{"enabled":false}`. Cả hai trả trạng thái đã lưu. Chúng dùng cùng
+  kiểm tra quyền, chủ sở hữu và ghi danh với GET. Server khóa lượt làm và kiểm
+  tra deadline trước khi cập nhật. Lặp lại cùng giá trị không tạo bản ghi trùng.
+- Migration `V202612110100` lưu chế độ xem lại và dấu theo workspace/lượt
+  làm. Dấu dùng khóa ngoại tới item trong snapshot.
+
 ## API dành cho học sinh
 
 Các endpoint dùng prefix mặc định `/api/v1`, Bearer token và header `X-Tenant-Id`.

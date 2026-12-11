@@ -4,7 +4,16 @@ import type { LoginSession } from "@teachmate/auth";
 import { examSessionApi, type StudentAttempt } from "./api";
 
 type AttemptResult =
-  { kind: "ready"; attempt: StudentAttempt } | { kind: "notFound" | "denied" | "error" };
+  | { kind: "ready"; attempt: StudentAttempt; monotonicDeadline: number }
+  | { kind: "notFound" | "denied" | "error" };
+
+function readMonotonicDeadline(attempt: StudentAttempt) {
+  const remaining =
+    attempt.status === "EXPIRED"
+      ? 0
+      : Date.parse(attempt.deadline) - Date.parse(attempt.serverTime);
+  return Number.isFinite(remaining) ? performance.now() + Math.max(0, remaining) : null;
+}
 
 export function useAttempt(session: LoginSession, tenantId: string, attemptId: string) {
   const [revision, setRevision] = useState(0);
@@ -19,9 +28,18 @@ export function useAttempt(session: LoginSession, tenantId: string, attemptId: s
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    let ready = false;
+    let clockRequest: AbortController | undefined;
     void load(request.attemptId, signal).then(
       (attempt) => {
-        if (!signal.aborted) setSettled({ request, result: { kind: "ready", attempt } });
+        if (signal.aborted) return;
+        const monotonicDeadline = readMonotonicDeadline(attempt);
+        if (monotonicDeadline === null) {
+          setSettled({ request, result: { kind: "error" } });
+          return;
+        }
+        ready = true;
+        setSettled({ request, result: { kind: "ready", attempt, monotonicDeadline } });
       },
       (error: unknown) => {
         if (signal.aborted) return;
@@ -30,7 +48,39 @@ export function useAttempt(session: LoginSession, tenantId: string, attemptId: s
         setSettled({ request, result: { kind } });
       },
     );
-    return () => controller.abort();
+
+    function syncClock() {
+      if (!ready || document.visibilityState !== "visible") return;
+      clockRequest?.abort();
+      const next = new AbortController();
+      clockRequest = next;
+      void load(request.attemptId, next.signal).then(
+        (attempt) => {
+          if (next.signal.aborted) return;
+          const monotonicDeadline = readMonotonicDeadline(attempt);
+          if (monotonicDeadline === null) return;
+          setSettled((current) =>
+            current?.request === request && current.result.kind === "ready"
+              ? { request, result: { ...current.result, monotonicDeadline } }
+              : current,
+          );
+        },
+        () => {
+          /* Keep the current estimate until the next successful sync. */
+        },
+      );
+    }
+
+    document.addEventListener("visibilitychange", syncClock);
+    window.addEventListener("pageshow", syncClock);
+    window.addEventListener("online", syncClock);
+    return () => {
+      controller.abort();
+      clockRequest?.abort();
+      document.removeEventListener("visibilitychange", syncClock);
+      window.removeEventListener("pageshow", syncClock);
+      window.removeEventListener("online", syncClock);
+    };
   }, [request]);
 
   return {

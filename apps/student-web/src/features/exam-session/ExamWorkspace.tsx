@@ -2,12 +2,15 @@ import { useEffect, useId, useRef } from "react";
 import { Button } from "@teachmate/ui";
 import { TimerIcon } from "../assigned-assessments/icons";
 import { AnswerInput } from "./AnswerInput";
+import { AttemptReviewPanel } from "./AttemptReviewPanel";
 import { QUESTION_LABELS } from "./answers";
 import type { StudentAttemptItem } from "./api";
-import { AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon } from "./icons";
+import { AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, FlagIcon } from "./icons";
 import { QuestionContent } from "./QuestionContent";
 import { QuestionNavigator } from "./QuestionNavigator";
+import { ReviewModeError, ReviewSaveError, ReviewSaveIcon } from "./ReviewSaveFeedback";
 import type { AnswerWorkspace } from "./useAnswerDrafts";
+import type { ReviewWorkspace } from "./useAttemptReview";
 
 const pageAction =
   "focus-visible:outline-ink inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-45 sm:w-auto";
@@ -17,23 +20,41 @@ const saveTime = new Intl.DateTimeFormat("vi-VN", {
   minute: "2-digit",
 });
 
-export function ExamWorkspace({
-  items,
-  workspace,
-}: {
+type ExamWorkspaceProps = {
   items: StudentAttemptItem[];
   workspace: AnswerWorkspace;
-}) {
+  review: ReviewWorkspace;
+};
+
+export function ExamWorkspace(props: ExamWorkspaceProps) {
+  return (
+    <div className="min-w-0 space-y-4">
+      {props.workspace.locked && (
+        <p
+          className="border-attention bg-app text-ink sticky top-0 z-10 flex items-start gap-2 rounded-lg border px-4 py-3 text-sm font-semibold"
+          role="alert"
+        >
+          <AlertIcon /> Bài làm đã hết giờ hoặc không còn nhận câu trả lời.
+        </p>
+      )}
+      <ExamWorkspaceContent {...props} />
+    </div>
+  );
+}
+
+function ExamWorkspaceContent({ items, workspace, review }: ExamWorkspaceProps) {
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const previousIndex = useRef(workspace.index);
+  const wasReviewOpen = useRef(review.open);
   const { current, index, locked } = workspace;
   useEffect(() => {
-    if (previousIndex.current !== index) {
-      previousIndex.current = index;
+    if (!review.open && (wasReviewOpen.current || previousIndex.current !== index)) {
       title.current?.focus();
     }
-  }, [index]);
+    previousIndex.current = index;
+    wasReviewOpen.current = review.open;
+  }, [index, review.open]);
 
   if (!current) {
     return (
@@ -42,19 +63,28 @@ export function ExamWorkspace({
       </p>
     );
   }
+  if (review.open) {
+    return (
+      <AttemptReviewPanel
+        items={items}
+        workspace={workspace}
+        review={review}
+        onSelect={(target) => {
+          review.setOpen(false);
+          workspace.goTo(target ?? workspace.index);
+        }}
+      />
+    );
+  }
   const state = workspace.drafts[current.questionId];
   const savedAt = state.saved ? saveTime.format(new Date(state.saved.updatedAt)) : null;
+  const flagged = review.flaggedQuestionIds.includes(current.questionId);
+  const flagFeedback =
+    review.flagFeedback?.questionId === current.questionId ? review.flagFeedback : undefined;
+  const flagPending = review.flagFeedback?.status === "pending";
 
   return (
     <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_288px] lg:items-start lg:gap-5">
-      {locked && (
-        <p
-          className="border-attention bg-app text-ink col-span-full flex items-start gap-2 rounded-lg border px-4 py-3 text-sm font-semibold"
-          role="alert"
-        >
-          <AlertIcon /> Bài làm đã hết giờ hoặc không còn nhận câu trả lời.
-        </p>
-      )}
       <article
         className="border-line bg-paper min-w-0 rounded-xl border p-4 sm:p-5"
         aria-labelledby={titleId}
@@ -86,6 +116,25 @@ export function ExamWorkspace({
           <AnswerInput key={current.questionId} item={current} workspace={workspace} />
         </div>
         <footer className="border-line space-y-3 border-t pt-3">
+          <div>
+            <Button
+              type="button"
+              aria-pressed={flagged}
+              aria-disabled={flagPending || undefined}
+              className={`${pageAction} hover:border-brand enabled:hover:bg-brand-soft aria-disabled:opacity-60 ${flagged ? "border-brand bg-brand-soft" : "border-line"}`}
+              disabled={locked}
+              onClick={() => {
+                void review.setFlag(current.questionId, !flagged);
+              }}
+            >
+              <ReviewSaveIcon pending={flagFeedback?.status === "pending"}>
+                <FlagIcon filled={flagged} />
+              </ReviewSaveIcon>
+              Đánh dấu câu
+            </Button>
+            {flagFeedback?.status === "error" && <ReviewSaveError message={flagFeedback.message} />}
+          </div>
+          <ReviewModeError review={review} locked={locked} />
           {!locked && current.type !== "ESSAY" && (
             <div className="min-w-0" role="status" aria-live="polite">
               {state.status === "saving" && (
@@ -143,7 +192,15 @@ export function ExamWorkspace({
           </div>
         </footer>
       </article>
-      <QuestionNavigator items={items} workspace={workspace} />
+      <QuestionNavigator
+        items={items}
+        workspace={workspace}
+        review={review}
+        onReview={() => {
+          workspace.saveDirty(current.questionId);
+          review.setOpen(true);
+        }}
+      />
     </div>
   );
 }

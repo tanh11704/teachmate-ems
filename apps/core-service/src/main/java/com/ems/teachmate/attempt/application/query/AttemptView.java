@@ -2,6 +2,7 @@ package com.ems.teachmate.attempt.application.query;
 
 import com.ems.teachmate.assessment.domain.model.AssessmentType;
 import com.ems.teachmate.attempt.domain.model.AttemptAnswer;
+import com.ems.teachmate.attempt.domain.model.AttemptReview;
 import com.ems.teachmate.attempt.domain.model.AttemptStatus;
 import com.ems.teachmate.questionbank.application.query.AttemptQuestionContent;
 import java.time.Instant;
@@ -20,6 +21,7 @@ public record AttemptView(
     int durationSeconds,
     String title,
     AssessmentType assessmentType,
+    AttemptReview review,
     List<ItemView> items) {
   public AttemptView {
     items = List.copyOf(items);
