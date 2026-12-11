@@ -8,6 +8,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class AttemptMigrationTests extends AttemptApiFixture {
   @Autowired Flyway flyway;
@@ -36,6 +37,42 @@ class AttemptMigrationTests extends AttemptApiFixture {
             () -> jdbc.update("UPDATE attempt.attempts SET status='IN_PROGRESS' WHERE id=?", id))
         .isInstanceOf(DataAccessException.class)
         .hasMessageContaining("Invalid attempt status transition");
+  }
+
+  @Test
+  void answerForeignKeyRequiresASnapshotItemAndAllowsSqlNull() throws Exception {
+    assertThat(flyway.info().applied())
+        .anySatisfy(
+            migration -> assertThat(migration.getVersion().getVersion()).isEqualTo("202612100001"));
+    Scenario s = scenario(1, 0, -10, 600);
+    at(NOW);
+    UUID attempt =
+        UUID.fromString(
+            data(start(s.student(), s.assignmentId()), 201).path("attemptId").asString());
+    String insert =
+        """
+        INSERT INTO attempt.attempt_answers (workspace_id, attempt_id, question_id, answer, updated_at)
+        VALUES (?, ?, ?, CAST(? AS jsonb), CURRENT_TIMESTAMP)
+        """;
+    UUID workspace = s.teacher().workspaceId();
+    UUID question = UUID.fromString(s.question());
+    assertThatThrownBy(() -> jdbc.update(insert, workspace, attempt, UUID.randomUUID(), null))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("foreign key");
+    assertThatThrownBy(
+            () -> jdbc.update(insert, s.student().workspaceId(), attempt, question, null))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("foreign key");
+    assertThatThrownBy(() -> jdbc.update(insert, workspace, attempt, question, "null"))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("check constraint");
+    assertThat(jdbc.update(insert, workspace, attempt, question, null)).isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT version FROM attempt.attempt_answers WHERE attempt_id=? AND answer IS NULL",
+                Integer.class,
+                attempt))
+        .isEqualTo(1);
   }
 
   private void assertImmutable(String sql, UUID attemptId) {

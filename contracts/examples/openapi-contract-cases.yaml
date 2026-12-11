@@ -6494,6 +6494,7 @@ cases:
                 - { itemKey: B, content: "1/2" }
               shortAnswerMaxLength: null
               expectedTimeSeconds: 60
+              answer: null
         meta:
           timestamp: "2026-12-04T09:30:00Z"
           correlationId: tm61-contract
@@ -6582,6 +6583,141 @@ cases:
         code: ATTEMPT_NOT_FOUND
         detail: Không tìm thấy bài làm.
         correlationId: tm61-contract
+
+  - name: saveAttemptAnswer success
+    operationId: saveAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PutMapping("/{attemptId}/answers/{questionId}")'
+    request:
+      mediaType: application/json
+      body: { selectedKey: B }
+    response:
+      status: 200
+      mediaType: application/json
+      forbiddenProperties:
+        "#/data": [correct, correctAnswer, points, shortAnswer, scoringRule, explanation]
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          questionId: 33333333-3333-4333-8333-333333333333
+          selectedKey: B
+          version: 1
+          updatedAt: "2026-12-04T09:31:00Z"
+        meta:
+          timestamp: "2026-12-04T09:31:00Z"
+          correlationId: tm62-contract
+
+  - name: clearAttemptAnswer success
+    operationId: clearAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@DeleteMapping("/{attemptId}/answers/{questionId}")'
+    response:
+      status: 200
+      mediaType: application/json
+      forbiddenProperties:
+        "#/data":
+          [
+            correct,
+            correctAnswer,
+            points,
+            shortAnswer,
+            scoringRule,
+            explanation,
+            selectedKey,
+            statements,
+            text,
+          ]
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          questionId: 33333333-3333-4333-8333-333333333333
+          version: 3
+          updatedAt: "2026-12-04T09:32:00Z"
+        meta:
+          timestamp: "2026-12-04T09:32:00Z"
+          correlationId: tm62-contract
+
+  - name: saveAttemptAnswer question outside snapshot
+    operationId: saveAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PutMapping("/{attemptId}/answers/{questionId}")'
+    response:
+      status: 404
+      mediaType: application/problem+json
+      forbiddenProperties:
+        "#": [correct, correctAnswer, points, shortAnswer, scoringRule, explanation]
+      body:
+        type: https://teachmate.example/problems/attempt_item_not_found
+        title: Không thể xử lý yêu cầu bài làm
+        status: 404
+        code: ATTEMPT_ITEM_NOT_FOUND
+        detail: Câu hỏi không thuộc bài làm này.
+        correlationId: tm62-contract
+
+  - name: clearAttemptAnswer expired
+    operationId: clearAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@DeleteMapping("/{attemptId}/answers/{questionId}")'
+    response:
+      status: 409
+      mediaType: application/problem+json
+      forbiddenProperties:
+        "#": [correct, correctAnswer, points, shortAnswer, scoringRule, explanation]
+      body:
+        type: https://teachmate.example/problems/attempt_not_in_progress
+        title: Không thể xử lý yêu cầu bài làm
+        status: 409
+        code: ATTEMPT_NOT_IN_PROGRESS
+        detail: Bài làm đã hết giờ hoặc không còn nhận câu trả lời.
+        correlationId: tm62-contract
+
+  - name: saveAttemptAnswer invalid draft
+    operationId: saveAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PutMapping("/{attemptId}/answers/{questionId}")'
+    response:
+      status: 422
+      mediaType: application/problem+json
+      forbiddenProperties:
+        "#": [correct, correctAnswer, points, shortAnswer, scoringRule, explanation]
+      body:
+        type: https://teachmate.example/problems/answer_invalid
+        title: Không thể xử lý yêu cầu bài làm
+        status: 422
+        code: ANSWER_INVALID
+        detail: Câu trả lời không hợp lệ với loại câu hỏi.
+        correlationId: tm62-contract
+        errors:
+          - field: /text
+            code: INVALID_VALUE
+            message: Câu trả lời không hợp lệ với loại câu hỏi.
+
+  - name: saveAttemptAnswer unsupported type
+    operationId: saveAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PutMapping("/{attemptId}/answers/{questionId}")'
+    response:
+      status: 422
+      mediaType: application/problem+json
+      forbiddenProperties:
+        "#": [correct, correctAnswer, points, shortAnswer, scoringRule, explanation]
+      body:
+        type: https://teachmate.example/problems/answer_type_unsupported
+        title: Không thể xử lý yêu cầu bài làm
+        status: 422
+        code: ANSWER_TYPE_UNSUPPORTED
+        detail: Loại câu hỏi này chưa hỗ trợ trả lời trực tuyến.
+        correlationId: tm62-contract
 
   - name: listNotifications success
     operationId: listNotifications

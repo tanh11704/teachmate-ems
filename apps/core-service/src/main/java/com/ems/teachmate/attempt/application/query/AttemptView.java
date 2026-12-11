@@ -1,6 +1,7 @@
 package com.ems.teachmate.attempt.application.query;
 
 import com.ems.teachmate.assessment.domain.model.AssessmentType;
+import com.ems.teachmate.attempt.domain.model.AttemptAnswer;
 import com.ems.teachmate.attempt.domain.model.AttemptStatus;
 import com.ems.teachmate.questionbank.application.query.AttemptQuestionContent;
 import java.time.Instant;
@@ -24,5 +25,5 @@ public record AttemptView(
     items = List.copyOf(items);
   }
 
-  public record ItemView(int position, AttemptQuestionContent question) {}
+  public record ItemView(int position, AttemptQuestionContent question, AttemptAnswer answer) {}
 }

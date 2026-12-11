@@ -13,6 +13,7 @@ import com.ems.teachmate.observability.CorrelationIdFilter;
 import com.ems.teachmate.support.TestConcepts;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -150,7 +151,9 @@ abstract class AttemptApiFixture {
           0,
           question,
           question(teacher, concept, "Mệnh đề nào đúng?", "TRUE_FALSE"),
-          question(teacher, concept, "Phân số nào nhỏ hơn?"));
+          question(teacher, concept, "Phân số nào nhỏ hơn?"),
+          question(teacher, concept, "Tính kết quả.", "SHORT_ANSWER"),
+          question(teacher, concept, "Giải thích cách tính.", "ESSAY"));
     } else {
       items(target, 0, question);
     }
@@ -199,32 +202,44 @@ abstract class AttemptApiFixture {
 
   private String question(Actor teacher, String concept, String content, String type)
       throws Exception {
+    Map<String, Object> body =
+        new HashMap<>(
+            Map.of(
+                "content",
+                content,
+                "type",
+                type,
+                "subject",
+                "Toán",
+                "expectedTimeSeconds",
+                60,
+                "cognitiveLevel",
+                "NHAN_BIET",
+                "visibility",
+                "PRIVATE",
+                "conceptIds",
+                List.of(concept)));
+    switch (type) {
+      case "SHORT_ANSWER" -> {
+        body.put("shortAnswer", "2");
+        body.put("shortAnswerMaxLength", 4);
+      }
+      case "ESSAY" -> body.put("gradingGuide", "Chấm theo từng bước.");
+      default ->
+          body.put(
+              "answerItems",
+              List.of(
+                  Map.of("itemKey", "A", "content", "1/2", "correct", true),
+                  Map.of("itemKey", "B", "content", "1/3", "correct", false),
+                  Map.of("itemKey", "C", "content", "1/4", "correct", false),
+                  Map.of("itemKey", "D", "content", "1/5", "correct", false)));
+    }
     String id =
         data(
                 call(
                     teacher,
                     post("/api/v1/questions").header("Idempotency-Key", UUID.randomUUID()),
-                    Map.of(
-                        "content",
-                        content,
-                        "type",
-                        type,
-                        "answerItems",
-                        List.of(
-                            Map.of("itemKey", "A", "content", "1/2", "correct", true),
-                            Map.of("itemKey", "B", "content", "1/3", "correct", false),
-                            Map.of("itemKey", "C", "content", "1/4", "correct", false),
-                            Map.of("itemKey", "D", "content", "1/5", "correct", false)),
-                        "subject",
-                        "Toán",
-                        "expectedTimeSeconds",
-                        60,
-                        "cognitiveLevel",
-                        "NHAN_BIET",
-                        "visibility",
-                        "PRIVATE",
-                        "conceptIds",
-                        List.of(concept))),
+                    body),
                 201)
             .path("id")
             .asString();
@@ -347,6 +362,27 @@ abstract class AttemptApiFixture {
   int countAttempts(UUID assignment) {
     return jdbc.queryForObject(
         "SELECT count(*) FROM attempt.attempts WHERE assignment_id=?", Integer.class, assignment);
+  }
+
+  void assertPrivate(JsonNode data) {
+    for (String field :
+        List.of(
+            "workspaceId",
+            "assessmentId",
+            "publicationId",
+            "policyVersion",
+            "points",
+            "totalPoints",
+            "correct",
+            "correctAnswer",
+            "normalizedAnswer",
+            "shortAnswer",
+            "scoringRule",
+            "explanation",
+            "gradingGuide",
+            "rubric")) {
+      assertThat(data.findValues(field)).as(field).isEmpty();
+    }
   }
 
   record Actor(UUID id, UUID workspaceId) {}

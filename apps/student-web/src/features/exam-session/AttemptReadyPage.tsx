@@ -1,21 +1,16 @@
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { LoginSession } from "@teachmate/auth";
 import { useAuthSession } from "@teachmate/auth/react";
 import { Button } from "@teachmate/ui";
 import { dateTime } from "../assigned-assessments/format";
 import { CalendarIcon, ClipboardIcon, RepeatIcon, TimerIcon } from "../assigned-assessments/icons";
-import type { StudentAttempt, StudentAttemptItem } from "./api";
+import type { ExamAnswerApi, StudentAttempt } from "./api";
 import { attemptReadyAssets } from "./assets";
+import { ExamWorkspace } from "./ExamWorkspace";
 import { attemptMembership } from "./membership";
+import { useAnswerDrafts } from "./useAnswerDrafts";
 import { useAttempt } from "./useAttempt";
-
-const questionLabels: Record<StudentAttemptItem["type"], string> = {
-  MULTIPLE_CHOICE: "Trắc nghiệm",
-  TRUE_FALSE: "Đúng–Sai",
-  SHORT_ANSWER: "Trả lời ngắn",
-  ESSAY: "Tự luận",
-};
 
 const sectionClass = "w-full min-w-0 max-w-5xl space-y-5 self-start";
 const secondaryAction =
@@ -61,11 +56,11 @@ function AttemptReadyContent({
   tenantId: string;
   attemptId: string;
 }) {
-  const { result, retry } = useAttempt(session, tenantId, attemptId);
+  const { api, result, retry } = useAttempt(session, tenantId, attemptId);
   return (
     <section className={sectionClass} aria-label="Bài làm">
       {result.kind === "loading" && <LoadingAttempt />}
-      {result.kind === "ready" && <AttemptSnapshot attempt={result.attempt} />}
+      {result.kind === "ready" && <AttemptSnapshot attempt={result.attempt} api={api} />}
       {result.kind === "notFound" && <AttemptProblem message="Không tìm thấy bài làm." />}
       {result.kind === "denied" && <AttemptProblem message="Bạn không có quyền làm bài này." />}
       {result.kind === "error" && (
@@ -76,33 +71,31 @@ function AttemptReadyContent({
   );
 }
 
-function AttemptSnapshot({ attempt }: { attempt: StudentAttempt }) {
-  const questionsTitle = useId();
-  const expired =
-    attempt.status === "EXPIRED" || Date.parse(attempt.serverTime) >= Date.parse(attempt.deadline);
+function AttemptSnapshot({ attempt, api }: { attempt: StudentAttempt; api: ExamAnswerApi }) {
+  const workspace = useAnswerDrafts(attempt, api);
 
   return (
     <>
-      <header className="border-line bg-paper grid min-w-0 gap-4 rounded-2xl border p-5 sm:grid-cols-[minmax(0,1fr)_160px] sm:items-center sm:p-6">
+      <header className="border-line bg-paper grid min-w-0 grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-3 rounded-2xl border p-4 sm:grid-cols-[minmax(0,1fr)_9rem] sm:gap-5 sm:p-5">
         <div className="min-w-0 space-y-2">
           <span className="text-ink inline-flex items-center gap-2 text-sm font-semibold">
             <ClipboardIcon /> Bài làm
           </span>
-          <h1 className="wrap-anywhere text-3xl font-bold">{attempt.title}</h1>
-          <p className="text-muted">
-            {expired
-              ? "Lượt làm bài này đã đến hạn nộp."
-              : "Bài làm đã sẵn sàng. Đề được cố định cho lượt này."}
-          </p>
-          <span
-            className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${expired ? "bg-app text-muted" : "bg-brand-soft text-ink"}`}
-          >
-            {expired ? "Đã hết giờ" : "Đang làm"}
-          </span>
+          <h1 className="wrap-anywhere text-2xl font-bold sm:text-3xl">{attempt.title}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${workspace.locked ? "bg-app text-muted" : "bg-brand-soft text-ink"}`}
+            >
+              {workspace.locked ? "Đã hết giờ" : "Đang làm"}
+            </span>
+            <span className="text-muted text-xs font-medium tabular-nums">
+              {workspace.answered}/{workspace.total} câu đã trả lời
+            </span>
+          </div>
         </div>
         <AttemptIllustration />
       </header>
-      <dl className="border-line bg-paper grid min-w-0 grid-cols-2 gap-4 rounded-xl border p-5 sm:grid-cols-4">
+      <dl className="border-line bg-paper grid min-w-0 grid-cols-2 gap-3 rounded-xl border p-4 sm:grid-cols-4">
         <AttemptFact icon={<CalendarIcon />} label="Hạn nộp">
           <time dateTime={attempt.deadline}>{dateTime(attempt.deadline)}</time>
         </AttemptFact>
@@ -116,28 +109,7 @@ function AttemptSnapshot({ attempt }: { attempt: StudentAttempt }) {
           {attempt.attemptNumber}/{attempt.maxAttempts}
         </AttemptFact>
       </dl>
-      <section
-        className="border-line bg-paper min-w-0 space-y-3 rounded-xl border p-4 sm:p-5"
-        aria-labelledby={questionsTitle}
-      >
-        <h2 className="flex items-center gap-2 text-lg font-semibold" id={questionsTitle}>
-          <ClipboardIcon /> Danh sách câu hỏi
-        </h2>
-        <ol className="grid min-w-0 grid-cols-5 gap-1.5 md:grid-cols-10 md:gap-2">
-          {attempt.items.map(({ questionId, position, type }) => (
-            <li
-              key={questionId}
-              className="bg-app border-line flex min-h-11 min-w-0 flex-col items-center gap-1 rounded-lg border px-0.5 py-2 text-center md:px-1"
-            >
-              <span className="text-ink text-sm font-bold tabular-nums">{position}</span>
-              <span className="text-muted wrap-anywhere text-xs leading-tight">
-                {questionLabels[type]}
-              </span>
-            </li>
-          ))}
-        </ol>
-        <p className="text-muted text-sm">Nội dung từng câu sẽ hiển thị khi bạn mở câu hỏi.</p>
-      </section>
+      <ExamWorkspace items={attempt.items} workspace={workspace} />
     </>
   );
 }

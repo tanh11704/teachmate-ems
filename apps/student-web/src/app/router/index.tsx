@@ -8,9 +8,8 @@ import {
   hasPortalAccess,
   useAuthSession,
 } from "@teachmate/auth/react";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { AssignedAssessmentsPage } from "../../features/assigned-assessments/AssignedAssessmentsPage";
-import { AttemptReadyPage } from "../../features/exam-session/AttemptReadyPage";
 import { pendingJoinCodeKey } from "../../features/classrooms/invitation";
 import {
   notificationReturnPath,
@@ -22,6 +21,12 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { GuardianLinks } from "../../features/guardian-links/GuardianLinks";
 import { StudentClassrooms } from "../../features/classrooms/StudentClassrooms";
 import { StudentLayout } from "../layouts/StudentLayout";
+
+const AttemptReadyPage = lazy(() =>
+  import("../../features/exam-session/AttemptReadyPage").then(({ AttemptReadyPage }) => ({
+    default: AttemptReadyPage,
+  })),
+);
 
 export function AppRouter() {
   return (
@@ -50,7 +55,20 @@ export function AppRouter() {
             <Route path="guardians" element={<GuardianLinks />} />
             <Route path="classrooms" element={<StudentClassrooms />} />
             <Route path="assessments" element={<AssignedAssessmentsPage />} />
-            <Route path="attempts/:attemptId" element={<AttemptReadyPage />} />
+            <Route
+              path="attempts/:attemptId"
+              element={
+                <Suspense
+                  fallback={
+                    <p role="status" className="text-muted w-full max-w-5xl self-start">
+                      Đang tải bài làm…
+                    </p>
+                  }
+                >
+                  <AttemptReadyPage />
+                </Suspense>
+              }
+            />
           </Route>
         </Routes>
       </BrowserRouter>

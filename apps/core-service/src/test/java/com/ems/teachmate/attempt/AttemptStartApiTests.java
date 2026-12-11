@@ -249,7 +249,7 @@ class AttemptStartApiTests extends AttemptApiFixture {
             .map(item -> UUID.fromString(item.path("questionId").asString()))
             .toList();
     assertThat(presentedOrder)
-        .hasSize(3)
+        .hasSize(5)
         .containsExactlyInAnyOrderElementsOf(publicationOrder)
         .isNotEqualTo(publicationOrder);
 
@@ -260,7 +260,7 @@ class AttemptStartApiTests extends AttemptApiFixture {
         WHERE attempt_id=? ORDER BY position
         """,
             id);
-    assertThat(persisted).hasSize(3);
+    assertThat(persisted).hasSize(5);
     List<String> originalKeys = List.of("A", "B", "C", "D");
     int shuffledMultipleChoice = 0;
     for (int index = 0; index < persisted.size(); index++) {
@@ -278,18 +278,20 @@ class AttemptStartApiTests extends AttemptApiFixture {
               .toList();
       assertThat(item.path("position").asInt()).isEqualTo(index + 1).isEqualTo(row.get("position"));
       assertThat(presentedOrder.get(index)).isEqualTo(row.get("question_id"));
-      assertThat(presentedKeys)
-          .isEqualTo(storedKeys)
-          .containsExactlyInAnyOrderElementsOf(originalKeys);
-      if (item.path("type").asString().equals("TRUE_FALSE")) {
+      assertThat(presentedKeys).isEqualTo(storedKeys);
+      String type = item.path("type").asString();
+      if (type.equals("TRUE_FALSE")) {
         assertThat(presentedKeys).containsExactlyElementsOf(originalKeys);
-      } else if (item.path("type").asString().equals("MULTIPLE_CHOICE")
-          && !presentedKeys.equals(originalKeys)) {
-        shuffledMultipleChoice++;
+      } else if (type.equals("MULTIPLE_CHOICE")) {
+        assertThat(presentedKeys).containsExactlyInAnyOrderElementsOf(originalKeys);
+        if (!presentedKeys.equals(originalKeys)) shuffledMultipleChoice++;
+      } else {
+        assertThat(presentedKeys).isEmpty();
       }
     }
     assertThat(items.valueStream().map(item -> item.path("type").asString()).toList())
-        .containsExactlyInAnyOrder("MULTIPLE_CHOICE", "TRUE_FALSE", "MULTIPLE_CHOICE");
+        .containsExactlyInAnyOrder(
+            "MULTIPLE_CHOICE", "TRUE_FALSE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "ESSAY");
     assertThat(shuffledMultipleChoice).isPositive();
     assertThat(data(start(s.student(), s.assignmentId()), 200).path("items")).isEqualTo(items);
     assertThat(data(read(s.student(), PATH + "/" + id), 200).path("items")).isEqualTo(items);
@@ -369,25 +371,5 @@ class AttemptStartApiTests extends AttemptApiFixture {
   private void assertDenied(Actor actor, UUID attempt) throws Exception {
     problem(start(actor, attempt), 403, "ASSESSMENT_ACCESS_DENIED");
     problem(read(actor, PATH + "/" + attempt), 403, "ASSESSMENT_ACCESS_DENIED");
-  }
-
-  private void assertPrivate(JsonNode data) {
-    for (String field :
-        List.of(
-            "workspaceId",
-            "assessmentId",
-            "publicationId",
-            "policyVersion",
-            "points",
-            "totalPoints",
-            "correct",
-            "correctAnswer",
-            "normalizedAnswer",
-            "shortAnswer",
-            "scoringRule",
-            "explanation",
-            "rubric")) {
-      assertThat(data.findValues(field)).as(field).isEmpty();
-    }
   }
 }

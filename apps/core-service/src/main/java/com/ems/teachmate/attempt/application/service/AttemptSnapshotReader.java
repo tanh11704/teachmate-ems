@@ -6,6 +6,7 @@ import com.ems.teachmate.attempt.application.query.AttemptView.ItemView;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
 import com.ems.teachmate.attempt.domain.exception.AttemptException;
 import com.ems.teachmate.attempt.domain.model.Attempt;
+import com.ems.teachmate.attempt.domain.model.AttemptAnswer;
 import com.ems.teachmate.attempt.domain.model.AttemptItem;
 import com.ems.teachmate.attempt.domain.model.AttemptStatus;
 import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCase;
@@ -51,8 +52,11 @@ class AttemptSnapshotReader {
       String title,
       AssessmentType type,
       List<AttemptItem> items,
+      List<AttemptAnswer> answers,
       Function<AttemptItem, AttemptQuestionContent> content,
       Instant now) {
+    Map<UUID, AttemptAnswer> byQuestion =
+        answers.stream().collect(Collectors.toMap(AttemptAnswer::questionId, Function.identity()));
     return new AttemptView(
         attempt.id(),
         attempt.assignmentId(),
@@ -66,7 +70,12 @@ class AttemptSnapshotReader {
         title,
         type,
         items.stream()
-            .map(item -> new ItemView(item.position(), reorder(item, content.apply(item))))
+            .map(
+                item ->
+                    new ItemView(
+                        item.position(),
+                        reorder(item, content.apply(item)),
+                        byQuestion.get(item.questionId())))
             .toList());
   }
 

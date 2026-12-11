@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { ApiError } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
 import { examSessionApi, type StudentAttempt } from "./api";
@@ -8,16 +8,18 @@ type AttemptResult =
 
 export function useAttempt(session: LoginSession, tenantId: string, attemptId: string) {
   const [revision, setRevision] = useState(0);
+  const api = useMemo(() => examSessionApi(session, tenantId), [session, tenantId]);
   const request = useMemo(
-    () => ({ api: examSessionApi(session, tenantId), attemptId, revision }),
-    [session, tenantId, attemptId, revision],
+    () => ({ accountId: session.user.id, tenantId, attemptId, revision }),
+    [session.user.id, tenantId, attemptId, revision],
   );
+  const load = useEffectEvent((id: string, signal: AbortSignal) => api.get(id, signal));
   const [settled, setSettled] = useState<{ request: typeof request; result: AttemptResult }>();
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void request.api.get(request.attemptId, signal).then(
+    void load(request.attemptId, signal).then(
       (attempt) => {
         if (!signal.aborted) setSettled({ request, result: { kind: "ready", attempt } });
       },
@@ -32,6 +34,7 @@ export function useAttempt(session: LoginSession, tenantId: string, attemptId: s
   }, [request]);
 
   return {
+    api,
     result: settled?.request === request ? settled.result : { kind: "loading" as const },
     retry: () => setRevision((current) => current + 1),
   };

@@ -24,6 +24,7 @@ const ajv = new Ajv({ strict: false, allErrors: true, allowUnionTypes: true });
 addFormats(ajv);
 
 const pointer = (document, ref) => {
+  if (ref === "#") return document;
   if (!ref?.startsWith("#/")) throw new Error(`Only local references are supported: ${ref}`);
   return ref
     .slice(2)
