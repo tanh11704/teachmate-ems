@@ -9,35 +9,11 @@ import {
   type PackItemInput,
   type Page,
 } from "./api";
+import { asError, useResource } from "./useResource";
 
 type Selected = PackItemInput & { excerpt: string; source?: string };
 type Fields = Omit<PackDraftInput, "items">;
 const EMPTY_FIELDS: Fields = { title: "", subject: "", coverage: "", coverMediaId: "", terms: "" };
-type Resource<T> = { data?: T; error?: ApiError; loading: boolean };
-const LOADING = { loading: true };
-const asError = (error: unknown) =>
-  error instanceof ApiError
-    ? error
-    : new ApiError(0, { detail: "Không thể tải dữ liệu. Vui lòng thử lại." });
-
-function useResource<T>(load: (signal: AbortSignal) => Promise<T>, key: unknown): Resource<T> {
-  const [state, setState] = useState<{ key: unknown; resource: Resource<T> }>();
-  useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal).then(
-      (data) => {
-        if (!controller.signal.aborted) setState({ key, resource: { data, loading: false } });
-      },
-      (err) => {
-        if (!controller.signal.aborted)
-          setState({ key, resource: { error: asError(err), loading: false } });
-      },
-    );
-    return () => controller.abort();
-  }, [key, load]);
-  return state?.key === key ? (state?.resource ?? LOADING) : LOADING;
-}
-
 export function useQuestionPacks(token: string, workspaceId: string) {
   const api = useMemo(() => questionPackApi(token, workspaceId), [token, workspaceId]);
   const [draftPage, setDraftPage] = useState(0);
@@ -50,6 +26,7 @@ export function useQuestionPacks(token: string, workspaceId: string) {
   const [items, setItems] = useState<Selected[]>([]);
   const [coverFile, setCoverFile] = useState<File>();
   const [saving, setSaving] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<ApiError>();
   const [notice, setNotice] = useState("");
@@ -69,6 +46,24 @@ export function useQuestionPacks(token: string, workspaceId: string) {
     candidateLoad,
     `${query}/${candidatePage}/${refresh}`,
   );
+  const inReview = draft?.status === "REVIEW";
+  const dirty = useMemo(() => {
+    if (!draft) return false;
+    return (
+      Boolean(coverFile) ||
+      (Object.keys(fields) as (keyof Fields)[]).some((field) => fields[field] !== draft[field]) ||
+      items.length !== draft.items.length ||
+      items.some((item, index) => {
+        const saved = draft.items[index];
+        return (
+          item.questionId !== saved.questionId ||
+          item.version !== saved.version ||
+          item.rightsBasis !== saved.declaration.rightsBasis ||
+          item.evidenceReference !== saved.declaration.evidenceReference
+        );
+      })
+    );
+  }, [coverFile, draft, fields, items]);
 
   useEffect(() => () => openingRequest.current?.abort(), []);
 
@@ -127,6 +122,7 @@ export function useQuestionPacks(token: string, workspaceId: string) {
   }
 
   async function save() {
+    if (inReview || opening || saving || submitting) return;
     setNotice("");
     setError(undefined);
     if ((!draft && items.length === 0) || (!coverFile && !fields.coverMediaId)) {
@@ -175,6 +171,24 @@ export function useQuestionPacks(token: string, workspaceId: string) {
     }
   }
 
+  async function submit() {
+    if (!draft || dirty || inReview || !items.length || opening || saving || submitting) return;
+    setSubmitting(true);
+    setNotice("");
+    setError(undefined);
+    try {
+      const saved = await api.submitForReview(draft.id, draft.draftRevision);
+      loadForm(saved);
+      setDraftPage(0);
+      setRefresh((value) => value + 1);
+      setNotice("Đã gửi gói để duyệt.");
+    } catch (err) {
+      setError(asError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return {
     api,
     drafts,
@@ -197,11 +211,15 @@ export function useQuestionPacks(token: string, workspaceId: string) {
     coverFile,
     setCoverFile,
     saving,
+    submitting,
+    inReview,
+    dirty,
     opening,
     error,
     notice,
     newDraft,
     openDraft,
     save,
+    submit,
   };
 }

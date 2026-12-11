@@ -24,6 +24,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class AccountViewAssembler {
   private static final String QUESTION_PACK_AUTHOR = "QUESTION_PACK_AUTHOR";
+  private static final String QUESTION_PACK_REVIEW = "QUESTION_PACK_REVIEW";
   private final MembershipStore memberships;
   private final WorkspaceStore workspaces;
   private final RbacStore rbac;
@@ -59,7 +60,7 @@ class AccountViewAssembler {
                       entry.getValue().stream()
                           .map(rbac::findPortalByRole)
                           .collect(Collectors.toCollection(LinkedHashSet::new));
-                  if (canAuthorPacks(workspace, permissions)) portals.add(Portal.ADMIN);
+                  if (canAccessPackAdmin(workspace, permissions)) portals.add(Portal.ADMIN);
                   return new MembershipView(
                       workspaceId,
                       workspace.name(),
@@ -72,7 +73,7 @@ class AccountViewAssembler {
     return AccountView.from(account, views);
   }
 
-  boolean hasPackAuthorPortal(UUID accountId, List<Membership> activeMemberships) {
+  boolean hasPackAdminPortal(UUID accountId, List<Membership> activeMemberships) {
     Map<UUID, Set<String>> permissions = rbac.findEffectiveByAccountId(accountId);
     Map<UUID, WorkspaceProfile> profiles =
         workspaces.findByIds(
@@ -80,10 +81,12 @@ class AccountViewAssembler {
     return profiles.values().stream()
         .anyMatch(
             workspace ->
-                canAuthorPacks(workspace, permissions.getOrDefault(workspace.id(), Set.of())));
+                canAccessPackAdmin(workspace, permissions.getOrDefault(workspace.id(), Set.of())));
   }
 
-  private static boolean canAuthorPacks(WorkspaceProfile workspace, Set<String> permissions) {
-    return workspace.type() == WorkspaceType.PLATFORM && permissions.contains(QUESTION_PACK_AUTHOR);
+  private static boolean canAccessPackAdmin(WorkspaceProfile workspace, Set<String> permissions) {
+    return workspace.type() == WorkspaceType.PLATFORM
+        && (permissions.contains(QUESTION_PACK_AUTHOR)
+            || permissions.contains(QUESTION_PACK_REVIEW));
   }
 }

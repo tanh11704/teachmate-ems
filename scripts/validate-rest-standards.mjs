@@ -54,6 +54,11 @@ const idempotencyExceptions = new Set([
   // TM-173 locks the question and rejects repeated expectedVersion values with 409.
   "POST /questions/{questionId}/ownership-transfers",
   "POST /questions/{questionId}/handover-archives",
+  // Pack transitions replay by state or reject a stale state/version under a row lock.
+  "POST /marketplace/question-packs/authoring/drafts/{packId}/review-submissions",
+  "POST /marketplace/question-packs/reviews/{packId}/returns",
+  "POST /marketplace/question-packs/listings/{packId}/price-versions",
+  "POST /marketplace/question-packs/listings/{packId}/unlisting",
   // expectedVersion is compare-and-set; retries return STALE without another release.
   "POST /curriculum/platform/releases",
   // Plan codes are unique; retries return 409 PLAN_CODE_TAKEN.

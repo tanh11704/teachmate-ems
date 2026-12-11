@@ -1,7 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { AccountAvatarButton, hasPermission, useAuthSession } from "@teachmate/auth/react";
 import { ActiveIndicator } from "@teachmate/ui";
-import { packAuthorWorkspace } from "../features/question-packs/api";
+import { packAuthorWorkspace, packReviewWorkspace } from "../features/question-packs/api";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
@@ -24,6 +24,9 @@ export function AdminLayout() {
   const links = [
     ...(session && hasPermission(session, "SYSTEM_MANAGE") ? items : []),
     ...(session && packAuthorWorkspace(session) ? [["/question-packs", "Gói câu hỏi"]] : []),
+    ...(session && packReviewWorkspace(session)
+      ? [["/question-pack-reviews", "Duyệt gói câu hỏi"]]
+      : []),
   ];
   return (
     <div className="bg-app text-ink min-h-screen lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">

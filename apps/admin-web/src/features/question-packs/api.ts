@@ -12,12 +12,18 @@ export const RIGHTS_BASES = {
 } as const;
 
 export type RightsBasis = keyof typeof RIGHTS_BASES;
+export type DraftStatus = "DRAFT" | "REVIEW";
+export type ListingStatus = "PUBLISHED" | "UNLISTED";
+export type ActorRef = { id: string; displayName: string };
+export const CURRENCIES = { VND: "Đồng Việt Nam (VND)" } as const;
+export type Currency = keyof typeof CURRENCIES;
 export type DraftSummary = {
   id: string;
   title: string;
   subject: string;
   questionCount: number;
   updatedAt: string;
+  status: DraftStatus;
 };
 export type Candidate = { questionId: string; version: number; excerpt: string; subject: string };
 export type PackItemInput = {
@@ -34,29 +40,98 @@ export type PackDraftInput = {
   terms: string;
   items: PackItemInput[];
 };
-export type PackDraft = Omit<PackDraftInput, "items"> & {
+type PackItem<Actor> = Pick<Candidate, "questionId" | "version" | "excerpt"> & {
+  provenance: {
+    source?: string | null;
+    sourceDocument?: string | null;
+    sourceVersion?: string | null;
+    sourceExam?: string | null;
+    importBatch?: string | null;
+    sourcePage?: number | null;
+  };
+  declaration: {
+    rightsBasis: RightsBasis;
+    evidenceReference: string;
+    declaredBy: Actor;
+    declaredAt: string;
+    status: "DECLARED" | "VERIFIED";
+    verifiedBy?: Actor | null;
+    verifiedAt?: string | null;
+  };
+};
+type Draft<Actor> = Omit<PackDraftInput, "items"> & {
   id: string;
-  status: "DRAFT";
+  status: DraftStatus;
   draftRevision: number;
-  items: (Pick<Candidate, "questionId" | "version" | "excerpt"> & {
-    provenance: { source: string | null; sourceDocument: string | null };
-    declaration: {
-      rightsBasis: RightsBasis;
-      evidenceReference: string;
-      declaredBy: string;
-      declaredAt: string;
-      status: "DECLARED";
-    };
-  })[];
+  submittedBy?: Actor | null;
+  submittedAt?: string | null;
+  items: PackItem<Actor>[];
+};
+export type PackDraft = Draft<string>;
+export type ReviewDraft = Draft<ActorRef> & {
+  createdBy: ActorRef;
+  updatedBy: ActorRef;
+};
+export type ReviewSummary = Pick<DraftSummary, "id" | "title" | "subject" | "questionCount"> & {
+  draftRevision: number;
+  submittedBy: ActorRef;
+  submittedAt: string;
+};
+export type Listing = {
+  packId: string;
+  packVersion: number;
+  title: string;
+  subject: string;
+  questionCount: number;
+  coverMediaId: string;
+  status: ListingStatus;
+  currentPriceVersion: number;
+  publishedBy: ActorRef;
+  publishedAt: string;
+  unlistedBy?: ActorRef | null;
+  unlistedAt?: string | null;
+  unlistReason?: string | null;
+  updatedAt: string;
+};
+export type PriceInput = {
+  amount: number;
+  currency: Currency;
+  licenseTerms: string;
+  changeNote?: string;
+};
+export type PriceVersion = Omit<PriceInput, "changeNote"> & {
+  id: string;
+  version: number;
+  licenseType: "STANDARD";
+  changeNote?: string | null;
+  createdBy: ActorRef;
+  createdAt: string;
+};
+export type ListingDetail = {
+  listing: Listing;
+  currentPrice: PriceVersion;
+  priceHistory: PriceVersion[];
+};
+export type PublishInput = PriceInput & {
+  reviewedDraftRevision: number;
+  verifiedItems: Pick<Candidate, "questionId" | "version">[];
 };
 export type Page<T> = { items: T[]; hasNext: boolean };
 
-export function packAuthorWorkspace(session: LoginSession) {
+function packWorkspace(
+  session: LoginSession,
+  permission: "QUESTION_PACK_AUTHOR" | "QUESTION_PACK_REVIEW",
+) {
   return session.user.memberships.find(
     ({ workspaceType, workspaceId }) =>
-      workspaceType === "PLATFORM" && hasPermission(session, "QUESTION_PACK_AUTHOR", workspaceId),
+      workspaceType === "PLATFORM" && hasPermission(session, permission, workspaceId),
   )?.workspaceId;
 }
+
+export const packAuthorWorkspace = (session: LoginSession) =>
+  packWorkspace(session, "QUESTION_PACK_AUTHOR");
+export const packReviewWorkspace = (session: LoginSession) =>
+  packWorkspace(session, "QUESTION_PACK_REVIEW");
 
 export function questionPackApi(token: string, workspaceId: string) {
   const headers = { Authorization: `Bearer ${token}`, "X-Tenant-Id": workspaceId };
@@ -71,6 +146,15 @@ export function questionPackApi(token: string, workspaceId: string) {
         signal,
       ),
     draft: (id: string, signal: AbortSignal) => read<PackDraft>(`/authoring/drafts/${id}`, signal),
+    submitForReview: (id: string, revision: number) =>
+      requestApi<PackDraft>(
+        baseUrl,
+        `${root}/authoring/drafts/${id}/review-submissions?expectedDraftRevision=${revision}`,
+        {
+          method: "POST",
+          headers,
+        },
+      ),
     create: (input: PackDraftInput, key: string) =>
       requestApi<PackDraft>(baseUrl, root, {
         method: "POST",
@@ -98,5 +182,39 @@ export function questionPackApi(token: string, workspaceId: string) {
     },
     cover: (id: string, signal: AbortSignal) =>
       requestApiBlob(baseUrl, `${root}/cover-images/${id}/content`, { headers, signal }),
+  };
+}
+
+export function questionPackReviewApi(token: string, workspaceId: string) {
+  const headers = { Authorization: `Bearer ${token}`, "X-Tenant-Id": workspaceId };
+  const read = <T>(path: string, signal: AbortSignal) =>
+    requestApi<T>(baseUrl, root + path, { headers, signal });
+  const post = <T>(path: string, body: object, key?: string) =>
+    requestApi<T>(baseUrl, root + path, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+        ...(key ? { "Idempotency-Key": key } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  return {
+    reviews: (page: number, signal: AbortSignal) =>
+      read<Page<ReviewSummary>>(`/reviews?page=${page}`, signal),
+    review: (id: string, signal: AbortSignal) => read<ReviewDraft>(`/reviews/${id}`, signal),
+    returnToDraft: (id: string, revision: number, note: string) =>
+      post<ReviewDraft>(`/reviews/${id}/returns?expectedDraftRevision=${revision}`, { note }),
+    publish: (id: string, body: PublishInput, key: string) =>
+      post<ListingDetail>(`/${id}/publish`, body, key),
+    listings: (status: ListingStatus, page: number, signal: AbortSignal) =>
+      read<Page<Listing>>(`/listings?status=${status}&page=${page}`, signal),
+    listing: (id: string, signal: AbortSignal) => read<ListingDetail>(`/listings/${id}`, signal),
+    createPriceVersion: (id: string, version: number, body: PriceInput) =>
+      post<ListingDetail>(`/listings/${id}/price-versions?expectedPriceVersion=${version}`, body),
+    unlist: (id: string, reason: string) =>
+      post<ListingDetail>(`/listings/${id}/unlisting`, { reason }),
+    cover: (id: string, signal: AbortSignal) =>
+      requestApiBlob(baseUrl, `${root}/reviews/cover-images/${id}/content`, { headers, signal }),
   };
 }

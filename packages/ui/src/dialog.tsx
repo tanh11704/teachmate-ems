@@ -97,23 +97,29 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = "Xác nhận",
+  pendingLabel = "Đang xử lý…",
   onConfirm,
   onCancel,
   busy = false,
   warning = false,
   fallbackFocusRef,
   confirmButtonRef,
+  confirmDisabled = false,
+  buttonClassName = "",
 }: {
   title: string;
   description: string;
   children?: ReactNode;
   confirmLabel?: string;
+  pendingLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
   busy?: boolean;
   warning?: boolean;
   fallbackFocusRef?: RefObject<HTMLElement | null>;
   confirmButtonRef?: RefObject<HTMLButtonElement | null>;
+  confirmDisabled?: boolean;
+  buttonClassName?: string;
 }) {
   return (
     <Dialog
@@ -130,18 +136,18 @@ export function ConfirmDialog({
           autoFocus
           disabled={busy}
           onClick={onCancel}
-          className="border-line enabled:hover:bg-app rounded-md border px-4 py-2 font-semibold disabled:opacity-50"
+          className={`border-line enabled:hover:bg-app rounded-md border px-4 py-2 font-semibold disabled:opacity-50 ${buttonClassName}`}
         >
           Hủy
         </button>
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || confirmDisabled}
           ref={confirmButtonRef}
           onClick={onConfirm}
-          className={`rounded-md px-4 py-2 font-semibold disabled:opacity-50 ${warning ? "bg-danger-soft text-danger enabled:hover:bg-danger enabled:hover:text-white" : "bg-brand text-white enabled:hover:brightness-95"}`}
+          className={`rounded-md px-4 py-2 font-semibold disabled:opacity-50 ${warning ? "bg-danger-soft text-danger enabled:hover:bg-danger enabled:hover:text-white" : "bg-brand text-white enabled:hover:brightness-95"} ${buttonClassName}`}
         >
-          {busy ? "Đang xử lý…" : confirmLabel}
+          {busy ? pendingLabel : confirmLabel}
         </button>
       </div>
     </Dialog>

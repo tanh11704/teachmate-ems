@@ -3,6 +3,7 @@ package com.ems.teachmate.questionbank.infrastructure.persistence.jpa.adapter;
 import com.ems.teachmate.questionbank.application.port.in.QuestionPackAuthoring.Candidate;
 import com.ems.teachmate.questionbank.application.port.in.QuestionPackAuthoring.DraftSummary;
 import com.ems.teachmate.questionbank.application.port.in.QuestionPackAuthoring.Page;
+import com.ems.teachmate.questionbank.application.port.in.QuestionPackReview.ReviewSummary;
 import com.ems.teachmate.questionbank.application.port.out.QuestionPackStore;
 import com.ems.teachmate.questionbank.domain.model.QuestionPack;
 import com.ems.teachmate.questionbank.domain.model.QuestionPack.Item;
@@ -29,7 +30,7 @@ class JdbcQuestionPackStore implements QuestionPackStore {
         jdbc.query(
             """
         SELECT p.id, p.draft->>'title', p.draft->>'subject',
-          jsonb_array_length(p.draft->'items'), p.updated_at
+          jsonb_array_length(p.draft->'items'), p.updated_at, p.draft->>'status'
         FROM questionbank.question_packs p
         WHERE p.workspace_id=? AND NOT EXISTS (
           SELECT 1 FROM questionbank.question_pack_versions v
@@ -43,7 +44,37 @@ class JdbcQuestionPackStore implements QuestionPackStore {
                     rs.getString(2),
                     rs.getString(3),
                     rs.getInt(4),
-                    rs.getTimestamp(5).toInstant()),
+                    rs.getTimestamp(5).toInstant(),
+                    QuestionPack.Status.valueOf(rs.getString(6))),
+            workspaceId,
+            size + 1,
+            (long) page * size),
+        size);
+  }
+
+  @Override
+  public Page<ReviewSummary> reviewQueue(UUID workspaceId, int page, int size) {
+    return page(
+        jdbc.query(
+            """
+        SELECT p.id, p.draft->>'title', p.draft->>'subject', jsonb_array_length(p.draft->'items'),
+          (p.draft->>'draftRevision')::integer, (p.draft->>'submittedBy')::uuid, p.updated_at
+        FROM questionbank.question_packs p
+        WHERE p.workspace_id=? AND p.draft->>'status'='REVIEW' AND NOT EXISTS (
+          SELECT 1 FROM questionbank.question_pack_versions v
+          WHERE v.workspace_id=p.workspace_id AND v.pack_id=p.id
+        )
+        ORDER BY p.updated_at, p.id LIMIT ? OFFSET ?
+        """,
+            (rs, row) ->
+                new ReviewSummary(
+                    rs.getObject(1, UUID.class),
+                    rs.getString(2),
+                    rs.getString(3),
+                    rs.getInt(4),
+                    rs.getInt(5),
+                    rs.getObject(6, UUID.class),
+                    rs.getTimestamp(7).toInstant()),
             workspaceId,
             size + 1,
             (long) page * size),
@@ -124,6 +155,43 @@ class JdbcQuestionPackStore implements QuestionPackStore {
           statement.setObject(3, item.questionId());
           statement.setInt(4, item.version());
         });
+  }
+
+  @Override
+  public void saveReviewState(UUID workspaceId, QuestionPack pack) {
+    jdbc.update(
+        """
+        UPDATE questionbank.question_packs SET draft=CAST(? AS jsonb), updated_at=?
+        WHERE workspace_id=? AND id=?
+        """,
+        json.writeValueAsString(pack),
+        Timestamp.from(pack.updatedAt()),
+        workspaceId,
+        pack.id());
+  }
+
+  @Override
+  public void auditReview(
+      UUID workspaceId,
+      UUID packId,
+      UUID actorId,
+      Instant at,
+      ReviewAction action,
+      int draftRevision,
+      String note) {
+    jdbc.update(
+        """
+        INSERT INTO questionbank.question_pack_audit
+          (workspace_id, pack_id, actor_id, occurred_at, action, draft_revision, review_note)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        workspaceId,
+        packId,
+        actorId,
+        Timestamp.from(at),
+        action.name(),
+        draftRevision,
+        note);
   }
 
   @Override

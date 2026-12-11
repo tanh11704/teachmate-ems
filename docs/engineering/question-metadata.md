@@ -95,6 +95,58 @@ câu hỏi và ghi `packVersion` cùng bản chụp nguồn gốc, khai báo và
 snapshot và audit theo cơ chế chỉ ghi thêm. TM-154 chịu trách nhiệm xác minh khai báo, định giá,
 công bố catalog và phát sự kiện marketplace.
 
+### Duyệt, định giá và phát hành gói câu hỏi (TM-154)
+
+Tác giả có quyền `QUESTION_PACK_AUTHOR` gửi bản đã lưu từ `DRAFT` sang `REVIEW`. Số
+`draftRevision` giữ nguyên khi gửi hoặc trả về. Trong lúc chờ duyệt, tác giả có thể đọc bản nháp.
+Yêu cầu sửa trả `409 PACK_IN_REVIEW`.
+
+`QUESTION_PACK_REVIEW` được cấp mặc định cho `SYSTEM_ADMIN`. Tài khoản có quyền hiệu lực
+trong workspace `PLATFORM` có thể truy cập ExamTwin Admin để duyệt. Reviewer có thể trả về
+`DRAFT` kèm ghi chú hoặc phát hành nếu khác cả người gửi duyệt và người chỉnh sửa cuối.
+Khi phát hành, từng cặp `questionId` và `version` phải có xác nhận và vẫn đủ điều kiện.
+Backend lưu người xác minh và thời điểm trong bản chụp bất biến. Bản chụp, listing, phiên bản
+giá đầu tiên, audit và sự kiện outbox `question-pack.published` được ghi trong cùng giao dịch.
+
+Các đường dẫn bên dưới tương đối với `/api/v1/marketplace/question-packs`. Gửi bearer token
+và `X-Tenant-Id` của workspace nền tảng. Payload và cấu trúc `ApiResponse` có trong
+[OpenAPI](../../contracts/openapi/openapi-skeleton.yaml).
+
+| Phương thức và đường dẫn | Dữ liệu cần gửi |
+| --- | --- |
+| `POST /authoring/drafts/{packId}/review-submissions` | Query `expectedDraftRevision` |
+| `GET /reviews`, `GET /reviews/{packId}` | Danh sách dùng `page` từ 0 và `size` mặc định 20 |
+| `POST /reviews/{packId}/returns` | Query `expectedDraftRevision` và JSON `{note}` |
+| `POST /{packId}/publish` | Header `Idempotency-Key` và JSON gồm `reviewedDraftRevision`, `verifiedItems`, `amount`, `currency`, `licenseTerms` và `changeNote` tùy chọn |
+| `GET /listings`, `GET /listings/{packId}` | Danh sách dùng `page`, `size` và bộ lọc `status` tùy chọn |
+| `POST /listings/{packId}/price-versions` | Query `expectedPriceVersion` và các trường giá, tiền tệ, điều khoản, ghi chú như khi phát hành |
+| `POST /listings/{packId}/unlisting` | JSON `{reason}` bắt buộc |
+| `GET /reviews/cover-images/{mediaId}/content` | Dữ liệu PNG/JPEG riêng tư cho reviewer, dùng `Cache-Control: no-store` |
+
+Chi tiết listing trả `listing`, `currentPrice` và `priceHistory` theo thứ tự mới nhất trước.
+Giá là số nguyên đồng dương, tiền tệ `VND` và loại điều khoản `STANDARD`. Reviewer nhập
+điều khoản sử dụng khi phát hành và mỗi lần đổi giá. Mỗi phiên bản có ID ổn định, người tạo và
+thời điểm tạo để module order có thể chụp đúng giá, tiền tệ và điều khoản tại thời điểm đặt.
+Gỡ gói chuyển listing sang `UNLISTED` vĩnh viễn và giữ dữ liệu phát hành, giá cũ và audit.
+TM-155 dùng dữ liệu đang bán cho catalog giáo viên. TM-156/TM-157 xử lý snapshot order và giấy phép.
+
+Phát hành lần đầu trả `201`. Cùng khóa và cùng nội dung phát lại biên nhận trong 24 giờ.
+Cùng khóa với payload hoặc gói khác trả `409 IDEMPOTENCY_KEY_REUSED`. Khóa mới trên listing
+đang bán trả `200` và dữ liệu hiện tại. Các mã lỗi nghiệp vụ gồm `PACK_NOT_IN_REVIEW`,
+`PACK_DRAFT_REVISION_CONFLICT`, `PACK_PRICE_VERSION_CONFLICT`, `PACK_SELF_REVIEW_FORBIDDEN`
+và `PACK_UNLISTED`. Xác minh thiếu hoặc sai phiên bản trả `422 PACK_VALIDATION_ERROR` với
+`PACK_RIGHTS_UNVERIFIED` tại `/verifiedItems`.
+
+`QuestionPackListingApiTests` kiểm tra luồng gửi, trả, phát hành, đổi giá và gỡ với PostgreSQL,
+bao gồm bảo toàn lịch sử, kiểm soát truy cập, outbox và phát hành đồng thời.
+
+Trên ExamTwin Admin, tác giả mở **Gói câu hỏi** (`/question-packs`), lưu thay đổi rồi chọn
+**Gửi duyệt**. Gói chờ duyệt vẫn xem được trong danh sách bản nháp. Reviewer mở **Duyệt gói
+câu hỏi** (`/question-pack-reviews`), kiểm tra dẫn chứng từng câu, nhập giá và xác nhận phát
+hành, hoặc trả lại kèm ghi chú. Các thẻ **Đang bán** và **Đã gỡ** hiển thị phiên bản giá hiện
+tại, lịch sử điều khoản và người thao tác. Khi backend báo xung đột phiên bản, giao diện tải
+lại chi tiết để reviewer kiểm tra dữ liệu mới trước khi xác nhận lại.
+
 Teacher web có route `/questions` với các trạng thái loading, empty, error và permission-aware. Giáo viên có thể lọc danh sách, xem toàn bộ metadata, tạo câu hỏi và chỉnh sửa câu hỏi. Thông báo lỗi backend bằng tiếng Việt được hiển thị qua API client chung.
 
 Nội dung câu hỏi dùng Markdown kết hợp LaTeX và được xem trước bằng KaTeX. Giáo viên không cần nhớ cú pháp: MathLive cung cấp vùng soạn trực quan, bàn phím toán học và mẫu cho phân số, căn, lũy thừa, tích phân, tổng, giới hạn, hệ phương trình và ma trận. Mỗi lần xác nhận chèn một công thức inline hoặc riêng dòng tại con trỏ, vì vậy một câu có thể chứa nhiều công thức xen kẽ chữ và ảnh. HTML thô không được thực thi. Editor cho phép tải ảnh PNG/JPEG tối đa 15 MB; backend kiểm tra MIME type và chữ ký file, kiểm tra quyền `CONTENT_AUTHOR`, sau đó lưu object vào MinIO với purpose `QUESTION_CONTENT`.

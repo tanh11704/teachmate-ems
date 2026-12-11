@@ -8,8 +8,10 @@ import com.ems.teachmate.media.domain.exception.MediaNotFoundException;
 import com.ems.teachmate.media.domain.model.MediaPurpose;
 import com.ems.teachmate.questionbank.application.port.in.QuestionPackAuthoring;
 import com.ems.teachmate.questionbank.application.port.in.QuestionPackPublication;
+import com.ems.teachmate.questionbank.application.port.in.QuestionPackReview;
 import com.ems.teachmate.questionbank.application.port.out.QuestionPackStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionPackStore.Action;
+import com.ems.teachmate.questionbank.application.port.out.QuestionPackStore.ReviewAction;
 import com.ems.teachmate.questionbank.application.port.out.QuestionRevisionStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
 import com.ems.teachmate.questionbank.domain.exception.QuestionPackException;
@@ -43,7 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class QuestionPackService implements QuestionPackAuthoring, QuestionPackPublication {
+public class QuestionPackService
+    implements QuestionPackAuthoring, QuestionPackPublication, QuestionPackReview {
   private final QuestionPackStore packs;
   private final QuestionStore questions;
   private final QuestionRevisionStore revisions;
@@ -96,8 +99,70 @@ public class QuestionPackService implements QuestionPackAuthoring, QuestionPackP
       TenantContext tenant, UUID packId, int expectedRevision, DraftInput input) {
     requireAccess(tenant);
     QuestionPack existing = draft(tenant.tenantId(), packId, true);
+    if (existing.status() == QuestionPack.Status.REVIEW)
+      throw conflict("PACK_IN_REVIEW", "Gói đang chờ duyệt nên không thể sửa.");
     requireRevision(existing, expectedRevision);
     return save(tenant, packId, existing, input);
+  }
+
+  @Override
+  @Transactional
+  public QuestionPack submitForReview(TenantContext tenant, UUID packId, int expectedRevision) {
+    requireAccess(tenant);
+    UUID workspaceId = tenant.tenantId();
+    QuestionPack draft = draft(workspaceId, packId, true);
+    requireRevision(draft, expectedRevision);
+    if (draft.status() == QuestionPack.Status.REVIEW) return draft;
+    Instant now = clock.instant();
+    revalidate(workspaceId, draft, now);
+    QuestionPack submitted = draft.submit(tenant.accountId(), now);
+    packs.saveReviewState(workspaceId, submitted);
+    packs.auditReview(
+        workspaceId,
+        packId,
+        tenant.accountId(),
+        now,
+        ReviewAction.REVIEW_SUBMITTED,
+        expectedRevision,
+        null);
+    return submitted;
+  }
+
+  @Override
+  public Page<ReviewSummary> reviewQueue(UUID workspaceId, int page, int size) {
+    requirePlatform(workspaceId);
+    return packs.reviewQueue(workspaceId, page, size);
+  }
+
+  @Override
+  public QuestionPack reviewDraft(UUID workspaceId, UUID packId) {
+    requirePlatform(workspaceId);
+    QuestionPack draft = draft(workspaceId, packId, false);
+    if (draft.status() != QuestionPack.Status.REVIEW) throw notFound();
+    return draft;
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public QuestionPack lockPack(UUID workspaceId, UUID packId) {
+    requirePlatform(workspaceId);
+    return packs.find(workspaceId, packId, true).orElseThrow(QuestionPackService::notFound);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public QuestionPack returnToDraft(
+      UUID workspaceId, UUID packId, int expectedRevision, UUID reviewer, String note) {
+    requirePlatform(workspaceId);
+    QuestionPack draft = draft(workspaceId, packId, true);
+    requireReview(draft);
+    requireRevision(draft, expectedRevision);
+    Instant now = clock.instant();
+    QuestionPack returned = draft.returnToDraft(now);
+    packs.saveReviewState(workspaceId, returned);
+    packs.auditReview(
+        workspaceId, packId, reviewer, now, ReviewAction.REVIEW_RETURNED, expectedRevision, note);
+    return returned;
   }
 
   private QuestionPack draft(UUID workspaceId, UUID packId, boolean lock) {
@@ -144,6 +209,8 @@ public class QuestionPackService implements QuestionPackAuthoring, QuestionPackP
             actor,
             previous == null ? now : previous.createdAt(),
             now,
+            null,
+            null,
             items);
     packs.save(workspaceId, saved);
     packs.auditDraft(workspaceId, saved, previous == null);
@@ -198,7 +265,8 @@ public class QuestionPackService implements QuestionPackAuthoring, QuestionPackP
                     && previous.declaration().rightsBasis() == basis
                     && previous.declaration().evidenceReference().equals(evidence)
                 ? previous.declaration()
-                : new Declaration(basis, evidence, actor, at, DeclarationStatus.DECLARED);
+                : new Declaration(
+                    basis, evidence, actor, at, DeclarationStatus.DECLARED, null, null);
         items.add(
             new Item(
                 pinned.id(),
@@ -291,7 +359,8 @@ public class QuestionPackService implements QuestionPackAuthoring, QuestionPackP
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
-  public Publication freezeReviewedDraft(UUID workspaceId, UUID packId, int reviewedDraftRevision) {
+  public Publication freezeReviewedDraft(
+      UUID workspaceId, UUID packId, int reviewedDraftRevision, UUID reviewerId) {
     requirePlatform(workspaceId);
     QuestionPack draft =
         packs.find(workspaceId, packId, true).orElseThrow(QuestionPackService::notFound);
@@ -300,28 +369,34 @@ public class QuestionPackService implements QuestionPackAuthoring, QuestionPackP
         .publication(workspaceId, packId)
         .orElseGet(
             () -> {
-              requireItems(draft.items());
-              List<ItemInput> selections =
-                  draft.items().stream()
-                      .map(
-                          item ->
-                              new ItemInput(
-                                  item.questionId(),
-                                  item.version(),
-                                  item.declaration().rightsBasis().name(),
-                                  item.declaration().evidenceReference()))
-                      .toList();
-              validateItems(
-                  workspaceId,
-                  draft.updatedBy(),
-                  selections,
-                  byQuestion(draft.items()),
-                  clock.instant());
+              requireReview(draft);
+              Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+              revalidate(workspaceId, draft, now);
               Publication snapshot =
-                  new Publication(1, clock.instant().truncatedTo(ChronoUnit.MICROS), draft);
+                  new Publication(1, now, draft.verifiedSnapshot(reviewerId, now));
               packs.appendPublication(workspaceId, packId, snapshot);
               return snapshot;
             });
+  }
+
+  private void revalidate(UUID workspaceId, QuestionPack draft, Instant now) {
+    requireItems(draft.items());
+    List<ItemInput> selections =
+        draft.items().stream()
+            .map(
+                item ->
+                    new ItemInput(
+                        item.questionId(),
+                        item.version(),
+                        item.declaration().rightsBasis().name(),
+                        item.declaration().evidenceReference()))
+            .toList();
+    validateItems(workspaceId, draft.updatedBy(), selections, byQuestion(draft.items()), now);
+  }
+
+  private static void requireReview(QuestionPack draft) {
+    if (draft.status() != QuestionPack.Status.REVIEW)
+      throw conflict("PACK_NOT_IN_REVIEW", "Gói chưa được gửi duyệt.");
   }
 
   private static void requireItems(List<?> items) {

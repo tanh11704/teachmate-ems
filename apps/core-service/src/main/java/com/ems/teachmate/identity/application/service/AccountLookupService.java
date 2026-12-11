@@ -99,6 +99,14 @@ public class AccountLookupService implements AccountLookupUseCase {
                 Account::id, a -> new AccountSummary(a.id(), a.email(), a.displayName())));
   }
 
+  @Override
+  public Map<UUID, String> accountDisplayNames(Collection<UUID> ids) {
+    if (ids.isEmpty()) return Map.of();
+    return accounts.findAllById(ids).stream()
+        .filter(account -> account.displayName() != null)
+        .collect(Collectors.toMap(Account::id, Account::displayName));
+  }
+
   public boolean hasActiveRoleAndPermission(
       UUID id, UUID workspace, String role, String permission) {
     return activeAccount(id).isPresent()
