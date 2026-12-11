@@ -9,6 +9,12 @@ import java.util.UUID;
 public interface QuestionAuditStore {
   void appendTransition(Question question, UUID actorId, QuestionLifecycle from);
 
+  void appendHandoverArchive(
+      Question question, UUID actorId, QuestionLifecycle from, String reason);
+
+  void appendOwnershipTransfer(
+      Question question, UUID actorId, UUID previousAuthorId, String reason);
+
   void append(Question question, UUID actorId, String action);
 
   List<QuestionAuditView> history(UUID workspaceId, UUID questionId);

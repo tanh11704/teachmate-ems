@@ -11,5 +11,6 @@ it("renders student navigation", () => {
   );
 
   expect(html).toContain("Student");
-  expect(html).toContain("Tiến độ");
+  expect(html).toContain('href="/assessments"');
+  expect(html).toMatch(/<span aria-disabled="true"[^>]*>Tiến độ<\/span>/);
 });

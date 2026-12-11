@@ -11,7 +11,6 @@ import com.ems.teachmate.identity.application.port.out.ExternalIdentityVerifier.
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.RefreshTokenStore;
 import com.ems.teachmate.identity.application.port.out.WorkspaceStore;
-import com.ems.teachmate.identity.domain.model.Membership;
 import com.ems.teachmate.identity.domain.model.WorkspaceProfile;
 import java.net.http.HttpResponse;
 import java.util.Arrays;
@@ -139,13 +138,20 @@ class RegistrationRollbackTests extends AuthHttpTestSupport {
     doAnswer(
             call -> {
               accountId.set(id(email));
+              WorkspaceProfile workspace = call.getArgument(0);
+              workspaceId.set(workspace.id());
+              assertThat(
+                      jdbc.queryForObject(
+                          "SELECT status FROM identity.accounts WHERE id=?",
+                          String.class,
+                          accountId.get()))
+                  .as("account activated before workspace provisioning")
+                  .isEqualTo("ACTIVE");
               if (fault == FaultPoint.AFTER_ACCOUNT) {
                 injected.set(true);
                 throw new DataAccessResourceFailureException("Simulated registration fault");
               }
-              WorkspaceProfile workspace = (WorkspaceProfile) call.callRealMethod();
-              workspaceId.set(workspace.id());
-              return workspace;
+              return call.callRealMethod();
             })
         .when(workspaces)
         .create(any());
@@ -160,14 +166,6 @@ class RegistrationRollbackTests extends AuthHttpTestSupport {
           .create(any());
     }
     if (fault == FaultPoint.AFTER_MEMBERSHIP) {
-      doAnswer(
-              call -> {
-                Membership membership = (Membership) call.callRealMethod();
-                accountId.set(membership.accountId());
-                return membership;
-              })
-          .when(membershipStore)
-          .create(any());
       doAnswer(
               call -> {
                 assertWorkspaceWritten(workspaceId.get());
@@ -244,13 +242,12 @@ class RegistrationRollbackTests extends AuthHttpTestSupport {
                 Integer.class,
                 accountId))
         .isZero();
-    if (workspaceId != null) {
-      assertThat(
-              jdbc.queryForObject(
-                  "SELECT count(*) FROM organization.workspaces WHERE id=?",
-                  Integer.class,
-                  workspaceId))
-          .isZero();
-    }
+    assertThat(workspaceId).as("workspace ID assigned during provisioning").isNotNull();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM organization.workspaces WHERE id=?",
+                Integer.class,
+                workspaceId))
+        .isZero();
   }
 }

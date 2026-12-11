@@ -58,19 +58,42 @@ Các endpoint nằm dưới `/api/v1/questions`, đều yêu cầu bearer token 
 - `GET /questions/{questionId}`: cần `CONTENT_READ`;
 - `POST /questions`: cần `CONTENT_AUTHOR`;
 - `PATCH /questions/{questionId}`: cần `CONTENT_AUTHOR`;
-- `DELETE /questions/{questionId}?expectedVersion=N`: cần `CONTENT_AUTHOR`, tác giả gốc và chưa có publication/lịch sử attempt.
+- `DELETE /questions/{questionId}?expectedVersion=N`: cần `CONTENT_AUTHOR`, tác giả hiện tại và chưa có publication/lịch sử attempt.
 
 Repository luôn lọc đồng thời `question_id` và `workspace_id`. Vì vậy một ID tồn tại ở workspace khác vẫn trả `404`, không làm lộ dữ liệu tenant. Author không xuất hiện trong request và không đổi khi chỉnh sửa.
 
 ### Ownership visibility and provenance (TM-141)
 
-- `visibility` separates `PRIVATE`, `ORGANIZATION`, and `PLATFORM` content in search, the editor, and question details. New and migrated questions default to `PRIVATE`. Private questions are readable only by their author; other workspace members receive `404` for detail/audit and cannot find them in search. Only the original author with `CONTENT_AUTHOR` may edit a question. Organization and platform references are readable only when the caller's current, database-backed workspace permissions include `CONTENT_READ`.
+- `visibility` separates `PRIVATE`, `ORGANIZATION`, and `PLATFORM` content in search, the editor, and question details. New and migrated questions default to `PRIVATE`. Private questions are readable only by their author; other workspace members receive `404` for detail/audit and cannot find them in search. Editing requires current authorship and `CONTENT_AUTHOR`. TM-173 defines how current authorship can change for organization questions. Organization and platform references are readable only when the caller's current, database-backed workspace permissions include `CONTENT_READ`.
 - `LICENSED` is a reserved marketplace-managed classification, not a grant of ownership or visibility. Teacher APIs reject attempts to assign it, exclude it from normal search, and return `404` for direct detail/audit access. A future marketplace flow must verify server-side entitlement before exposing licensed content; UI state or workspace membership is never sufficient.
 - `sourceDocument`, `sourceVersion`, `sourceExam`, and `importBatch` hold human-readable source references; `sourcePage` is a positive page number. The existing free-text `source` remains supported. `sourceVersion` identifies the source revision and is distinct from the question's edit version. Missing provenance is shown explicitly as undeclared rather than treated as verified.
 - `version` starts at 1 and advances on each successful update. Update requests must send `expectedVersion`; after taking a tenant-scoped row lock the service rejects a stale version with `409 Conflict`. This prevents two tabs from silently overwriting one another. Failed or stale updates neither increment the version nor append audit. The metadata PATCH retains the existing full-form replacement semantics; an omitted visibility keeps its previous value.
 - `GET /questions/{questionId}/audit` requires `CONTENT_READ` and the same visibility checks as details. History is newest first and includes actor, action, source fields, source version, page, visibility, question version, and UTC timestamp. Audit writes and question saves share one transaction. Existing questions receive one baseline record at migration; historical edits are not reconstructed. The audit remains metadata-only; TM-48 additionally stores full immutable content and grading revisions.
 
 ## Giao diện
+
+### Bản nháp gói câu hỏi nền tảng (TM-153)
+
+Trong ExamTwin Admin, mục **Gói câu hỏi** yêu cầu `QUESTION_PACK_AUTHOR` trong workspace
+`PLATFORM` đang hoạt động. Permission được seed cho `SYSTEM_ADMIN`. Có thể cấp thêm qua override
+`GRANT` hoặc role tùy chỉnh trong workspace nền tảng. Quyền hiệu lực và trạng thái membership
+được kiểm tra lại mỗi yêu cầu. Người giữ quyền dùng chung các bản nháp của nền tảng.
+
+API `/marketplace/question-packs` tạo bản nháp bằng khóa idempotency. Danh sách và chỉnh sửa nằm
+dưới `/authoring/drafts`. Danh sách `/candidates` cung cấp phiên bản hiện hành có nguồn gốc đã khai báo.
+Mỗi dòng giữ `questionId` và `version`, nguồn gốc của phiên bản đó, căn cứ, dẫn chứng và
+người/thời điểm khai báo do server ghi. Trạng thái `DECLARED` thể hiện khai báo chưa xác minh.
+Yêu cầu chỉnh sửa dùng `expectedDraftRevision`. Lỗi một câu hủy toàn bộ lần lưu. Audit ghi
+người tạo, người sửa và số lần lưu, cùng các thao tác thêm, bỏ câu hoặc sửa khai báo trong cùng giao dịch.
+
+Ảnh bìa PNG/JPEG dùng media riêng tư với mục đích `QUESTION_PACK_COVER`. Ảnh xem trước yêu cầu
+quyền biên soạn đúng workspace. Đổi ảnh giữ dữ liệu ảnh đã tải để bảo toàn tham chiếu lịch sử.
+
+`QuestionPackPublication.freezeReviewedDraft` là application port nội bộ để TM-154 gọi trong
+cùng giao dịch duyệt và phát hành. Port khóa đúng lần lưu mà reviewer đã xem, kiểm lại điều kiện
+câu hỏi và ghi `packVersion` cùng bản chụp nguồn gốc, khai báo và metadata. PostgreSQL bảo vệ
+snapshot và audit theo cơ chế chỉ ghi thêm. TM-154 chịu trách nhiệm xác minh khai báo, định giá,
+công bố catalog và phát sự kiện marketplace.
 
 Teacher web có route `/questions` với các trạng thái loading, empty, error và permission-aware. Giáo viên có thể lọc danh sách, xem toàn bộ metadata, tạo câu hỏi và chỉnh sửa câu hỏi. Thông báo lỗi backend bằng tiếng Việt được hiển thị qua API client chung.
 
@@ -261,6 +284,16 @@ Rebase trước PR: migration lifecycle dùng `V202610280002` để tránh trùn
 
 Kiểm tra sau rebase lên develop `9baa1c6`: từ build sạch, `make check` PASS với **349 backend tests** và **210 Vitest tests**, không failure/error/skip; toàn bộ lint/typecheck, web builds, API/event validation, Spotless và Maven verify/package đều qua. `pnpm test:contracts` PASS 61 REST examples và 4 event contracts. Collision Flyway phát hiện ở lần chạy đầu đã được xử lý bằng số migration TM-49 mới như trên.
 
+## Bàn giao câu hỏi (TM-173)
+
+Trong teacher web, owner hoặc manager mở **Ngân hàng câu hỏi** và bật **Câu hỏi cần bàn giao**. Danh sách và tổng số chỉ tính câu `ORGANIZATION` có tác giả không còn dòng membership `ACTIVE` trong tổ chức. Chi tiết câu đủ điều kiện hiển thị thao tác bàn giao, và hiển thị lưu trữ thay tác giả nếu câu đang `APPROVED` và người thao tác có `CONTENT_REVIEW`.
+
+API sử dụng `GET /questions?handoverOnly=true`, `GET /questions/{questionId}/handover-targets`, `POST /questions/{questionId}/ownership-transfers` và `POST /questions/{questionId}/handover-archives`. Hai thao tác ghi yêu cầu `expectedVersion` và `reason` (1–500 ký tự sau khi bỏ khoảng trắng hai đầu). Bàn giao nhận thêm `newAuthorAccountId`. API kiểm tra lại quyền hiện hành, giới hạn tổ chức và yêu cầu workspace có kiểu `ORGANIZATION`. Câu `PRIVATE`, `PLATFORM`, `LICENSED` và câu ngoài tenant đều được che trong luồng này.
+
+Thao tác ghi khóa câu hỏi theo workspace, sau đó khóa thay đổi membership dùng chung với TM-34 và nhận lời mời. Dữ liệu được đọc lại sau khi có khóa. Nếu tác giả còn bất kỳ membership `ACTIVE` nào, API trả `409 QUESTION_AUTHOR_STILL_ACTIVE`. Gửi lại phiên bản đã được xử lý trả `409 QUESTION_VERSION_CONFLICT`. Nếu dùng thao tác chuyển trạng thái thường để lưu trữ câu `ORGANIZATION` `APPROVED` của tác giả đã rời, API trả `409 QUESTION_HANDOVER_REQUIRED` để yêu cầu lưu trữ có lý do.
+
+Bàn giao đổi `authorId`, tăng `version`, thêm revision và audit `OWNERSHIP_TRANSFERRED` trong cùng giao dịch. Người nhận có thể sửa theo vòng đời hiện hành, ví dụ với `DRAFT`. Lưu trữ dùng quy tắc TM-49, thêm lý do và `authorMembershipState=NO_ACTIVE_MEMBERSHIP` vào audit `TRANSITIONED`. Migration `V202612090900__record_question_handover_audit.sql` thêm trường audit và chặn cập nhật hoặc xóa trực tiếp bản ghi bàn giao. Xóa hợp lệ cả câu chưa từng phát hành vẫn tuân theo quy tắc cascade và tombstone TM-48. Các revision hiện có và tham chiếu đã ghim vào đề tiếp tục được đọc theo TM-48.
+
 ## Nhập DOCX và giáo viên duyệt (TM-142)
 
 Các quyết định D1–D16 được chốt ngày 08/11/2026. Không có AI hoặc PDFBox trong pipeline này. `extractorVersion` là `docx-parser-v1`; AI gợi ý taxonomy thuộc TM-161, PDF/OCR thuộc TM-186 và dọn media thuộc TM-187.
@@ -350,6 +383,45 @@ Kiểm tra sau 9 điểm review: **247 backend regression tests** (toàn bộ nh
 
 Toàn bộ frontend qua **407 tests / 56 files**. Teacher-web lint, typecheck, build, Prettier/Spotless và diff check qua; 135 operation conventions, 110 REST examples, 5 event contracts và 39 payload schemas hợp lệ. Compatibility với baseline develop qua. Log frontend: `/tmp/tm142-review-web.log`; contracts: `/tmp/tm142-review-contracts.log`. Các import đã lưu kết quả trước khi sửa không tự được parse lại; cần upload lại để nhận dữ liệu parser mới.
 
+## Duyệt gợi ý concept (TM-161)
+
+Giáo viên sở hữu bản nhập DOCX có thể mở hàng đợi khi bản nhập ở trạng thái `REVIEW_REQUIRED` hoặc `COMPLETED`. API yêu cầu membership đang hoạt động và quyền `CONTENT_AUTHOR` trong workspace. Đọc cây chương trình, tra nhãn và kiểm tra concept còn chọn được đều dùng cổng public của curriculum và yêu cầu thêm `CONTENT_READ`.
+
+`lexical-concept-v1` là bộ gợi ý tự động chạy cục bộ qua cổng `ConceptSuggester`. Nó bỏ LaTeX và cú pháp ảnh Markdown, chuẩn hóa tiếng Việt rồi tính điểm theo tỷ lệ từ khớp trong tên concept (70%) và tên bài (30%). Nó trả tối đa ba concept đạt điểm từ 0,2. Điểm thể hiện mức khớp từ vựng. Câu chủ yếu gồm công thức hoặc dùng từ đồng nghĩa có thể cho ít gợi ý. Nhãn UI nên dùng **Gợi ý tự động** cùng `modelVersion`.
+
+- `teachmate.question.import.concept-suggestion.high-confidence-threshold` mặc định là `0.9`. API trả ngưỡng hiện hành và cờ `highConfidence` tính từ điểm đã lưu, kể cả khi đọc lại một gợi ý cũ.
+- `teachmate.question.import.concept-suggestion.max-per-candidate` mặc định là `3`, chấp nhận từ 1 đến 12. Bộ gợi ý hiện tại có giới hạn riêng là ba kết quả.
+
+Các endpoint dùng prefix API cấu hình và đường dẫn gốc `/question-imports/{importId}`. Payload thành công nằm trong `data` của envelope chung.
+
+| Phương thức | Đường dẫn tương đối | Request và kết quả |
+| --- | --- | --- |
+| GET | `/concept-suggestions` | Đọc hàng đợi gồm `modelVersion`, `highConfidenceThreshold` và `items` cho từng câu. |
+| POST | `/concept-suggestions/generate` | Gửi `{subjectId, source}`, với `source` là `WORKSPACE` hoặc `PLATFORM`. Trả hàng đợi mới. |
+| POST | `/concept-suggestions/confirmations` | Gửi `{suggestionIds}` gồm 1–100 UUID khác nhau. Trả `{results, queue}`. |
+| PUT | `/candidates/{candidateIndex}/concept-mapping` | Gửi `{conceptIds, primaryConceptId?}` gồm 1–12 concept hiện còn chọn được. Trả hàng đợi mới. |
+
+Mỗi `items[]` có `candidateIndex` bắt đầu từ 0, `candidateStatus`, `locked`, `confirmed` và `open`. Mỗi hàng chứa ID gợi ý, ID concept, nhãn chương trình, điểm, nguồn, phiên bản và thông tin duyệt. Khi concept đã bị xóa, `label` là `null`; UI có thể hiển thị “Khái niệm không còn tồn tại”. Sau khi xác nhận hoặc sửa, tải lại bản nhập để nhận `conceptIds`, `primaryConceptId` và trạng thái `unresolved` mới nhất.
+
+Trong **Ngân hàng câu hỏi → Nhập từ Word**, hàng đợi **Gợi ý khái niệm tự động** nằm trên danh sách câu hỏi. Giáo viên chọn nguồn và môn trước khi tạo gợi ý. Khi tạo lại, hộp xác nhận báo các gợi ý đang mở sẽ được thay thế. Nhóm đủ điểm có ô chọn và thanh xác nhận tối đa 100 gợi ý mỗi lượt. Nhóm cần duyệt từng câu mở bộ chọn concept, gồm cả lựa chọn concept chính. Hàng đã xác nhận hiển thị nguồn và thời gian theo múi giờ Việt Nam. Form xác minh hiển thị các concept đã khóa và sử dụng các ID đã lưu trong bản nhập.
+
+Kết quả xác nhận hàng loạt giữ thứ tự UUID trong request.
+
+| Kết quả | Điều kiện |
+| --- | --- |
+| `CONFIRMED` | Gợi ý AI còn mở, đủ điểm, concept còn chọn được và câu đang chờ duyệt, chưa khóa. |
+| `SKIPPED_LOW_CONFIDENCE` | Gợi ý còn mở dưới ngưỡng, giáo viên cần duyệt từng câu. |
+| `SKIPPED_LOCKED` | Câu đang chờ duyệt đã có mapping xác nhận trước yêu cầu này. |
+| `SKIPPED_NOT_PENDING` | Câu hết chờ duyệt hoặc gợi ý hết mở. |
+| `SKIPPED_UNAVAILABLE` | Concept đạt điều kiện điểm nhưng không còn chọn được. |
+| `NOT_FOUND` | Gợi ý không thuộc bản nhập đang truy cập hoặc không tồn tại. `candidateIndex` là `null`. |
+
+Tạo gợi ý chỉ ghi `SUGGESTED` cho câu `PENDING` chưa khóa và chuyển gợi ý mở trước đó sang `SUPERSEDED`. Xác nhận hàng loạt khóa câu, chọn concept đủ điều kiện có điểm cao nhất làm concept chính và thay thế các gợi ý còn mở của câu đó. Giáo viên có thể mở lại quyết định bằng PUT cho từng câu `PENDING`. Concept chọn từ gợi ý đang mở giữ nguồn `AI`, điểm và phiên bản. Concept chọn thủ công có nguồn `TEACHER` với điểm và phiên bản là `null`. Gợi ý mở không được chọn chuyển sang `REJECTED` kèm người duyệt. Mapping bị thay thế chuyển sang `SUPERSEDED` và giữ thông tin nguồn tạo gợi ý. Các thao tác ghi cùng khóa hàng bản nhập với xác minh, loại và gán taxonomy. Các endpoint này dùng trạng thái hiện hành của bản nhập, với request không cần `Idempotency-Key`.
+
+Xác minh từng câu và hàng loạt tạo `questionbank.question_concept_mappings` từ các ID đã xác nhận, sau khi curriculum kiểm tra lại khả năng chọn. Nếu câu chưa có ID xác nhận, xác minh tiếp tục dùng các tag cũ. Xác nhận concept giải quyết trường `taxonomy` khi câu đã có môn và mức nhận thức. Cây chương trình dùng để gợi ý concept, còn môn và mức nhận thức do luồng nhập và giáo viên xác minh.
+
+Để truy vết, dùng `questionbank.questions.import_batch` tìm `question_imports.id`, đối chiếu `savedQuestionId` trong mảng `candidates`, rồi đọc hàng `question_import_concept_suggestions` theo workspace, import và `candidate_index`. Hàng xác nhận lưu `reviewed_by`, `reviewed_at`, `review_mode` cùng `origin`, `confidence` và `model_version`. Xóa workspace hoặc bản nhập sẽ xóa các hàng gợi ý theo FK. ID concept trong hàng đợi giữ được sau khi xóa concept.
+
 ## Import có xem lại (TM-53)
 
 TM-53 hoàn thiện UI giáo viên trên API của TM-142: nút **Nhập từ Word** mở hộp thoại riêng, không đẩy danh sách ngân hàng xuống mặc định. Upload hỗ trợ kéo thả nhiều DOCX, kết quả riêng từng tệp, hướng dẫn định dạng và tệp mẫu hai trang. Bản nhập có trạng thái, số câu, thời gian Asia/Ho_Chi_Minh, checkpoint đang xử lý và tiến độ đã duyệt.
@@ -403,3 +475,46 @@ Thanh bulk đứng trước danh sách nên dùng `sticky top-16` dưới header
 Các polish cùng vòng: QUEUED/PROCESSING dùng panel trạng thái có spinner tôn trọng reduced motion, không hiện tiến độ 0/0, số trang/câu hay tải nguồn sớm; badge có nền paper opaque trên toggle đã chọn; dropzone phản hồi kéo qua và báo khi đang bận; cả hai nút điều hướng đều khóa khi câu chỉ xem không nằm trong PENDING đang lọc; Xem thêm ẩn khi trang cuối trả ít hơn 20 bản nhập. Nút xác minh trường dùng nhãn nhìn thấy ngắn và aria-label đầy đủ.
 
 Kiểm tra sau vòng này: 97 tests feature qua; teacher-web lint/typecheck/build qua. Các test phân loại đã thao tác mở disclosure như người dùng; bổ sung hồi quy trạng thái xử lý, phân trang cuối, drag/busy-drop và điều hướng câu chỉ xem. Không đổi backend/API/migration hoặc tests backend.
+
+## Thời hạn nguồn import (TM-187)
+
+Job `QuestionImportPurgeScheduler` chạy mỗi ngày lúc 03:00 UTC. PostgreSQL advisory
+transaction lock `(187, 1)` chặn chạy trùng giữa các instance; mỗi import giữ row lock
+và transaction riêng, kiểm tra lại hạn sau khi khóa để không đua với thao tác giáo viên.
+Connection pool cần ít nhất hai connection cho job (một giữ lock toàn cục, một xử lý import).
+
+- `COMPLETED`: 30 ngày từ `completedAt` (không đổi khi cập nhật metadata sau đó).
+- `FAILED`: 7 ngày từ `updatedAt`.
+- `REVIEW_REQUIRED`: 30 ngày từ `updatedAt`, chuyển `EXPIRED` khi dọn thành công.
+- `QUEUED`/`PROCESSING` và import chưa đến hạn không bị xóa.
+
+Cấu hình env: `QUESTION_IMPORT_RETENTION_COMPLETED=P30D`,
+`QUESTION_IMPORT_RETENTION_FAILED=P7D`, `QUESTION_IMPORT_RETENTION_REVIEW=P30D`
+(Duration ISO 8601 dương); `QUESTION_IMPORT_PURGE_CRON=0 0 3 * * *` (UTC).
+Tắt lịch có thể dùng cron `-`. Deployment compose truyền env qua `env_file` sẵn có.
+
+Job liệt kê đệ quy đúng prefix `question-imports/{workspaceId}/{importId}/` để xóa
+source.docx và cả ảnh chưa vào manifest do worker lỗi. Cần quyền ListBucket theo prefix
+và DeleteObject; không bật object versioning/retention nếu cần xóa vật lý ngay.
+Không truy cập prefix `question-image/`, bảng media hay bảng câu hỏi ngân hàng.
+Giữ candidates, checkpoint, savedQuestionId và timestamps bằng chứng;
+chỉ ghi `sourcePurgedAt` sau khi xóa toàn bộ thành công. Storage lỗi hoặc DB rollback
+thì lần sau liệt kê phần còn lại và thử lại, kể cả prefix đã rỗng; lỗi một import
+không ngăn xử lý import khác. Counter `question.import.purge.objects.deleted`
+đếm delete thành công trên object được liệt kê (không tăng cho object đã vắng ở lần retry),
+`question.import.purge.errors` đếm lỗi import/job. Trong Prometheus, dấu chấm đổi thành
+underscore và counter có hậu tố `_total`. Không gắn tenant/import ID vào metric.
+
+Migration `V202611260900__question_import_retention.sql` thêm `completed_at`,
+`source_purged_at`, trạng thái `EXPIRED` và index. Với import COMPLETED cũ, không có
+lịch sử chuyển trạng thái nên backfill `completed_at=updated_at` từ bằng chứng hiện có.
+Không thay đổi event schema. OpenAPI/client thêm EXPIRED và sourcePurgedAt optional.
+GET source/media sau purge trả 410 `QUESTION_IMPORT_SOURCE_PURGED`, sau kiểm tra
+quyền CONTENT_AUTHOR và ownership/tenant như trước; retry FAILED đã purge cũng trả 410.
+Teacher web hiện badge hết hạn, thông báo thời hạn và vô hiệu tải nguồn/retry sau purge.
+
+Kiểm tra giao diện thủ công khi có dependency frontend: mở hộp thoại Nhập từ Word,
+seed/mock một EXPIRED, một COMPLETED có sourcePurgedAt và một FAILED đã purge.
+Chụp ở 360/768/1280/1440 px, kiểm tra badge/thông báo, nút tải disabled và không có
+retry; kiểm tra hover/focus nút đóng, không tràn ngang và không chồng control.
+Ảnh question-image và câu đã lưu phải tiếp tục xem được từ ngân hàng.

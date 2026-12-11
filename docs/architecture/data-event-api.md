@@ -103,3 +103,37 @@ Quy ước REST API, response lỗi và versioning được định nghĩa trong
 - Tạo order, xác nhận payment và cấp license là các bước idempotent; event phát qua transactional outbox.
 - License chỉ được cấp sau payment `CONFIRMED`; refund/revoke không được xóa lịch sử sử dụng hoặc audit.
 - Assessment đã publish giữ snapshot/version của câu hỏi, kể cả khi pack bị unlist hoặc retired.
+
+
+## REST create idempotency — TM-180
+
+Áp dụng cho POST tạo classroom (kể cả legacy), clone classroom, question và curriculum
+subject/topic/concept. `Idempotency-Key` bắt buộc, dài 1–255 ký tự và không được chỉ chứa khoảng trắng.
+Scope là workspace + actor + operation (gồm ID tài nguyên cha/nguồn) + key; body hash
+không nằm trong unique key để phát hiện việc tái sử dụng key với body khác.
+SHA-256 áp dụng trên key và byte JSON body gốc; đổi khoảng trắng/thứ tự field cũng là
+body khác, client phải giữ nguyên payload cho retry. Không lưu raw request body/key.
+
+Receipt tại `platform.create_receipts` giữ envelope thành công (gồm meta ban đầu) và
+TTL 24 giờ từ cuối thao tác tạo thành công, ngay trước commit. Replay giữ status 201,
+không gia hạn TTL. Trong TTL, body khác trả `409 IDEMPOTENCY_KEY_REUSED`; tại/sau
+expiry key là request mới và vẫn chịu các unique constraint/quy tắc nghiệp vụ hiện hành.
+Receipt hết hạn được thay khi key được dùng lại; chưa có job purge vật lý. Không áp dụng
+TTL/purge này cho receipt submit: theo D04, submit lưu vĩnh viễn.
+
+Application transaction bao trùm tạo aggregate/outbox và receipt. PostgreSQL advisory
+transaction lock serialize cùng scope qua nhiều instance; lỗi hoặc rollback không giữ
+receipt. Cache không phụ thuộc Redis/Kafka. Controller và application replay boundary
+đều kiểm tra permission/membership hiện hành; clone kiểm tra lại quyền quản lý lớp nguồn.
+Response receipt chứa dữ liệu như response API gốc và phải được bảo vệ như dữ liệu
+nghiệp vụ; không log key/body/receipt. Header correlation của HTTP retry vẫn thuộc
+request mới; meta trong envelope là của request đã tạo.
+
+Các endpoint có protocol riêng (guardian, import), submit, upload multipart, transition,
+archive và các operation chưa triển khai không được tự động gắn cơ chế này. Không đổi
+quyền hay chính sách dữ liệu của chúng trong TM-180. Các portal không đổi màn hình;
+client phải tái sử dụng cùng key/body khi retry cùng một lần tạo.
+
+Kiểm thử: `IdempotentCreateServiceTests` kiểm tra TTL biên, scope, replay/conflict và lỗi;
+`RestCreateIdempotencyTests` kiểm tra HTTP thực cho classroom/questionbank/curriculum,
+retry đồng thời, expiry, thiếu key, quyền tenant/membership và business failure.

@@ -260,3 +260,106 @@ it("uploads a CSV as FormData without Content-Type and commits only JSON row inp
     "Content-Type": "application/json",
   });
 });
+
+it("scopes collaborator management and the invitation inbox to the selected workspace", async () => {
+  const api = await import("./api");
+  const fetchMock = vi.fn().mockImplementation(() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ success: true, data: {} }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const base = "http://localhost:8080";
+  const headers = { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" };
+  await api.listCollaborators(base, session, "workspace-1", "classroom-1");
+  await api.inviteCollaborator(base, session, "workspace-1", "classroom-1", {
+    email: "co@example.test",
+    role: "ASSISTANT",
+  });
+  await api.revokeCollaborator(base, session, "workspace-1", "classroom-1", "grant-1");
+  await api.listCollaborationInvitations(base, session, "workspace-1");
+  await api.acceptCollaborationInvitation(base, session, "workspace-1", "grant-1");
+  await api.declineCollaborationInvitation(base, session, "workspace-1", "grant-2");
+  const calls = fetchMock.mock.calls as Array<[string, RequestInit]>;
+  expect(calls.map(([url, init]) => [url, init.method ?? "GET"])).toEqual([
+    [`${base}/api/v1/classrooms/classroom-1/collaborators`, "GET"],
+    [`${base}/api/v1/classrooms/classroom-1/collaborators`, "POST"],
+    [`${base}/api/v1/classrooms/classroom-1/collaborators/grant-1/revoke`, "POST"],
+    [`${base}/api/v1/classrooms/collaboration-invitations?page=0&size=20`, "GET"],
+    [`${base}/api/v1/classrooms/collaboration-invitations/grant-1/accept`, "POST"],
+    [`${base}/api/v1/classrooms/collaboration-invitations/grant-2/decline`, "POST"],
+  ]);
+  for (const [, init] of calls) expect(init.headers).toMatchObject(headers);
+  expect(calls[1][1].headers).toMatchObject({ "Content-Type": "application/json" });
+  expect(JSON.parse(String(calls[1][1].body))).toEqual({
+    email: "co@example.test",
+    role: "ASSISTANT",
+  });
+  expect(calls[2][1].body).toBeUndefined();
+});
+
+it("scopes every student group request to the workspace with the right method and path", async () => {
+  const api = await import("./api");
+  const fetchMock = vi.fn().mockImplementation((_url: string, init: RequestInit) =>
+    Promise.resolve(
+      init.method === "DELETE"
+        ? new Response(null, { status: 204 })
+        : new Response(JSON.stringify({ success: true, data: { id: "group-1", members: [] } }), {
+            headers: { "Content-Type": "application/json" },
+          }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const base = "http://localhost:8080";
+  await api.listStudentGroups(base, session, "workspace-1", "classroom-1");
+  await api.getStudentGroup(base, session, "workspace-1", "classroom-1", "group-1");
+  await api.createStudentGroup(base, session, "workspace-1", "classroom-1", "Nhóm 1");
+  await api.renameStudentGroup(base, session, "workspace-1", "classroom-1", "group-1", "Nhóm A");
+  await api.addStudentGroupMembers(base, session, "workspace-1", "classroom-1", "group-1", [
+    "enrollment-1",
+  ]);
+  await expect(
+    api.removeStudentGroupMember(
+      base,
+      session,
+      "workspace-1",
+      "classroom-1",
+      "group-1",
+      "enrollment-1",
+    ),
+  ).resolves.toBeUndefined();
+  const groups = `${base}/api/v1/classrooms/classroom-1/groups`;
+  const auth = { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" };
+  const json = { ...auth, "Content-Type": "application/json" };
+  const calls = (fetchMock.mock.calls as Array<[string, RequestInit]>).map(([url, init]) => ({
+    url,
+    method: init.method ?? "GET",
+    headers: init.headers,
+    body: init.body,
+  }));
+  expect(calls).toEqual([
+    { url: groups, method: "GET", headers: auth, body: undefined },
+    { url: `${groups}/group-1`, method: "GET", headers: auth, body: undefined },
+    { url: groups, method: "POST", headers: json, body: JSON.stringify({ name: "Nhóm 1" }) },
+    {
+      url: `${groups}/group-1`,
+      method: "PATCH",
+      headers: json,
+      body: JSON.stringify({ name: "Nhóm A" }),
+    },
+    {
+      url: `${groups}/group-1/members`,
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ enrollmentIds: ["enrollment-1"] }),
+    },
+    {
+      url: `${groups}/group-1/members/enrollment-1`,
+      method: "DELETE",
+      headers: auth,
+      body: undefined,
+    },
+  ]);
+});

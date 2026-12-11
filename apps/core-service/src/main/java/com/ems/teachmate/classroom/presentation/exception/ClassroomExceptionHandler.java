@@ -2,14 +2,21 @@ package com.ems.teachmate.classroom.presentation.exception;
 
 import com.ems.teachmate.classroom.domain.exception.ArchivedClassroomModificationException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomAccessDeniedException;
+import com.ems.teachmate.classroom.domain.exception.ClassroomCollaboratorNotFoundException;
+import com.ems.teachmate.classroom.domain.exception.ClassroomCollaboratorRejectedException;
+import com.ems.teachmate.classroom.domain.exception.ClassroomInvitationRejectedException;
 import com.ems.teachmate.classroom.domain.exception.ClassroomNotFoundException;
 import com.ems.teachmate.classroom.domain.exception.EnrollmentRejectedException;
 import com.ems.teachmate.classroom.domain.exception.InvalidAcademicYearException;
 import com.ems.teachmate.classroom.domain.exception.JoinCodeGenerationException;
+import com.ems.teachmate.classroom.domain.exception.RosterImportRejectedException;
 import com.ems.teachmate.classroom.domain.exception.TeacherWorkspaceAccessDeniedException;
+import com.ems.teachmate.classroom.presentation.controller.ClassroomCollaboratorController;
 import com.ems.teachmate.classroom.presentation.controller.ClassroomController;
+import com.ems.teachmate.classroom.presentation.controller.ClassroomInvitationController;
 import com.ems.teachmate.classroom.presentation.controller.EnrollmentController;
 import com.ems.teachmate.classroom.presentation.controller.EnrollmentControlsController;
+import com.ems.teachmate.classroom.presentation.controller.RosterImportController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.util.List;
@@ -25,13 +32,50 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 
 @RestControllerAdvice(
     assignableTypes = {
+      com.ems.teachmate.classroom.presentation.controller.StudentGroupController.class,
       ClassroomController.class,
+      ClassroomCollaboratorController.class,
       EnrollmentController.class,
       EnrollmentControlsController.class,
-      com.ems.teachmate.classroom.presentation.controller.RosterImportController.class,
-      com.ems.teachmate.classroom.presentation.controller.ClassroomInvitationController.class
+      RosterImportController.class,
+      ClassroomInvitationController.class
     })
 class ClassroomExceptionHandler {
+  @ExceptionHandler(
+      com.ems.teachmate.classroom.domain.exception.StudentGroupRejectedException.class)
+  ResponseEntity<ProblemDetail> groupRejected(
+      com.ems.teachmate.classroom.domain.exception.StudentGroupRejectedException exception,
+      HttpServletResponse response) {
+    HttpStatus status =
+        exception.reason()
+                == com.ems.teachmate.classroom.domain.exception.StudentGroupRejection.NAME_TAKEN
+            ? HttpStatus.CONFLICT
+            : HttpStatus.UNPROCESSABLE_CONTENT;
+    ResponseEntity<ProblemDetail> result =
+        problem(
+            status, exception.code(), "Không thể cập nhật nhóm", exception.getMessage(), response);
+    result
+        .getBody()
+        .setProperty(
+            "errors",
+            List.of(
+                new FieldViolation(exception.field(), exception.code(), exception.getMessage())));
+    return result;
+  }
+
+  @ExceptionHandler(
+      com.ems.teachmate.classroom.domain.exception.StudentGroupNotFoundException.class)
+  ResponseEntity<ProblemDetail> groupNotFound(
+      com.ems.teachmate.classroom.domain.exception.StudentGroupNotFoundException exception,
+      HttpServletResponse response) {
+    return problem(
+        HttpStatus.NOT_FOUND,
+        "STUDENT_GROUP_NOT_FOUND",
+        "Không tìm thấy nhóm học sinh",
+        exception.getMessage(),
+        response);
+  }
+
   @ExceptionHandler({PessimisticLockingFailureException.class, QueryTimeoutException.class})
   ResponseEntity<ProblemDetail> joinBusy(Exception exception, HttpServletResponse response) {
     return problem(
@@ -40,6 +84,39 @@ class ClassroomExceptionHandler {
         "Lớp học đang bận",
         "Lớp học đang xử lý yêu cầu khác. Vui lòng thử tham gia lại sau ít giây.",
         response);
+  }
+
+  @ExceptionHandler(ClassroomCollaboratorNotFoundException.class)
+  ResponseEntity<ProblemDetail> collaboratorNotFound(
+      ClassroomCollaboratorNotFoundException ex, HttpServletResponse response) {
+    return problem(
+        HttpStatus.NOT_FOUND,
+        "CLASSROOM_COLLABORATOR_NOT_FOUND",
+        "Không tìm thấy lời mời",
+        ex.getMessage(),
+        response);
+  }
+
+  @ExceptionHandler(ClassroomCollaboratorRejectedException.class)
+  ResponseEntity<ProblemDetail> collaboratorRejected(
+      ClassroomCollaboratorRejectedException ex, HttpServletResponse response) {
+    boolean validation =
+        ex.code().equals("CLASSROOM_COLLABORATOR_NOT_ELIGIBLE")
+            || ex.code().equals("CLASSROOM_COLLABORATOR_INVALID_TARGET")
+            || ex.code().equals("VALIDATION_ERROR");
+    ResponseEntity<ProblemDetail> result =
+        problem(
+            validation ? HttpStatus.UNPROCESSABLE_CONTENT : HttpStatus.CONFLICT,
+            ex.code(),
+            "Không thể xử lý cộng tác",
+            ex.getMessage(),
+            response);
+    if (validation)
+      result
+          .getBody()
+          .setProperty(
+              "errors", List.of(new FieldViolation(ex.field(), ex.code(), ex.getMessage())));
+    return result;
   }
 
   @ExceptionHandler(EnrollmentRejectedException.class)
@@ -56,11 +133,9 @@ class ClassroomExceptionHandler {
         status, exception.code(), "Không thể tham gia lớp", exception.getMessage(), response);
   }
 
-  @ExceptionHandler(
-      com.ems.teachmate.classroom.domain.exception.RosterImportRejectedException.class)
+  @ExceptionHandler(RosterImportRejectedException.class)
   ResponseEntity<ProblemDetail> importRejected(
-      com.ems.teachmate.classroom.domain.exception.RosterImportRejectedException exception,
-      HttpServletResponse response) {
+      RosterImportRejectedException exception, HttpServletResponse response) {
     ResponseEntity<ProblemDetail> result =
         problem(
             HttpStatus.UNPROCESSABLE_CONTENT,
@@ -77,11 +152,9 @@ class ClassroomExceptionHandler {
     return result;
   }
 
-  @ExceptionHandler(
-      com.ems.teachmate.classroom.domain.exception.ClassroomInvitationRejectedException.class)
+  @ExceptionHandler(ClassroomInvitationRejectedException.class)
   ResponseEntity<ProblemDetail> invitationRejected(
-      com.ems.teachmate.classroom.domain.exception.ClassroomInvitationRejectedException exception,
-      HttpServletResponse response) {
+      ClassroomInvitationRejectedException exception, HttpServletResponse response) {
     return problem(
         HttpStatus.CONFLICT,
         exception.code(),

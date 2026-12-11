@@ -1,5 +1,6 @@
 import { AssessmentPublishBar } from "./AssessmentPublishBar";
 import { AssessmentPublishPanel } from "./AssessmentPublishPanel";
+import { AssessmentAssignPanel } from "../assignments/AssessmentAssignPanel";
 import { useAssessmentPublication } from "./useAssessmentPublication";
 import { AssessmentBlueprint } from "./AssessmentBlueprint";
 import { AssessmentComposer } from "./AssessmentComposer";
@@ -361,6 +362,11 @@ export function AssessmentPolicies() {
             }
           />
           <AssessmentPublishPanel assessment={selected} state={publication} />
+          <AssessmentAssignPanel
+            key={selected.id}
+            assessment={selected}
+            publication={publication.readiness?.latestPublication ?? null}
+          />
         </>
       ) : (
         canManage && <p>Lưu cấu hình đề trước khi chọn câu hỏi.</p>

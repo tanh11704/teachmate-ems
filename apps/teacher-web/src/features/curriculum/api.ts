@@ -156,6 +156,7 @@ export function curriculumApi(baseUrl: string, session: LoginSession, tenantId: 
     createSubject: (input: SaveSubjectInput) => write<Subject>("POST", "/subjects", input),
     updateSubject: (id: string, input: SaveSubjectInput) =>
       write<Subject>("PATCH", `/subjects/${id}`, input),
+    restoreSubject: (id: string) => write<Subject>("POST", `/subjects/${id}/restore`),
     archiveSubject: (id: string) => write<Subject>("POST", `/subjects/${id}/archive`),
     getTree: (subjectId: string) => read<SubjectTree>(`/subjects/${subjectId}/tree`),
     listPlatformSubjects: (signal?: AbortSignal) =>

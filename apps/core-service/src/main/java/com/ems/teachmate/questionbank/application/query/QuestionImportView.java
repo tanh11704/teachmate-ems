@@ -18,7 +18,8 @@ public record QuestionImportView(
     boolean pageEstimated,
     String subject,
     Instant updatedAt,
-    String checkpoint) {
+    String checkpoint,
+    Instant sourcePurgedAt) {
   public static QuestionImportView from(QuestionImport i) {
     return new QuestionImportView(
         i.id(),
@@ -34,6 +35,7 @@ public record QuestionImportView(
         true,
         i.subject(),
         i.updatedAt(),
-        i.checkpoint());
+        i.checkpoint(),
+        i.sourcePurgedAt());
   }
 }

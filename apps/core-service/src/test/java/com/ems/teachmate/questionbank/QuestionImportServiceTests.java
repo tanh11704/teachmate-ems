@@ -49,6 +49,39 @@ class QuestionImportServiceTests {
           tx);
 
   @Test
+  void purgedSourceAndMediaReturnGoneAfterOwnershipChecks() {
+    QuestionImport batch =
+        new QuestionImport(
+                id,
+                tenant.tenantId(),
+                tenant.accountId(),
+                "test.docx",
+                "docx",
+                "key",
+                UUID.randomUUID(),
+                "hash",
+                "parser",
+                List.of(),
+                Instant.now())
+            .purged(Instant.now());
+    when(imports.find(tenant.tenantId(), tenant.accountId(), id, false))
+        .thenReturn(Optional.of(batch));
+    assertThatThrownBy(() -> service.source(tenant, id))
+        .isInstanceOf(QuestionImportSourceGoneException.class);
+    assertThatThrownBy(() -> service.media(tenant, id, "a".repeat(64)))
+        .isInstanceOf(QuestionImportSourceGoneException.class);
+    assertThat(service.get(tenant, id).sourcePurgedAt()).isEqualTo(batch.sourcePurgedAt());
+    when(imports.find(tenant.tenantId(), tenant.accountId(), id, false))
+        .thenReturn(Optional.empty());
+    assertThatThrownBy(() -> service.source(tenant, id))
+        .isInstanceOf(QuestionNotFoundException.class);
+    when(rbac.hasEffectivePermission(any(), any(), any())).thenReturn(false);
+    assertThatThrownBy(() -> service.media(tenant, id, "a".repeat(64)))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    verifyNoInteractions(storage);
+  }
+
+  @Test
   void missingPlanFeatureStopsBeforeStorageAndDatabase() throws Exception {
     denyImportFeature();
     assertThatThrownBy(
@@ -252,6 +285,75 @@ class QuestionImportServiceTests {
             null,
             null);
     assertThat(service.verify(id, 0, command, ExtractedQuestion.FIELDS, false)).isSameAs(saved);
+    ArgumentCaptor<SaveQuestionCommand> capture =
+        ArgumentCaptor.forClass(SaveQuestionCommand.class);
+    verify(metadata).create(capture.capture());
+    assertThat(capture.getValue().concepts()).containsExactly("concept");
+    assertThat(capture.getValue().conceptIds()).isNull();
+    assertThat(capture.getValue().primaryConceptId()).isNull();
+  }
+
+  @Test
+  void individualAndBulkVerificationUseConfirmedConceptIdsInsteadOfTags() {
+    UUID primary = UUID.randomUUID();
+    ExtractedQuestion candidate = ready("Original").conceptMapping(List.of(primary), primary);
+    existing(batch(List.of(candidate)));
+    QuestionView saved = mock(QuestionView.class);
+    when(saved.id()).thenReturn(UUID.randomUUID());
+    when(metadata.create(any())).thenReturn(saved);
+    SaveQuestionCommand corrected =
+        new SaveQuestionCommand(
+            tenant,
+            null,
+            candidate.content(),
+            candidate.type(),
+            candidate.answerItems(),
+            candidate.shortAnswer(),
+            candidate.shortAnswerMaxLength(),
+            null,
+            candidate.subject(),
+            60,
+            candidate.cognitiveLevel(),
+            QuestionVisibility.PRIVATE,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            List.of(),
+            List.of(UUID.randomUUID()),
+            null);
+
+    assertThat(service.verify(id, 0, corrected, ExtractedQuestion.FIELDS, false)).isSameAs(saved);
+    assertThat(service.verifyMany(tenant, id, List.of(0)).getFirst().result())
+        .isEqualTo("VERIFIED");
+
+    ArgumentCaptor<SaveQuestionCommand> capture =
+        ArgumentCaptor.forClass(SaveQuestionCommand.class);
+    verify(metadata, times(2)).create(capture.capture());
+    assertThat(capture.getAllValues())
+        .allSatisfy(
+            command -> {
+              assertThat(command.concepts()).isEmpty();
+              assertThat(command.conceptIds()).containsExactly(primary);
+              assertThat(command.primaryConceptId()).isEqualTo(primary);
+            });
+  }
+
+  @Test
+  void existingCandidateJsonWithoutNewFieldsStillDeserializes() {
+    ExtractedQuestion legacy =
+        new ObjectMapper()
+            .readValue(
+                """
+        {"content":"Câu cũ","concepts":["Nhãn cũ"],"unresolved":["taxonomy"],"pageEstimated":true}
+        """,
+                ExtractedQuestion.class);
+    assertThat(legacy.concepts()).containsExactly("Nhãn cũ");
+    assertThat(legacy.conceptIds()).isEmpty();
+    assertThat(legacy.primaryConceptId()).isNull();
   }
 
   @Test

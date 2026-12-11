@@ -34,6 +34,78 @@ class AccountDirectoryServiceTests {
     verifyNoInteractions(accounts);
   }
 
+  @Test
+  void staffLookupRequiresCurrentCallerMembershipAndReadAndAlwaysMasksEmail() {
+    AccountStore accounts = mock(AccountStore.class);
+    MembershipStore memberships = mock(MembershipStore.class);
+    RbacStore permissions = mock(RbacStore.class);
+    TenantContext tenant =
+        new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "staff-directory-test");
+    AccountDirectoryService directory =
+        new AccountDirectoryService(accounts, permissions, memberships);
+    UUID target = UUID.randomUUID();
+    Instant now = Instant.now();
+    assertThat(directory.teacherByEmail(tenant, "teacher@example.test")).isEmpty();
+    assertThat(directory.staffByIds(tenant, List.of(target))).isEmpty();
+    verifyNoInteractions(accounts);
+    when(permissions.hasEffectivePermission(
+            tenant.accountId(), tenant.tenantId(), "CLASSROOM_READ"))
+        .thenReturn(true);
+    assertThat(directory.staffByIds(tenant, List.of(target))).isEmpty();
+    when(memberships.findActiveByAccountId(tenant.accountId()))
+        .thenReturn(
+            List.of(
+                new Membership(
+                    UUID.randomUUID(),
+                    tenant.accountId(),
+                    tenant.tenantId(),
+                    "TEACHER",
+                    MembershipStatus.ACTIVE,
+                    now)));
+    Account account =
+        new Account(
+            target,
+            "teacher@example.test",
+            null,
+            null,
+            null,
+            null,
+            AccountStatus.ACTIVE,
+            null,
+            now,
+            now);
+    when(accounts.findAllByEmailIn(List.of("teacher@example.test"))).thenReturn(List.of(account));
+    when(accounts.findAllById(List.of(target))).thenReturn(List.of(account));
+    assertThat(directory.teacherByEmail(tenant, "teacher@example.test").orElseThrow().eligible())
+        .isFalse();
+    when(memberships.hasActiveRole(target, tenant.tenantId(), "TEACHER")).thenReturn(true);
+    when(permissions.hasEffectivePermission(target, tenant.tenantId(), "CLASSROOM_READ"))
+        .thenReturn(true);
+    assertThat(directory.teacherByEmail(tenant, "teacher@example.test").orElseThrow().eligible())
+        .isTrue();
+    assertThat(directory.staffByIds(tenant, List.of(target)).get(target).maskedEmail())
+        .isEqualTo("te***@example.test");
+    when(accounts.findAllByEmailIn(List.of("teacher@example.test")))
+        .thenReturn(
+            List.of(
+                new Account(
+                    target,
+                    "teacher@example.test",
+                    null,
+                    null,
+                    null,
+                    null,
+                    AccountStatus.SUSPENDED,
+                    null,
+                    now,
+                    now)));
+    assertThat(directory.teacherByEmail(tenant, "teacher@example.test").orElseThrow().eligible())
+        .isFalse();
+    when(memberships.findActiveByAccountId(tenant.accountId())).thenReturn(List.of());
+    assertThat(directory.teacherByEmail(tenant, "teacher@example.test")).isEmpty();
+    assertThat(directory.staffByIds(tenant, List.of(target))).isEmpty();
+  }
+
   @ParameterizedTest
   @CsvSource({
     "nguyen@example.test,ng***@example.test",
@@ -141,5 +213,19 @@ class AccountDirectoryServiceTests {
         .isEqualTo(email);
     when(memberships.findActiveByAccountId(tenant.accountId())).thenReturn(List.of());
     assertThat(directory.studentsByEmails(tenant, List.of(email))).isEmpty();
+  }
+
+  @Test
+  void staffGrantSynchronizationReusesTheWorkspaceMembershipLock() {
+    AccountStore accounts = mock(AccountStore.class);
+    MembershipStore memberships = mock(MembershipStore.class);
+    RbacStore permissions = mock(RbacStore.class);
+    TenantContext tenant =
+        new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "staff-lock-test");
+    new AccountDirectoryService(accounts, permissions, memberships)
+        .lockClassroomMemberships(tenant);
+    verify(memberships).lockSeats(tenant.tenantId(), 3000);
+    verifyNoMoreInteractions(memberships);
+    verifyNoInteractions(accounts, permissions);
   }
 }

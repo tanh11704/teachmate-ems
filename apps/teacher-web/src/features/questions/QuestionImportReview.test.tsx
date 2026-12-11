@@ -9,10 +9,20 @@ import * as api from "./api";
 vi.mock("./QuestionContent", () => ({
   QuestionContent: ({ value }: { value: string }) => <p>{value}</p>,
 }));
+vi.mock("./useConceptOptions", () => ({
+  useConceptOptions: () => ({
+    subjects: [],
+    selectedSubjectId: null,
+    options: [],
+    loading: false,
+    error: null,
+  }),
+}));
 vi.mock("./api", () => ({
   importFields: ["content", "type", "options", "mediaFormula", "answer", "taxonomy"],
   listQuestionImports: vi.fn(),
   getQuestionImport: vi.fn(),
+  getImportConceptSuggestions: vi.fn(),
   extractQuestions: vi.fn(),
   verifyImportedQuestion: vi.fn(),
   verifyImportedQuestions: vi.fn(),
@@ -106,12 +116,43 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/?importId=import-1");
   vi.mocked(api.listQuestionImports).mockResolvedValue([batch()]);
   vi.mocked(api.getQuestionImport).mockResolvedValue(batch());
+  vi.mocked(api.getImportConceptSuggestions).mockResolvedValue({
+    modelVersion: "lexical-concept-v1",
+    highConfidenceThreshold: 0.9,
+    items: [],
+  });
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
 describe("DOCX import review", () => {
+  it("explains expired retention and offers no retry", async () => {
+    const expired = {
+      ...batch(),
+      status: "EXPIRED" as const,
+      sourcePurgedAt: "2026-11-26T03:00:00Z",
+    };
+    vi.mocked(api.listQuestionImports).mockResolvedValue([expired]);
+    vi.mocked(api.getQuestionImport).mockResolvedValue(expired);
+    setup();
+    await screen.findByText(/Tệp nguồn và ảnh tạm đã hết thời hạn lưu trữ/);
+    expect(screen.getAllByText("Đã hết hạn").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /Thử lại/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tải tài liệu gốc để đối chiếu" })).toBeNull();
+  });
+  it("disables source downloads after a completed import was purged", async () => {
+    const completed = {
+      ...batch(),
+      status: "COMPLETED" as const,
+      sourcePurgedAt: "2026-11-26T03:00:00Z",
+    };
+    vi.mocked(api.listQuestionImports).mockResolvedValue([completed]);
+    vi.mocked(api.getQuestionImport).mockResolvedValue(completed);
+    setup();
+    const download = await screen.findByRole("button", { name: "Tải tài liệu gốc để đối chiếu" });
+    expect((download as HTMLButtonElement).disabled).toBe(true);
+  });
   it("shows unknown candidate page locations without displaying page 1", async () => {
     const unknown = batch();
     unknown.candidates = unknown.candidates.map((q) => ({ ...q, pageStart: null, pageEnd: null }));

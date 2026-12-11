@@ -76,6 +76,15 @@ class TopicApiTests extends CurriculumApiTestSupport {
             null),
         422,
         "CURRICULUM_ORDER_INVALID");
+    assertProblem(
+        send(
+            "PUT",
+            API + "/subjects/" + subject + "/topics/order",
+            "{\"parentId\":\"" + lesson + "\",\"topicIds\":[]}",
+            teacher,
+            null),
+        422,
+        "CURRICULUM_INVALID_PARENT");
     List<CurriculumChange> beforeDelete = history(teacher, subject);
     assertThat(beforeDelete).hasSize(3);
     assertProblem(

@@ -164,7 +164,8 @@ class OrganizationProfileTests {
             "/api/v1/invitations/accept",
             "{\"secret\":\"" + code.toLowerCase() + "\"}",
             invited.token(),
-            null);
+            null,
+            "invite-ref");
     assertThat(accepted.statusCode()).isEqualTo(200);
     assertThat(json.readTree(accepted.body()).path("data").path("status").asString())
         .isEqualTo("ACCEPTED");
@@ -175,12 +176,14 @@ class OrganizationProfileTests {
                 invited.accountId(),
                 organizationId))
         .isEqualTo(1);
+    String correlationId = accepted.headers().firstValue("X-Correlation-ID").orElseThrow();
+    assertThat(correlationId).matches("invite-ref\\.[0-9a-f-]{36}");
     assertThat(
             jdbc.queryForObject(
-                "SELECT COUNT(*) FROM platform.domain_event_outbox WHERE event_type = 'membership.created' AND tenant_id = ?::uuid",
-                Integer.class,
+                "SELECT correlation_id FROM platform.domain_event_outbox WHERE event_type = 'membership.created' AND tenant_id = ?::uuid",
+                String.class,
                 organizationId))
-        .isEqualTo(1);
+        .isEqualTo(correlationId);
 
     HttpResponse<String> reused =
         request(
@@ -223,12 +226,19 @@ class OrganizationProfileTests {
 
   private HttpResponse<String> request(
       String method, String path, String body, String token, String tenantId) throws Exception {
+    return request(method, path, body, token, tenantId, null);
+  }
+
+  private HttpResponse<String> request(
+      String method, String path, String body, String token, String tenantId, String correlationId)
+      throws Exception {
     Builder builder =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json")
             .header("Idempotency-Key", UUID.randomUUID().toString());
     if (token != null) builder.header("Authorization", "Bearer " + token);
     if (tenantId != null) builder.header("X-Tenant-Id", tenantId);
+    if (correlationId != null) builder.header("X-Correlation-ID", correlationId);
     builder.method(
         method,
         body == null

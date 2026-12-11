@@ -118,3 +118,101 @@ Import and acceptance reuse the five-second application transaction and class-ro
 ### Verification scope
 
 Regression tests cover CSV dialects and malformed files, formula cells, invalid/duplicate emails, batched identity privacy/permissions, import preview/confirmation/re-import, concurrent import and acceptance, exact TTL boundary, reissue, closure/reopen/rotation/archive/capacity, inactive enrollments, role/tenant/ownership boundaries, post-token suspension, and rollback on outbox failure. Frontend tests cover FormData headers, mapping, busy guards, failures, merged per-row reports, accessible announcements, permission-hidden tabs, three-tab keyboard navigation, and explicit student confirmation. UI evidence uses synthetic accounts only. Local check results and remaining verification limitations belong in the implementation handoff, not the earlier TM-37 verification counts above.
+
+## TM-41 — classroom collaborators
+
+Class roles are relationships scoped to one classroom, intersected with the caller's current active workspace membership and effective `CLASSROOM_READ` / `CLASSROOM_MANAGE`. Every request resolves membership and the ACTIVE grant from the database (D24), including requests using previously issued tokens. Unassigned TEACHER members now receive `404 CLASSROOM_NOT_FOUND` and do not see that classroom in the list. Active ORG_OWNER/ORG_MANAGER retain workspace-wide visibility.
+
+| Class role | Read class, masked roster, settings, collaborators | Edit metadata, settings, rotate code, import, remove/restore students | Archive, clone, invite/revoke |
+| --- | --- | --- | --- |
+| WORKSPACE_ADMIN | Yes | Yes | Yes |
+| OWNER (createdBy) | Yes | Yes | Yes |
+| CO_TEACHER | Yes | Yes | No |
+| ASSISTANT | Yes | No | No |
+
+API 0.44.0 adds:
+
+- `GET /classrooms/{classroomId}/collaborators`: `{owner:{displayName,maskedEmail},items:[...]}`; ACTIVE and unexpired PENDING rows only.
+- `POST /classrooms/{classroomId}/collaborators`: `{email,role:"CO_TEACHER"|"ASSISTANT"}`, returns 201 and the pending collaborator. Email is trimmed/lowercased; identities always expose masked email. Unknown/nonmember/student/inactive targets share `422 CLASSROOM_COLLABORATOR_NOT_ELIGIBLE` with `/email` field details. Self and class owner receive `422 CLASSROOM_COLLABORATOR_INVALID_TARGET`; other workspace administrators receive the same generic NOT_ELIGIBLE response as unknown/ineligible targets to avoid account enumeration. Duplicate live rows return 409.
+- `POST /classrooms/{classroomId}/collaborators/{collaboratorId}/revoke`: pending/active rows become REVOKED immediately. Repeating revoke is a no-op; terminal rows are retained as history. Works on archived classes too.
+- `GET /classrooms/collaboration-invitations?page=0&size=20`: current workspace/account inbox; unexpired pending invitations to active classes. `{items,page,size,totalItems,totalPages,hasNext}`; size 1–100.
+- `POST /classrooms/collaboration-invitations/{collaboratorId}/accept` and `/decline`: account-bound explicit response. Other accounts' IDs return 404. Recheck active TEACHER membership and CLASSROOM_READ after acquiring the class lock. Successful acceptance returns an ACTIVE collaborator; repeating acceptance is a no-op. Decline returns DECLINED. Terminal/expired invitations return 409 `CLASSROOM_COLLABORATION_NOT_PENDING` / `CLASSROOM_COLLABORATION_EXPIRED`. Archived classes reject acceptance/decline.
+
+Class responses add optional `myRole`, `canManage`, `canManageCollaborators`. UI must intersect these with workspace permissions. List role resolution is batched. ASSISTANT roster responses always mask email, even if workspace RBAC separately grants full-email reading. API authorization remains authoritative.
+
+Invitations last exactly 168 hours (UTC); `now >= expiresAt` is expired. Pending invitations grant no access and consume no seats. Re-inviting an expired/declined/revoked collaborator creates a new row. There is no ownership transfer, role update, self-leave, cross-workspace membership creation, email delivery or notification job. Role changes use revoke + re-invite. Collaboration therefore requires existing active TEACHER membership in the same workspace; organization membership invitations remain separate (TM-33/TM-29). No JWT claims or workspace RBAC roles change.
+
+Migration `V202611250001` adds tenant-scoped collaborator rows, exact TTL/state checks and a unique live grant per class/account. Invite, revoke and response serialize using the existing class lock with a five-second transaction deadline. Response queries refresh previously loaded entities after the lock. No Idempotency-Key replay is promised; live-row uniqueness and state transitions protect retries. Audit actor/timestamps are stored on the row; no event is published because there is no consumer. Teacher web includes collaborator management and the invitation inbox.
+
+
+### Membership suspension, role termination and reactivation (approved decision)
+
+- **Suspension:** `MemberManagementService.changeStatus` to SUSPENDED preserves every grant. D24 denies access immediately with the existing token. Accept/decline while suspended returns `403 TEACHER_WORKSPACE_ACCESS_DENIED`. Reactivation to ACTIVE restores an existing ACTIVE grant without another invitation. PENDING invitations retain their original 168-hour expiry; suspension never extends it.
+- **End of the TEACHER role:** changing TEACHER to any other role revokes all PENDING/ACTIVE grants for that account in that workspace, in the same transaction as the membership update and its audit. `revokedBy` is the membership-change actor; `revokedAt` comes from the injected Clock, truncated to microseconds. Other workspaces and DECLINED/EXPIRED/REVOKED rows are unchanged. Returning to TEACHER never revives revoked grants: the class owner must create a new invitation and the teacher must accept it.
+- **Future removal/leave flows (TM-29):** LEFT transitions and physical membership deletion have no API in the current codebase. Every future flow ending a TEACHER membership must call `ClassroomCollaboratorUseCase.revokeAllForMember(workspaceId, accountId, actorId, now)` in the same authorized membership transaction, before commit. The hook requires an existing transaction and delegates one tenant/account-scoped bulk UPDATE to the classroom store; organization never accesses classroom repositories or tables. Raw SQL deletion outside this lifecycle is not an application workflow implemented by TM-41.
+
+Invite, revoke and invitation response also take identity's existing workspace membership/seat transaction lock through `AccountDirectoryUseCase.lockClassroomMemberships` before checking current eligibility and writing grants. Member role/status changes already take that lock. This prevents a concurrent invite/accept from creating or resurrecting a live grant after role termination. Lock order is class row then workspace membership lock for collaborator requests; member changes take the workspace membership lock and never acquire a class row lock. The bulk hook does not acquire class locks. A failed membership transaction rolls back both role/audit and grant changes.
+
+A permission denial alone does not terminate a membership or revoke grants; current permissions still gate every request. Organization TEACHER members without an ACTIVE grant no longer see colleagues' classes in the list or by ID (404); organization owners/managers retain workspace-wide visibility. Call out this visibility change and the approved suspension/removal distinction in the PR.
+
+The inbox projects classroom name/subject in its tenant-scoped paged query and resolves inviter identities in one batch. The page total comes from the same repository Page; there are no per-row classroom lookups or a second paged lookup for counting. Invalid JSON/role handling added by TM-41 is scoped to the collaborator controller, preserving existing classroom controllers' handling.
+
+
+### Review notes: privacy, lock scope and authorization
+
+The workspace-admin target error is an intentional deviation from the initial INVALID_TARGET proposal: ORG_OWNER/ORG_MANAGER targets receive the generic `422 CLASSROOM_COLLABORATOR_NOT_ELIGIBLE`, including when they also hold TEACHER. This avoids revealing whether an email belongs to a workspace administrator. Self/owner targets still return INVALID_TARGET. Both unit and HTTP regression cases cover the generic admin response; frontend clients must use the documented generic code.
+
+The membership/seat advisory lock is **workspace-wide**, so collaborator writes across different classes serialize with each other and with member role/status changes in that workspace. This is a deliberate consistency tradeoff. Collaborator calls request a three-second query timeout on the advisory lock and retain the five-second application transaction deadline; existing member-management callers keep their prior lock policy. Class-row waits are also bounded at three seconds. Lock/query timeouts on collaborator endpoints map to the existing `409 CLASSROOM_JOIN_BUSY` code with collaborator/member-specific Vietnamese wording. Grant operations consume no staff seats.
+
+The lifecycle hook does not independently authorize an actor. Every caller, including future TM-29 LEFT/deletion flows, MUST first authorize the membership change against current permissions, derive workspace/account from the validated membership and actorId from the authenticated context, and hold the workspace membership lock in its existing transaction. MANDATORY guarantees atomic participation, not authorization. It is not exposed over HTTP.
+
+Decline retains the same archive gate as acceptance: an archived class returns `409 CLASSROOM_ARCHIVED`, leaving a PENDING row until its original TTL expires. The inbox hides archived classes; an owner/admin may still revoke the row.
+
+Small supporting cleanups remain in this PR: normal imports replace fully qualified references, and membership audit timestamps use the injected Clock truncated to MICROS (including changeStatus), consistently with grant audit timestamps. They do not alter the membership transition rules.
+## TM-40 — student groups
+
+API 0.44.0 bổ sung nhóm do giáo viên quản lý, trong từng workspace và lớp:
+
+| Endpoint | Quyền | Kết quả |
+| --- | --- | --- |
+| `GET /classrooms/{classroomId}/groups` | CLASSROOM_READ | Danh sách, số thành viên đang học |
+| `POST /classrooms/{classroomId}/groups` | CLASSROOM_MANAGE | Tạo nhóm, 201 |
+| `GET /classrooms/{classroomId}/groups/{groupId}` | CLASSROOM_READ | Chi tiết và thành viên |
+| `PATCH /classrooms/{classroomId}/groups/{groupId}` | CLASSROOM_MANAGE | Đổi tên, giữ nguyên ID |
+| `POST /classrooms/{classroomId}/groups/{groupId}/members` | CLASSROOM_MANAGE | Thêm enrollmentIds, tối đa 100/request |
+| `DELETE /classrooms/{classroomId}/groups/{groupId}/members/{enrollmentId}` | CLASSROOM_MANAGE | Bỏ thành viên, 204; lặp lại không gây lỗi |
+
+Tên được trim và chuẩn hoá Unicode NFC trước khi kiểm tra 1–100 code point,
+không chứa ký tự điều khiển và duy nhất trong lớp, không phân biệt hoa thường
+(PostgreSQL lower). Không gộp khoảng trắng giữa các từ. Tên không hợp lệ trả
+422 STUDENT_GROUP_NAME_INVALID, trùng tên trả 409 STUDENT_GROUP_NAME_TAKEN.
+Đổi tên giống hệt tên đã chuẩn hoá là no-op, giữ updated_by/updated_at.
+
+Chỉ thêm enrollment ACTIVE cùng lớp và workspace; request có bất kỳ enrollment
+không hợp lệ bị từ chối toàn bộ với 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM.
+Một học sinh được thuộc nhiều nhóm, chỉ cấm trùng active membership trong cùng
+nhóm. Thêm lại là state-idempotent; class row lock đồng bộ với luồng gỡ học sinh.
+Bỏ khỏi nhóm giữ lịch sử bằng removed_at/removed_by; thêm lại tạo dòng mới.
+Không giới hạn số nhóm hay số thành viên ngoài sĩ số lớp.
+
+Enrollment REMOVED/WITHDRAWN vẫn hiện trong chi tiết nhóm (enrollmentStatus),
+không tính vào memberCount và không nhận bài giao cho nhóm. UI dùng nhãn
+“Đã gỡ khỏi lớp”/“Đã rời lớp” và gợi ý “Không nhận bài giao cho nhóm”.
+Khôi phục enrollment tự đưa học sinh trở lại nhóm cũ, không cần thêm lại.
+Lớp ARCHIVED chỉ đọc; mọi ghi nhóm trả 409 CLASSROOM_ARCHIVED.
+Email đầy đủ do AccountDirectoryUseCase kiểm tra CLASSROOM_ROSTER_EMAIL_READ và
+membership hiện hành; thiếu quyền thì studentEmail=null, dùng studentMaskedEmail.
+Học sinh không có endpoint xem nhóm; không phát event mới.
+
+StudentGroupRecipientQuery dành cho TM-59: currentRecipientStudentIds chỉ lấy
+membership active, enrollment ACTIVE, period mở và lớp ACTIVE. Nhóm trống trả
+list rỗng. memberStudentIdsAt lấy lịch sử membership ở thời điểm T, không chứng
+minh điều kiện enrollment lúc đó. TM-59 phải tự lưu snapshot người nhận cùng
+groupId lúc xuất bản và vẫn kiểm tra StudentEnrollmentUseCase.hasCurrentEnrollment.
+TM-40 cung cấp ID ổn định và lịch sử, chưa triển khai xuất bản/giao bài.
+
+Migration mới V202611260001 tạo student_groups, student_group_members, composite
+FK chống sai tenant/lớp và partial unique index uq_student_group_active_member.
+created_by, updated_by, added_by/added_at, removed_by/removed_at truy vết thao tác;
+FK cascade chỉ khi chính lớp bị xoá (không có API xoá lớp).
+Xoá/lưu trữ nhóm chưa hỗ trợ; nếu cần sẽ làm soft-archive sau khi thống nhất với TM-59.

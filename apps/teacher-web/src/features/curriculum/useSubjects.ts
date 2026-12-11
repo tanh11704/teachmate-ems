@@ -35,7 +35,7 @@ export function useSubjects(session: LoginSession, tenantId: string, filter: Sub
     };
   }, [api, q, gradeLevel, status, reloadCount]);
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<unknown>, restoring = false) {
     setBusy(true);
     setError("");
     setFieldErrors([]);
@@ -45,7 +45,11 @@ export function useSubjects(session: LoginSession, tenantId: string, filter: Sub
       setReloadCount((count) => count + 1);
       return true;
     } catch (reason) {
-      setError(messageOf(reason));
+      setError(
+        restoring && reason instanceof ApiError && reason.code === "CURRICULUM_NAME_DUPLICATE"
+          ? "Không thể khôi phục vì đã có môn đang dùng trùng tên, khối lớp và bộ chương trình. Hãy đổi thông tin môn đang dùng rồi thử lại."
+          : messageOf(reason),
+      );
       if (reason instanceof ApiError) setFieldErrors(reason.fieldErrors);
       return false;
     } finally {
@@ -61,6 +65,7 @@ export function useSubjects(session: LoginSession, tenantId: string, filter: Sub
     fieldErrors,
     create: (input: SaveSubjectInput) => run(() => api.createSubject(input)),
     update: (id: string, input: SaveSubjectInput) => run(() => api.updateSubject(id, input)),
+    restore: (id: string) => run(() => api.restoreSubject(id), true),
     archive: (id: string) => run(() => api.archiveSubject(id)),
     clearErrors() {
       setError("");

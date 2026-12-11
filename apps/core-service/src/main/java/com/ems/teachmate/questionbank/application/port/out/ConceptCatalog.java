@@ -1,8 +1,10 @@
 package com.ems.teachmate.questionbank.application.port.out;
 
+import com.ems.teachmate.questionbank.application.port.out.ConceptSuggester.ConceptOption;
 import com.ems.teachmate.questionbank.application.query.QuestionConceptLabel;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -17,4 +19,6 @@ public interface ConceptCatalog {
 
   /** Labels of already mapped concepts, including ones that can no longer be selected. */
   Map<UUID, QuestionConceptLabel> labels(TenantContext tenant, Collection<UUID> conceptIds);
+
+  List<ConceptOption> subjectConcepts(TenantContext tenant, UUID subjectId, boolean platform);
 }

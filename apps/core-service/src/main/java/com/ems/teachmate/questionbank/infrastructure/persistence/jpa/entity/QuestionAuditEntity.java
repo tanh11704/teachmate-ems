@@ -31,7 +31,7 @@ public class QuestionAuditEntity {
   @Column(name = "actor_id", nullable = false)
   private UUID actorId;
 
-  @Column(nullable = false, length = 16)
+  @Column(nullable = false, length = 24)
   private String action;
 
   @Column(nullable = false)
@@ -52,6 +52,18 @@ public class QuestionAuditEntity {
   @Enumerated(EnumType.STRING)
   @Column(name = "to_lifecycle", length = 16)
   private QuestionLifecycle toLifecycle;
+
+  @Column(name = "previous_author_id")
+  private UUID previousAuthorId;
+
+  @Column(name = "new_author_id")
+  private UUID newAuthorId;
+
+  @Column(length = 500)
+  private String reason;
+
+  @Column(name = "author_membership_state", length = 24)
+  private String authorMembershipState;
 
   @Column(length = 500)
   private String source;

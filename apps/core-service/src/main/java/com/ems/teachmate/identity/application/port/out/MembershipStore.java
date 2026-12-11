@@ -11,6 +11,8 @@ public interface MembershipStore {
 
   void lockSeats(UUID workspaceId);
 
+  void lockSeats(UUID workspaceId, int timeoutMillis);
+
   default boolean hasActiveStaff(UUID accountId, UUID workspaceId) {
     return StaffSeatRoles.ALL.stream()
         .anyMatch(role -> hasActiveRole(accountId, workspaceId, role));
@@ -31,6 +33,10 @@ public interface MembershipStore {
   List<Membership> findActiveByAccountId(UUID accountId);
 
   boolean hasActiveRole(UUID accountId, UUID workspaceId, String role);
+
+  boolean hasActiveMembershipRow(UUID accountId, UUID workspaceId);
+
+  java.util.Set<UUID> activeMembershipAccountIds(UUID workspaceId);
 
   java.util.Set<UUID> eligibleClassroomStudents(java.util.Collection<UUID> accountIds);
 

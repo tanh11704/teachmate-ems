@@ -218,6 +218,46 @@ class TopicServiceTests {
   }
 
   @Test
+  void rejectsReorderUnderALessonOrAnotherSubjectsChapterEvenWhenTheListIsEmpty() {
+    Topic lesson = Topic.createLesson(first, "Bài 1", 0, TEACHER.accountId(), NOW);
+    Topic physicsChapter = chapter(subject("Vật lí"), "Chương 1", 0);
+    when(topics.findById(TEACHER, lesson.id())).thenReturn(Optional.of(lesson));
+    when(topics.findById(TEACHER, physicsChapter.id())).thenReturn(Optional.of(physicsChapter));
+
+    for (ReorderTopicsCommand command :
+        List.of(
+            new ReorderTopicsCommand(TEACHER, math.id(), lesson.id(), List.of()),
+            new ReorderTopicsCommand(TEACHER, math.id(), lesson.id(), List.of(UUID.randomUUID())),
+            new ReorderTopicsCommand(TEACHER, math.id(), physicsChapter.id(), List.of()))) {
+      assertThatThrownBy(() -> service.reorder(command))
+          .isInstanceOfSatisfying(
+              InvalidCurriculumDataException.class,
+              exception -> {
+                assertThat(exception.errorCode()).isEqualTo(CurriculumErrorCode.INVALID_PARENT);
+                assertThat(exception.field()).isEqualTo("/parentId");
+              });
+    }
+
+    verify(topics, never()).findChildren(any(), any(), any());
+    verify(topics, never()).saveAll(any(), anyList());
+    verifyNoInteractions(changes);
+  }
+
+  @Test
+  void rejectsReorderUnderAMissingParentEvenWhenTheListIsEmpty() {
+    UUID unknown = UUID.randomUUID();
+    when(topics.findById(TEACHER, unknown)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(
+            () -> service.reorder(new ReorderTopicsCommand(TEACHER, math.id(), unknown, List.of())))
+        .isInstanceOf(CurriculumNotFoundException.class);
+
+    verify(topics, never()).findChildren(any(), any(), any());
+    verify(topics, never()).saveAll(any(), anyList());
+    verifyNoInteractions(changes);
+  }
+
+  @Test
   void doesNotLogChapterReorderWhenIdsStayInTheSameOrderDespiteSortOrderGaps() {
     service.reorder(
         new ReorderTopicsCommand(TEACHER, math.id(), null, List.of(first.id(), second.id())));

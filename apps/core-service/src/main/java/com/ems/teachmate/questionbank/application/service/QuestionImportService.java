@@ -125,7 +125,9 @@ public class QuestionImportService implements QuestionImportUseCase {
   @Override
   @Transactional(readOnly = true)
   public StoredObject source(TenantContext tenant, UUID id) {
-    return storage.get(find(tenant, id, false).objectKey());
+    QuestionImport batch = find(tenant, id, false);
+    requireSource(batch);
+    return storage.get(batch.objectKey());
   }
 
   @Override
@@ -134,7 +136,12 @@ public class QuestionImportService implements QuestionImportUseCase {
     return storedMedia(find(tenant, id, false), hash);
   }
 
+  private void requireSource(QuestionImport batch) {
+    if (batch.sourcePurgedAt() != null) throw new QuestionImportSourceGoneException();
+  }
+
   private StoredObject storedMedia(QuestionImport batch, String hash) {
+    requireSource(batch);
     if (hash == null || !hash.matches("[a-f0-9]{64}")) throw new QuestionNotFoundException();
     String ext = json.readTree(batch.checkpoint()).path("media").path(hash).asString();
     if (!Set.of("png", "jpg").contains(ext)) throw new QuestionNotFoundException();
@@ -153,6 +160,7 @@ public class QuestionImportService implements QuestionImportUseCase {
   @Transactional
   public QuestionImportView retry(TenantContext tenant, UUID id) {
     QuestionImport b = find(tenant, id, true);
+    requireSource(b);
     if (b.status() != ImportStatus.FAILED || b.manualRetries() >= 3)
       throw new QuestionImportConflictException();
     imports.lockOwner(tenant.accountId());
@@ -231,11 +239,12 @@ public class QuestionImportService implements QuestionImportUseCase {
     if (q.status() != CandidateStatus.PENDING) throw new QuestionImportConflictException();
     if (fields == null || !new HashSet<>(fields).containsAll(ExtractedQuestion.FIELDS))
       throw new QuestionImportException("Giáo viên phải xác minh đủ sáu nhóm trường.");
+    boolean hasConfirmedMappings = !q.conceptIds().isEmpty();
     if (corrected.subject() == null
         || corrected.subject().isBlank()
         || corrected.cognitiveLevel() == null
-        || corrected.concepts() == null
-        || corrected.concepts().isEmpty())
+        || (!hasConfirmedMappings
+            && (corrected.concepts() == null || corrected.concepts().isEmpty())))
       throw new QuestionImportException("Vui lòng xác minh môn, mức nhận thức và concept.");
     String key = normalizedContent(corrected.content());
     boolean duplicate = questions.findDuplicate(b.workspaceId(), key).isPresent();
@@ -256,8 +265,8 @@ public class QuestionImportService implements QuestionImportUseCase {
             : corrected.answerItems().stream()
                 .map(i -> new AnswerItem(i.itemKey(), promote(b, i.content()), i.correct()))
                 .toList();
-    // Import always creates a private DRAFT through the existing metadata policy. Candidates only
-    // carry free-form tags, so the draft has no concept mappings until the teacher adds them.
+    // Verification creates a private draft. Confirmed concept IDs take precedence over tags and
+    // the existing metadata policy rechecks whether they can still be mapped.
     QuestionView saved =
         metadata.create(
             new SaveQuestionCommand(
@@ -282,9 +291,9 @@ public class QuestionImportService implements QuestionImportUseCase {
                 b.id().toString(),
                 q.pageStart(),
                 null,
-                corrected.concepts(),
-                null,
-                null));
+                hasConfirmedMappings ? List.of() : corrected.concepts(),
+                hasConfirmedMappings ? q.conceptIds() : null,
+                hasConfirmedMappings ? q.primaryConceptId() : null));
     ArrayList<ExtractedQuestion> items = new ArrayList<>(b.candidates());
     items.set(index, q.reviewed(saved.id()));
     imports.save(b.candidates(items));
@@ -446,7 +455,9 @@ public class QuestionImportService implements QuestionImportUseCase {
             b.leaseUntil(),
             b.pageCount(),
             b.subject(),
-            b.updatedAt()));
+            b.updatedAt(),
+            b.completedAt(),
+            b.sourcePurgedAt()));
   }
 
   private QuestionImport review(QuestionImport b) {

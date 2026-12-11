@@ -15,7 +15,12 @@ export type Classroom = {
   capacity?: number | null;
   joinCodeExpiresAt?: string | null;
   activeEnrollmentCount?: number;
+  myRole?: ClassroomAccessRole;
+  canManage?: boolean;
+  canManageCollaborators?: boolean;
 };
+
+export type ClassroomAccessRole = "WORKSPACE_ADMIN" | "OWNER" | "CO_TEACHER" | "ASSISTANT";
 
 export type CreateClassroomInput = {
   name: string;
@@ -118,6 +123,7 @@ export type EnrollmentPeriod = {
 export type ClassroomStudent = {
   periods?: EnrollmentPeriod[];
   id: string;
+  studentId?: string;
   studentDisplayName?: string | null;
   studentMaskedEmail?: string | null;
   studentEmail: string | null;
@@ -316,5 +322,247 @@ export function importRoster(
         "Content-Type": "application/json",
       },
     },
+  );
+}
+
+export type CollaboratorRole = "CO_TEACHER" | "ASSISTANT";
+export type CollaboratorStatus = "PENDING" | "ACTIVE" | "DECLINED" | "REVOKED" | "EXPIRED";
+export type CollaboratorIdentity = { displayName: string | null; maskedEmail: string | null };
+export type ClassroomCollaborator = {
+  id: string;
+  classroomId: string;
+  role: CollaboratorRole;
+  status: CollaboratorStatus;
+  displayName: string | null;
+  maskedEmail: string | null;
+  invitedAt: string;
+  expiresAt: string;
+  respondedAt: string | null;
+};
+export type ClassroomCollaboratorList = {
+  owner: CollaboratorIdentity | null;
+  items: ClassroomCollaborator[];
+};
+export type CollaborationInvitation = {
+  id: string;
+  classroomId: string;
+  classroomName: string;
+  subject: string;
+  role: CollaboratorRole;
+  invitedByDisplayName: string | null;
+  invitedAt: string;
+  expiresAt: string;
+};
+export type CollaborationInvitationPage = {
+  items: CollaborationInvitation[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+  hasNext: boolean;
+};
+
+function tenantHeaders(session: LoginSession, tenantId: string) {
+  return { Authorization: `Bearer ${session.accessToken}`, "X-Tenant-Id": tenantId };
+}
+
+export function listCollaborators(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+) {
+  return requestApi<ClassroomCollaboratorList>(
+    baseUrl,
+    `/api/v1/classrooms/${classroomId}/collaborators`,
+    { headers: tenantHeaders(session, tenantId) },
+  );
+}
+
+export function inviteCollaborator(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  input: { email: string; role: CollaboratorRole },
+) {
+  return requestApi<ClassroomCollaborator>(
+    baseUrl,
+    `/api/v1/classrooms/${classroomId}/collaborators`,
+    {
+      method: "POST",
+      headers: { ...tenantHeaders(session, tenantId), "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function revokeCollaborator(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  collaboratorId: string,
+) {
+  return requestApi<ClassroomCollaborator>(
+    baseUrl,
+    `/api/v1/classrooms/${classroomId}/collaborators/${collaboratorId}/revoke`,
+    { method: "POST", headers: tenantHeaders(session, tenantId) },
+  );
+}
+
+export function listCollaborationInvitations(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  page = 0,
+  size = 20,
+) {
+  return requestApi<CollaborationInvitationPage>(
+    baseUrl,
+    `/api/v1/classrooms/collaboration-invitations?page=${page}&size=${size}`,
+    { headers: tenantHeaders(session, tenantId) },
+  );
+}
+
+export function acceptCollaborationInvitation(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  collaboratorId: string,
+) {
+  return requestApi<ClassroomCollaborator>(
+    baseUrl,
+    `/api/v1/classrooms/collaboration-invitations/${collaboratorId}/accept`,
+    { method: "POST", headers: tenantHeaders(session, tenantId) },
+  );
+}
+
+export function declineCollaborationInvitation(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  collaboratorId: string,
+) {
+  return requestApi<ClassroomCollaborator>(
+    baseUrl,
+    `/api/v1/classrooms/collaboration-invitations/${collaboratorId}/decline`,
+    { method: "POST", headers: tenantHeaders(session, tenantId) },
+  );
+}
+
+export type StudentGroupSummary = {
+  id: string;
+  classroomId: string;
+  name: string;
+  memberCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type StudentGroupMember = {
+  enrollmentId: string;
+  studentId: string;
+  studentDisplayName?: string | null;
+  studentMaskedEmail?: string | null;
+  studentEmail: string | null;
+  enrollmentStatus: "ACTIVE" | "REMOVED" | "WITHDRAWN";
+  addedAt: string;
+};
+export type StudentGroup = StudentGroupSummary & { members: StudentGroupMember[] };
+
+function groupHeaders(session: LoginSession, tenantId: string, json = false) {
+  return {
+    Authorization: `Bearer ${session.accessToken}`,
+    "X-Tenant-Id": tenantId,
+    ...(json ? { "Content-Type": "application/json" } : {}),
+  };
+}
+const groupsPath = (classroomId: string) => `/api/v1/classrooms/${classroomId}/groups`;
+
+export function listStudentGroups(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  signal?: AbortSignal,
+) {
+  return requestApi<StudentGroupSummary[]>(baseUrl, groupsPath(classroomId), {
+    headers: groupHeaders(session, tenantId),
+    signal,
+  });
+}
+export function getStudentGroup(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  groupId: string,
+  signal?: AbortSignal,
+) {
+  return requestApi<StudentGroup>(baseUrl, `${groupsPath(classroomId)}/${groupId}`, {
+    headers: groupHeaders(session, tenantId),
+    signal,
+  });
+}
+export function createStudentGroup(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  name: string,
+  signal?: AbortSignal,
+) {
+  return requestApi<StudentGroup>(baseUrl, groupsPath(classroomId), {
+    method: "POST",
+    headers: groupHeaders(session, tenantId, true),
+    body: JSON.stringify({ name }),
+    signal,
+  });
+}
+export function renameStudentGroup(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  groupId: string,
+  name: string,
+  signal?: AbortSignal,
+) {
+  return requestApi<StudentGroup>(baseUrl, `${groupsPath(classroomId)}/${groupId}`, {
+    method: "PATCH",
+    headers: groupHeaders(session, tenantId, true),
+    body: JSON.stringify({ name }),
+    signal,
+  });
+}
+export function addStudentGroupMembers(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  groupId: string,
+  enrollmentIds: string[],
+  signal?: AbortSignal,
+) {
+  return requestApi<StudentGroup>(baseUrl, `${groupsPath(classroomId)}/${groupId}/members`, {
+    method: "POST",
+    headers: groupHeaders(session, tenantId, true),
+    body: JSON.stringify({ enrollmentIds }),
+    signal,
+  });
+}
+export function removeStudentGroupMember(
+  baseUrl: string,
+  session: LoginSession,
+  tenantId: string,
+  classroomId: string,
+  groupId: string,
+  enrollmentId: string,
+  signal?: AbortSignal,
+) {
+  return requestApi<void>(
+    baseUrl,
+    `${groupsPath(classroomId)}/${groupId}/members/${enrollmentId}`,
+    { method: "DELETE", headers: groupHeaders(session, tenantId), signal },
   );
 }

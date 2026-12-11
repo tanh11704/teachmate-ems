@@ -21,6 +21,8 @@ public interface ClassroomStore {
 
   Classroom save(TenantContext tenant, Classroom classroom);
 
+  List<Classroom> findVisible(TenantContext tenant, UUID accountId);
+
   List<Classroom> findAll(TenantContext tenant);
 
   Optional<Classroom> findById(TenantContext tenant, UUID classroomId);

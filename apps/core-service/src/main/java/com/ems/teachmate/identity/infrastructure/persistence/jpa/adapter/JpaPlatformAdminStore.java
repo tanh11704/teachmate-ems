@@ -103,10 +103,28 @@ class JpaPlatformAdminStore implements PlatformAdminStore {
         .findFirst();
   }
 
-  public void saveAccountStatus(UUID id, AccountStatus status, Instant now) {
+  public Optional<UUID> currentLockAction(UUID id) {
+    return Optional.ofNullable(
+        jdbc.queryForObject(
+            "SELECT current_lock_action_id FROM identity.accounts WHERE id=:id",
+            Map.of("id", id),
+            UUID.class));
+  }
+
+  public void saveAccountStatus(UUID id, AccountStatus status, Instant now, UUID lockActionId) {
     jdbc.update(
-        "UPDATE identity.accounts SET status=:status, updated_at=:now WHERE id=:id",
-        Map.of("id", id, "status", status.name(), "now", java.sql.Timestamp.from(now)));
+        "UPDATE identity.accounts SET status=:status, updated_at=:now, current_lock_action_id=:action WHERE id=:id",
+        new MapSqlParameterSource("id", id)
+            .addValue("status", status.name())
+            .addValue("now", java.sql.Timestamp.from(now))
+            .addValue("action", lockActionId));
+  }
+
+  public boolean clearAvatar(UUID id, Instant now) {
+    return jdbc.update(
+            "UPDATE identity.accounts SET avatar_media_id=NULL, updated_at=:now WHERE id=:id",
+            Map.of("id", id, "now", java.sql.Timestamp.from(now)))
+        == 1;
   }
 
   public void saveTenantStatus(UUID id, WorkspaceStatus status) {
@@ -175,5 +193,17 @@ class JpaPlatformAdminStore implements PlatformAdminStore {
         (org.springframework.jdbc.core.RowCallbackHandler)
             r -> result.put(r.getString(1), r.getLong(2)));
     return result;
+  }
+
+  @Override
+  public Map<UUID, String> accountEmails(Collection<UUID> ids) {
+    Map<UUID, String> emails = new HashMap<>();
+    jdbc.query(
+        "SELECT id, email FROM identity.accounts WHERE id IN (:ids)",
+        Map.of("ids", ids),
+        row -> {
+          emails.put(row.getObject("id", UUID.class), row.getString("email"));
+        });
+    return emails;
   }
 }

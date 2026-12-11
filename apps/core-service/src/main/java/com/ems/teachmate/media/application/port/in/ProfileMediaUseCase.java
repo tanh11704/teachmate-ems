@@ -14,6 +14,8 @@ public interface ProfileMediaUseCase {
 
   StoredObject questionContent(UUID accountId, UUID workspaceId, UUID mediaId);
 
+  StoredObject questionPackCover(UUID accountId, UUID workspaceId, UUID mediaId);
+
   void delete(UUID accountId, UUID mediaId);
 
   void requireAssignable(

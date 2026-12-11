@@ -10,6 +10,7 @@ import com.ems.teachmate.curriculum.application.command.ReorderConceptsCommand;
 import com.ems.teachmate.curriculum.application.command.ReorderTopicsCommand;
 import com.ems.teachmate.curriculum.application.command.UpdateConceptCommand;
 import com.ems.teachmate.curriculum.application.command.UpdateTopicCommand;
+import com.ems.teachmate.curriculum.application.port.in.ConceptPrerequisiteUseCase;
 import com.ems.teachmate.curriculum.application.port.in.ConceptReferenceUseCase;
 import com.ems.teachmate.curriculum.application.port.in.ConceptUseCase;
 import com.ems.teachmate.curriculum.application.port.in.SubjectUseCase;
@@ -48,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
   @Autowired ConceptUseCase service;
+  @Autowired ConceptPrerequisiteUseCase prerequisites;
   @Autowired ConceptReferenceUseCase references;
   @Autowired TopicUseCase topicService;
   @Autowired SubjectUseCase subjectService;
@@ -126,6 +128,7 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
   @ValueSource(
       strings = {
         "createChapter",
+        "createLesson",
         "renameChapter",
         "reorderChapters",
         "deleteChapter",
@@ -134,10 +137,14 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
         "archive",
         "restore",
         "reorder",
-        "delete"
+        "delete",
+        "addPrerequisite",
+        "removePrerequisite"
       })
   void treeWritesWaitingOnSubjectArchiveAreRejected(String operation) throws Exception {
     UUID subjectId = lesson.subjectId();
+    boolean existingPrerequisite = operation.equals("removePrerequisite");
+    if (existingPrerequisite) prerequisites.add(teacher, firstId, secondId);
     List<Object> results =
         whileSubjectLocked(() -> subjectService.archive(teacher, subjectId), List.of(operation));
 
@@ -146,6 +153,10 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
         .isEqualTo("ARCHIVED");
     assertThat(concepts.findById(teacher, firstId).orElseThrow().name()).isEqualTo("Mệnh đề");
     assertThat(concepts.findByLesson(teacher, lesson.id())).hasSize(2);
+    assertThat(topics.findChildren(teacher, subjectId, null)).containsExactly(chapter);
+    assertThat(topics.findChildren(teacher, subjectId, chapter.id())).containsExactly(lesson);
+    assertThat(prerequisites.direct(teacher, firstId).prerequisites())
+        .hasSize(existingPrerequisite ? 1 : 0);
   }
 
   @Test
@@ -249,6 +260,8 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
     try {
       return transactions.execute(
           status -> {
+            // Keep the subject in the persistence context while the write waits for the lock.
+            subjects.findById(teacher, lesson.subjectId()).orElseThrow();
             started.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
             return write(operation);
           });
@@ -262,6 +275,9 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
       case "createChapter" ->
           topicService.create(
               new CreateTopicCommand(teacher, lesson.subjectId(), null, "Chương mới"));
+      case "createLesson" ->
+          topicService.create(
+              new CreateTopicCommand(teacher, lesson.subjectId(), chapter.id(), "Bài mới"));
       case "renameChapter" ->
           topicService.update(new UpdateTopicCommand(teacher, chapter.id(), "Tên mới", null));
       case "reorderChapters" ->
@@ -282,6 +298,14 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
               new ReorderConceptsCommand(teacher, lesson.id(), List.of(secondId, firstId)));
       case "delete" -> {
         service.delete(teacher, firstId);
+        yield null;
+      }
+      case "addPrerequisite" -> {
+        prerequisites.add(teacher, firstId, secondId);
+        yield null;
+      }
+      case "removePrerequisite" -> {
+        prerequisites.remove(teacher, firstId, secondId);
         yield null;
       }
       default -> throw new AssertionError(operation);

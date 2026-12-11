@@ -68,13 +68,17 @@ public class GuardianLinkService implements GuardianLinkUseCase {
         accounts.activeAccounts(
             rows.stream().map(l -> parent ? l.studentAccountId() : l.parentAccountId()).toList());
     return rows.stream()
-        .map(l -> view(l, names.get(parent ? l.studentAccountId() : l.parentAccountId())))
+        .map(l -> view(l, names.get(parent ? l.studentAccountId() : l.parentAccountId()), !parent))
         .toList();
   }
 
-  private GuardianLinkHistoryView view(GuardianLink l, AccountSummary name) {
+  private GuardianLinkHistoryView view(
+      GuardianLink l, AccountSummary name, boolean includeActiveCounterpart) {
     return new GuardianLinkHistoryView(
         l.id(),
+        includeActiveCounterpart && l.status() == GuardianLinkStatus.ACTIVE && name != null
+            ? name.id()
+            : null,
         name == null ? null : name.displayName(),
         l.status(),
         l.linkedAt(),
@@ -113,7 +117,8 @@ public class GuardianLinkService implements GuardianLinkUseCase {
         .ifPresent(i -> invitations.revokePending(l.studentAccountId(), i.parentEmail(), now));
     return view(
         revoked,
-        accounts.activeAccount(parent ? l.studentAccountId() : l.parentAccountId()).orElse(null));
+        accounts.activeAccount(parent ? l.studentAccountId() : l.parentAccountId()).orElse(null),
+        false);
   }
 
   private void requireRole(TenantContext t, String role, String permission) {

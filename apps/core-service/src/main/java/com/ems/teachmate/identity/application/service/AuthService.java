@@ -30,6 +30,7 @@ import com.ems.teachmate.identity.domain.model.AccountStatus;
 import com.ems.teachmate.identity.domain.model.AuthorizationCode;
 import com.ems.teachmate.identity.domain.model.Membership;
 import com.ems.teachmate.identity.domain.model.OnboardingIntent;
+import com.ems.teachmate.identity.domain.model.Portal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -131,7 +132,10 @@ public class AuthService implements AuthUseCase {
 
     Optional<Account> existing = accounts.findByEmail(email);
     if (existing.isPresent()) {
-      Account current = existing.get();
+      Account current =
+          accounts
+              .findByIdForUpdate(existing.get().id())
+              .orElseThrow(InvalidCredentialsException::new);
       Instant now = clock.instant();
       if (current.status() == AccountStatus.SUSPENDED || current.status() == AccountStatus.DISABLED)
         throw new InvalidCredentialsException();
@@ -176,7 +180,7 @@ public class AuthService implements AuthUseCase {
   public AccountView updateDisplayName(UUID accountId, String displayName) {
     Account current =
         accounts
-            .findById(accountId)
+            .findByIdForUpdate(accountId)
             .map(AuthService::requireActive)
             .orElseThrow(InvalidCredentialsException::new);
     Account updated =
@@ -200,7 +204,7 @@ public class AuthService implements AuthUseCase {
   public AccountView updateAvatar(UUID accountId, UUID mediaId) {
     Account current =
         accounts
-            .findById(accountId)
+            .findByIdForUpdate(accountId)
             .map(AuthService::requireActive)
             .orElseThrow(InvalidCredentialsException::new);
     Account updated =
@@ -226,7 +230,9 @@ public class AuthService implements AuthUseCase {
       throw new PortalAccessDeniedException();
     List<Membership> activeMemberships = memberships.findActiveByAccountId(command.accountId());
     if (activeMemberships.stream()
-        .noneMatch(value -> rbac.roleAllowsPortal(value.role(), command.portal())))
+            .noneMatch(value -> rbac.roleAllowsPortal(value.role(), command.portal()))
+        && !(command.portal() == Portal.ADMIN
+            && accountViews.hasPackAuthorPortal(command.accountId(), activeMemberships)))
       throw new PortalAccessDeniedException();
     String rawCode = OpaqueTokens.generate();
     Instant now = clock.instant();

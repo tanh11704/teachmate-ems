@@ -1,7 +1,9 @@
 package com.ems.teachmate.questionbank.application.service;
 
+import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
+import com.ems.teachmate.questionbank.application.command.QuestionHandoverCommand;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.command.TransitionQuestionCommand;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
@@ -14,12 +16,15 @@ import com.ems.teachmate.questionbank.application.port.out.QuestionStatisticsSto
 import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
 import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
 import com.ems.teachmate.questionbank.application.query.QuestionConceptLabel;
+import com.ems.teachmate.questionbank.application.query.QuestionHandoverTarget;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionTransitionException;
 import com.ems.teachmate.questionbank.domain.exception.PlatformVisibilityForbiddenException;
 import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionHandoverException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionHandoverException.Rejection;
 import com.ems.teachmate.questionbank.domain.exception.QuestionHasAttemptHistoryException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionLifecycleConflictException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionMetadataIncompleteException;
@@ -43,6 +48,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,6 +65,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   private final QuestionHistoryRecorder history;
   private final QuestionConceptSelector conceptSelector;
   private final ConceptCatalog conceptCatalog;
+  private final AccountLookupUseCase identity;
 
   public QuestionMetadataService(
       QuestionStore questions,
@@ -70,7 +77,8 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
       QuestionRevisionStore revisions,
       QuestionHistoryRecorder history,
       QuestionConceptSelector conceptSelector,
-      ConceptCatalog conceptCatalog) {
+      ConceptCatalog conceptCatalog,
+      AccountLookupUseCase identity) {
     this.questions = questions;
     this.accounts = accounts;
     this.rbac = rbac;
@@ -81,6 +89,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     this.history = history;
     this.conceptSelector = conceptSelector;
     this.conceptCatalog = conceptCatalog;
+    this.identity = identity;
   }
 
   @Override
@@ -225,9 +234,14 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
       QuestionQuality quality,
       QuestionExposure exposure,
       QuestionVisibility visibility,
+      boolean handoverOnly,
       int page,
       int size) {
     requirePermission(tenant, "CONTENT_READ");
+    boolean canManageHandover = canManageHandover(tenant);
+    if (handoverOnly && !canManageHandover) throw new QuestionAccessDeniedException();
+    Set<UUID> activeMembers =
+        handoverOnly ? identity.activeMembershipAccountIds(tenant.tenantId()) : Set.of();
     QuestionPage result =
         questions.search(
             new QuestionSearchCriteria(
@@ -242,12 +256,28 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
                 lifecycle,
                 quality,
                 exposure,
-                visibility,
+                handoverOnly ? QuestionVisibility.ORGANIZATION : visibility,
+                activeMembers,
                 page,
                 size));
     Map<UUID, QuestionConceptLabel> labels = conceptLabels(tenant, result.items());
+    Set<UUID> currentMembers =
+        !handoverOnly
+                && canManageHandover
+                && result.items().stream().anyMatch(QuestionMetadataService::organizationQuestion)
+            ? identity.activeMembershipAccountIds(tenant.tenantId())
+            : activeMembers;
     return new QuestionPageView(
-        result.items().stream().map(question -> view(question, labels)).toList(),
+        result.items().stream()
+            .map(
+                question ->
+                    view(
+                        question,
+                        labels,
+                        canManageHandover
+                            && organizationQuestion(question)
+                            && !currentMembers.contains(question.authorId())))
+            .toList(),
         result.page(),
         result.size(),
         result.totalItems(),
@@ -263,7 +293,11 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
   }
 
   private QuestionView view(TenantContext tenant, Question question) {
-    return view(question, conceptLabels(tenant, List.of(question)));
+    boolean eligible =
+        organizationQuestion(question)
+            && canManageHandover(tenant)
+            && !identity.hasActiveMembershipRow(question.authorId(), tenant.tenantId());
+    return view(question, conceptLabels(tenant, List.of(question)), eligible);
   }
 
   /** One lookup for every mapped concept of the given questions, so pages avoid N+1 calls. */
@@ -278,7 +312,8 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     return conceptIds.isEmpty() ? Map.of() : conceptCatalog.labels(tenant, conceptIds);
   }
 
-  private QuestionView view(Question question, Map<UUID, QuestionConceptLabel> conceptLabels) {
+  private QuestionView view(
+      Question question, Map<UUID, QuestionConceptLabel> conceptLabels, boolean handoverEligible) {
     String authorEmail =
         accounts
             .findById(question.authorId())
@@ -289,12 +324,103 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
         authorEmail,
         statistics.findByQuestionId(question.id()).orElse(null),
         difficultyPolicy,
-        conceptLabels);
+        conceptLabels,
+        handoverEligible);
   }
 
   private void requirePermission(TenantContext tenant, String permission) {
     if (!rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), permission))
       throw new QuestionAccessDeniedException();
+  }
+
+  private boolean canManageHandover(TenantContext tenant) {
+    UUID actor = tenant.accountId();
+    UUID workspace = tenant.tenantId();
+    return identity.hasEffectivePermission(actor, workspace, "CONTENT_READ")
+        && (identity.hasActiveRoleAndPermission(actor, workspace, "ORG_OWNER", "MEMBERSHIP_MANAGE")
+            || identity.hasActiveRoleAndPermission(
+                actor, workspace, "ORG_MANAGER", "MEMBERSHIP_MANAGE"))
+        && identity.isOrganizationWorkspace(workspace);
+  }
+
+  private void requireHandoverAccess(TenantContext tenant) {
+    if (!canManageHandover(tenant)) throw new QuestionAccessDeniedException();
+  }
+
+  private static boolean organizationQuestion(Question question) {
+    return question.visibility() == QuestionVisibility.ORGANIZATION;
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<QuestionHandoverTarget> handoverTargets(TenantContext tenant, UUID questionId) {
+    requireHandoverAccess(tenant);
+    Question question = find(tenant, questionId);
+    if (!organizationQuestion(question)) throw new QuestionNotFoundException();
+    requireDepartedAuthor(question);
+    return identity.activeAccountsWithPermission(tenant.tenantId(), "CONTENT_AUTHOR").stream()
+        .filter(account -> !account.id().equals(question.authorId()))
+        .map(
+            account ->
+                new QuestionHandoverTarget(account.id(), account.displayName(), account.email()))
+        .toList();
+  }
+
+  @Override
+  @Transactional
+  public QuestionView transferOwnership(QuestionHandoverCommand command, UUID newAuthorAccountId) {
+    String reason = handoverReason(command);
+    Question existing = lockHandoverQuestion(command, false);
+    UUID workspace = existing.workspaceId();
+    if (newAuthorAccountId == null
+        || newAuthorAccountId.equals(existing.authorId())
+        || !identity.hasActiveMembership(newAuthorAccountId, workspace)
+        || !identity.hasEffectivePermission(newAuthorAccountId, workspace, "CONTENT_AUTHOR"))
+      throw new QuestionHandoverException(Rejection.HANDOVER_TARGET_INVALID);
+    Question saved =
+        questions.save(existing.transferTo(newAuthorAccountId, Clock.systemUTC().instant()));
+    history.ownershipTransferred(saved, command.tenant(), existing.authorId(), reason);
+    return view(command.tenant(), saved);
+  }
+
+  @Override
+  @Transactional
+  public QuestionView archiveForDepartedAuthor(QuestionHandoverCommand command) {
+    String reason = handoverReason(command);
+    Question existing = lockHandoverQuestion(command, true);
+    return persistTransition(command.tenant(), existing, QuestionLifecycle.ARCHIVED, reason);
+  }
+
+  private Question lockHandoverQuestion(QuestionHandoverCommand command, boolean archive) {
+    TenantContext tenant = command.tenant();
+    requireHandoverAccess(tenant);
+    if (archive) requirePermission(tenant, "CONTENT_REVIEW");
+    Question existing =
+        questions
+            .findForUpdate(tenant.tenantId(), command.questionId())
+            .filter(QuestionMetadataService::organizationQuestion)
+            .orElseThrow(QuestionNotFoundException::new);
+    if (command.expectedVersion() == null || command.expectedVersion() != existing.version())
+      throw new QuestionVersionConflictException();
+    // TM-34 status/role changes and invitation acceptance take the same workspace lock.
+    // Read membership after both locks so a change that committed while we waited is visible.
+    identity.lockWorkspaceMembershipChanges(tenant.tenantId());
+    requireHandoverAccess(tenant);
+    if (archive) requirePermission(tenant, "CONTENT_REVIEW");
+    requireDepartedAuthor(existing);
+    return existing;
+  }
+
+  private void requireDepartedAuthor(Question question) {
+    if (identity.hasActiveMembershipRow(question.authorId(), question.workspaceId()))
+      throw new QuestionHandoverException(Rejection.QUESTION_AUTHOR_STILL_ACTIVE);
+  }
+
+  private static String handoverReason(QuestionHandoverCommand command) {
+    String reason = command.reason() == null ? "" : command.reason().strip();
+    if (reason.isEmpty() || reason.length() > 500)
+      throw new QuestionHandoverException(Rejection.HANDOVER_REASON_INVALID);
+    return reason;
   }
 
   private static void validateAnswer(SaveQuestionCommand command) {
@@ -304,6 +430,13 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
         command.shortAnswer(),
         command.shortAnswerMaxLength(),
         command.gradingGuide());
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public void requireCreateAccess(TenantContext tenant, QuestionVisibility visibility) {
+    requirePermission(tenant, "CONTENT_AUTHOR");
+    rejectUnauthorizedVisibility(tenant, visibility);
   }
 
   private void rejectUnauthorizedVisibility(TenantContext tenant, QuestionVisibility visibility) {
@@ -339,8 +472,7 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
     if (command.expectedVersion() == null || command.expectedVersion() != existing.version())
       throw new QuestionVersionConflictException();
     QuestionLifecycle target = command.targetLifecycle();
-    if (!QuestionLifecyclePolicy.allows(existing.visibility(), existing.lifecycle(), target))
-      throw new InvalidQuestionTransitionException(existing.lifecycle(), target);
+    requireTransition(existing, target);
     if (existing.visibility() == QuestionVisibility.PRIVATE) {
       requireAuthor(tenant, existing);
     } else if (existing.lifecycle() == QuestionLifecycle.DRAFT) {
@@ -360,18 +492,39 @@ public class QuestionMetadataService implements QuestionMetadataUseCase {
               ? "CONTENT_REVIEW"
               : "CONTENT_PUBLISH");
     }
+    if (organizationQuestion(existing)
+        && target == QuestionLifecycle.ARCHIVED
+        && identity.isOrganizationWorkspace(tenant.tenantId())) {
+      identity.lockWorkspaceMembershipChanges(tenant.tenantId());
+      requirePermission(tenant, "CONTENT_READ");
+      requirePermission(tenant, "CONTENT_REVIEW");
+      if (!identity.hasActiveMembershipRow(existing.authorId(), tenant.tenantId()))
+        throw new QuestionHandoverException(Rejection.QUESTION_HANDOVER_REQUIRED);
+    }
+    return persistTransition(tenant, existing, target, null);
+  }
+
+  private static void requireTransition(Question existing, QuestionLifecycle target) {
+    if (!QuestionLifecyclePolicy.allows(existing.visibility(), existing.lifecycle(), target))
+      throw new InvalidQuestionTransitionException(existing.lifecycle(), target);
+  }
+
+  private QuestionView persistTransition(
+      TenantContext tenant, Question existing, QuestionLifecycle target, String handoverReason) {
+    if (handoverReason != null) requireTransition(existing, target);
     if (target == QuestionLifecycle.READY || target == QuestionLifecycle.REVIEW)
       requireMetadata(existing);
     Question saved = questions.save(existing.transitionTo(target, Clock.systemUTC().instant()));
-    history.transitioned(saved, tenant, existing.lifecycle());
-    return view(command.tenant(), saved);
+    history.transitioned(saved, tenant, existing.lifecycle(), handoverReason);
+    return view(tenant, saved);
   }
 
   private static boolean isReadOnly(Question question) {
-    return question.lifecycle() == QuestionLifecycle.ARCHIVED
-        || (question.visibility() != QuestionVisibility.PRIVATE
-            && (question.lifecycle() == QuestionLifecycle.REVIEW
-                || question.lifecycle() == QuestionLifecycle.APPROVED));
+    return switch (question.lifecycle()) {
+      case ARCHIVED, RETIRED, PILOT, CALIBRATED, PRODUCTION -> true;
+      case REVIEW, APPROVED -> question.visibility() != QuestionVisibility.PRIVATE;
+      default -> false;
+    };
   }
 
   private void requireAuthor(TenantContext tenant, Question question) {

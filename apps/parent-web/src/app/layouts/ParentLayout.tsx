@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { AccountAvatarButton } from "@teachmate/auth/react";
 import { ActiveIndicator } from "@teachmate/ui";
+import { AccountSafetyMenu } from "../../features/abuse-reports/AccountSafetyMenu";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
@@ -17,6 +18,7 @@ export function ParentLayout() {
         </a>
         <nav className="flex flex-wrap items-center gap-2">
           <AccountAvatarButton baseUrl={apiBaseUrl} />
+          <AccountSafetyMenu />
           <NavLink
             className={({ isActive }) =>
               `relative isolate rounded-md px-3 py-2 no-underline active:scale-[0.97] ${isActive ? "text-brand font-semibold" : "text-muted hover:bg-paper hover:text-ink"}`
@@ -42,7 +44,13 @@ export function ParentLayout() {
           >
             Liên kết con
           </NavLink>
-          {["Kết quả", "Lịch học", "Thông báo"].map((item) => (
+          <NavLink
+            className="action-link text-brand rounded-md px-3 py-2"
+            to="/notification-preferences"
+          >
+            Tùy chọn thông báo
+          </NavLink>
+          {["Kết quả", "Lịch học"].map((item) => (
             <span
               aria-disabled="true"
               className="text-muted/60 cursor-not-allowed px-3 py-2"

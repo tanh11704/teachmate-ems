@@ -1,3 +1,5 @@
+import { NotificationPreferencesPage } from "../../features/notification-preferences/NotificationPreferencesPage";
+import { ModerationDecisionsPage } from "../../features/moderation-decisions/ModerationDecisionsPage";
 import {
   AuthorizationCallback,
   ActiveWorkspaceProvider,
@@ -43,6 +45,8 @@ export function AppRouter() {
             />
             <Route path="/auth/callback" element={<AuthorizationCallback />} />
             <Route element={<ProtectedLayout />}>
+              <Route path="notification-preferences" element={<NotificationPreferencesPage />} />
+              <Route path="moderation-decisions" element={<ModerationDecisionsPage />} />
               <Route index element={<TeacherClassrooms />} />
               <Route path="assessments" element={<AssessmentPolicies />} />
               <Route path="classrooms" element={<TeacherClassrooms />} />

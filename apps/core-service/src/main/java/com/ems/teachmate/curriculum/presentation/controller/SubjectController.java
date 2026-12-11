@@ -7,6 +7,8 @@ import com.ems.teachmate.curriculum.application.query.SubjectTreeView;
 import com.ems.teachmate.curriculum.application.query.SubjectView;
 import com.ems.teachmate.curriculum.domain.model.SubjectStatus;
 import com.ems.teachmate.curriculum.presentation.dto.SaveSubjectRequest;
+import com.ems.teachmate.platform.presentation.ApiResponse;
+import com.ems.teachmate.platform.presentation.IdempotentCreate;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -28,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("${teachmate.api.prefix}/curriculum/subjects")
 @RequiredArgsConstructor
 public class SubjectController {
+  private final IdempotentCreate idempotency;
   private final SubjectUseCase subjects;
   private final SubjectTreeUseCase trees;
 
@@ -58,12 +62,20 @@ public class SubjectController {
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
-  SubjectView create(
+  ApiResponse<?> create(
       @RequestAttribute("tenantContext") TenantContext tenant,
+      @RequestHeader("Idempotency-Key") String key,
       @RequestBody SaveSubjectRequest request) {
-    return subjects.create(
-        new SaveSubjectCommand(
-            tenant, null, request.name(), request.gradeLevel(), request.framework()));
+    return idempotency.execute(
+        tenant,
+        "curriculum.subject.create",
+        key,
+        request,
+        "CONTENT_AUTHOR",
+        () ->
+            subjects.create(
+                new SaveSubjectCommand(
+                    tenant, null, request.name(), request.gradeLevel(), request.framework())));
   }
 
   @PatchMapping("/{subjectId}")
@@ -82,5 +94,12 @@ public class SubjectController {
   SubjectView archive(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID subjectId) {
     return subjects.archive(tenant, subjectId);
+  }
+
+  @PostMapping("/{subjectId}/restore")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_AUTHOR')")
+  SubjectView restore(
+      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID subjectId) {
+    return subjects.restore(tenant, subjectId);
   }
 }

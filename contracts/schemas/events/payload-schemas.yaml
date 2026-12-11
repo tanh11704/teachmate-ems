@@ -1,4 +1,4 @@
-version: 7
+version: 9
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
@@ -34,6 +34,11 @@ schemas:
         studentId: *id,
         assessmentId: *id,
         startedAt: { type: string, format: date-time },
+        assignmentId: *id,
+        publicationId: *id,
+        policyVersion: *integer,
+        attemptNumber: *integer,
+        deadline: { type: string, format: date-time },
       }
   question.opened:
     required: [attemptId, questionId, index, timestamp]
@@ -185,3 +190,46 @@ schemas:
       importId: { type: string, format: uuid }
       workspaceId: { type: string, format: uuid }
       attempt: { type: integer, minimum: 1 }
+  assessment.assigned:
+    required:
+      - assignmentId
+      - assessmentId
+      - publicationId
+      - classroomId
+      - assignedBy
+      - opensAt
+      - closesAt
+      - assignedAt
+      - kind
+      - targetType
+      - recipientCount
+    properties:
+      assignmentId: &a1
+        type: string
+        format: uuid
+      assessmentId: *a1
+      publicationId: *a1
+      classroomId: *a1
+      assignedBy: *a1
+      opensAt: &a2
+        type: string
+        format: date-time
+      closesAt: *a2
+      assignedAt: *a2
+      kind:
+        type: string
+        enum:
+          - STANDARD
+          - SUPPLEMENTARY
+      targetType:
+        type: string
+        enum:
+          - CLASSROOM
+          - GROUP
+          - STUDENTS
+      recipientCount:
+        type: integer
+        minimum: 1
+      conceptIds:
+        type: array
+        items: *a1

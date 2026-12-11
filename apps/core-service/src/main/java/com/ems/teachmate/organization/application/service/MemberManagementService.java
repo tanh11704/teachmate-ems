@@ -1,5 +1,9 @@
 package com.ems.teachmate.organization.application.service;
 
+import com.ems.teachmate.audit.application.command.RecordAuditCommand;
+import com.ems.teachmate.audit.application.port.in.AuditTrailRecorder;
+import com.ems.teachmate.audit.domain.model.AuditSource;
+import com.ems.teachmate.classroom.application.port.in.ClassroomCollaboratorUseCase;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
@@ -28,6 +32,7 @@ import com.ems.teachmate.subscription.domain.model.QuotaCode;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,6 +54,9 @@ public class MemberManagementService implements MemberManagementUseCase {
   private final RbacStore rbac;
   private final OrganizationStore organizations;
   private final TenantEntitlementUseCase entitlements;
+  private final ClassroomCollaboratorUseCase collaborators;
+  private final Clock clock;
+  private final AuditTrailRecorder recorder;
 
   @Override
   @Transactional(readOnly = true)
@@ -83,12 +91,21 @@ public class MemberManagementService implements MemberManagementUseCase {
       throw new MemberAlreadyExistsException();
     protectOwner(member, owners);
     requireNewSeat(tenant, member.accountId(), command.role());
-    return persist(
-        tenant,
-        member,
-        member.withRole(command.role()),
-        MembershipChangeType.ROLE_CHANGED,
-        command.reason());
+    MemberView result =
+        persist(
+            tenant,
+            member,
+            member.withRole(command.role()),
+            MembershipChangeType.ROLE_CHANGED,
+            command.reason());
+    if (member.role().equals("TEACHER") && !command.role().equals("TEACHER")) {
+      collaborators.revokeAllForMember(
+          tenant.tenantId(),
+          member.accountId(),
+          tenant.accountId(),
+          clock.instant().truncatedTo(ChronoUnit.MICROS));
+    }
+    return result;
   }
 
   @Override
@@ -194,6 +211,7 @@ public class MemberManagementService implements MemberManagementUseCase {
     } catch (MembershipRoleConflictException exception) {
       throw new MemberAlreadyExistsException();
     }
+    Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     changes.append(
         new MembershipChange(
             UUID.randomUUID(),
@@ -207,7 +225,19 @@ public class MemberManagementService implements MemberManagementUseCase {
             before.status(),
             saved.status(),
             reason.trim(),
-            Instant.now(Clock.systemUTC())));
+            now));
+    recorder.record(
+        new RecordAuditCommand(
+            AuditSource.MEMBERSHIP,
+            type.name(),
+            tenant.accountId(),
+            tenant.tenantId(),
+            "MEMBERSHIP",
+            before.id().toString(),
+            reason.trim(),
+            Map.of("role", before.role(), "status", before.status().name()),
+            Map.of("role", saved.role(), "status", saved.status().name()),
+            now));
     return MemberView.from(
         saved, accounts.findById(saved.accountId()).orElseThrow(MemberNotFoundException::new));
   }

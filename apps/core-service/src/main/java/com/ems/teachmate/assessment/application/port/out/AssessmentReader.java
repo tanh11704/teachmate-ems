@@ -14,4 +14,6 @@ public interface AssessmentReader {
   Optional<Assessment> find(TenantContext tenant, UUID id);
 
   Optional<PolicySnapshot> snapshot(TenantContext tenant, UUID id, int version);
+
+  Optional<PolicySnapshot> snapshot(UUID workspaceId, UUID id, int version);
 }

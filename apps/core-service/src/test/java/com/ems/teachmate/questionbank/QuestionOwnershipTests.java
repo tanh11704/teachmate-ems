@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
@@ -57,7 +58,8 @@ class QuestionOwnershipTests {
           revisions,
           new QuestionHistoryRecorder(revisions, audit, deletions, mock(ConceptCatalog.class)),
           new QuestionConceptSelector(mock(ConceptCatalog.class)),
-          mock(ConceptCatalog.class));
+          mock(ConceptCatalog.class),
+          mock(AccountLookupUseCase.class));
 
   @BeforeEach
   void permissions() {
@@ -132,6 +134,7 @@ class QuestionOwnershipTests {
         null,
         null,
         QuestionVisibility.PRIVATE,
+        false,
         0,
         20);
     ArgumentCaptor<QuestionSearchCriteria> criteria =

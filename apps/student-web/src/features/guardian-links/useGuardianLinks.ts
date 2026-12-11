@@ -72,6 +72,7 @@ export function useGuardianLinks(session: LoginSession) {
     busy,
     notice,
     allowed: !!tenant,
+    refresh: () => setRevision((value) => value + 1),
     invite,
     revokeInvitation: (id: string) =>
       run(() => revokeGuardianInvitation(base, session, tenant!, id)),

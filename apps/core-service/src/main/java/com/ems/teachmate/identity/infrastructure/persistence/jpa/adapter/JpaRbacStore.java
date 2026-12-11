@@ -230,6 +230,11 @@ class JpaRbacStore implements RbacStore {
   }
 
   @Override
+  public List<UUID> findActiveAccountsWithPermission(UUID workspaceId, String permissionCode) {
+    return permissions.findActiveAccountsWithPermission(workspaceId, permissionCode);
+  }
+
+  @Override
   public List<PermissionOverride> findAccountOverrides(UUID accountId, UUID workspaceId) {
     return overrides
         .findAllByIdAccountIdAndIdWorkspaceIdOrderByIdPermissionCode(accountId, workspaceId)

@@ -38,11 +38,11 @@ Migration `V202611170001` thêm `assessment_publications` và `assessment_public
 
 Sau lần phát hành đầu, assessment giữ status PUBLISHED và vẫn sửa được như working copy (thay đổi có chủ đích so với TM-57). Chỉ lần phát hành tiếp tạo revision mới. TM-59 phải lưu `(workspaceId, publicationId)`, từ đó xác định cả policyVersion và itemsVersion. Chuyển assignment sang revision khác là hành động riêng, có quyền và audit; TM-58 không triển khai giao bài hoặc thay revision assignment.
 
-Verifier questionbank hiểu tham số `assessmentId` là publicationId, chỉ cho PUBLISH khi có publication cùng workspace và quyền quản lý hiện hành. CONTENT_FOR_ATTEMPT, GRADING_KEY, RECORD_ATTEMPT, TRACE_USAGE đều từ chối; TM-61/66/67/143 phải mở từng purpose bằng dữ liệu authoritative về assignment/attempt/quyền chấm.
+Verifier questionbank hiểu tham số `assessmentId` là publicationId. PUBLISH yêu cầu publication cùng workspace và quyền quản lý hiện hành. TM-61 cho phép CONTENT_FOR_ATTEMPT khi attempt thuộc đúng học sinh, workspace và publication. Luồng đọc kiểm tra recipient và ghi danh trước khi lấy nội dung. GRADING_KEY, RECORD_ATTEMPT và TRACE_USAGE thuộc các story tích hợp sau.
 
 ## D07 và bàn giao TM-61
 
-Người phụ trách chấp nhận chuyển tích hợp AC8 sang TM-61: **AC8 chưa hoàn tất trong production**. `NoAttemptActivity` hiện trả false vì chưa có bảng attempt. Integration test TM-58 thay bằng fake trả true và kiểm tra 409 không ghi thêm publication. TM-61 phải thay adapter thật có truy vấn tenant và đồng bộ transaction/lock với bắt đầu attempt; kiểm tra attempt cũ không đổi khi policy working copy sửa.
+TM-61 hoàn tất phần backend AC8 bằng `JdbcAttemptActivity`. Start giữ khóa `FOR SHARE` trên dòng assessment đến khi lưu xong attempt, cùng dòng mà giao dịch publish khóa `FOR UPDATE` trước khi kiểm tra feedback. Publish đọc hoạt động theo workspace và assessment, gồm cả lượt hết hạn. Kiểm thử tích hợp dùng attempt thật để xác nhận 409 khi tăng mức feedback và xác nhận lượt cũ giữ snapshot sau khi phát hành revision mới. Xem [Bắt đầu và đọc lượt làm bài](attempt-start.md).
 
 Cho phép MANUAL_RELEASE, nhưng gate phản hồi chặn trước closesAt theo giờ server. Luồng công bố thủ công tương lai phải chặn hành động ghi trước closesAt, kiểm tra quyền và audit; gate đọc không thay thế các kiểm tra đó. Khi đã có attempt, chuyển từ MANUAL_RELEASE hoặc AFTER_WINDOW_CLOSE sang AFTER_FINAL_SUBMISSION bị chặn; tăng mức chi tiết cũng bị chặn. Công bố bổ sung phải là hành động riêng.
 

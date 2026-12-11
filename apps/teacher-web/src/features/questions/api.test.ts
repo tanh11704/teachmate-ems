@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   extractQuestions,
   getQuestionImport,
+  getImportConceptSuggestions,
+  generateImportConceptSuggestions,
+  confirmImportConceptSuggestions,
+  reviewImportCandidateConcepts,
   verifyImportedQuestion,
   downloadImportSource,
   importFields,
@@ -73,6 +77,37 @@ const question: Question = {
 };
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("uses the four concept review endpoints with scoped headers and matching payloads", async () => {
+  const response = { modelVersion: "lexical-concept-v1", highConfidenceThreshold: 0.9, items: [] };
+  const fetchMock = successfulFetch(response);
+  const base = "http://localhost:8080";
+  const scope = [base, session, "workspace-1", "import-1"] as const;
+  const importPath = `${base}/api/v1/question-imports/import-1`;
+  const generate = { subjectId: "subject-1", source: "PLATFORM" } as const;
+  const review = { conceptIds: ["concept-1"], primaryConceptId: "concept-1" };
+  await getImportConceptSuggestions(...scope);
+  await generateImportConceptSuggestions(...scope, generate);
+  await confirmImportConceptSuggestions(...scope, ["suggestion-1"]);
+  await reviewImportCandidateConcepts(...scope, 2, review);
+  const headers = { Authorization: "Bearer test-access-token", "X-Tenant-Id": "workspace-1" };
+  const json = { ...headers, "Content-Type": "application/json" };
+  expect(fetchMock.mock.calls).toEqual([
+    [`${importPath}/concept-suggestions`, { headers }],
+    [
+      `${importPath}/concept-suggestions/generate`,
+      { method: "POST", headers: json, body: JSON.stringify(generate) },
+    ],
+    [
+      `${importPath}/concept-suggestions/confirmations`,
+      { method: "POST", headers: json, body: JSON.stringify({ suggestionIds: ["suggestion-1"] }) },
+    ],
+    [
+      `${importPath}/candidates/2/concept-mapping`,
+      { method: "PUT", headers: json, body: JSON.stringify(review) },
+    ],
+  ]);
+});
 
 describe("question metadata API", () => {
   it.each([undefined, [], ["concept-1"]])(

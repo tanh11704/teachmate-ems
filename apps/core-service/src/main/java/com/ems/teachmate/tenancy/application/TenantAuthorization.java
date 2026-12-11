@@ -18,8 +18,13 @@ public class TenantAuthorization {
 
   public boolean hasPermission(
       Authentication authentication, TenantContext tenant, String permission) {
-    if (!(authentication instanceof JwtAuthenticationToken jwt) || tenant == null) return false;
-    if (!tenant.accountId().toString().equals(jwt.getToken().getSubject())) return false;
-    return rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), permission);
+    return isAccount(authentication, tenant)
+        && rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), permission);
+  }
+
+  public boolean isAccount(Authentication authentication, TenantContext tenant) {
+    return authentication instanceof JwtAuthenticationToken jwt
+        && tenant != null
+        && tenant.accountId().toString().equals(jwt.getToken().getSubject());
   }
 }

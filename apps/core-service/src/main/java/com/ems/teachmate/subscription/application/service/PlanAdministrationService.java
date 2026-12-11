@@ -1,5 +1,8 @@
 package com.ems.teachmate.subscription.application.service;
 
+import com.ems.teachmate.audit.application.command.RecordAuditCommand;
+import com.ems.teachmate.audit.application.port.in.AuditTrailRecorder;
+import com.ems.teachmate.audit.domain.model.AuditSource;
 import com.ems.teachmate.subscription.application.command.*;
 import com.ems.teachmate.subscription.application.exception.InvalidPlanChangeQueryException;
 import com.ems.teachmate.subscription.application.port.in.PlanAdministrationUseCase;
@@ -24,11 +27,14 @@ public class PlanAdministrationService implements PlanAdministrationUseCase {
   private final PlanStore store;
   private final PlanChangeLog changes;
   private final Clock clock;
+  private final AuditTrailRecorder recorder;
 
-  public PlanAdministrationService(PlanStore store, PlanChangeLog changes, Clock clock) {
+  public PlanAdministrationService(
+      PlanStore store, PlanChangeLog changes, Clock clock, AuditTrailRecorder recorder) {
     this.store = store;
     this.changes = changes;
     this.clock = clock;
+    this.recorder = recorder;
   }
 
   @Override
@@ -94,7 +100,7 @@ public class PlanAdministrationService implements PlanAdministrationUseCase {
             command.actor(),
             now);
     store.insertPlan(plan);
-    changes.record(
+    recordChange(
         plan.id(),
         command.actor(),
         PlanChangeType.PLAN_CREATED,
@@ -105,7 +111,8 @@ public class PlanAdministrationService implements PlanAdministrationUseCase {
             Map.entry("name", plan.name()),
             Map.entry("audience", plan.audience().name()),
             Map.entry("version", plan.latestVersion())),
-        now);
+        now,
+        command.changeNote());
     return plan;
   }
 
@@ -124,13 +131,14 @@ public class PlanAdministrationService implements PlanAdministrationUseCase {
             command.actor(),
             now);
     store.appendVersion(plan.id(), next);
-    changes.record(
+    recordChange(
         plan.id(),
         command.actor(),
         PlanChangeType.PLAN_VERSION_SCHEDULED,
         Map.of("terms", previous),
         Map.of("version", next),
-        now);
+        now,
+        command.changeNote());
     return plan;
   }
 
@@ -145,16 +153,40 @@ public class PlanAdministrationService implements PlanAdministrationUseCase {
             .orElse(null);
     Instant now = micros(clock.instant());
     store.assignDefault(command.subscriberKind(), plan.id(), command.actor(), now);
-    changes.record(
+    recordChange(
         plan.id(),
         command.actor(),
         PlanChangeType.DEFAULT_PLAN_CHANGED,
         previous,
         Map.of("planCode", plan.code().value()),
-        now);
+        now,
+        null);
   }
 
   private Instant micros(Instant value) {
     return value == null ? null : value.truncatedTo(ChronoUnit.MICROS);
+  }
+
+  private void recordChange(
+      UUID id,
+      UUID actor,
+      PlanChangeType type,
+      Map<String, Object> before,
+      Map<String, Object> after,
+      Instant now,
+      String reason) {
+    changes.record(id, actor, type, before, after, now);
+    recorder.record(
+        new RecordAuditCommand(
+            AuditSource.PLAN,
+            type.name(),
+            actor,
+            null,
+            "PLAN",
+            id.toString(),
+            reason,
+            before,
+            after,
+            now));
   }
 }

@@ -24,11 +24,11 @@ public class TenantProblemWriter {
         "Yêu cầu phải có X-Tenant-Id hợp lệ.");
   }
 
-  void denied(HttpServletResponse response) throws IOException {
+  void denied(HttpServletResponse response, String code) throws IOException {
     write(
         response,
         HttpStatus.FORBIDDEN,
-        "CROSS_TENANT_ACCESS_DENIED",
+        code,
         "Không có quyền truy cập không gian",
         "Tài khoản không thuộc không gian làm việc được yêu cầu.");
   }

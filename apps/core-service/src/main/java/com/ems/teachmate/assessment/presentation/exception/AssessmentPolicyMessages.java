@@ -33,6 +33,9 @@ public final class AssessmentPolicyMessages {
           Map.entry("closesAt", "Giờ kết thúc phải sau giờ bắt đầu."),
           Map.entry("reconnectGraceSeconds", "Thời gian kết nối lại phải từ 0 đến 604800 giây."),
           Map.entry("attemptsUsed", "Số lần đã làm không hợp lệ."),
+          Map.entry("status", "Bộ lọc trạng thái bài được giao không hợp lệ."),
+          Map.entry("page", "Số trang phải từ 0 trở lên."),
+          Map.entry("size", "Số bài trên mỗi trang phải từ 1 đến 100."),
           Map.entry("cursor", "Con trỏ phân trang không hợp lệ. Vui lòng tải lại danh sách."));
 
   private AssessmentPolicyMessages() {}
@@ -44,6 +47,24 @@ public final class AssessmentPolicyMessages {
 
   static String of(AssessmentPolicyException exception) {
     return switch (exception.error()) {
+      case ASSIGNMENT_CONCEPTS_NOT_ALLOWED ->
+          "Chỉ bài bổ sung mới được có phạm vi concept đã xác nhận.";
+      case ASSIGNMENT_TARGET_INVALID -> "Bài bổ sung chỉ được giao cho nhóm hoặc từng học sinh.";
+      case ASSIGNMENT_CLASSROOM_NOT_FOUND -> "Không tìm thấy lớp học.";
+      case ASSIGNMENT_GROUP_LABEL_INVALID ->
+          "Tên nhóm phải có từ 1 đến 80 ký tự và chỉ áp dụng khi giao cho nhóm.";
+      case ASSIGNMENT_NOT_FOUND -> "Không tìm thấy lần giao bài.";
+      case ASSIGNMENT_CONFLICT -> "Mã giao bài đã được dùng với dữ liệu khác.";
+      case ASSIGNMENT_DUPLICATE_RECIPIENT -> "Học sinh đã nhận đề này.";
+      case ASSIGNMENT_CLASSROOM_ARCHIVED -> "Lớp đã lưu trữ.";
+      case ASSIGNMENT_PUBLICATION_NOT_FOUND -> "Không tìm thấy bản phát hành.";
+      case ASSIGNMENT_RECIPIENT_NOT_ELIGIBLE -> "Học sinh không có enrollment hợp lệ trong lớp.";
+      case ASSIGNMENT_WINDOW_INVALID ->
+          "Khung giờ giao bài không hợp lệ hoặc ngoài khung phát hành.";
+      case ASSIGNMENT_CONCEPTS_REQUIRED -> "Vui lòng chọn và xác nhận phạm vi concept đã dạy.";
+      case ASSIGNMENT_CONCEPT_NOT_FOUND -> "Không tìm thấy concept hoặc không có quyền sử dụng.";
+      case ASSIGNMENT_CLASSROOM_EMPTY -> "Lớp chưa có học sinh đang tham gia.";
+
       case ASSESSMENT_NOT_PUBLISHABLE -> "Đề chưa đủ điều kiện phát hành.";
       case ASSESSMENT_PUBLICATION_CONFLICT ->
           "Mã phát hành đã được dùng với dữ liệu khác. Vui lòng tải lại.";
@@ -74,6 +95,7 @@ public final class AssessmentPolicyMessages {
               ? "Cấu hình bài đánh giá không hợp lệ."
               : INVALID_FIELDS.getOrDefault(exception.field(), "Giá trị không hợp lệ.");
       case ASSESSMENT_ACCESS_DENIED -> "Không có quyền truy cập bài đánh giá.";
+      case STUDENT_ASSIGNMENT_FILTER_INVALID -> invalidField(exception.field());
       case ASSESSMENT_NOT_FOUND -> "Không tìm thấy đề hoặc phiên bản cấu hình.";
       case ASSESSMENT_NOT_EDITABLE -> "Đề đã phát hành, không thể sửa trực tiếp.";
       case POLICY_VERSION_CONFLICT -> "Cấu hình đã thay đổi. Vui lòng tải lại đề.";

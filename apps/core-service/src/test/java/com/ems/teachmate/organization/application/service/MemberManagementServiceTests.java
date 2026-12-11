@@ -1,8 +1,25 @@
 package com.ems.teachmate.organization.application.service;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
+import com.ems.teachmate.audit.application.port.out.AuditEntryStore;
+import com.ems.teachmate.audit.application.service.AuditTrailRecorderService;
+import com.ems.teachmate.audit.domain.model.AuditAction;
+import com.ems.teachmate.audit.domain.model.AuditEntry;
+import com.ems.teachmate.audit.domain.model.AuditSource;
+import com.ems.teachmate.audit.domain.model.AuditTarget;
+import com.ems.teachmate.classroom.application.port.in.ClassroomCollaboratorUseCase;
 import com.ems.teachmate.identity.application.port.out.AccountStore;
 import com.ems.teachmate.identity.application.port.out.MembershipStore;
 import com.ems.teachmate.identity.application.port.out.RbacStore;
@@ -14,7 +31,12 @@ import com.ems.teachmate.organization.application.command.ChangeMemberRoleComman
 import com.ems.teachmate.organization.application.command.ChangeMemberStatusCommand;
 import com.ems.teachmate.organization.application.port.out.MembershipChangeStore;
 import com.ems.teachmate.organization.application.port.out.OrganizationStore;
-import com.ems.teachmate.organization.domain.exception.*;
+import com.ems.teachmate.organization.domain.exception.LastOwnerRequiredException;
+import com.ems.teachmate.organization.domain.exception.MemberAlreadyExistsException;
+import com.ems.teachmate.organization.domain.exception.MemberChangeNotAllowedException;
+import com.ems.teachmate.organization.domain.exception.MemberNotFoundException;
+import com.ems.teachmate.organization.domain.exception.MemberStateConflictException;
+import com.ems.teachmate.organization.domain.exception.OrganizationNotFoundException;
 import com.ems.teachmate.organization.domain.model.MembershipChange;
 import com.ems.teachmate.organization.domain.model.MembershipChangeType;
 import com.ems.teachmate.organization.domain.model.Organization;
@@ -22,8 +44,11 @@ import com.ems.teachmate.subscription.application.port.in.TenantEntitlementUseCa
 import com.ems.teachmate.subscription.domain.exception.PlanQuotaReachedException;
 import com.ems.teachmate.subscription.domain.model.QuotaCode;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,25 +56,39 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 class MemberManagementServiceTests {
+  private final AuditEntryStore audit = mock(AuditEntryStore.class);
   private final MembershipStore memberships = mock(MembershipStore.class);
   private final MembershipChangeStore changes = mock(MembershipChangeStore.class);
   private final AccountStore accounts = mock(AccountStore.class);
   private final RbacStore rbac = mock(RbacStore.class);
   private final OrganizationStore organizations = mock(OrganizationStore.class);
   private final TenantEntitlementUseCase entitlements = mock(TenantEntitlementUseCase.class);
+  private final ClassroomCollaboratorUseCase collaborators =
+      mock(ClassroomCollaboratorUseCase.class);
+  private final Clock clock = mock(Clock.class);
   private final MemberManagementService service =
       new MemberManagementService(
-          memberships, changes, accounts, rbac, organizations, entitlements);
+          memberships,
+          changes,
+          accounts,
+          rbac,
+          organizations,
+          entitlements,
+          collaborators,
+          clock,
+          new AuditTrailRecorderService(audit, () -> "test-correlation"));
   private final TenantContext tenant =
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "member-test");
-  private final Instant now = Instant.now();
+  private final Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
   private final UUID targetAccount = UUID.randomUUID();
   private Membership target;
 
   @BeforeEach
   void setup() {
+    when(clock.instant()).thenAnswer(invocation -> Instant.now());
     when(organizations.findById(tenant.tenantId()))
         .thenReturn(
             Optional.of(
@@ -147,7 +186,19 @@ class MemberManagementServiceTests {
     role("REVIEWER");
     ArgumentCaptor<MembershipChange> captor = ArgumentCaptor.forClass(MembershipChange.class);
     verify(changes).append(captor.capture());
+    ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+    InOrder order = inOrder(changes, audit);
+    order.verify(changes).append(any());
+    order.verify(audit).append(entry.capture());
     MembershipChange change = captor.getValue();
+    assertTrail(
+        entry.getValue(),
+        change,
+        target.id(),
+        "ROLE_CHANGED",
+        "Phân công mới",
+        Map.of("role", "TEACHER", "status", "ACTIVE"),
+        Map.of("role", "REVIEWER", "status", "ACTIVE"));
     assertThat(change.actorAccountId()).isEqualTo(tenant.accountId());
     assertThat(change.workspaceId()).isEqualTo(tenant.tenantId());
     assertThat(change.reason()).isEqualTo("Phân công mới");
@@ -157,8 +208,35 @@ class MemberManagementServiceTests {
     assertThat(change.changedAt()).isBetween(now, Instant.now());
   }
 
+  private void assertTrail(
+      AuditEntry actual,
+      MembershipChange legacy,
+      UUID id,
+      String action,
+      String reason,
+      Map<String, Object> before,
+      Map<String, Object> after) {
+    assertThat(actual)
+        .usingRecursiveComparison()
+        .ignoringFields("id")
+        .isEqualTo(
+            new AuditEntry(
+                UUID.randomUUID(),
+                legacy.changedAt(),
+                AuditSource.MEMBERSHIP,
+                new AuditAction(action),
+                tenant.accountId(),
+                tenant.tenantId(),
+                AuditTarget.of("MEMBERSHIP", id),
+                "test-correlation",
+                reason,
+                before,
+                after));
+  }
+
   @Test
   void statusChangesAuditBothTransitions() {
+    UUID suspendedId = target.id();
     status(MembershipStatus.SUSPENDED);
     target("TEACHER", MembershipStatus.SUSPENDED);
     status(MembershipStatus.ACTIVE);
@@ -167,6 +245,30 @@ class MemberManagementServiceTests {
     assertThat(captor.getAllValues())
         .extracting(MembershipChange::changeType)
         .containsExactly(MembershipChangeType.SUSPENDED, MembershipChangeType.REACTIVATED);
+    ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+    InOrder order = inOrder(changes, audit);
+    for (int i = 0; i < 2; i++) {
+      order.verify(changes).append(any());
+      order.verify(audit).append(entry.capture());
+    }
+    Map<String, Object> active = Map.of("role", "TEACHER", "status", "ACTIVE");
+    Map<String, Object> suspended = Map.of("role", "TEACHER", "status", "SUSPENDED");
+    assertTrail(
+        entry.getAllValues().get(0),
+        captor.getAllValues().get(0),
+        suspendedId,
+        "SUSPENDED",
+        "  Tạm nghỉ  ",
+        active,
+        suspended);
+    assertTrail(
+        entry.getAllValues().get(1),
+        captor.getAllValues().get(1),
+        target.id(),
+        "REACTIVATED",
+        "  Tạm nghỉ  ",
+        suspended,
+        active);
   }
 
   @ParameterizedTest
@@ -258,6 +360,7 @@ class MemberManagementServiceTests {
   @Test
   void sameRoleIsAConflict() {
     assertThatThrownBy(() -> role("TEACHER")).isInstanceOf(MemberStateConflictException.class);
+    verifyNoInteractions(audit);
   }
 
   @Test
@@ -306,5 +409,34 @@ class MemberManagementServiceTests {
     when(organizations.findById(tenant.tenantId())).thenReturn(Optional.empty());
     assertThatThrownBy(() -> role("REVIEWER")).isInstanceOf(OrganizationNotFoundException.class);
     verifyNoInteractions(rbac);
+  }
+
+  @Test
+  void endingTeacherRoleRevokesMemberGrantsWithCurrentActorAndMicrosecondClock() {
+    Instant changed = Instant.parse("2026-11-26T00:00:00.123456789Z");
+    when(clock.instant()).thenReturn(changed);
+    role("REVIEWER");
+    verify(collaborators)
+        .revokeAllForMember(
+            tenant.tenantId(),
+            targetAccount,
+            tenant.accountId(),
+            changed.truncatedTo(ChronoUnit.MICROS));
+    verifyNoMoreInteractions(collaborators);
+  }
+
+  @Test
+  void suspensionAndReactivationPreserveClassroomGrants() {
+    status(MembershipStatus.SUSPENDED);
+    target("TEACHER", MembershipStatus.SUSPENDED);
+    status(MembershipStatus.ACTIVE);
+    verifyNoInteractions(collaborators);
+  }
+
+  @Test
+  void assigningTeacherRoleDoesNotReviveOrRevokeClassroomGrants() {
+    target("REVIEWER", MembershipStatus.ACTIVE);
+    role("TEACHER");
+    verifyNoInteractions(collaborators);
   }
 }

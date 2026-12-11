@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.42.0
+  version: 0.64.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -9,6 +9,326 @@ servers:
 security:
   - BearerAuth: []
 paths:
+  /student-assignments:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listStudentAssignments
+      summary: Liệt kê bài được giao cho học sinh
+      description: >-
+        Yêu cầu tài khoản hoạt động và membership STUDENT đang hoạt động có ASSESSMENT_READ trong tenant của request. Bài phải có người nhận tường minh là tài khoản hiện tại và enrollment hiện hành trong lớp thuộc workspace nguồn do server xác định.
+        OPEN sắp theo hạn chót tăng dần, UPCOMING theo giờ mở tăng dần, DONE theo hạn chót giảm dần. Các bài cùng mốc được sắp theo assignmentId tăng dần.
+        Trả trang rỗng khi không có bài phù hợp. Bài có lượt đang làm còn hạn ở trạng thái OPEN với resumable và startable bằng true, kể cả khi attemptsRemaining bằng 0. Dùng startAttempt để bắt đầu hoặc tiếp tục bài làm.
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [OPEN, UPCOMING, DONE], default: OPEN }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAssignmentPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /student-assignments/{assignmentId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assignmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getStudentAssignment
+      summary: Xem thông tin một bài được giao
+      description: >-
+        Yêu cầu tài khoản hoạt động và membership STUDENT đang hoạt động có ASSESSMENT_READ trong tenant của request. Bài phải có người nhận tường minh là tài khoản hiện tại và enrollment hiện hành trong lớp thuộc workspace nguồn do server xác định.
+        Trả ASSIGNMENT_NOT_FOUND nếu bài không tồn tại, học sinh không phải người nhận hoặc ghi danh không còn hiệu lực.
+        Chỉ trả metadata kể cả khi bài chưa mở hoặc đã đóng. Dùng startAttempt để bắt đầu hoặc tiếp tục bài làm. Server kiểm tra lại quyền, khung giờ và số lượt.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAssignment" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /notifications:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listNotifications
+      summary: listNotifications
+      description: >-
+        Requires current STUDENT membership and OWN_PROGRESS_READ. The account-owned inbox includes
+        visible assignment notices across source workspaces and the caller's moderation notices.
+        Assignment email is opt-in and defaults off. Enabling affects future assignments only.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationInbox" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /notifications/{id}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getNotification
+      summary: getNotification
+      description: >-
+        Requires current STUDENT membership and OWN_PROGRESS_READ. The caller must own the notice.
+        Assignment notices also require current assignment eligibility in the source workspace.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationItem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /notifications/{id}/read:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: readNotification
+      summary: readNotification
+      description: >-
+        Requires current STUDENT membership and OWN_PROGRESS_READ. The caller must own the notice.
+        Assignment notices also require current assignment eligibility in the source workspace.
+        Repeated requests preserve the initial read time.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationItem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /notifications/preferences:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: getNotificationPreferences
+      summary: getNotificationPreferences
+      description: >-
+        Requires an active account and active membership in X-Tenant-Id, checked server-side. Preferences belong to the authenticated account across workspaces; no recipient ID is accepted. All four types are optional; in-app defaults on, email off. Email opt-in affects future events only, with no backfill. Delivery and retry recheck consent and source authorization. Verification and invitation email is outside this policy. Only ASSIGNMENT delivery currently exists; other types store preferences for future producers.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/NotificationPreference" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /notifications/preferences/{type}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    put:
+      operationId: setNotificationPreference
+      summary: setNotificationPreference
+      description: >-
+        Requires an active account and active membership in X-Tenant-Id, checked server-side. Preferences belong to the authenticated account across workspaces; no recipient ID is accepted. All four types are optional; in-app defaults on, email off. Email opt-in affects future events only, with no backfill. Delivery and retry recheck consent and source authorization. Verification and invitation email is outside this policy. Only ASSIGNMENT delivery currently exists; other types store preferences for future producers.
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema: { type: string, enum: [ASSIGNMENT, RESULT, RISK, REPORT] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationPreferenceChange" }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationPreference" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /notifications/email-preference:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: getAssignmentEmailPreference
+      summary: getAssignmentEmailPreference
+      description: >-
+        Requires current STUDENT membership and OWN_PROGRESS_READ. Account-owned inbox across source workspaces; never accepts a recipient ID. Detail and read also require current assignment eligibility in its source workspace. Email is opt-in and defaults off; enabling affects future assignments only.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationEmailPreference" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: setAssignmentEmailPreference
+      summary: setAssignmentEmailPreference
+      description: >-
+        Requires current STUDENT membership and OWN_PROGRESS_READ. Account-owned inbox across source workspaces; never accepts a recipient ID. Detail and read also require current assignment eligibility in its source workspace. Email is opt-in and defaults off; enabling affects future assignments only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationEmailPreference" }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationEmailPreference" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
   /auth/login:
     parameters: &correlationParams
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -368,6 +688,13 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createClassroom
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       description:
         HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used when the workspace has no remaining capacity. Invalid academicYear returns 422 CLASSROOM_ACADEMIC_YEAR_INVALID or
         field validation.
@@ -516,6 +843,13 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createClassroomLegacy
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       summary: Legacy create-classroom route retained for contract compatibility
       description:
         HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used when the workspace has no remaining capacity. The classroomId path value is ignored. Use POST /classrooms for all
@@ -587,6 +921,13 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: cloneClassroom
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       description: HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used when the workspace has no remaining capacity.
       summary: Clone a classroom with a new ID and join code
       parameters:
@@ -807,6 +1148,13 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createCurriculumSubject
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       summary: Create a subject as the root of a curriculum hierarchy
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -844,6 +1192,9 @@ paths:
     patch:
       operationId: updateCurriculumSubject
       summary: Update an active subject
+      description: |
+        Returns 409 CURRICULUM_SUBJECT_ARCHIVED if the subject is archived when the update
+        is processed, including after a concurrent archive.
       requestBody:
         required: true
         content:
@@ -879,6 +1230,33 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /curriculum/subjects/{subjectId}/restore:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: subjectId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: restoreCurriculumSubject
+      summary: Restore an archived subject to ACTIVE (CONTENT_AUTHOR required)
+      description: |
+        Requires active workspace membership and CONTENT_AUTHOR. A subject from another
+        workspace returns 404. An already ACTIVE subject returns 409
+        CURRICULUM_SUBJECT_ACTIVE. A duplicate ACTIVE name, grade and framework returns
+        422 CURRICULUM_NAME_DUPLICATE at /name. Children retain their current states.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumSubject" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /curriculum/subjects/{subjectId}/topics:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -889,6 +1267,13 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: createCurriculumTopic
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       summary: Create a chapter (no parentId) or a lesson under a chapter, appended last
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -918,6 +1303,7 @@ paths:
       operationId: reorderCurriculumTopics
       summary: Reorder chapters of a subject or lessons of a chapter; every sibling
         must be listed once
+      description: A non-null `parentId` must identify a chapter of the same subject. A lesson or a chapter from another subject returns 422 `CURRICULUM_INVALID_PARENT` even for an empty list.
       requestBody:
         required: true
         content:
@@ -1185,6 +1571,13 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: createCurriculumConcept
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       summary: Create a concept in a lesson, appended last
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -1213,6 +1606,7 @@ paths:
     put:
       operationId: reorderCurriculumConcepts
       summary: Reorder the concepts of a lesson; every concept must be listed once
+      description: The `lessonId` must identify a lesson. A chapter returns 422 `CURRICULUM_INVALID_PARENT` even for an empty list.
       requestBody:
         required: true
         content:
@@ -1225,6 +1619,43 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /curriculum/concepts:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: subjectId
+        in: query
+        required: true
+        schema: { type: string, format: uuid }
+      - name: q
+        in: query
+        required: true
+        description: Literal substring of the concept name. Surrounding whitespace is trimmed.
+        schema: { type: string, minLength: 1, maxLength: 160 }
+      - name: limit
+        in: query
+        description: Maximum number of results. An omitted or empty value defaults to 20.
+        schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+    get:
+      operationId: searchCurriculumConcepts
+      summary: Search concepts by name within a subject
+      description: >
+        Requires CONTENT_READ in the current workspace. Matching is case-insensitive
+        and accent-sensitive. Results follow chapter, lesson, then concept display
+        order and include ARCHIVED concepts with their status. Archived subjects
+        are searchable. A subject that does not exist in the current workspace returns
+        404 CURRICULUM_NOT_FOUND.
+        Missing or blank required parameters or values outside the supported ranges
+        return 422 CURRICULUM_CONCEPT_SEARCH_INVALID. A malformed UUID or non-integer
+        limit returns 400 INVALID_REQUEST.
+      responses:
+        "200": { $ref: "#/components/responses/CurriculumConceptSearchResults" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /curriculum/concepts/{conceptId}:
@@ -2020,6 +2451,630 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /abuse-reports:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    post:
+      operationId: submitAbuseReport
+      summary: Gửi báo cáo lạm dụng
+      description: >-
+        Tài khoản ACTIVE đã xác minh có thể báo cáo ACCOUNT khác. targetType khác ACCOUNT trả
+        VALIDATION_ERROR tại /targetType. Chỉ nhận mô tả văn bản. Trả MODERATION_REPORT_DUPLICATE
+        cho báo cáo trùng trong hồ sơ mở, MODERATION_SELF_REPORT cho tự báo cáo và
+        MODERATION_REPORT_RATE_LIMITED khi đạt giới hạn. Biên nhận chỉ xác nhận đã nhận báo cáo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitAbuseReportRequest"
+            example:
+              {
+                "targetType": "ACCOUNT",
+                "targetId": "11111111-1111-4111-8111-111111111111",
+                "category": "HARASSMENT",
+                "description": "Mô tả bằng chứng mẫu.",
+              }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/AbuseReportReceipt" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          description: Đạt giới hạn gửi báo cáo.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+            Retry-After:
+              schema: { type: integer, minimum: 1 }
+              description: Số giây trước khi thử lại.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://teachmate.example/problems/moderation_report_rate_limited
+                title: Không thể xử lý yêu cầu kiểm duyệt
+                status: 429
+                code: MODERATION_REPORT_RATE_LIMITED
+                detail: Bạn đã đạt giới hạn gửi báo cáo. Vui lòng thử lại sau.
+                correlationId: contract-moderation-rate
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/moderation/cases:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "status",
+          "in": "query",
+          "schema": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+        }
+      - {
+          "name": "limit",
+          "in": "query",
+          "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 },
+        }
+      - {
+          "name": "cursor",
+          "in": "query",
+          "schema": { "type": "string", "maxLength": 100 },
+          "description": "Con trỏ opaque từ trang trước với cùng bộ lọc.",
+        }
+    get:
+      operationId: listModerationCases
+      summary: Liệt kê hồ sơ kiểm duyệt
+      description: >-
+        Yêu cầu MODERATION_MANAGE hiện hành. Sắp xếp giảm dần theo openedAt và id. Bỏ status để xem mọi trạng thái.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/ModerationCasePage" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/moderation/cases/{caseId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "caseId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" },
+        }
+    get:
+      operationId: getModerationCase
+      summary: Xem hồ sơ và bằng chứng kiểm duyệt
+      description: >-
+        Yêu cầu MODERATION_MANAGE. Báo cáo chỉ có nhóm lý do, mô tả và thời điểm.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/ModerationCaseDetail" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/moderation/cases/{caseId}/decisions:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "caseId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" },
+        }
+    post:
+      operationId: decideModerationCase
+      summary: Ra quyết định kiểm duyệt
+      description: >-
+        Yêu cầu MODERATION_MANAGE và thêm SYSTEM_MANAGE với LOCK. expectedVersion cũ hoặc hồ sơ đã đóng trả MODERATION_STATE_CONFLICT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecideModerationCaseRequest"
+            example:
+              { "action": "WARN", "reason": "Đã xác minh bằng chứng mẫu.", "expectedVersion": 1 }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/ModerationDecision" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/moderation/appeals:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "status",
+          "in": "query",
+          "schema": { "type": "string", "enum": ["OPEN", "UPHELD", "OVERTURNED"] },
+        }
+      - {
+          "name": "limit",
+          "in": "query",
+          "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 },
+        }
+      - {
+          "name": "cursor",
+          "in": "query",
+          "schema": { "type": "string", "maxLength": 100 },
+          "description": "Con trỏ opaque từ trang trước với cùng bộ lọc.",
+        }
+    get:
+      operationId: listModerationAppeals
+      summary: Liệt kê khiếu nại kiểm duyệt
+      description: >-
+        Yêu cầu MODERATION_MANAGE. Sắp xếp giảm dần theo createdAt và id.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/ModerationAppealPage" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/moderation/appeals/{appealId}/resolution:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "appealId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" },
+        }
+    post:
+      operationId: resolveModerationAppeal
+      summary: Giải quyết khiếu nại kiểm duyệt
+      description: >-
+        Yêu cầu MODERATION_MANAGE. Người ra quyết định và người khiếu nại không thể giải quyết khiếu nại đó. OVERTURN đối với LOCK cần thêm SYSTEM_MANAGE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveModerationAppealRequest"
+            example: { "outcome": "UPHOLD", "reason": "Đã xem xét khiếu nại." }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/ModerationAdminAppeal" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /moderation/me/notices:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    get:
+      operationId: listMyModerationNotices
+      summary: Xem thông báo kiểm duyệt của tôi
+      description: >-
+        Dành cho tài khoản ACTIVE. Dùng danh tính từ phiên đăng nhập và chỉ truy cập
+        thông báo kiểm duyệt của chính tài khoản.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationInbox" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /moderation/me/notices/{id}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getMyModerationNotice
+      summary: Xem một thông báo kiểm duyệt của tôi
+      description: >-
+        Dành cho tài khoản ACTIVE. Dùng danh tính từ phiên đăng nhập và chỉ truy cập
+        thông báo kiểm duyệt của chính tài khoản.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationItem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /moderation/me/notices/{id}/read:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: readMyModerationNotice
+      summary: Đánh dấu đã đọc thông báo kiểm duyệt
+      description: >-
+        Dành cho tài khoản ACTIVE. Dùng danh tính từ phiên đăng nhập và chỉ truy cập
+        thông báo kiểm duyệt của chính tài khoản.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationItem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /moderation/me/decisions:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    get:
+      operationId: listMyModerationDecisions
+      summary: Liệt kê quyết định kiểm duyệt của tôi
+      description: >-
+        Chỉ trả quyết định áp dụng với tài khoản đăng nhập. Lý do hiển thị là thông điệp công khai theo hành động. appealDeadline là thời hạn cuối không bao gồm thời điểm đó.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        {
+                          "type": "array",
+                          "items": { "$ref": "#/components/schemas/MyModerationDecision" },
+                        }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /moderation/me/decisions/{decisionId}/appeals:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - {
+          "name": "decisionId",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" },
+        }
+    post:
+      operationId: submitModerationAppeal
+      summary: Gửi khiếu nại quyết định kiểm duyệt
+      description: >-
+        Chủ tài khoản bị áp dụng có thể khiếu nại một lần trong 14 ngày. Trả MODERATION_APPEAL_EXISTS khi trùng, MODERATION_APPEAL_NOT_ALLOWED nếu quyết định không đủ điều kiện hoặc không thuộc tài khoản, và MODERATION_APPEAL_WINDOW_CLOSED khi hết hạn.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitModerationAppealRequest"
+            example: { "statement": "Đề nghị xem lại bằng chứng." }
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { "$ref": "#/components/schemas/MyModerationAppeal" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/audit-trail:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: correlationId
+        in: query
+        description: Exact server-generated correlation ID.
+        schema: { type: string, minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9._-]+$" }
+      - name: targetId
+        in: query
+        description: Exact target ID. UUID targets are canonicalized.
+        schema: { type: string, minLength: 1, maxLength: 64 }
+      - name: tenantId
+        in: query
+        schema: *a1
+      - name: actorId
+        in: query
+        description: Limits results to actions by the specified actor.
+        schema: *a1
+      - name: from
+        in: query
+        description: Inclusive start. Defaults to seven days before the end.
+        schema: { type: string, format: date-time }
+      - name: to
+        in: query
+        description: Exclusive end. Defaults to the current time.
+        schema: { type: string, format: date-time }
+      - name: limit
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      - name: cursor
+        in: query
+        description: Opaque cursor returned by the preceding page.
+        schema: { type: string }
+    get:
+      operationId: listAuditTrail
+      summary: List audit trail entries
+      description: >-
+        Requires SYSTEM_MANAGE and an ACTIVE SYSTEM_ADMIN membership in the PLATFORM workspace,
+        checked per request (D24). At least one of correlationId, targetId, or tenantId is required.
+        The time window is at most 90 days. Results are ordered by occurredAt and id descending.
+        Outbox results contain delivery metadata and exclude payload, lastError, topic, and partitionKey.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AuditTimelinePage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/audit-trail/export:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: correlationId
+        in: query
+        description: Exact server-generated correlation ID.
+        schema: { type: string, minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9._-]+$" }
+      - name: targetId
+        in: query
+        description: Exact target ID. UUID targets are canonicalized.
+        schema: { type: string, minLength: 1, maxLength: 64 }
+      - name: tenantId
+        in: query
+        schema: *a1
+      - name: actorId
+        in: query
+        description: Limits results to actions by the specified actor.
+        schema: *a1
+      - name: from
+        in: query
+        description: Inclusive start. Defaults to seven days before the end.
+        schema: { type: string, format: date-time }
+      - name: to
+        in: query
+        description: Exclusive end. Defaults to the current time.
+        schema: { type: string, format: date-time }
+    get:
+      operationId: exportAuditTrail
+      summary: Download audit trail CSV
+      description: >-
+        Requires SYSTEM_MANAGE and an ACTIVE SYSTEM_ADMIN membership in the PLATFORM workspace,
+        checked per request (D24). Uses the timeline filters and ordering without pagination.
+        At least one of correlationId, targetId, or tenantId is required. The time window is
+        at most 90 days. More than 10,000 rows returns 422 AUDIT_EXPORT_TOO_LARGE.
+        Columns in order are occurredAt, kind, source, action, actorId, tenantId, targetType,
+        targetId, correlationId, deliveryStatus. For EVENT rows, action contains eventType
+        and targetId contains aggregateId. No email, reason, changes, payload or lastError is exported.
+        Cells starting with =, +, -, @, tab or carriage return are prefixed with a single quote
+        to prevent CSV formula injection.
+      responses:
+        "200":
+          description: UTF-8 CSV attachment with a header row and CRLF line endings.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+            Content-Disposition:
+              description: Attachment with a UTC filename of the form audit-trail-yyyyMMddTHHmmssZ.csv.
+              schema: { type: string }
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            text/csv:
+              schema: { type: string }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /rbac/audit-events:
     parameters: *correlationParams
     get:
@@ -2194,7 +3249,7 @@ paths:
         schema: { type: string, format: uuid }
     put:
       operationId: changeOrganizationMemberRole
-      description: Adding an active staff seat requires capacity; HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used.
+      description: Adding an active staff seat requires capacity; HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used. Changing TEACHER to another role atomically revokes all PENDING/ACTIVE class grants for that account in this workspace, recording the actor and UTC time. Returning to TEACHER requires new class invitations.
       summary: Change a membership role with a required reason
       requestBody:
         required: true
@@ -2220,7 +3275,7 @@ paths:
         schema: { type: string, format: uuid }
     put:
       operationId: changeOrganizationMemberStatus
-      description: Adding an active staff seat requires capacity; HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used.
+      description: Adding an active staff seat requires capacity; HTTP 409 PLAN_QUOTA_REACHED includes quota, limit and used. Suspension preserves class grants but D24 immediately denies access. Reactivation restores ACTIVE class access; PENDING invitation expiry is not extended.
       summary: Suspend or reactivate a membership with a required reason
       requestBody:
         required: true
@@ -2360,6 +3415,7 @@ paths:
             enum:
               - QUEUED
               - PROCESSING
+              - EXPIRED
               - REVIEW_REQUIRED
               - COMPLETED
               - FAILED
@@ -2458,6 +3514,9 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+          description: Source and temporary media purged (QUESTION_IMPORT_SOURCE_PURGED).
         default:
           $ref: "#/components/responses/Problem"
   /question-imports/{importId}/candidates/{candidateIndex}/verification:
@@ -2537,6 +3596,13 @@ paths:
         - name: visibility
           in: query
           schema: { $ref: "#/components/schemas/QuestionVisibility" }
+        - name: handoverOnly
+          in: query
+          description: Requires an active ORG_OWNER or ORG_MANAGER with MEMBERSHIP_MANAGE
+            and CONTENT_READ. Forces ORGANIZATION visibility and returns only questions
+            whose current author has no active membership in this workspace. Counts follow
+            the same filter.
+          schema: { type: boolean, default: false }
         - name: page
           in: query
           description: Zero-based page index.
@@ -2554,6 +3620,13 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createQuestion
+      x-idempotency-receipt:
+        ttl: PT24H
+        scope: [workspace, actor, operation, resource-path, key]
+        bodyHash: SHA-256 of the exact JSON request bytes
+        replay: Original 201 response envelope; current authorization is required.
+        conflict: 409 IDEMPOTENCY_KEY_REUSED for a different body within TTL.
+        expiry: The same key starts a new request after expiry.
       summary: Create a question with reusable metadata
       description: &questionConceptRules Sending conceptIds maps the question to curriculum
         concepts. Each must be an ACTIVE concept of an ACTIVE subject in the active workspace or
@@ -2612,7 +3685,7 @@ paths:
     delete:
       operationId: deleteQuestion
       summary: Delete an authored question only if it has never been published
-      description: Requires current CONTENT_AUTHOR, original authorship and
+      description: Requires current CONTENT_AUTHOR, current authorship and
         expectedVersion. Published questions return QUESTION_ALREADY_PUBLISHED
         (409) and must be archived. Legacy attempt contributions also block
         deletion with QUESTION_HAS_ATTEMPT_HISTORY (409). ARCHIVED questions and
@@ -2649,8 +3722,10 @@ paths:
         submission additionally requires CONTENT_PUBLISH. Review approval/return
         requires CONTENT_REVIEW; PLATFORM approval requires a different reviewer
         from the author. Archiving approved ORGANIZATION content requires
-        CONTENT_REVIEW; archiving approved PLATFORM content requires
-        CONTENT_PUBLISH. ORGANIZATION authors may approve their own content with
+        CONTENT_REVIEW; if the author has no active membership in the organization workspace,
+        this operation returns 409 QUESTION_HANDOVER_REQUIRED and the reasoned handover archive
+        must be used. Archiving approved PLATFORM content requires CONTENT_PUBLISH.
+        ORGANIZATION authors may approve their own content with
         CONTENT_REVIEW. READY/REVIEW requires a classified subject and at least
         one concept. Every transition increments version and retains an
         immutable revision.
@@ -2670,6 +3745,71 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /questions/{questionId}/handover-targets:
+    parameters: &questionHandoverParameters
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { $ref: "#/components/parameters/QuestionId" }
+    get:
+      operationId: listQuestionHandoverTargets
+      summary: List eligible recipients for an organization question
+      description: For an active ORG_OWNER or ORG_MANAGER with MEMBERSHIP_MANAGE and CONTENT_READ.
+        The question must be ORGANIZATION and its author must have no active membership
+        in the workspace. Recipients have active membership and CONTENT_AUTHOR in the same workspace.
+      responses:
+        "200": { $ref: "#/components/responses/QuestionHandoverTargetList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /questions/{questionId}/ownership-transfers:
+    parameters: *questionHandoverParameters
+    post:
+      operationId: transferQuestionOwnership
+      summary: Transfer an organization question to an eligible recipient
+      description: Requires an active ORG_OWNER or ORG_MANAGER with MEMBERSHIP_MANAGE and
+        CONTENT_READ. The current author must have no active membership in this workspace.
+        The recipient must be different and have active membership and CONTENT_AUTHOR here.
+        Private, non-organization and foreign-tenant questions return 404. A stale version or
+        current active author returns 409. An invalid recipient returns 422 HANDOVER_TARGET_INVALID.
+        Saves a new revision and an OWNERSHIP_TRANSFERRED audit entry without altering the
+        lifecycle or any pinned assessment revision. Repeating the same expectedVersion returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionOwnershipTransferRequest" }
+      responses: &questionHandoverResponses
+        "200": { $ref: "#/components/responses/Question" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /questions/{questionId}/handover-archives:
+    parameters: *questionHandoverParameters
+    post:
+      operationId: archiveQuestionForDepartedAuthor
+      summary: Archive an approved organization question with a reason
+      description: Requires an active ORG_OWNER or ORG_MANAGER with MEMBERSHIP_MANAGE,
+        CONTENT_READ and CONTENT_REVIEW. Only an APPROVED ORGANIZATION question whose author
+        has no active membership in the workspace is eligible. Other visibilities and
+        foreign-tenant questions return 404. Returns 409 QUESTION_AUTHOR_STILL_ACTIVE for
+        an active author, QUESTION_VERSION_CONFLICT for a stale expectedVersion, or
+        QUESTION_LIFECYCLE_TRANSITION_INVALID for any lifecycle other than APPROVED.
+        Appends a TRANSITIONED audit entry with the reason and membership state and preserves
+        pinned assessment revisions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionHandoverArchiveRequest" }
+      responses: *questionHandoverResponses
   /questions/{questionId}/audit:
     parameters:
       - { $ref: "#/components/parameters/CorrelationId" }
@@ -2719,6 +3859,156 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /attempts:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    post:
+      operationId: startAttempt
+      summary: Bắt đầu hoặc mở lại lượt làm bài đang diễn ra
+      description: >-
+        Yêu cầu membership STUDENT có ASSESSMENT_TAKE, là người nhận bài và còn ghi danh.
+        Server xác định phiên bản đề và policy, khung giờ hiệu lực, hạn nộp và số lượt
+        từ lần giao bài. Các giá trị do client gửi thêm bị bỏ qua.
+        Trả 200 với cùng attemptId nếu chủ lượt làm đã có lượt còn hạn.
+        Trả 409 ATTEMPT_WINDOW_CLOSED, ATTEMPT_LIMIT_EXCEEDED hoặc ATTEMPT_CONFLICT khi không thể bắt đầu.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartAttemptRequest" }
+      responses:
+        "201":
+          description: Đã tạo lượt làm bài
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttempt" }
+        "200":
+          description: Lượt làm bài còn hạn của học sinh
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttempt" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+    get:
+      operationId: getAttempt
+      summary: Đọc snapshot của lượt làm bài
+      description: >-
+        Chỉ chủ lượt làm có membership STUDENT với ASSESSMENT_TAKE, là người nhận bài
+        và còn ghi danh được đọc. Trả câu trả lời đã lưu theo từng item và trạng thái
+        EXPIRED nếu đã tới hạn nộp. Thao tác chỉ đọc.
+      responses:
+        "200":
+          description: Snapshot và thứ tự câu hỏi của lượt làm bài
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttempt" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}/answers/{questionId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+      - $ref: "#/components/parameters/QuestionId"
+    put:
+      operationId: saveAttemptAnswer
+      summary: Lưu câu trả lời của lượt làm bài
+      description: >-
+        Chỉ chủ lượt làm đủ điều kiện như GET được ghi khi lượt đang IN_PROGRESS và còn trước
+        deadline. Loại câu và phương án hợp lệ lấy từ snapshot. Ghi đè toàn bộ câu trả lời và
+        tăng version sau mỗi lần ghi. Kiểm tra expectedVersion thuộc TM-64.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveAttemptAnswerRequest" }
+      responses:
+        "200":
+          description: Câu trả lời đã lưu
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttemptAnswer" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: clearAttemptAnswer
+      summary: Xóa câu trả lời của lượt làm bài
+      description: >-
+        Chỉ chủ lượt làm đủ điều kiện như GET được xóa câu thuộc snapshot khi lượt đang
+        IN_PROGRESS và còn trước deadline. Đặt giá trị về null và tăng version sau mỗi lần xóa.
+        Response trả questionId, version và updatedAt. Kiểm tra expectedVersion thuộc TM-64.
+      responses:
+        "200":
+          description: Metadata của lần xóa
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ClearedAttemptAnswer" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
   /attempts/{attemptId}/submit:
     parameters: *correlationParams
     post:
@@ -2767,9 +4057,242 @@ paths:
       responses: *pageResponses
     post:
       operationId: createQuestionPack
-      summary: Create admin-owned question pack
+      summary: Tạo bản nháp gói câu hỏi nền tảng
+      description: >-
+        Yêu cầu QUESTION_PACK_AUTHOR có hiệu lực trong workspace PLATFORM và Idempotency-Key.
+        Ghim từng phiên bản câu, yêu cầu quyền phân phối có dẫn chứng và ghi nhận DECLARED.
+        Từ chối toàn bộ yêu cầu nếu bất kỳ câu nào không hợp lệ. Câu hoặc phiên bản
+        không tồn tại hoặc bị che bởi quyền truy cập trả 404.
+      parameters:
+        - { $ref: "#/components/parameters/TenantId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/SaveQuestionPackDraft"
+                - type: object
+                  properties:
+                    items: { type: array, minItems: 1 }
+      responses:
+        "201":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackDraft" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/authoring/drafts:
+    parameters: &questionPackTenant
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+    get:
+      operationId: listQuestionPackDrafts
+      summary: Liệt kê bản nháp gói câu hỏi trong workspace PLATFORM
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackDraftPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/candidates:
+    parameters: *questionPackTenant
+    get:
+      operationId: listQuestionPackCandidates
+      summary: Tìm phiên bản hiện tại của câu nền tảng đã duyệt và có nguồn gốc
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackCandidatePage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/authoring/drafts/{packId}:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: packId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getQuestionPackDraft
+      summary: Xem bản nháp và các khai báo chưa xác minh
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackDraft" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: replaceQuestionPackDraft
+      summary: Lưu toàn bộ bản nháp và audit thay đổi câu, khai báo
+      description: >-
+        Chỉ sửa bản nháp. Lần lưu cũ, gói đã phát hành hoặc câu trùng trong gói trả 409.
+        Mọi thay đổi được lưu cùng giao dịch sau khi kiểm tra tất cả câu.
+      parameters:
+        - name: expectedDraftRevision
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveQuestionPackDraft" }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackDraft" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/cover-images:
+    parameters: *questionPackTenant
+    post:
+      operationId: uploadQuestionPackCover
+      summary: Tải ảnh bìa riêng tư cho gói câu hỏi nền tảng
       parameters: *idempotency
-      responses: *createdResponses
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PNG hoặc JPEG. Áp dụng giới hạn tải lên của máy chủ.
+      responses:
+        "201":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackCover" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/cover-images/{mediaId}/content:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: mediaId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getQuestionPackCover
+      summary: Xem ảnh bìa trong workspace PLATFORM với quyền biên soạn
+      responses:
+        "200":
+          description: Dữ liệu ảnh bìa riêng tư.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /marketplace/question-packs/{packId}/publish:
     parameters: *correlationParams
     post:
@@ -3243,6 +4766,142 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/AssessmentPublication"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /assessments/{assessmentId}/assignments/{assignmentId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema: *a1
+      - name: assignmentId
+        in: path
+        required: true
+        schema: *a1
+    put:
+      operationId: assignAssessment
+      summary: assignAssessment
+      description: Requires ASSESSMENT_MANAGE and CLASSROOM_MANAGE. Immutable recipient snapshot; same UUID and payload replays with 200. Duplicate students across revisions return 409 ASSIGNMENT_DUPLICATE_RECIPIENT.
+      responses:
+        "200": &assignmentSuccess
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentAssignment"
+        "201": *assignmentSuccess
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignAssessmentRequest"
+    get:
+      operationId: getAssessmentAssignment
+      summary: getAssessmentAssignment
+      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW, plus CLASSROOM_READ.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentAssignment"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /assessments/{assessmentId}/assignments:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listAssessmentAssignments
+      summary: listAssessmentAssignments
+      description: Requires ASSESSMENT_MANAGE or ASSESSMENT_REVIEW, plus CLASSROOM_READ.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AssessmentAssignmentSummary"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -3869,6 +5528,236 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /classrooms/{classroomId}/collaborators:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema: &a1
+          type: string
+          format: uuid
+    get:
+      operationId: listClassroomCollaborators
+      summary: listClassroomCollaborators
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404.
+      responses:
+        "200":
+          $ref: "#/components/responses/ClassroomCollaboratorList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: inviteClassroomCollaborator
+      summary: inviteClassroomCollaborator
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404. Unknown/ineligible accounts and workspace-admin targets share 422 CLASSROOM_COLLABORATOR_NOT_ELIGIBLE to avoid revealing workspace roles, intentionally differing from the original INVALID_TARGET proposal. Only self/owner targets use CLASSROOM_COLLABORATOR_INVALID_TARGET.
+      responses:
+        "201":
+          $ref: "#/components/responses/ClassroomCollaborator"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CollaboratorInviteRequest"
+  /classrooms/{classroomId}/collaborators/{collaboratorId}/revoke:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema: *a1
+      - name: collaboratorId
+        in: path
+        required: true
+        schema: *a1
+    post:
+      operationId: revokeClassroomCollaborator
+      summary: revokeClassroomCollaborator
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404.
+      responses:
+        "200":
+          $ref: "#/components/responses/ClassroomCollaborator"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /classrooms/collaboration-invitations:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: listMyCollaborationInvitations
+      summary: listMyCollaborationInvitations
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404.
+      responses:
+        "200":
+          $ref: "#/components/responses/CollaborationInvitationPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+  /classrooms/collaboration-invitations/{collaboratorId}/accept:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: collaboratorId
+        in: path
+        required: true
+        schema: *a1
+    post:
+      operationId: acceptCollaborationInvitation
+      summary: acceptCollaborationInvitation
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404.
+      responses:
+        "200":
+          $ref: "#/components/responses/ClassroomCollaborator"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /classrooms/collaboration-invitations/{collaboratorId}/decline:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: collaboratorId
+        in: path
+        required: true
+        schema: *a1
+    post:
+      operationId: declineCollaborationInvitation
+      summary: declineCollaborationInvitation
+      description: Current active workspace membership and CLASSROOM_READ are
+        required. Management also requires CLASSROOM_MANAGE. Only class owner or
+        active organization administrators invite/revoke. CO_TEACHER manages class
+        metadata and students; ASSISTANT is read-only. Pending invitations expire
+        after 168 hours and grant no access. Revocation is immediate; unassigned
+        classes return 404.
+      responses:
+        "200":
+          $ref: "#/components/responses/ClassroomCollaborator"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /classrooms/my-invitations:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -4222,6 +6111,222 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /question-imports/{importId}/concept-suggestions:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getImportConceptSuggestions
+      summary: List import concept suggestions
+      description: >-
+        Requires current CONTENT_AUTHOR membership, tenant and owner isolation.
+        Curriculum lookups require CONTENT_READ. Returns the queue for an import in REVIEW_REQUIRED or COMPLETED.
+      responses:
+        "200":
+          description: Owner-scoped concept review result.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConceptSuggestionQueue"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /question-imports/{importId}/concept-suggestions/generate:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: generateImportConceptSuggestions
+      summary: Generate scored concept suggestions
+      description: >-
+        Requires current CONTENT_AUTHOR membership, tenant and owner isolation.
+        Curriculum lookups require CONTENT_READ. Replaces open suggestions on unlocked pending
+        candidates. Generation never confirms a mapping. Requests are serialized by import
+        state without Idempotency-Key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateConceptSuggestionsRequest"
+      responses:
+        "200":
+          description: Owner-scoped concept review result.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConceptSuggestionQueue"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /question-imports/{importId}/concept-suggestions/confirmations:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: confirmImportConceptSuggestions
+      summary: Confirm selected high-confidence suggestions
+      description: >-
+        Requires current CONTENT_AUTHOR membership, tenant and owner isolation.
+        Curriculum lookups require CONTENT_READ. Only pending and unlocked candidates can be
+        confirmed in bulk. Returns a result per suggestion in request order. Requests are
+        serialized by import state without Idempotency-Key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmConceptSuggestionsRequest"
+      responses:
+        "200":
+          description: Owner-scoped concept review result.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConfirmConceptSuggestionsResult"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /question-imports/{importId}/candidates/{candidateIndex}/concept-mapping:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: candidateIndex
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+    put:
+      operationId: reviewImportCandidateConcepts
+      summary: Set the concept mapping for one pending candidate
+      description: >-
+        Requires current CONTENT_AUTHOR membership, tenant and owner isolation.
+        Curriculum lookups require CONTENT_READ. An explicit teacher review can replace a locked mapping and confirm suggestions at any confidence.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewCandidateConceptsRequest"
+      responses:
+        "200":
+          description: Owner-scoped concept review result.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConceptSuggestionQueue"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /question-imports/{importId}/verifications:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -4377,6 +6482,9 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+          description: Source and temporary media purged (QUESTION_IMPORT_SOURCE_PURGED).
         default:
           $ref: "#/components/responses/Problem"
         "422":
@@ -4570,6 +6678,112 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/workspaces/{workspaceId}/active-students:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listWorkspaceActiveStudentMonths
+      summary: List active student counts by month
+      tags: [Subscription Admin]
+      description: >-
+        Requires PERMISSION_SYSTEM_MANAGE (SYSTEM_MANAGE), otherwise ACCESS_DENIED (403).
+        Returns one entry per month in ascending order. from and to are required and inclusive, with at most 24 months. Invalid month syntax or missing parameters return 400. An invalid range, future month or ineligible workspace returns 422.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/ActiveStudentMeterMonth" }
+        - name: to
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/ActiveStudentMeterMonth" }
+      responses:
+        "200": { $ref: "#/components/responses/ActiveStudentMonthList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/workspaces/{workspaceId}/active-students/{month}/students:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - name: month
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/ActiveStudentMeterMonth" }
+    get:
+      operationId: listWorkspaceActiveStudents
+      summary: List counted students for a month
+      tags: [Subscription Admin]
+      description: >-
+        Requires PERMISSION_SYSTEM_MANAGE (SYSTEM_MANAGE), otherwise ACCESS_DENIED (403).
+        Sorts by studentId. Uses the latest snapshot for CLOSED months and calculates live counts for MISSING or PROVISIONAL months. Malformed parameters return 400. Invalid page or size, future month or ineligible workspace returns 422.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - {
+            name: size,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 50 },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ActiveStudentPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/workspaces/{workspaceId}/active-students/{month}/reconciliation:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - name: month
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/ActiveStudentMeterMonth" }
+    get:
+      operationId: reconcileWorkspaceActiveStudents
+      summary: Preview active student reconciliation
+      tags: [Subscription Admin]
+      description: >-
+        Requires PERMISSION_SYSTEM_MANAGE (SYSTEM_MANAGE), otherwise ACCESS_DENIED (403).
+        Compares the latest snapshot with a live calculation without writing a revision. Malformed month returns 400. Current or future month or ineligible workspace returns 422.
+      responses:
+        "200": { $ref: "#/components/responses/ActiveStudentReconciliation" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /subscription/workspaces/{workspaceId}/active-students/{month}/revisions:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - name: month
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/ActiveStudentMeterMonth" }
+    post:
+      operationId: reviseWorkspaceActiveStudentSnapshot
+      summary: Append an active student snapshot revision
+      tags: [Subscription Admin]
+      description: >-
+        Requires PERMISSION_SYSTEM_MANAGE (SYSTEM_MANAGE), otherwise ACCESS_DENIED (403).
+        Use expectedRevision 0 when no snapshot exists. A stale revision or concurrent write returns 409 ACTIVE_STUDENT_SNAPSHOT_CONFLICT. Malformed month or body returns 400. Current or future month, invalid reason, unchanged result or ineligible workspace returns 422.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviseActiveStudentSnapshotRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/ActiveStudentMonth" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/ActiveStudentSnapshotConflict" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /subscription/subscriptions/{subscriptionId}:
@@ -4898,6 +7112,226 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  "/classrooms/{classroomId}/groups":
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/CorrelationId" },
+          { "$ref": "#/components/parameters/TenantId" },
+          {
+            "name": "classroomId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "listStudentGroups",
+          "summary": "listStudentGroups",
+          "description": "Teacher only. Requires CLASSROOM_READ and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "200": { "$ref": "#/components/responses/StudentGroupList" },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "post":
+        {
+          "operationId": "createStudentGroup",
+          "summary": "createStudentGroup",
+          "description": "Teacher only. Requires CLASSROOM_MANAGE and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "201": { "$ref": "#/components/responses/StudentGroup" },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/StudentGroupNameRequest" } },
+                },
+            },
+        },
+    }
+  "/classrooms/{classroomId}/groups/{groupId}":
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/CorrelationId" },
+          { "$ref": "#/components/parameters/TenantId" },
+          {
+            "name": "classroomId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "getStudentGroup",
+          "summary": "getStudentGroup",
+          "description": "Teacher only. Requires CLASSROOM_READ and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "200": { "$ref": "#/components/responses/StudentGroup" },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "patch":
+        {
+          "operationId": "renameStudentGroup",
+          "summary": "renameStudentGroup",
+          "description": "Teacher only. Requires CLASSROOM_MANAGE and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "200": { "$ref": "#/components/responses/StudentGroup" },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/StudentGroupNameRequest" } },
+                },
+            },
+        },
+    }
+  "/classrooms/{classroomId}/groups/{groupId}/members":
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/CorrelationId" },
+          { "$ref": "#/components/parameters/TenantId" },
+          {
+            "name": "classroomId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "addStudentGroupMembers",
+          "summary": "addStudentGroupMembers",
+          "description": "Teacher only. Requires CLASSROOM_MANAGE and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "200": { "$ref": "#/components/responses/StudentGroup" },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/StudentGroupMembersRequest" } },
+                },
+            },
+        },
+    }
+  "/classrooms/{classroomId}/groups/{groupId}/members/{enrollmentId}":
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/CorrelationId" },
+          { "$ref": "#/components/parameters/TenantId" },
+          {
+            "name": "classroomId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "enrollmentId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "delete":
+        {
+          "operationId": "removeStudentGroupMember",
+          "summary": "removeStudentGroupMember",
+          "description": "Teacher only. Requires CLASSROOM_MANAGE and current workspace membership. Group IDs remain stable across renames. An empty group is valid. Membership is soft-removed for history; inactive enrollments stay visible but do not count or receive assignments. Adding a non-ACTIVE enrollment or one outside the classroom/workspace is rejected with 422 STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM. Writes to archived classes return 409.",
+          "responses":
+            {
+              "204":
+                {
+                  "description": "Member removed; repeated removal is a no-op.",
+                  "headers":
+                    { "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationId" } },
+                },
+              "400": { "$ref": "#/components/responses/Problem" },
+              "401": { "$ref": "#/components/responses/Problem" },
+              "403": { "$ref": "#/components/responses/Problem" },
+              "404": { "$ref": "#/components/responses/Problem" },
+              "409": { "$ref": "#/components/responses/Problem" },
+              "422": { "$ref": "#/components/responses/Problem" },
+              "429": { "$ref": "#/components/responses/Problem" },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4908,8 +7342,8 @@ components:
     CorrelationId:
       name: X-Correlation-Id
       in: header
-      description: Optional client request ID; server validates or generates it and
-        echoes the accepted value.
+      description: Optional client reference. The server always generates a correlation ID
+        and uses up to 91 characters of a valid reference as its prefix.
       schema: { type: string, minLength: 1, maxLength: 128 }
     Limit:
       name: limit
@@ -4932,7 +7366,7 @@ components:
       in: header
       required: true
       description: Client key scoped to authenticated actor, operation and request body.
-      schema: { type: string, minLength: 1, maxLength: 255 }
+      schema: { type: string, minLength: 1, maxLength: 255, pattern: '\S' }
     TenantId:
       name: X-Tenant-Id
       in: header
@@ -4951,13 +7385,365 @@ components:
       schema: { type: string, format: uuid }
   headers:
     CorrelationId:
-      description: Validated request ID or server-generated ID; returned on every response.
+      description: Server-generated correlation ID returned on every response. A valid client
+        reference appears only as a prefix, followed by a fresh UUID.
       schema: { type: string, minLength: 1 }
     RefreshTokenCookie:
       description: Opaque rotating refresh token in a Secure, HttpOnly, SameSite
         cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    NotificationItem:
+      type: object
+      required: [id, title, body, createdAt, readAt, emailStatus, emailAttempts]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [ASSIGNMENT, MODERATION] }
+        title: { type: string }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: [string, "null"], format: date-time }
+        emailStatus:
+          type: string
+          enum: [SKIPPED, PENDING, SENT, FAILED]
+          description: Trạng thái email của thông báo giao bài. Thông báo MODERATION có giá trị SKIPPED.
+        emailAttempts: { type: integer, minimum: 0 }
+    NotificationInbox:
+      type: object
+      required: [items, page, size, hasNext]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/NotificationItem" }
+        page: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+        hasNext: { type: boolean }
+    NotificationPreferenceChange:
+      type: object
+      required: [inApp, email]
+      properties:
+        inApp: { type: boolean }
+        email: { type: boolean }
+    NotificationPreference:
+      allOf:
+        - $ref: "#/components/schemas/NotificationPreferenceChange"
+        - type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [ASSIGNMENT, RESULT, RISK, REPORT] }
+    NotificationEmailPreference:
+      type: object
+      required: [emailOptIn]
+      properties:
+        emailOptIn: { type: boolean }
+    ClassroomCollaborator:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - classroomId
+        - role
+        - status
+        - displayName
+        - maskedEmail
+        - invitedAt
+        - expiresAt
+        - respondedAt
+      properties:
+        id: &a1
+          type: string
+          format: uuid
+        classroomId: *a1
+        role: &a4
+          type: string
+          enum:
+            - CO_TEACHER
+            - ASSISTANT
+        status:
+          type: string
+          enum:
+            - PENDING
+            - ACTIVE
+            - DECLINED
+            - REVOKED
+            - EXPIRED
+        displayName: &a2
+          type:
+            - string
+            - "null"
+        maskedEmail: *a2
+        invitedAt: &a3
+          type: string
+          format: date-time
+        expiresAt: *a3
+        respondedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+    CollaboratorIdentity:
+      type: object
+      additionalProperties: false
+      required:
+        - displayName
+        - maskedEmail
+      properties:
+        displayName: *a2
+        maskedEmail: *a2
+    ClassroomCollaboratorList:
+      type: object
+      additionalProperties: false
+      required:
+        - owner
+        - items
+      properties:
+        owner:
+          $ref: "#/components/schemas/CollaboratorIdentity"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClassroomCollaborator"
+    CollaboratorInviteRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - role
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          minLength: 1
+        role: *a4
+    CollaborationInvitation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - classroomId
+        - classroomName
+        - subject
+        - role
+        - invitedByDisplayName
+        - invitedAt
+        - expiresAt
+      properties:
+        id: *a1
+        classroomId: *a1
+        classroomName: &a5
+          type: string
+        subject: *a5
+        role: *a4
+        invitedByDisplayName: *a2
+        invitedAt: *a3
+        expiresAt: *a3
+    CollaborationInvitationPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - totalItems
+        - totalPages
+        - hasNext
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CollaborationInvitation"
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalItems:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+        hasNext:
+          type: boolean
+    "StudentGroupSummary":
+      {
+        "type": "object",
+        "required": ["id", "classroomId"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "classroomId": { "type": "string", "format": "uuid" },
+            "name": { "type": "string" },
+            "memberCount": { "type": "integer", "minimum": 0 },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "updatedAt": { "type": "string", "format": "date-time" },
+          },
+      }
+    "StudentGroupMember":
+      {
+        "type": "object",
+        "required": ["enrollmentId", "studentId"],
+        "properties":
+          {
+            "enrollmentId": { "type": "string", "format": "uuid" },
+            "studentId": { "type": "string", "format": "uuid" },
+            "studentDisplayName": { "type": ["string", "null"] },
+            "studentMaskedEmail": { "type": ["string", "null"] },
+            "studentEmail": { "type": ["string", "null"] },
+            "enrollmentStatus": { "type": "string", "enum": ["ACTIVE", "REMOVED", "WITHDRAWN"] },
+            "addedAt": { "type": "string", "format": "date-time" },
+          },
+      }
+    "StudentGroupNameRequest":
+      {
+        "type": "object",
+        "required": ["name"],
+        "properties":
+          {
+            "name":
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "Trim then normalize NFC; 1–100 Unicode code points, no control characters. Unique case-insensitively per classroom; internal spaces preserved.",
+              },
+          },
+      }
+    "StudentGroupMembersRequest":
+      {
+        "type": "object",
+        "required": ["enrollmentIds"],
+        "properties":
+          {
+            "enrollmentIds":
+              {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "uniqueItems": true,
+                "items": { "type": "string", "format": "uuid" },
+              },
+          },
+      }
+    "StudentGroup":
+      {
+        "allOf":
+          [
+            { "$ref": "#/components/schemas/StudentGroupSummary" },
+            {
+              "type": "object",
+              "properties":
+                {
+                  "members":
+                    {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/StudentGroupMember" },
+                    },
+                },
+            },
+          ],
+      }
+
+    AssignAssessmentRequest:
+      description: Unknown targetType or kind values are malformed input and return 400 INVALID_REQUEST without field pointers. SUPPLEMENTARY requires GROUP or STUDENTS; CLASSROOM returns 422 ASSIGNMENT_TARGET_INVALID at /targetType. STANDARD rejects concept scope with 422 ASSIGNMENT_CONCEPTS_NOT_ALLOWED at /conceptIds.
+      type: object
+      additionalProperties: false
+      required:
+        - publicationId
+        - classroomId
+        - targetType
+        - opensAt
+        - closesAt
+      properties:
+        publicationId: &assignment1
+          type: string
+          format: uuid
+        classroomId: *assignment1
+        targetType: &assignment4
+          type: string
+          enum:
+            - CLASSROOM
+            - GROUP
+            - STUDENTS
+        enrollmentIds:
+          type: array
+          items: *assignment1
+          maxItems: 500
+        groupLabel:
+          type: string
+          minLength: 1
+          maxLength: 80
+        opensAt: &assignment2
+          type: string
+          format: date-time
+        closesAt: *assignment2
+        kind:
+          type: string
+          enum: &assignment3
+            - STANDARD
+            - SUPPLEMENTARY
+          default: STANDARD
+        conceptIds:
+          type: array
+          items: *assignment1
+          maxItems: 100
+          uniqueItems: true
+        conceptsConfirmed:
+          type: boolean
+    AssessmentAssignment:
+      type: object
+      properties:
+        id: *assignment1
+        assessmentId: *assignment1
+        publicationId: *assignment1
+        classroomId: *assignment1
+        kind:
+          type: string
+          enum: *assignment3
+        targetType: *assignment4
+        groupLabel:
+          type:
+            - string
+            - "null"
+          maxLength: 80
+        opensAt: *assignment2
+        closesAt: *assignment2
+        recipientCount:
+          type: integer
+          minimum: 1
+        recipients:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssignmentRecipient"
+        conceptIds: &assignment5
+          type: array
+          items: *assignment1
+        conceptsConfirmedBy:
+          type:
+            - string
+            - "null"
+          format: uuid
+        conceptsConfirmedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        assignedBy: *assignment1
+        assignedAt: *assignment2
+        lateJoinerEnrollmentIds: *assignment5
+    AssessmentAssignmentSummary:
+      $ref: "#/components/schemas/AssessmentAssignment"
+    AssignmentRecipient:
+      type: object
+      required:
+        - enrollmentId
+        - studentId
+      properties:
+        enrollmentId: *assignment1
+        studentId: *assignment1
     FlagKey:
       type: string
       pattern: ^[A-Z][A-Z0-9_]{2,63}$
@@ -5342,6 +8128,375 @@ components:
         hasMore:
           type: boolean
       additionalProperties: false
+    AuditTimelinePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, hasMore]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AuditTimelineItem" }
+        nextCursor: { type: [string, "null"] }
+        hasMore: { type: boolean }
+    AuditTimelineItem:
+      type: object
+      additionalProperties: false
+      required: [kind, id, occurredAt, correlationId, tenantId, action, event]
+      properties:
+        kind: { type: string, enum: [ACTION, EVENT] }
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        correlationId: { type: [string, "null"] }
+        tenantId: { type: [string, "null"], format: uuid }
+        action:
+          anyOf:
+            - $ref: "#/components/schemas/AuditTimelineAction"
+            - type: "null"
+        event:
+          anyOf:
+            - $ref: "#/components/schemas/AuditTimelineEvent"
+            - type: "null"
+      oneOf:
+        - type: object
+          required: [kind, action, event]
+          properties:
+            kind: { const: ACTION }
+            action: { type: object }
+            event: { type: "null" }
+        - type: object
+          required: [kind, action, event]
+          properties:
+            kind: { const: EVENT }
+            action: { type: "null" }
+            event: { type: object }
+    ModerationTargetType: { "type": "string", "enum": ["ACCOUNT"] }
+    ModerationReportCategory:
+      {
+        "type": "string",
+        "enum": ["HARASSMENT", "SPAM", "INAPPROPRIATE_CONTENT", "IMPERSONATION", "OTHER"],
+      }
+    SubmitAbuseReportRequest:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["targetType", "targetId", "category"],
+        "properties":
+          {
+            "targetType": { "$ref": "#/components/schemas/ModerationTargetType" },
+            "targetId": { "type": "string", "format": "uuid" },
+            "category": { "$ref": "#/components/schemas/ModerationReportCategory" },
+            "description": { "type": ["string", "null"], "maxLength": 1000 },
+          },
+      }
+    AbuseReportReceipt:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "createdAt", "status"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "status": { "const": "RECEIVED" },
+          },
+      }
+    ModerationTarget:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "displayName", "status"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "displayName": { "type": ["string", "null"] },
+            "status":
+              {
+                "type": ["string", "null"],
+                "enum": ["ACTIVE", "SUSPENDED", "PENDING_VERIFICATION", "DISABLED", null],
+              },
+          },
+      }
+    ModerationModerator:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "email"],
+        "properties":
+          { "id": { "type": "string", "format": "uuid" }, "email": { "type": ["string", "null"] } },
+      }
+    ModerationCaseItem:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "targetType",
+            "target",
+            "status",
+            "reportCount",
+            "openedAt",
+            "resolvedAt",
+            "version",
+            "topCategory",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "targetType": { "$ref": "#/components/schemas/ModerationTargetType" },
+            "target": { "$ref": "#/components/schemas/ModerationTarget" },
+            "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+            "reportCount": { "type": "integer", "minimum": 0 },
+            "openedAt": { "type": "string", "format": "date-time" },
+            "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
+            "version": { "type": "integer", "minimum": 0 },
+            "topCategory":
+              {
+                "type": ["string", "null"],
+                "enum":
+                  ["HARASSMENT", "SPAM", "INAPPROPRIATE_CONTENT", "IMPERSONATION", "OTHER", null],
+              },
+          },
+      }
+    ModerationCasePage:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor", "hasMore"],
+        "properties":
+          {
+            "items":
+              { "type": "array", "items": { "$ref": "#/components/schemas/ModerationCaseItem" } },
+            "nextCursor": { "type": ["string", "null"] },
+            "hasMore": { "type": "boolean" },
+          },
+      }
+    ModerationCaseDetail:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "targetType",
+            "target",
+            "status",
+            "reportCount",
+            "openedAt",
+            "resolvedAt",
+            "version",
+            "reports",
+            "decisions",
+            "appeals",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "targetType": { "$ref": "#/components/schemas/ModerationTargetType" },
+            "target": { "$ref": "#/components/schemas/ModerationTarget" },
+            "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+            "reportCount": { "type": "integer", "minimum": 0 },
+            "openedAt": { "type": "string", "format": "date-time" },
+            "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
+            "version": { "type": "integer", "minimum": 0 },
+            "reports":
+              { "type": "array", "items": { "$ref": "#/components/schemas/ModerationEvidence" } },
+            "decisions":
+              { "type": "array", "items": { "$ref": "#/components/schemas/ModerationDecision" } },
+            "appeals":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ModerationAdminAppeal" },
+              },
+          },
+      }
+    ModerationEvidence:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["category", "description", "createdAt"],
+        "properties":
+          {
+            "category": { "$ref": "#/components/schemas/ModerationReportCategory" },
+            "description": { "type": ["string", "null"] },
+            "createdAt": { "type": "string", "format": "date-time" },
+          },
+      }
+    DecideModerationCaseRequest:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action", "reason", "expectedVersion"],
+        "properties":
+          {
+            "action": { "type": "string", "enum": ["WARN", "HIDE_AVATAR", "LOCK", "DISMISS"] },
+            "reason": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+            "expectedVersion": { "type": "integer", "minimum": 0 },
+          },
+      }
+    ModerationDecision:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "action", "reason", "moderator", "decidedAt", "appealId"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "action":
+              { "type": "string", "enum": ["WARN", "HIDE_AVATAR", "LOCK", "DISMISS", "REVERSE"] },
+            "reason": { "type": "string" },
+            "moderator": { "$ref": "#/components/schemas/ModerationModerator" },
+            "decidedAt": { "type": "string", "format": "date-time" },
+            "appealId": { "type": ["string", "null"], "format": "uuid" },
+          },
+      }
+    ModerationAdminAppeal:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "caseId",
+            "decisionId",
+            "action",
+            "target",
+            "statement",
+            "status",
+            "resolver",
+            "resolutionReason",
+            "createdAt",
+            "resolvedAt",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "caseId": { "type": "string", "format": "uuid" },
+            "decisionId": { "type": "string", "format": "uuid" },
+            "action": { "type": "string", "enum": ["WARN", "HIDE_AVATAR", "LOCK"] },
+            "target": { "$ref": "#/components/schemas/ModerationTarget" },
+            "statement": { "type": "string" },
+            "status": { "type": "string", "enum": ["OPEN", "UPHELD", "OVERTURNED"] },
+            "resolver":
+              {
+                "oneOf":
+                  [{ "$ref": "#/components/schemas/ModerationModerator" }, { "type": "null" }],
+              },
+            "resolutionReason": { "type": ["string", "null"] },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
+          },
+      }
+    ModerationAppealPage:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor", "hasMore"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ModerationAdminAppeal" },
+              },
+            "nextCursor": { "type": ["string", "null"] },
+            "hasMore": { "type": "boolean" },
+          },
+      }
+    ResolveModerationAppealRequest:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome", "reason"],
+        "properties":
+          {
+            "outcome": { "type": "string", "enum": ["UPHOLD", "OVERTURN"] },
+            "reason": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+          },
+      }
+    MyModerationDecision:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "action", "reason", "decidedAt", "appealDeadline", "appeal"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "action": { "type": "string", "enum": ["WARN", "HIDE_AVATAR", "LOCK", "REVERSE"] },
+            "reason": { "type": "string" },
+            "decidedAt": { "type": "string", "format": "date-time" },
+            "appealDeadline": { "type": ["string", "null"], "format": "date-time" },
+            "appeal":
+              {
+                "oneOf":
+                  [{ "$ref": "#/components/schemas/MyModerationAppeal" }, { "type": "null" }],
+              },
+          },
+      }
+    SubmitModerationAppealRequest:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["statement"],
+        "properties":
+          {
+            "statement": { "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S" },
+          },
+      }
+    MyModerationAppeal:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "createdAt", "resolvedAt"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "status": { "type": "string", "enum": ["OPEN", "UPHELD", "OVERTURNED"] },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
+          },
+      }
+    AuditTimelineAction:
+      type: object
+      additionalProperties: false
+      required: [source, action, actor, targetType, targetId, reason, previous, next]
+      properties:
+        source:
+          type: string
+          enum:
+            [
+              PLATFORM_ADMIN,
+              ACCESS_CONTROL,
+              MEMBERSHIP,
+              PLAN,
+              SUBSCRIPTION,
+              ACTIVE_STUDENT,
+              FEATURE_FLAG,
+              MODERATION,
+            ]
+        action: { type: string }
+        actor:
+          type: object
+          additionalProperties: false
+          required: [id, email]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: [string, "null"] }
+        targetType: { type: string }
+        targetId: { type: string }
+        reason: { type: [string, "null"] }
+        previous: { type: [object, "null"], additionalProperties: true }
+        next: { type: object, additionalProperties: true }
+    AuditTimelineEvent:
+      type: object
+      additionalProperties: false
+      required: [eventType, aggregateId, deliveryStatus, attempts, publishedAt]
+      properties:
+        eventType: { type: string }
+        aggregateId: { type: string, format: uuid }
+        deliveryStatus: { type: string, enum: [PENDING, FAILED, PUBLISHED, DEAD_LETTERED] }
+        attempts: { type: integer }
+        publishedAt: { type: [string, "null"], format: date-time }
     AccountScope:
       type: object
       required:
@@ -5931,6 +9086,69 @@ components:
             description: Newest subscriptions first.,
             items: { $ref: "#/components/schemas/SubscriptionSummary" },
           }
+    ActiveStudentMeterMonth:
+      type: string
+      pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+    ActiveStudentMeterStatus:
+      type: string
+      enum: [CLOSED, PROVISIONAL, MISSING]
+      description: CLOSED has a saved revision, PROVISIONAL is the current month, and MISSING is a past month without a snapshot.
+    ActiveStudentMonth:
+      type: object
+      required: [cycle, status, revision, ruleVersion, studentCount, computedAt]
+      properties:
+        cycle: { $ref: "#/components/schemas/ActiveStudentMeterMonth" }
+        status: { $ref: "#/components/schemas/ActiveStudentMeterStatus" }
+        revision: { type: [integer, "null"], minimum: 1, description: Null unless CLOSED. }
+        ruleVersion: { type: [integer, "null"], minimum: 1, description: Null unless CLOSED. }
+        studentCount: { type: integer, minimum: 0 }
+        computedAt: { type: string, format: date-time }
+    ActiveStudentMonthList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ActiveStudentMonth" } }
+    ActiveStudentItem:
+      type: object
+      required: [studentId, displayName]
+      properties:
+        studentId: { type: string, format: uuid }
+        displayName:
+          { type: [string, "null"], description: Null when the account is inactive or unavailable. }
+    ActiveStudentPage:
+      type: object
+      required: [cycle, status, items, page, size, total]
+      properties:
+        cycle: { $ref: "#/components/schemas/ActiveStudentMeterMonth" }
+        status: { $ref: "#/components/schemas/ActiveStudentMeterStatus" }
+        items: { type: array, items: { $ref: "#/components/schemas/ActiveStudentItem" } }
+        page: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+        total: { type: integer, format: int64, minimum: 0 }
+    ActiveStudentReconciliation:
+      type: object
+      required: [cycle, latestRevision, recordedCount, recomputedCount, added, removed]
+      properties:
+        cycle: { $ref: "#/components/schemas/ActiveStudentMeterMonth" }
+        latestRevision: { type: integer, minimum: 0, description: Zero when no snapshot exists. }
+        recordedCount:
+          { type: [integer, "null"], minimum: 0, description: Null when no snapshot exists. }
+        recomputedCount: { type: integer, minimum: 0 }
+        added: { type: array, items: { $ref: "#/components/schemas/ActiveStudentItem" } }
+        removed: { type: array, items: { $ref: "#/components/schemas/ActiveStudentItem" } }
+    ReviseActiveStudentSnapshotRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision, reason]
+      properties:
+        expectedRevision: { type: integer, minimum: 0 }
+        reason:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 500,
+            description: Required and non-blank after trimming.,
+          }
     Entitlement:
       type: object
       required: [planCode, planName, version, effectiveFrom, source, features, quotas]
@@ -6452,6 +9670,10 @@ components:
       properties:
         linkId: *a2
         counterpartDisplayName: *a3
+        counterpartAccountId:
+          type: [string, "null"]
+          format: uuid
+          description: Tài khoản phụ huynh ACTIVE trên liên kết ACTIVE của học sinh đang đăng nhập.
         status:
           type: string
           enum:
@@ -6969,7 +10191,125 @@ components:
       description: "PRIVATE: DRAFT → READY → ARCHIVED. ORGANIZATION/PLATFORM: DRAFT →
         REVIEW → APPROVED → ARCHIVED; REVIEW có thể trả về DRAFT. Chỉ PRIVATE
         READY và ORGANIZATION/PLATFORM APPROVED được phân phối."
-      enum: [DRAFT, READY, REVIEW, APPROVED, ARCHIVED]
+      enum: [DRAFT, READY, REVIEW, APPROVED, ARCHIVED, PILOT, CALIBRATED, PRODUCTION, RETIRED]
+    PackRightsBasis:
+      type: string
+      enum: [PLATFORM_AUTHORED, LICENSED_FROM_THIRD_PARTY, PUBLIC_DOMAIN, CONTRIBUTOR_AGREEMENT]
+    SaveQuestionPackDraft:
+      type: object
+      required: [title, subject, coverage, coverMediaId, terms, items]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        subject: { type: string, minLength: 1, maxLength: 120 }
+        coverage: { type: string, minLength: 1, maxLength: 2000 }
+        coverMediaId: { type: string, format: uuid }
+        terms: { type: string, minLength: 1, maxLength: 10000 }
+        items:
+          type: array
+          items:
+            type: object
+            required: [questionId, version, rightsBasis, evidenceReference]
+            properties:
+              questionId: { type: string, format: uuid }
+              version: { type: integer, minimum: 1 }
+              rightsBasis: { $ref: "#/components/schemas/PackRightsBasis" }
+              evidenceReference: { type: string, minLength: 1, maxLength: 1000 }
+    QuestionPackDraft:
+      type: object
+      required:
+        [
+          id,
+          status,
+          title,
+          subject,
+          coverage,
+          coverMediaId,
+          terms,
+          items,
+          draftRevision,
+          createdBy,
+          updatedBy,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, const: DRAFT }
+        title: { type: string }
+        subject: { type: string }
+        coverage: { type: string }
+        coverMediaId: { type: string, format: uuid }
+        terms: { type: string }
+        draftRevision: { type: integer, minimum: 1 }
+        createdBy: { type: string, format: uuid }
+        updatedBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        items:
+          type: array
+          items:
+            type: object
+            required: [questionId, version, excerpt, provenance, declaration]
+            properties:
+              questionId: { type: string, format: uuid }
+              version: { type: integer, minimum: 1 }
+              excerpt: { type: string }
+              provenance:
+                type: object
+                properties:
+                  source: { type: [string, "null"] }
+                  sourceDocument: { type: [string, "null"] }
+                  sourceVersion: { type: [string, "null"] }
+                  sourceExam: { type: [string, "null"] }
+                  importBatch: { type: [string, "null"] }
+                  sourcePage: { type: [integer, "null"] }
+              declaration:
+                type: object
+                required: [rightsBasis, evidenceReference, declaredBy, declaredAt, status]
+                properties:
+                  rightsBasis: { $ref: "#/components/schemas/PackRightsBasis" }
+                  evidenceReference: { type: string, minLength: 1, maxLength: 1000 }
+                  declaredBy: { type: string, format: uuid }
+                  declaredAt: { type: string, format: date-time }
+                  status: { type: string, const: DECLARED }
+    QuestionPackDraftPage:
+      type: object
+      required: [items, hasNext]
+      properties:
+        hasNext: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, title, subject, questionCount, updatedAt]
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              subject: { type: string }
+              questionCount: { type: integer, minimum: 0 }
+              updatedAt: { type: string, format: date-time }
+    QuestionPackCandidatePage:
+      type: object
+      required: [items, hasNext]
+      properties:
+        hasNext: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            required: [questionId, version, excerpt, subject]
+            properties:
+              questionId: { type: string, format: uuid }
+              version: { type: integer, minimum: 1 }
+              excerpt: { type: string }
+              subject: { type: string }
+    QuestionPackCover:
+      type: object
+      required: [id, purpose, url]
+      properties:
+        id: { type: string, format: uuid }
+        purpose: { type: string, const: QUESTION_PACK_COVER }
+        url: { type: string }
     QuestionQuality:
       type: string
       description: Quality gate thực nghiệm dựa trên cỡ mẫu tối thiểu của policy hiện hành.
@@ -7053,6 +10393,11 @@ components:
         version: { type: integer, minimum: 1, readOnly: true }
         authorId: { type: string, format: uuid, readOnly: true }
         authorEmail: { type: string, format: email, readOnly: true }
+        handoverEligible:
+          type: boolean
+          readOnly: true
+          description: True for eligible organization managers when this organization question's
+            author has no active membership in the workspace. Archive also requires APPROVED and CONTENT_REVIEW.
         concepts:
           type: array
           maxItems: 12
@@ -7096,6 +10441,143 @@ components:
     ImportField:
       type: string
       enum: [content, type, options, mediaFormula, answer, taxonomy]
+    QuestionConceptLabel:
+      type: object
+      additionalProperties: false
+      required: [name, subjectName, chapterName, lessonName, platform, selectable]
+      properties:
+        name: { type: string }
+        subjectName: { type: string }
+        chapterName: { type: string }
+        lessonName: { type: string }
+        platform: { type: boolean }
+        selectable: { type: boolean }
+    ConceptSuggestion:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          suggestionId,
+          conceptId,
+          label,
+          confidence,
+          highConfidence,
+          origin,
+          modelVersion,
+          status,
+          primary,
+          reviewedBy,
+          reviewedAt,
+          reviewMode,
+        ]
+      properties:
+        suggestionId: { type: string, format: uuid }
+        conceptId: { type: string, format: uuid }
+        label:
+          oneOf:
+            - $ref: "#/components/schemas/QuestionConceptLabel"
+            - type: "null"
+        confidence: { type: [number, "null"], minimum: 0, maximum: 1 }
+        highConfidence: { type: boolean }
+        origin: { type: string, enum: [AI, TEACHER] }
+        modelVersion: { type: [string, "null"], maxLength: 120 }
+        status: { type: string, enum: [SUGGESTED, CONFIRMED] }
+        primary: { type: boolean }
+        reviewedBy: { type: [string, "null"], format: uuid }
+        reviewedAt: { type: [string, "null"], format: date-time }
+        reviewMode: { type: [string, "null"], enum: [BULK, SINGLE, null] }
+    CandidateConceptQueueItem:
+      type: object
+      additionalProperties: false
+      required: [candidateIndex, candidateStatus, locked, confirmed, open]
+      properties:
+        candidateIndex: { type: integer, minimum: 0 }
+        candidateStatus: { type: string, enum: [PENDING, VERIFIED, DISCARDED] }
+        locked: { type: boolean }
+        confirmed:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConceptSuggestion"
+        open:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConceptSuggestion"
+    ConceptSuggestionQueue:
+      type: object
+      additionalProperties: false
+      required: [modelVersion, highConfidenceThreshold, items]
+      properties:
+        modelVersion: { type: string, maxLength: 120 }
+        highConfidenceThreshold: { type: number, minimum: 0, maximum: 1 }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CandidateConceptQueueItem"
+    GenerateConceptSuggestionsRequest:
+      type: object
+      additionalProperties: false
+      required: [subjectId, source]
+      properties:
+        subjectId: { type: string, format: uuid }
+        source: { type: string, enum: [WORKSPACE, PLATFORM] }
+    ConfirmConceptSuggestionsRequest:
+      type: object
+      additionalProperties: false
+      required: [suggestionIds]
+      properties:
+        suggestionIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    ConceptSuggestionConfirmation:
+      type: object
+      additionalProperties: false
+      required: [suggestionId, candidateIndex, result]
+      properties:
+        suggestionId: { type: string, format: uuid }
+        candidateIndex:
+          type: [integer, "null"]
+          minimum: 0
+          description: Null for NOT_FOUND.
+        result:
+          type: string
+          enum:
+            [
+              CONFIRMED,
+              SKIPPED_LOW_CONFIDENCE,
+              SKIPPED_LOCKED,
+              SKIPPED_NOT_PENDING,
+              SKIPPED_UNAVAILABLE,
+              NOT_FOUND,
+            ]
+    ConfirmConceptSuggestionsResult:
+      type: object
+      additionalProperties: false
+      required: [results, queue]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConceptSuggestionConfirmation"
+        queue:
+          $ref: "#/components/schemas/ConceptSuggestionQueue"
+    ReviewCandidateConceptsRequest:
+      type: object
+      additionalProperties: false
+      required: [conceptIds]
+      properties:
+        conceptIds:
+          type: array
+          minItems: 1
+          maxItems: 12
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        primaryConceptId:
+          type: [string, "null"]
+          format: uuid
+          description: Must be one of conceptIds when specified.
     ExtractedQuestion:
       type: object
       additionalProperties: false
@@ -7161,6 +10643,16 @@ components:
           type: array
           items:
             type: string
+        conceptIds:
+          type: array
+          maxItems: 12
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        primaryConceptId:
+          type: [string, "null"]
+          format: uuid
         confidence:
           type: object
           additionalProperties: false
@@ -7296,6 +10788,7 @@ components:
           enum:
             - QUEUED
             - PROCESSING
+            - EXPIRED
             - REVIEW_REQUIRED
             - COMPLETED
             - FAILED
@@ -7330,6 +10823,10 @@ components:
         updatedAt:
           type: string
           format: date-time
+        sourcePurgedAt:
+          type: [string, "null"]
+          format: date-time
+          description: UTC time when private source and temporary media were purged; evidence and saved questions remain.
         checkpoint:
           type: string
     VerifyImportedQuestionRequest:
@@ -7472,13 +10969,38 @@ components:
         chapterName: { type: [string, "null"] }
         lessonName: { type: [string, "null"] }
         source: { type: [string, "null"], enum: [WORKSPACE, PLATFORM, null] }
+    QuestionHandoverTarget:
+      type: object
+      additionalProperties: false
+      required: [accountId, email]
+      properties:
+        accountId: { type: string, format: uuid }
+        displayName: { type: [string, "null"] }
+        email: { type: string, format: email }
+    QuestionOwnershipTransferRequest:
+      type: object
+      required: [newAuthorAccountId, reason, expectedVersion]
+      properties:
+        newAuthorAccountId: { type: string, format: uuid }
+        reason: { $ref: "#/components/schemas/QuestionHandoverReason" }
+        expectedVersion: { type: integer, minimum: 1 }
+    QuestionHandoverArchiveRequest:
+      type: object
+      required: [reason, expectedVersion]
+      properties:
+        reason: { $ref: "#/components/schemas/QuestionHandoverReason" }
+        expectedVersion: { type: integer, minimum: 1 }
+    QuestionHandoverReason:
+      type: string
+      description: Reason with 1 to 500 characters after trimming edge whitespace.
+      pattern: '^\s*\S(?:[\s\S]{0,498}\S)?\s*$'
     QuestionAuditEntry:
       type: object
       additionalProperties: false
       required: [actorId, action, version, visibility, occurredAt]
       properties:
         actorId: { type: string, format: uuid }
-        action: { type: string, enum: [CREATED, UPDATED, TRANSITIONED] }
+        action: { type: string, enum: [CREATED, UPDATED, TRANSITIONED, OWNERSHIP_TRANSFERRED] }
         version: { type: integer, minimum: 1 }
         visibility: { $ref: "#/components/schemas/QuestionVisibility" }
         source: { type: [string, "null"], maxLength: 500 }
@@ -7493,12 +11015,27 @@ components:
           anyOf: [{ $ref: "#/components/schemas/QuestionLifecycle" }, { type: "null" }]
         toLifecycle:
           anyOf: [{ $ref: "#/components/schemas/QuestionLifecycle" }, { type: "null" }]
+        previousAuthorId: { type: [string, "null"], format: uuid }
+        newAuthorId: { type: [string, "null"], format: uuid }
+        reason: { type: [string, "null"], maxLength: 500 }
+        authorMembershipState: { type: [string, "null"], enum: [NO_ACTIVE_MEMBERSHIP, null] }
         occurredAt: { type: string, format: date-time }
     Classroom:
       type: object
       additionalProperties: false
       required: [id, workspaceId, name, subject, joinCode, status, createdAt]
       properties:
+        myRole:
+          type: string
+          enum:
+            - WORKSPACE_ADMIN
+            - OWNER
+            - CO_TEACHER
+            - ASSISTANT
+        canManage:
+          type: boolean
+        canManageCollaborators:
+          type: boolean
         academicYear:
           type: [string, "null"]
           pattern: "^[0-9]{4}-[0-9]{4}$"
@@ -7775,6 +11312,20 @@ components:
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    CurriculumConceptSearchResult:
+      type: object
+      additionalProperties: false
+      required: [id, subjectId, chapterId, chapterName, lessonId, lessonName, name, status]
+      properties:
+        id: { type: string, format: uuid }
+        subjectId: { type: string, format: uuid }
+        chapterId: { type: string, format: uuid }
+        chapterName: { type: string, minLength: 1, maxLength: 160 }
+        lessonId: { type: string, format: uuid }
+        lessonName: { type: string, minLength: 1, maxLength: 160 }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
     CreateCurriculumConceptRequest:
       type: object
       additionalProperties: false
@@ -8253,8 +11804,12 @@ components:
           description: Workspace usage for PLAN_QUOTA_REACHED.
         errors:
           type: array
-          description: Field violations for validation failures only.
+          description: Field violations for validation failures and assignment recipient conflicts.
           items: { $ref: "#/components/schemas/FieldError" }
+        duplicateEnrollmentIds:
+          type: array
+          description: Enrollment IDs for ASSIGNMENT_DUPLICATE_RECIPIENT. CLASSROOM rejects the whole request and uses /classroomId; GROUP/STUDENTS also retain /enrollmentIds/i pointers. A defensive unique-constraint fallback can include all candidate IDs.
+          items: { type: string, format: uuid }
         retryAfterSeconds:
           type: integer
           minimum: 1
@@ -8381,6 +11936,181 @@ components:
         joinedAt:
           type: string
           format: date-time
+    StartAttemptRequest:
+      type: object
+      required: [assignmentId]
+      properties:
+        assignmentId: { type: string, format: uuid }
+    StudentAttempt:
+      type: object
+      additionalProperties: false
+      description: Dữ liệu làm bài dành cho học sinh, loại trừ đáp án, điểm và quy tắc chấm.
+      required:
+        - attemptId
+        - assignmentId
+        - attemptNumber
+        - maxAttempts
+        - status
+        - startedAt
+        - deadline
+        - serverTime
+        - durationSeconds
+        - title
+        - assessmentType
+        - items
+      properties:
+        attemptId: { type: string, format: uuid }
+        assignmentId: { type: string, format: uuid }
+        attemptNumber: { type: integer, minimum: 1, maximum: 100 }
+        maxAttempts: { type: integer, minimum: 1, maximum: 100 }
+        status: { type: string, enum: [IN_PROGRESS, EXPIRED] }
+        startedAt: { type: string, format: date-time }
+        deadline: { type: string, format: date-time }
+        serverTime: { type: string, format: date-time }
+        durationSeconds: { type: integer, minimum: 0, maximum: 604800 }
+        title: { type: string }
+        assessmentType: { $ref: "#/components/schemas/AssessmentType" }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: "#/components/schemas/StudentAttemptItem" }
+    StudentAttemptItem:
+      type: object
+      additionalProperties: false
+      required: [position, questionId, type, content, options, expectedTimeSeconds]
+      properties:
+        position: { type: integer, minimum: 1, maximum: 200 }
+        questionId: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/QuestionType" }
+        content: { type: string }
+        options:
+          type: array
+          items: { $ref: "#/components/schemas/StudentAttemptOption" }
+        shortAnswerMaxLength: { type: [integer, "null"] }
+        expectedTimeSeconds: { type: integer }
+        answer:
+          description: Câu trả lời đã lưu của học sinh. Null nếu chưa trả lời hoặc đã xóa.
+          oneOf:
+            - $ref: "#/components/schemas/StudentAttemptAnswer"
+            - type: "null"
+    StudentAttemptOption:
+      type: object
+      additionalProperties: false
+      required: [itemKey, content]
+      properties:
+        itemKey: { type: string }
+        content: { type: string }
+    SaveAttemptAnswerRequest:
+      type: object
+      additionalProperties: false
+      description: Gửi đúng một trường ứng với loại câu trong snapshot.
+      oneOf: &attemptAnswerValueRequired
+        - required: [selectedKey]
+          properties: { selectedKey: {} }
+        - required: [statements]
+          properties: { statements: {} }
+        - required: [text]
+          properties: { text: {} }
+      properties:
+        selectedKey: { type: string, maxLength: 8 }
+        statements:
+          type: object
+          minProperties: 1
+          maxProperties: 4
+          propertyNames: { maxLength: 8 }
+          additionalProperties: { type: boolean }
+        text:
+          type: string
+          maxLength: 32
+          description: Server cắt khoảng trắng ở đầu và cuối, rồi kiểm tra bản nháp theo giới hạn trong snapshot.
+    StudentAttemptAnswer:
+      type: object
+      additionalProperties: false
+      description: Câu trả lời đã lưu với đúng một trường giá trị theo loại câu.
+      required: [questionId, version, updatedAt]
+      oneOf: *attemptAnswerValueRequired
+      properties:
+        questionId: { type: string, format: uuid }
+        selectedKey: { type: string, maxLength: 8 }
+        statements:
+          type: object
+          minProperties: 1
+          maxProperties: 4
+          propertyNames: { maxLength: 8 }
+          additionalProperties: { type: boolean }
+        text: { type: string, maxLength: 32 }
+        version: { type: integer, minimum: 1 }
+        updatedAt: { type: string, format: date-time }
+    ClearedAttemptAnswer:
+      type: object
+      additionalProperties: false
+      required: [questionId, version, updatedAt]
+      properties:
+        questionId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        updatedAt: { type: string, format: date-time }
+    StudentAssignment:
+      type: object
+      additionalProperties: false
+      description: >-
+        Metadata dành cho học sinh. Vì quyền riêng tư, response chủ đích loại groupLabel, kind, targetType, conceptIds, publicationId, workspaceId, items và nội dung câu hỏi.
+      required:
+        - assignmentId
+        - classroomId
+        - classroomName
+        - subject
+        - title
+        - assessmentType
+        - opensAt
+        - closesAt
+        - durationSeconds
+        - maxAttempts
+        - attemptsUsed
+        - attemptsRemaining
+        - status
+        - startable
+      properties:
+        assignmentId: { type: string, format: uuid }
+        classroomId: { type: string, format: uuid }
+        classroomName: { type: string }
+        subject: { type: [string, "null"] }
+        title: { type: string }
+        assessmentType: { $ref: "#/components/schemas/AssessmentType" }
+        opensAt: { type: string, format: date-time }
+        closesAt: { type: string, format: date-time }
+        durationSeconds:
+          type: integer
+          minimum: 0
+          description: Giá trị 0 biểu thị thời lượng không giới hạn.
+        maxAttempts: { type: integer, minimum: 1 }
+        attemptsUsed:
+          type: integer
+          minimum: 0
+          description: Tổng số lượt đã tạo của học sinh cho lần giao bài, kể cả lượt đã hết hạn.
+        attemptsRemaining: { type: integer, minimum: 0 }
+        status:
+          type: string
+          enum: [UPCOMING, OPEN, COMPLETED, MISSED]
+          description: MISSED là bài đã đến hạn đóng mà học sinh chưa dùng lượt nào.
+        startable:
+          type: boolean
+          description: True khi bài đang mở và còn lượt mới hoặc có thể tiếp tục lượt đang làm. Server kiểm tra lại quyền và trạng thái khi gọi startAttempt.
+        resumable:
+          type: boolean
+          description: True nếu có lượt IN_PROGRESS của học sinh còn hạn tại thời điểm truy vấn. Lượt này đã tính vào attemptsUsed. Gọi startAttempt với assignmentId để lấy lại cùng attemptId.
+    StudentAssignmentPage:
+      type: object
+      required: [items, page, size, totalItems, totalPages, hasNext]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/StudentAssignment" }
+        page: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+        totalItems: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        hasNext: { type: boolean }
     StudentEnrollmentPage:
       type: object
       required:
@@ -8492,6 +12222,106 @@ components:
             - "null"
           format: uuid
   responses:
+    ClassroomCollaborator:
+      description: Kết quả cộng tác theo lớp
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ClassroomCollaborator"
+    ClassroomCollaboratorList:
+      description: Kết quả cộng tác theo lớp
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ClassroomCollaboratorList"
+    CollaborationInvitationPage:
+      description: Kết quả cộng tác theo lớp
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CollaborationInvitationPage"
+    "StudentGroupList":
+      {
+        "description": "StudentGroupList",
+        "headers": { "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationId" } },
+        "content":
+          {
+            "application/json":
+              {
+                "schema":
+                  {
+                    "allOf":
+                      [
+                        { "$ref": "#/components/schemas/ApiResponse" },
+                        {
+                          "type": "object",
+                          "properties":
+                            {
+                              "data":
+                                {
+                                  "type": "array",
+                                  "items": { "$ref": "#/components/schemas/StudentGroupSummary" },
+                                },
+                            },
+                        },
+                      ],
+                  },
+              },
+          },
+      }
+    "StudentGroup":
+      {
+        "description": "StudentGroup",
+        "headers": { "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationId" } },
+        "content":
+          {
+            "application/json":
+              {
+                "schema":
+                  {
+                    "allOf":
+                      [
+                        { "$ref": "#/components/schemas/ApiResponse" },
+                        {
+                          "type": "object",
+                          "properties": { "data": { "$ref": "#/components/schemas/StudentGroup" } },
+                        },
+                      ],
+                  },
+              },
+          },
+      }
+
     FeatureFlagList:
       description: Thành công
       headers:
@@ -8566,6 +12396,110 @@ components:
             allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
             properties:
               data: { $ref: "#/components/schemas/WorkspaceSubscriptions" }
+    ActiveStudentMonthList:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { $ref: "#/components/schemas/ActiveStudentMonthList" }
+          example:
+            success: true
+            code: REQUEST_SUCCEEDED
+            message: "Yêu cầu đã được xử lý thành công."
+            data:
+              items:
+                - cycle: "2026-11"
+                  status: CLOSED
+                  revision: 1
+                  ruleVersion: 1
+                  studentCount: 1
+                  computedAt: "2026-11-30T19:00:00Z"
+            meta: { timestamp: "2026-12-01T02:00:00Z", correlationId: "tm-107-example" }
+    ActiveStudentPage:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { $ref: "#/components/schemas/ActiveStudentPage" }
+          example:
+            success: true
+            code: REQUEST_SUCCEEDED
+            message: "Yêu cầu đã được xử lý thành công."
+            data:
+              cycle: "2026-11"
+              status: CLOSED
+              items:
+                - { studentId: "00000000-0000-4000-8000-000000000107", displayName: null }
+              page: 0
+              size: 50
+              total: 1
+            meta: { timestamp: "2026-12-01T02:00:00Z", correlationId: "tm-107-example" }
+    ActiveStudentReconciliation:
+      description: Thành công
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { $ref: "#/components/schemas/ActiveStudentReconciliation" }
+          example:
+            success: true
+            code: REQUEST_SUCCEEDED
+            message: "Yêu cầu đã được xử lý thành công."
+            data:
+              cycle: "2026-11"
+              latestRevision: 1
+              recordedCount: 1
+              recomputedCount: 2
+              added:
+                - { studentId: "00000000-0000-4000-8000-000000000107", displayName: "Học sinh mẫu" }
+              removed: []
+            meta: { timestamp: "2026-12-01T02:00:00Z", correlationId: "tm-107-example" }
+    ActiveStudentMonth:
+      description: Đã tạo bản chốt mới
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf: [{ $ref: "#/components/schemas/ApiResponse" }]
+            properties:
+              data: { $ref: "#/components/schemas/ActiveStudentMonth" }
+          example:
+            success: true
+            code: REQUEST_SUCCEEDED
+            message: "Yêu cầu đã được xử lý thành công."
+            data:
+              cycle: "2026-11"
+              status: CLOSED
+              revision: 2
+              ruleVersion: 1
+              studentCount: 2
+              computedAt: "2026-12-01T02:00:00Z"
+            meta: { timestamp: "2026-12-01T02:00:00Z", correlationId: "tm-107-example" }
+    ActiveStudentSnapshotConflict:
+      description: ACTIVE_STUDENT_SNAPSHOT_CONFLICT when the expected revision is stale or another request creates the revision first.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: "about:blank"
+            title: "Xung đột phiên bản bản chốt"
+            status: 409
+            code: ACTIVE_STUDENT_SNAPSHOT_CONFLICT
+            correlationId: "tm-107-example"
     SubscriptionCatalog:
       description: Thành công
       headers:
@@ -9082,6 +13016,21 @@ components:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/CurriculumConcept" }
+    CurriculumConceptSearchResults:
+      description: Capped list of matching concepts in the subject's display order.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/CurriculumConceptSearchResult" }
     CurriculumChangePage:
       description: Curriculum history ordered newest first.
       headers:
@@ -9155,6 +13104,20 @@ components:
                       totalItems: { type: integer, format: int64, minimum: 0 }
                       totalPages: { type: integer, minimum: 0 }
                       hasNext: { type: boolean }
+    QuestionHandoverTargetList:
+      description: Active recipients authorized to author content in the current organization.
+      headers:
+        X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/ApiResponse" }
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/QuestionHandoverTarget" }
     QuestionAuditList:
       description: Versioned ownership and provenance audit history.
       headers:

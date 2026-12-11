@@ -90,6 +90,12 @@ export function TeacherLayout() {
               )
             )}
             <AccountAvatarButton baseUrl={apiBaseUrl} />
+            <NavLink
+              to="/moderation-decisions"
+              className="text-brand focus-visible:ring-brand/30 hover:bg-brand-soft flex min-w-0 cursor-pointer items-center rounded-lg px-2 py-2 text-center text-xs font-semibold focus-visible:ring-4 sm:text-sm"
+            >
+              Kiểm duyệt của tôi
+            </NavLink>
           </div>
         </header>
         <main className="min-w-0 p-4 sm:p-6 md:p-10 lg:p-16">
@@ -152,6 +158,7 @@ function TeacherNavigation({
 }) {
   const links = [
     { label: "Tổng quan", to: "/", end: true },
+    { label: "Tùy chọn thông báo", to: "/notification-preferences" },
     { label: "Lớp học", to: "/classrooms" },
     { label: "Bài đánh giá", to: "/assessments" },
     { label: "Tổ chức", to: "/organization" },

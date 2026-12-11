@@ -43,6 +43,9 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Soạn đề bằng chọn câu thủ công](engineering/assessment-composition.md)
 - [Sinh đề từ ma trận (TM-56)](engineering/assessment-blueprint.md)
 - [Phát hành đề (TM-58)](engineering/assessment-publication.md)
+- [Giao bài bất biến (TM-59)](engineering/assessment-assignment.md)
+- [Bài được giao cho học sinh (TM-60)](engineering/student-assignments.md)
+- [Bắt đầu và đọc lượt làm bài (TM-61)](engineering/attempt-start.md)
 - [Curriculum knowledge graph](engineering/curriculum-knowledge-graph.md)
 
 ## Process
@@ -62,8 +65,13 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [DevOps and MLOps](operations/devops-mlops.md)
 - [Triển khai môi trường demo](operations/deployment.md)
 - [AI research plan](research/ai-research-plan.md)
+- [Giao thức chạy baseline BKT, DKT và SAKT](research/kt-baselines.md)
 - [Research source log](research/source-log.md)
 
 Các executable contract nằm trong `contracts/`; tài liệu Jira và script đồng bộ backlog nằm trong `docs/jira/` ở môi trường quản trị dự án.
 
 - [Quản trị tenant và tài khoản (TM-109)](engineering/platform-administration.md)
+- [Kiểm duyệt lạm dụng (TM-111)](engineering/abuse-moderation.md)
+- [Truy vết audit xuyên hệ thống (TM-112)](engineering/audit-trail.md)
+
+- [Thông báo giao bài và tùy chọn tài khoản — TM-103/TM-104](engineering/assignment-notifications.md)

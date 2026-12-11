@@ -1,6 +1,7 @@
 package com.ems.teachmate.classroom.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.classroom.application.port.out.EnrollmentStore;
+import com.ems.teachmate.classroom.application.query.EnrollmentStint;
 import com.ems.teachmate.classroom.domain.model.Enrollment;
 import com.ems.teachmate.classroom.domain.model.EnrollmentPage;
 import com.ems.teachmate.classroom.domain.model.EnrollmentPeriod;
@@ -10,6 +11,9 @@ import com.ems.teachmate.classroom.infrastructure.persistence.jpa.mapper.Enrollm
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository.JpaEnrollmentPeriodRepository;
 import com.ems.teachmate.classroom.infrastructure.persistence.jpa.repository.JpaEnrollmentRepository;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,16 +24,62 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
 class JpaEnrollmentStore implements EnrollmentStore {
+  private static final String OVERLAPPING_PERIODS =
+      """
+      FROM classroom.enrollment_periods p
+      JOIN classroom.enrollments e ON e.workspace_id = p.workspace_id AND e.id = p.enrollment_id
+      JOIN classroom.classrooms c ON c.workspace_id = e.workspace_id AND c.id = e.classroom_id
+      WHERE p.started_at < :to AND (p.ended_at IS NULL OR p.ended_at > :from)
+      """;
+  private static final String WORKSPACES_SQL =
+      "SELECT DISTINCT p.workspace_id " + OVERLAPPING_PERIODS + " ORDER BY p.workspace_id";
+  private static final String STINTS_SQL =
+      "SELECT e.student_id, p.started_at, p.ended_at, c.archived_at "
+          + OVERLAPPING_PERIODS
+          + " AND p.workspace_id = :workspaceId";
+
   private final JpaEnrollmentRepository enrollments;
   private final Clock clock;
   private final EnrollmentMapper mapper;
   private final JpaEnrollmentPeriods periods;
   private final JpaEnrollmentPeriodRepository periodRepository;
+  private final NamedParameterJdbcTemplate jdbc;
+
+  @Override
+  public List<UUID> workspacesWithEnrollmentBetween(Instant from, Instant to) {
+    return jdbc.queryForList(
+        WORKSPACES_SQL,
+        Map.of("from", from.atOffset(ZoneOffset.UTC), "to", to.atOffset(ZoneOffset.UTC)),
+        UUID.class);
+  }
+
+  @Override
+  public List<EnrollmentStint> stintsBetween(UUID workspaceId, Instant from, Instant to) {
+    return jdbc.query(
+        STINTS_SQL,
+        Map.of(
+            "workspaceId",
+            workspaceId,
+            "from",
+            from.atOffset(ZoneOffset.UTC),
+            "to",
+            to.atOffset(ZoneOffset.UTC)),
+        (row, ignored) -> {
+          OffsetDateTime endedAt = row.getObject("ended_at", OffsetDateTime.class);
+          OffsetDateTime archivedAt = row.getObject("archived_at", OffsetDateTime.class);
+          return new EnrollmentStint(
+              row.getObject("student_id", UUID.class),
+              row.getObject("started_at", OffsetDateTime.class).toInstant(),
+              endedAt == null ? null : endedAt.toInstant(),
+              archivedAt == null ? null : archivedAt.toInstant());
+        });
+  }
 
   @Override
   public Map<UUID, List<EnrollmentPeriod>> periods(UUID workspaceId, List<UUID> enrollmentIds) {

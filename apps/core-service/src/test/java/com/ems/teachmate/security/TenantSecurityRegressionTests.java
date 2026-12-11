@@ -82,6 +82,14 @@ class TenantSecurityRegressionTests {
     coTeacher = login(coTeacher);
     UUID classroomId = createClassroom(owner, "Lớp chia sẻ an toàn");
 
+    UUID grant = UUID.randomUUID();
+    jdbc.update(
+        "insert into classroom.collaborators(id,workspace_id,classroom_id,account_id,role,status,invited_by,invited_at,expires_at,responded_at) values (?,?,?,?,'CO_TEACHER','ACTIVE',?,now(),now()+interval '168 hours',now())",
+        grant,
+        owner.workspaceId(),
+        classroomId,
+        coTeacher.accountId(),
+        owner.accountId());
     HttpResponse<String> shared =
         get("/api/v1/classrooms/" + classroomId, coTeacher, owner.workspaceId());
     assertThat(shared.statusCode()).isEqualTo(200);
@@ -96,6 +104,19 @@ class TenantSecurityRegressionTests {
         get("/api/v1/classrooms", owner, coTeacher.workspaceId()),
         403,
         "CROSS_TENANT_ACCESS_DENIED");
+  }
+
+  @Test
+  void unassignedTeacherMemberCannotReadClassInSharedWorkspace() throws Exception {
+    Account owner = register("TEACHING"), teacher = register("TEACHING");
+    addMembership(teacher.accountId(), owner.workspaceId(), "TEACHER", "ACTIVE");
+    teacher = login(teacher);
+    UUID cls = createClassroom(owner, "Lớp riêng tư");
+    HttpResponse<String> response = get("/api/v1/classrooms/" + cls, teacher, owner.workspaceId());
+    assertProblem(response, 404, "CLASSROOM_NOT_FOUND");
+    assertThat(response.body()).doesNotContain("Lớp riêng tư", owner.workspaceId().toString());
+    assertThat(get("/api/v1/classrooms", teacher, owner.workspaceId()).body())
+        .doesNotContain(cls.toString());
   }
 
   @Test

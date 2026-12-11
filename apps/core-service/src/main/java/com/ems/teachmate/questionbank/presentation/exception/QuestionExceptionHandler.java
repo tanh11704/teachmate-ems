@@ -7,6 +7,7 @@ import com.ems.teachmate.questionbank.domain.exception.InvalidQuestionTransition
 import com.ems.teachmate.questionbank.domain.exception.PlatformVisibilityForbiddenException;
 import com.ems.teachmate.questionbank.domain.exception.PublishedQuestionDeletionException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionAccessDeniedException;
+import com.ems.teachmate.questionbank.domain.exception.QuestionHandoverException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionHasAttemptHistoryException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionImportConflictException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionImportException;
@@ -16,6 +17,7 @@ import com.ems.teachmate.questionbank.domain.exception.QuestionNotFoundException
 import com.ems.teachmate.questionbank.domain.exception.QuestionNotReadyException;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.exception.UnsupportedQuestionVisibilityException;
+import com.ems.teachmate.questionbank.presentation.controller.ConceptSuggestionController;
 import com.ems.teachmate.questionbank.presentation.controller.QuestionImportController;
 import com.ems.teachmate.questionbank.presentation.controller.QuestionMetadataController;
 import jakarta.servlet.http.HttpServletResponse;
@@ -34,9 +36,26 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 @RestControllerAdvice(
-    assignableTypes = {QuestionMetadataController.class, QuestionImportController.class})
+    assignableTypes = {
+      QuestionMetadataController.class,
+      QuestionImportController.class,
+      ConceptSuggestionController.class
+    })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class QuestionExceptionHandler {
+  @ExceptionHandler(
+      com.ems.teachmate.questionbank.domain.exception.QuestionImportSourceGoneException.class)
+  ResponseEntity<ProblemDetail> sourceGone(
+      com.ems.teachmate.questionbank.domain.exception.QuestionImportSourceGoneException exception,
+      HttpServletResponse response) {
+    return problem(
+        HttpStatus.GONE,
+        "QUESTION_IMPORT_SOURCE_PURGED",
+        "Tệp đã hết hạn",
+        exception.getMessage(),
+        response);
+  }
+
   @ExceptionHandler(QuestionImportConflictException.class)
   ResponseEntity<ProblemDetail> importConflict(
       QuestionImportConflictException exception, HttpServletResponse response) {
@@ -62,11 +81,12 @@ class QuestionExceptionHandler {
             "Không thể duyệt bản trích xuất",
             exception.getMessage(),
             response);
+    String field =
+        exception.code().equals("QUESTION_IMPORT_SUBJECT_UNAVAILABLE") ? "/subjectId" : "/import";
     result
         .getBody()
         .setProperty(
-            "errors",
-            List.of(new FieldViolation("/import", "INVALID_VALUE", exception.getMessage())));
+            "errors", List.of(new FieldViolation(field, "INVALID_VALUE", exception.getMessage())));
     return result;
   }
 
@@ -200,6 +220,32 @@ class QuestionExceptionHandler {
         "Không có quyền với ngân hàng câu hỏi",
         exception.getMessage(),
         response);
+  }
+
+  @ExceptionHandler(QuestionHandoverException.class)
+  ResponseEntity<ProblemDetail> handoverRejected(
+      QuestionHandoverException exception, HttpServletResponse response) {
+    String field =
+        switch (exception.rejection()) {
+          case HANDOVER_TARGET_INVALID -> "/newAuthorAccountId";
+          case HANDOVER_REASON_INVALID -> "/reason";
+          case QUESTION_AUTHOR_STILL_ACTIVE, QUESTION_HANDOVER_REQUIRED -> null;
+        };
+    ResponseEntity<ProblemDetail> result =
+        problem(
+            field == null ? HttpStatus.CONFLICT : HttpStatus.UNPROCESSABLE_CONTENT,
+            exception.rejection().name(),
+            "Không thể xử lý câu hỏi của tác giả đã rời tổ chức",
+            exception.getMessage(),
+            response);
+    if (field != null)
+      result
+          .getBody()
+          .setProperty(
+              "errors",
+              List.of(
+                  new FieldViolation(field, exception.rejection().name(), exception.getMessage())));
+    return result;
   }
 
   @ExceptionHandler(QuestionHasAttemptHistoryException.class)

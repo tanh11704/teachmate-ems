@@ -23,7 +23,12 @@ const context = vi.hoisted(() => ({
     expiresAt: "2099-01-01T00:00:00Z",
     user: { id: "author-1", email: "teacher@example.test", avatarUrl: "", memberships: [] },
   } satisfies LoginSession,
-  workspace: { workspaceId: "workspace-1", workspaceName: "Lớp thử nghiệm" },
+  workspace: {
+    workspaceId: "workspace-1",
+    workspaceName: "Lớp thử nghiệm",
+    workspaceType: "PERSONAL",
+    roles: ["TEACHER"],
+  },
   canAuthor: true,
   canReview: false,
   canPublish: false,
@@ -43,6 +48,7 @@ vi.mock("@teachmate/auth/react", () => ({
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
   listQuestionImports: vi.fn(),
+  getImportConceptSuggestions: vi.fn(),
   searchQuestions: vi.fn(),
   getQuestion: vi.fn(),
   createQuestion: vi.fn(),
@@ -50,6 +56,8 @@ vi.mock("./api", async (importOriginal) => ({
   transitionQuestionLifecycle: vi.fn(),
   getQuestionAudit: vi.fn(),
   getQuestionRevision: vi.fn(),
+  listQuestionHandoverTargets: vi.fn(),
+  saveQuestionHandover: vi.fn(),
   deleteQuestion: vi.fn(),
 }));
 const question: api.Question = {
@@ -111,7 +119,17 @@ const secondConcept = { ...concept, conceptId: "concept-2", name: "Tích phân",
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(api.listQuestionImports).mockResolvedValue([]);
-  context.workspace = { workspaceId: "workspace-1", workspaceName: "Lớp thử nghiệm" };
+  vi.mocked(api.getImportConceptSuggestions).mockResolvedValue({
+    modelVersion: "lexical-concept-v1",
+    highConfidenceThreshold: 0.9,
+    items: [],
+  });
+  context.workspace = {
+    workspaceId: "workspace-1",
+    workspaceName: "Lớp thử nghiệm",
+    workspaceType: "PERSONAL",
+    roles: ["TEACHER"],
+  };
   options.read.mockReturnValue({
     subjects: [{ id: "math", name: "Toán" }],
     selectedSubjectId: "math",
@@ -176,6 +194,147 @@ function listQuestion(value: api.Question) {
     hasNext: false,
   });
 }
+
+describe("organization question handover", () => {
+  const shared = {
+    ...question,
+    visibility: "ORGANIZATION",
+    lifecycle: "APPROVED",
+    handoverEligible: true,
+  } as const;
+
+  it("filters the bank and transfers with a selected recipient and trimmed reason", async () => {
+    context.workspace = {
+      ...context.workspace,
+      workspaceType: "ORGANIZATION",
+      roles: ["ORG_OWNER"],
+    };
+    context.canReview = true;
+    listQuestion(shared);
+    let resolveRecipients!: (recipients: api.QuestionHandoverTarget[]) => void;
+    vi.mocked(api.listQuestionHandoverTargets).mockReturnValue(
+      new Promise((resolve) => {
+        resolveRecipients = resolve;
+      }),
+    );
+    let resolveTransfer!: (saved: api.Question) => void;
+    vi.mocked(api.saveQuestionHandover).mockReturnValue(
+      new Promise((resolve) => {
+        resolveTransfer = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    render(<QuestionBank />);
+    await user.click(screen.getByRole("button", { name: "Câu hỏi cần bàn giao" }));
+    expect(api.searchQuestions).toHaveBeenLastCalledWith(
+      expect.any(String),
+      context.session,
+      "workspace-1",
+      expect.objectContaining({ handoverOnly: true, page: 0 }),
+    );
+    await user.click(await screen.findByRole("button", { name: /Nội dung ban đầu/ }));
+    expect(screen.queryByRole("button", { name: "Lưu trữ" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Bàn giao quyền sửa" }));
+    expect(screen.getByText("Đang tải danh sách người nhận…")).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Xác nhận bàn giao" }).disabled,
+    ).toBe(true);
+    await act(async () =>
+      resolveRecipients([
+        { accountId: "new-author", displayName: "Giáo viên mới", email: "new@example.test" },
+      ]),
+    );
+    await user.selectOptions(screen.getByLabelText("Người nhận bàn giao"), "new-author");
+    await user.type(screen.getByLabelText("Lý do"), "  Bàn giao học kỳ hai  ");
+    await user.click(screen.getByRole("button", { name: "Xác nhận bàn giao" }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Đang xử lý…" }).disabled).toBe(
+      true,
+    );
+    expect(api.saveQuestionHandover).toHaveBeenCalledWith(
+      expect.any(String),
+      context.session,
+      "workspace-1",
+      question.id,
+      {
+        action: "transfer",
+        reason: "Bàn giao học kỳ hai",
+        expectedVersion: 1,
+        newAuthorAccountId: "new-author",
+      },
+    );
+    vi.mocked(api.searchQuestions).mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 20,
+      totalItems: 0,
+      totalPages: 0,
+      hasNext: false,
+    });
+    await act(async () =>
+      resolveTransfer({ ...shared, authorId: "new-author", version: 2, handoverEligible: false }),
+    );
+    expect(await screen.findByText("Đã bàn giao quyền sửa câu hỏi.")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Chi tiết câu hỏi" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Bàn giao quyền sửa" })).toBeNull();
+  });
+
+  it("shows an archive conflict and refreshes eligibility without resubmitting", async () => {
+    context.workspace = {
+      ...context.workspace,
+      workspaceType: "ORGANIZATION",
+      roles: ["ORG_MANAGER"],
+    };
+    context.canReview = true;
+    listQuestion(shared);
+    vi.mocked(api.saveQuestionHandover).mockRejectedValue(
+      new ApiError(409, {
+        code: "QUESTION_AUTHOR_STILL_ACTIVE",
+        detail: "Tác giả đã hoạt động trở lại.",
+      }),
+    );
+    vi.mocked(api.getQuestion).mockResolvedValue({ ...shared, handoverEligible: false });
+    const { user } = await detail();
+    await user.click(screen.getByRole("button", { name: "Lưu trữ thay tác giả" }));
+    await user.type(screen.getByLabelText("Lý do"), "Câu đã cũ");
+    await user.click(screen.getByRole("button", { name: "Xác nhận lưu trữ" }));
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Tác giả đã hoạt động trở lại.",
+    );
+    expect(api.saveQuestionHandover).toHaveBeenCalledWith(
+      expect.any(String),
+      context.session,
+      "workspace-1",
+      question.id,
+      {
+        action: "archive",
+        reason: "Câu đã cũ",
+        expectedVersion: 1,
+      },
+    );
+    listQuestion({ ...shared, handoverEligible: false });
+    await user.click(screen.getByRole("button", { name: "Tải lại câu hỏi" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Lưu trữ thay tác giả" })).toBeNull(),
+    );
+    expect(api.saveQuestionHandover).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides all handover controls for a reviewer", async () => {
+    context.workspace = {
+      ...context.workspace,
+      workspaceType: "ORGANIZATION",
+      roles: ["REVIEWER"],
+    };
+    context.canReview = true;
+    listQuestion(shared);
+    await detail();
+    expect(screen.queryByRole("button", { name: "Câu hỏi cần bàn giao" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bàn giao quyền sửa" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Lưu trữ thay tác giả" })).toBeNull();
+  });
+});
+
 const selectedConcepts = () => within(screen.getByRole("list", { name: "Khái niệm đã chọn" }));
 
 describe("concept question filter", () => {
@@ -268,7 +427,11 @@ describe("concept question filter", () => {
       }),
     );
     const view = render(<QuestionBank />);
-    context.workspace = { workspaceId: "workspace-2", workspaceName: "Không gian mới" };
+    context.workspace = {
+      ...context.workspace,
+      workspaceId: "workspace-2",
+      workspaceName: "Không gian mới",
+    };
     view.rerender(<QuestionBank />);
     await screen.findByRole("button", { name: /Nội dung ban đầu/ });
     expect(vi.mocked(api.searchQuestions).mock.calls.at(-1)?.[2]).toBe("workspace-2");
@@ -1310,65 +1473,113 @@ it("keeps import closed until the author opens the dedicated dialog", async () =
   await waitFor(() => expect(api.listQuestionImports).toHaveBeenCalled());
 });
 
-it("keeps a real import editor private and submits explicit field acknowledgement", async () => {
-  const imported: api.QuestionImport = {
-    id: "import-review",
-    fileName: "sample.docx",
-    extractorVersion: "docx-parser-v1",
-    status: "REVIEW_REQUIRED",
-    errorCode: null,
-    attempts: 1,
-    manualRetries: 0,
-    pageCount: 1,
-    pageEstimated: true,
-    subject: "Toán",
-    checkpoint: "{}",
-    createdAt: question.createdAt,
-    updatedAt: question.updatedAt,
-    candidates: [
-      {
-        ...question,
-        concepts: ["Số học"],
-        confidence: { content: 1, type: 1, options: 1, mediaFormula: 1, answer: 1, taxonomy: 1 },
-        unresolved: [],
-        duplicateOf: null,
-        savedQuestionId: null,
-        sourceRef: "I:1",
-        section: "I",
-        pageStart: 1,
-        pageEnd: 1,
-        pageEstimated: true,
-        status: "PENDING",
-      },
-    ],
-  };
-  vi.mocked(api.listQuestionImports).mockResolvedValue([imported]);
-  vi.spyOn(api, "getQuestionImport").mockResolvedValue(imported);
-  const verify = vi.spyOn(api, "verifyImportedQuestion").mockResolvedValue(question);
-  render(<QuestionBank />);
-  fireEvent.click(await screen.findByRole("button", { name: "Nhập từ Word" }));
-  fireEvent.click(await screen.findByRole("button", { name: "sample.docx · Cần duyệt" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Duyệt câu 1" }));
-  const review = within(screen.getByRole("dialog", { name: "Duyệt câu 1" }));
-  const visibility = review.getByRole("combobox", { name: /Phạm vi sở hữu/ }) as HTMLSelectElement;
-  expect(visibility.disabled).toBe(true);
-  expect(visibility.options).toHaveLength(1);
-  expect(visibility.value).toBe("PRIVATE");
-  fireEvent.click(review.getByRole("button", { name: "Đã kiểm tra tất cả" }));
-  fireEvent.click(review.getByRole("button", { name: "Lưu câu hỏi" }));
-  await waitFor(() =>
-    expect(verify).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      "workspace-1",
-      "import-review",
-      0,
-      expect.objectContaining({ visibility: "PRIVATE" }),
-      api.importFields,
-      false,
-    ),
-  );
-});
+it.each([false, true])(
+  "keeps a real import editor private and submits explicit field acknowledgement (locked: %s)",
+  async (locked) => {
+    const imported: api.QuestionImport = {
+      id: "import-review",
+      fileName: "sample.docx",
+      extractorVersion: "docx-parser-v1",
+      status: "REVIEW_REQUIRED",
+      errorCode: null,
+      attempts: 1,
+      manualRetries: 0,
+      pageCount: 1,
+      pageEstimated: true,
+      subject: "Toán",
+      checkpoint: "{}",
+      createdAt: question.createdAt,
+      updatedAt: question.updatedAt,
+      candidates: [
+        {
+          ...question,
+          concepts: ["Số học"],
+          conceptIds: locked ? ["concept-locked"] : undefined,
+          confidence: { content: 1, type: 1, options: 1, mediaFormula: 1, answer: 1, taxonomy: 1 },
+          unresolved: [],
+          duplicateOf: null,
+          savedQuestionId: null,
+          sourceRef: "I:1",
+          section: "I",
+          pageStart: 1,
+          pageEnd: 1,
+          pageEstimated: true,
+          status: "PENDING",
+        },
+      ],
+    };
+    vi.mocked(api.listQuestionImports).mockResolvedValue([imported]);
+    if (locked) {
+      vi.mocked(api.getImportConceptSuggestions).mockResolvedValue({
+        modelVersion: "lexical-concept-v1",
+        highConfidenceThreshold: 0.9,
+        items: [
+          {
+            candidateIndex: 0,
+            candidateStatus: "PENDING",
+            locked: true,
+            open: [],
+            confirmed: [
+              {
+                suggestionId: "suggestion-locked",
+                conceptId: "concept-locked",
+                label: {
+                  name: "Đạo hàm đã chọn",
+                  subjectName: "Toán",
+                  chapterName: "Giải tích",
+                  lessonName: "Đạo hàm",
+                  platform: true,
+                  selectable: true,
+                },
+                confidence: 0.95,
+                highConfidence: true,
+                origin: "AI",
+                modelVersion: "lexical-concept-v1",
+                status: "CONFIRMED",
+                primary: true,
+                reviewedBy: "author-1",
+                reviewedAt: "2026-12-03T07:05:00Z",
+                reviewMode: "BULK",
+              },
+            ],
+          },
+        ],
+      });
+    }
+    vi.spyOn(api, "getQuestionImport").mockResolvedValue(imported);
+    const verify = vi.spyOn(api, "verifyImportedQuestion").mockResolvedValue(question);
+    render(<QuestionBank />);
+    fireEvent.click(await screen.findByRole("button", { name: "Nhập từ Word" }));
+    fireEvent.click(await screen.findByRole("button", { name: "sample.docx · Cần duyệt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Duyệt câu 1" }));
+    const review = within(screen.getByRole("dialog", { name: "Duyệt câu 1" }));
+    const visibility = review.getByRole("combobox", {
+      name: /Phạm vi sở hữu/,
+    }) as HTMLSelectElement;
+    expect(visibility.disabled).toBe(true);
+    expect(visibility.options).toHaveLength(1);
+    expect(visibility.value).toBe("PRIVATE");
+    if (locked) {
+      const chips = await review.findByRole("list", { name: "Khái niệm đã xác nhận" });
+      expect(within(chips).getByText("Đạo hàm đã chọn")).toBeTruthy();
+      expect(review.queryByRole("textbox", { name: /^Khái niệm$/ })).toBeNull();
+    }
+    fireEvent.click(review.getByRole("button", { name: "Đã kiểm tra tất cả" }));
+    fireEvent.click(review.getByRole("button", { name: "Lưu câu hỏi" }));
+    await waitFor(() =>
+      expect(verify).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        "workspace-1",
+        "import-review",
+        0,
+        expect.objectContaining({ visibility: "PRIVATE", concepts: locked ? [] : ["Số học"] }),
+        api.importFields,
+        false,
+      ),
+    );
+  },
+);
 
 it("explains unresolved answer and taxonomy fields and blocks saving until they are filled", async () => {
   const imported: api.QuestionImport = {

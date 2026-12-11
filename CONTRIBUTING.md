@@ -25,6 +25,34 @@ Thay `TM-123` bằng Jira issue key thật. Dùng `fix/`, `docs/` hoặc `chore/
 
 PR vào `develop` cần có: link Jira Story, mục tiêu và phạm vi, các thay đổi contract/database, ảnh hoặc video cho UI nếu hữu ích, cách kiểm thử, kết quả các lệnh kiểm tra, và rủi ro/migration còn lại. Nếu một PR phục vụ nhiều Story, liệt kê rõ từng key và lý do; ưu tiên một PR có thể review cho một lát cắt nghiệp vụ. Commit dùng Conventional Commits theo module, ví dụ `feat(assessment): add preview`; Jira key nằm trong tên branch và PR, không dùng làm module của commit.
 
+### Cách merge và release
+
+Repo dùng hai nhánh dài hạn. Mỗi nhánh chỉ cho phép một cách merge, và GitHub Rulesets bắt buộc điều này:
+
+| Loại thay đổi | Nhánh nguồn → đích      | Cách merge                | Rule trên nhánh đích                                    |
+| ------------- | ----------------------- | ------------------------- | ------------------------------------------------------- |
+| Feature / fix | `feature/*` → `develop` | **Squash and merge**      | Chỉ cho squash, bắt lịch sử tuyến tính, chặn force push |
+| Release       | `develop` → `main`      | **Create a merge commit** | Chỉ cho merge commit, chặn force push                   |
+| Hotfix gấp    | `hotfix/*` → `main`     | **Create a merge commit** | Như trên                                                |
+
+Cả hai nhánh đều bắt buộc qua ba CI check `Compose contracts`, `Frontend quality`, `Backend quality`. Rebase merge bị tắt cho cả repo.
+
+- **Release:** mở PR thẳng từ `develop` vào `main` và chọn _Create a merge commit_. Không tạo nhánh `release/*`, không cần đồng bộ `main` ngược về `develop` sau khi release. Không squash PR release: squash sẽ làm `main` và `develop` lệch lịch sử, và lần release sau sẽ bị conflict giả.
+- **Hotfix:** tạo `hotfix/TM-123-mo-ta` từ `main`, mở PR vào `main`. Sau khi merge, đưa thay đổi về `develop`: tạo nhánh mới từ `develop`, chạy `git cherry-pick -m 1 <sha merge commit của PR hotfix trên main>`, rồi mở PR vào `develop` và squash. Ở lần release tiếp theo, Git nhận ra hai thay đổi giống nhau nên thường merge không bị conflict. PR hotfix vào `main` tạo ra merge commit, mà Git không cherry-pick được merge commit nếu thiếu `-m 1`. Tuỳ chọn này lấy parent thứ nhất (`main`) làm gốc, nên toàn bộ thay đổi của hotfix được gom vào một commit.
+- Nhánh feature được phép rebase rồi `git push --force-with-lease` để cập nhật theo `develop`. Không force push lên `develop` hay `main`.
+
+> **Reset develop ngày 2026-11-24.** Sau release #82, `develop` đã được đặt lại bằng `main` (`a3ef014`). SHA cũ của `develop` là `ee4a9c9`. Nếu nhánh local của bạn tạo trước thời điểm này, cập nhật như sau:
+>
+> ```bash
+> git fetch origin
+> git switch develop && git reset --hard origin/develop
+> # với mỗi feature branch đang làm dở:
+> git rebase --onto origin/develop ee4a9c9 feature/ten-nhanh
+> git push --force-with-lease
+> ```
+>
+> Nếu bỏ qua bước này, PR từ nhánh cũ sẽ mang lại các commit từ trước khi reset.
+
 ## 3. Coding theo feature
 
 ### Contract và dữ liệu

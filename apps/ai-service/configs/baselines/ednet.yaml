@@ -1,0 +1,38 @@
+# Mẫu EdNet KT1. Cần snapshot cục bộ có manifest source=ednet và license CC BY-NC 4.0.
+# Số học sinh lấy mẫu (story dataset quyết định, cần Research xác nhận):
+experiment_name: kt-baseline-ednet-kt1
+seed: 7
+dataset:
+  path: data/ednet/kt1/interactions.parquet
+  manifest_path: data/ednet/kt1/interactions.manifest.json
+split:
+  path: .research/splits/ednet-kt1.json
+  seed: 17
+  train_fraction: 0.7
+  valid_fraction: 0.1
+  test_fraction: 0.2
+  min_interactions_per_student: 5
+evaluation:
+  max_seq_len: 128
+models:
+  bkt:
+    max_iterations: 100
+    tolerance: 0.00001
+  dkt:
+    hidden_size: 64
+    dropout: 0.1
+    lr: 0.001
+    batch_size: 64
+    max_epochs: 30
+    patience: 5
+  sakt:
+    embed_dim: 64
+    num_heads: 4
+    dropout: 0.1
+    lr: 0.001
+    batch_size: 64
+    max_epochs: 30
+    patience: 5
+registry:
+  tracking_uri: sqlite:///.research/mlflow.db
+  registered_model_prefix: kt-baseline

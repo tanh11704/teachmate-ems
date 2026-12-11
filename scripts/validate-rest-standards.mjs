@@ -27,6 +27,18 @@ const publicPaths = new Set([
   "GET /media/{mediaId}/content",
 ]);
 const idempotencyExceptions = new Set([
+  // Moderation deduplicates one report per active case and one appeal per decision.
+  // Locked state transitions reject repeated decisions or resolutions with 409.
+  "POST /abuse-reports",
+  "POST /admin/moderation/cases/{caseId}/decisions",
+  "POST /admin/moderation/appeals/{appealId}/resolution",
+  "POST /moderation/me/decisions/{decisionId}/appeals",
+  // Group names are unique per classroom; retries return 409 STUDENT_GROUP_NAME_TAKEN
+  "POST /classrooms/{classroomId}/groups",
+  // Adding members is state-idempotent under the class lock
+  "POST /classrooms/{classroomId}/groups/{groupId}/members",
+  // Retry resumes the student's live attempt under the assignment/student lock.
+  "POST /attempts",
   // Platform locks use row locks and strict status transitions; replay returns 409 without another audit.
   "POST /admin/accounts/{accountId}/lock",
   "POST /admin/accounts/{accountId}/unlock",
@@ -37,6 +49,11 @@ const idempotencyExceptions = new Set([
   "POST /question-imports/{importId}/candidates/{candidateIndex}/discard",
   "POST /question-imports/{importId}/taxonomy",
   "POST /question-imports/{importId}/verifications",
+  "POST /question-imports/{importId}/concept-suggestions/generate",
+  "POST /question-imports/{importId}/concept-suggestions/confirmations",
+  // TM-173 locks the question and rejects repeated expectedVersion values with 409.
+  "POST /questions/{questionId}/ownership-transfers",
+  "POST /questions/{questionId}/handover-archives",
   // expectedVersion is compare-and-set; retries return STALE without another release.
   "POST /curriculum/platform/releases",
   // Plan codes are unique; retries return 409 PLAN_CODE_TAKEN.
@@ -49,6 +66,8 @@ const idempotencyExceptions = new Set([
   "POST /subscription/workspaces/{workspaceId}/subscriptions",
   // TM-108: expectedRevision is compare-and-set; repeated transitions return 409.
   "POST /subscription/subscriptions/{subscriptionId}/transitions",
+  // TM-107: expectedRevision is compare-and-set; repeated revisions return 409.
+  "POST /subscription/workspaces/{workspaceId}/active-students/{month}/revisions",
   // TM-108: invoice actions only accept PENDING; repeated payment/void returns 409.
   "POST /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/payment",
   "POST /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/void",
@@ -62,6 +81,12 @@ const idempotencyExceptions = new Set([
   "POST /classrooms/my-invitations/{invitationId}/accept",
   "POST /classrooms/join-preview",
   "POST /classrooms/join",
+  // TM-41: class-row serialization and live-row uniqueness protect invitation retries.
+  // Retries are safe by state: accept/revoke return existing state; duplicate invite/decline return 409.
+  "POST /classrooms/{classroomId}/collaborators",
+  "POST /classrooms/{classroomId}/collaborators/{collaboratorId}/revoke",
+  "POST /classrooms/collaboration-invitations/{collaboratorId}/accept",
+  "POST /classrooms/collaboration-invitations/{collaboratorId}/decline",
   // Controls are state-idempotent. Rotation intentionally issues a new code on every call.
   "POST /classrooms/{classroomId}/join-code/rotate",
   "POST /classrooms/{classroomId}/enrollments/{enrollmentId}/remove",

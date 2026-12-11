@@ -32,7 +32,8 @@ class TeachMateApplicationTests {
     HttpResponse<String> response =
         HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     assertThat(response.statusCode()).isEqualTo(200);
-    assertThat(response.headers().firstValue("X-Correlation-ID")).hasValue("health-check-1");
+    assertThat(response.headers().firstValue("X-Correlation-ID"))
+        .hasValueSatisfying(id -> assertThat(id).startsWith("health-check-1."));
     assertThat(response.body()).contains("UP");
   }
 

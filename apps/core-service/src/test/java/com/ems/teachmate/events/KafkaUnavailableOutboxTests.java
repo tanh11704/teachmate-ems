@@ -63,6 +63,7 @@ class KafkaUnavailableOutboxTests {
             .header("Content-Type", "application/json")
             .header("Authorization", "Bearer " + session.path("accessToken").asString())
             .header("X-Tenant-Id", tenant)
+            .header("Idempotency-Key", UUID.randomUUID().toString())
             .POST(
                 HttpRequest.BodyPublishers.ofString(
                     "{\"name\":\"Outage class\",\"subject\":\"Math\"}"))
@@ -70,7 +71,9 @@ class KafkaUnavailableOutboxTests {
     long startedAt = System.nanoTime();
     HttpResponse<String> created = client.send(request, HttpResponse.BodyHandlers.ofString());
     Duration elapsed = Duration.ofNanos(System.nanoTime() - startedAt);
-    assertThat(created.statusCode()).isEqualTo(201);
+    assertThat(created.statusCode())
+        .as("Create classroom response: %s", created.body())
+        .isEqualTo(201);
     assertThat(elapsed).isLessThan(Duration.ofSeconds(3));
     String classroomId = json.readTree(created.body()).path("data").path("id").asString();
     long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();

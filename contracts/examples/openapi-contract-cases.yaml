@@ -1,5 +1,370 @@
 version: 1
 cases:
+  - name: Xem thông báo kiểm duyệt của tôi
+    operationId: listMyModerationNotices
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/ModerationInboxController.java
+      symbol: "moderationInbox("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            "items":
+              [
+                {
+                  "id": "66666666-6666-4666-8666-666666666666",
+                  "kind": "MODERATION",
+                  "title": "Báo cáo của bạn đã được xử lý",
+                  "body": "Cảm ơn bạn đã giúp giữ TeachMate an toàn.",
+                  "createdAt": "2026-12-05T08:00:00Z",
+                  "readAt": null,
+                  "emailStatus": "SKIPPED",
+                  "emailAttempts": 0,
+                },
+              ],
+            "page": 0,
+            "size": 20,
+            "hasNext": false,
+          }
+        meta:
+          timestamp: "2026-12-05T08:30:00Z"
+          correlationId: contract-moderation-inbox-1
+
+  - name: Xem một thông báo kiểm duyệt của tôi
+    operationId: getMyModerationNotice
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/ModerationInboxController.java
+      symbol: "moderationNotice("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            "id": "66666666-6666-4666-8666-666666666666",
+            "kind": "MODERATION",
+            "title": "Báo cáo của bạn đã được xử lý",
+            "body": "Cảm ơn bạn đã giúp giữ TeachMate an toàn.",
+            "createdAt": "2026-12-05T08:00:00Z",
+            "readAt": null,
+            "emailStatus": "SKIPPED",
+            "emailAttempts": 0,
+          }
+        meta:
+          timestamp: "2026-12-05T08:30:00Z"
+          correlationId: contract-moderation-inbox-2
+
+  - name: Đánh dấu đã đọc thông báo kiểm duyệt
+    operationId: readMyModerationNotice
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/ModerationInboxController.java
+      symbol: "markModerationNoticeRead("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            "id": "66666666-6666-4666-8666-666666666666",
+            "kind": "MODERATION",
+            "title": "Báo cáo của bạn đã được xử lý",
+            "body": "Cảm ơn bạn đã giúp giữ TeachMate an toàn.",
+            "createdAt": "2026-12-05T08:00:00Z",
+            "readAt": "2026-12-05T08:30:00Z",
+            "emailStatus": "SKIPPED",
+            "emailAttempts": 0,
+          }
+        meta:
+          timestamp: "2026-12-05T08:30:00Z"
+          correlationId: contract-moderation-inbox-3
+
+  - name: Gửi báo cáo lạm dụng
+    operationId: submitAbuseReport
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/moderation/presentation/controller/AbuseReportController.java
+      symbol: "submitAbuseReport("
+    request:
+      mediaType: application/json
+      body:
+        {
+          "targetType": "ACCOUNT",
+          "targetId": "11111111-1111-4111-8111-111111111111",
+          "category": "HARASSMENT",
+          "description": "Mô tả bằng chứng mẫu.",
+        }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            "id": "66666666-6666-4666-8666-666666666666",
+            "createdAt": "2026-12-05T08:00:00Z",
+            "status": "RECEIVED",
+          }
+        meta:
+          timestamp: "2026-12-05T08:00:00Z"
+          correlationId: contract-moderation-1
+
+  - name: Liệt kê hồ sơ kiểm duyệt
+    operationId: listModerationCases
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/moderation/presentation/controller/ModerationAdminController.java
+      symbol: "listModerationCases("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            "items":
+              [
+                {
+                  "id": "22222222-2222-4222-8222-222222222222",
+                  "targetType": "ACCOUNT",
+                  "target":
+                    {
+                      "id": "11111111-1111-4111-8111-111111111111",
+                      "displayName": "Tài khoản mẫu",
+                      "status": "ACTIVE",
+                    },
+                  "status": "OPEN",
+                  "reportCount": 1,
+                  "openedAt": "2026-12-05T08:00:00Z",
+                  "resolvedAt": null,
+                  "version": 1,
+                  "topCategory": "HARASSMENT",
+                },
+              ],
+            "nextCursor": null,
+            "hasMore": false,
+          }
+        meta:
+          timestamp: "2026-12-05T08:00:00Z"
+          correlationId: contract-moderation-2
+
+  - name: Xem hồ sơ và bằng chứng kiểm duyệt
+    operationId: getModerationCase
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/moderation/presentation/controller/ModerationAdminController.java
+      symbol: "getModerationCase("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            "id": "22222222-2222-4222-8222-222222222222",
+            "targetType": "ACCOUNT",
+            "target":
+              {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "displayName": "Tài khoản mẫu",
+                "status": "ACTIVE",
+              },
+            "status": "OPEN",
+            "reportCount": 1,
+            "openedAt": "2026-12-05T08:00:00Z",
+            "resolvedAt": null,
+            "version": 1,
+            "reports":
+              [
+                {
+                  "category": "HARASSMENT",
+                  "description": "Mô tả bằng chứng mẫu.",
+                  "createdAt": "2026-12-05T08:00:00Z",
+                },
+              ],
+            "decisions": [],
+            "appeals": [],
+          }
+        meta:
+          timestamp: "2026-12-05T08:00:00Z"
+          correlationId: contract-moderation-3
+
+  - name: Ra quyết định kiểm duyệt
+    operationId: decideModerationCase
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/moderation/presentation/controller/ModerationAdminController.java
+      symbol: "decideModerationCase("
+    request:
+      mediaType: application/json
+      body: { "action": "WARN", "reason": "Đã xác minh bằng chứng mẫu.", "expectedVersion": 1 }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            "id": "44444444-4444-4444-8444-444444444444",
+            "action": "WARN",
+            "reason": "Đã xác minh bằng chứng mẫu.",
+            "moderator":
+              { "id": "33333333-3333-4333-8333-333333333333", "email": "moderator@example.test" },
+            "decidedAt": "2026-12-05T09:00:00Z",
+            "appealId": null,
+          }
+        meta:
+          timestamp: "2026-12-05T08:00:00Z"
+          correlationId: contract-moderation-4
+
+  - name: Liệt kê khiếu nại kiểm duyệt
+    operationId: listModerationAppeals
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/moderation/presentation/controller/ModerationAdminController.java
+      symbol: "listModerationAppeals("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            "items":
+              [
+                {
+                  "id": "55555555-5555-4555-8555-555555555555",
+                  "status": "OPEN",
+                  "createdAt": "2026-12-05T09:00:00Z",
+                  "resolvedAt": null,
+                  "caseId": "22222222-2222-4222-8222-222222222222",
+                  "decisionId": "44444444-4444-4444-8444-444444444444",
+                  "action": "WARN",
+                  "target":
+                    {
+                      "id": "11111111-1111-4111-8111-111111111111",
+                      "displayName": "Tài khoản mẫu",
+                      "status": "ACTIVE",
+                    },
+                  "statement": "Đề nghị xem lại bằng chứng.",
+                  "resolver": null,
+                  "resolutionReason": null,
+                },
+              ],
+            "nextCursor": null,
+            "hasMore": false,
+          }
+        meta:
+          timestamp: "2026-12-05T08:00:00Z"
+          correlationId: contract-moderation-5
+
+  - name: Giải quyết khiếu nại kiểm duyệt
+    operationId: resolveModerationAppeal
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/moderation/presentation/controller/ModerationAdminController.java
+      symbol: "resolveModerationAppeal("
+    request:
+      mediaType: application/json
+      body: { "outcome": "UPHOLD", "reason": "Đã xem xét khiếu nại." }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            "id": "55555555-5555-4555-8555-555555555555",
+            "status": "UPHELD",
+            "createdAt": "2026-12-05T09:00:00Z",
+            "resolvedAt": "2026-12-05T09:00:00Z",
+            "caseId": "22222222-2222-4222-8222-222222222222",
+            "decisionId": "44444444-4444-4444-8444-444444444444",
+            "action": "WARN",
+            "target":
+              {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "displayName": "Tài khoản mẫu",
+                "status": "ACTIVE",
+              },
+            "statement": "Đề nghị xem lại bằng chứng.",
+            "resolver":
+              { "id": "77777777-7777-4777-8777-777777777777", "email": "resolver@example.test" },
+            "resolutionReason": "Đã xem xét khiếu nại.",
+          }
+        meta:
+          timestamp: "2026-12-05T08:00:00Z"
+          correlationId: contract-moderation-6
+
+  - name: Liệt kê quyết định kiểm duyệt của tôi
+    operationId: listMyModerationDecisions
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/moderation/presentation/controller/MyModerationController.java
+      symbol: "listMyModerationDecisions("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          [
+            {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "action": "WARN",
+              "reason": "Bạn đã nhận cảnh cáo sau khi báo cáo về tài khoản được xem xét.",
+              "decidedAt": "2026-12-05T09:00:00Z",
+              "appealDeadline": "2026-12-19T09:00:00Z",
+              "appeal": null,
+            },
+          ]
+        meta:
+          timestamp: "2026-12-05T08:00:00Z"
+          correlationId: contract-moderation-7
+
+  - name: Gửi khiếu nại quyết định kiểm duyệt
+    operationId: submitModerationAppeal
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/moderation/presentation/controller/MyModerationController.java
+      symbol: "submitModerationAppeal("
+    request:
+      mediaType: application/json
+      body: { "statement": "Đề nghị xem lại bằng chứng." }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          {
+            "id": "55555555-5555-4555-8555-555555555555",
+            "status": "OPEN",
+            "createdAt": "2026-12-05T09:00:00Z",
+            "resolvedAt": null,
+          }
+        meta:
+          timestamp: "2026-12-05T08:00:00Z"
+          correlationId: contract-moderation-8
+
   - name: register teacher successfully
     operationId: register
     implementation:
@@ -296,7 +661,7 @@ cases:
     operationId: cloneClassroom
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomController.java
-      symbol: ClassroomView clone(
+      symbol: ApiResponse<?> clone(
     request:
       mediaType: application/json
       body:
@@ -573,11 +938,181 @@ cases:
           timestamp: "2026-10-27T02:00:00Z"
           correlationId: contract-membership-1
 
+  - name: create platform question pack draft
+    operationId: createQuestionPack
+    implementation:
+      path: &packController apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionPackController.java
+      symbol: ApiResponse<?> create(
+    request:
+      mediaType: application/json
+      body: &packDraftInput
+        title: Ôn tập đạo hàm
+        subject: Toán
+        coverage: Khối 12, đạo hàm và ứng dụng
+        coverMediaId: 11111111-1111-4111-8111-111111111111
+        terms: Sử dụng trong bài đánh giá của lớp.
+        items:
+          - questionId: &packQuestionId 22222222-2222-4222-8222-222222222222
+            version: 3
+            rightsBasis: PLATFORM_AUTHORED
+            evidenceReference: TM-CONTENT-01
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data: &packDraftData
+          id: 33333333-3333-4333-8333-333333333333
+          title: Ôn tập đạo hàm
+          subject: Toán
+          coverage: Khối 12, đạo hàm và ứng dụng
+          coverMediaId: 11111111-1111-4111-8111-111111111111
+          terms: Sử dụng trong bài đánh giá của lớp.
+          status: DRAFT
+          draftRevision: 1
+          createdBy: &packActor 44444444-4444-4444-8444-444444444444
+          updatedBy: *packActor
+          createdAt: &packTime "2026-12-04T00:00:00Z"
+          updatedAt: *packTime
+          items:
+            - questionId: *packQuestionId
+              version: 3
+              excerpt: Tính đạo hàm của x².
+              provenance: { sourceDocument: Ngân hàng câu hỏi nền tảng }
+              declaration:
+                rightsBasis: PLATFORM_AUTHORED
+                evidenceReference: TM-CONTENT-01
+                declaredBy: *packActor
+                declaredAt: *packTime
+                status: DECLARED
+        meta: &packMeta { timestamp: "2026-12-04T00:00:00Z", correlationId: contract-pack-1 }
+
+  - name: list platform question pack drafts
+    operationId: listQuestionPackDrafts
+    implementation: { path: *packController, symbol: "Page<DraftSummary> drafts(" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          hasNext: false
+          items:
+            - id: 33333333-3333-4333-8333-333333333333
+              title: Ôn tập đạo hàm
+              subject: Toán
+              questionCount: 1
+              updatedAt: *packTime
+        meta: *packMeta
+
+  - name: search eligible platform question revisions
+    operationId: listQuestionPackCandidates
+    implementation: { path: *packController, symbol: "Page<Candidate> candidates(" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          hasNext: false
+          items:
+            [
+              {
+                questionId: *packQuestionId,
+                version: 3,
+                excerpt: Tính đạo hàm của x².,
+                subject: Toán,
+              },
+            ]
+        meta: *packMeta
+
+  - name: read a platform question pack draft
+    operationId: getQuestionPackDraft
+    implementation: { path: *packController, symbol: "QuestionPack get(" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *packDraftData
+        meta: *packMeta
+
+  - name: reject stale platform question pack draft update
+    operationId: replaceQuestionPackDraft
+    implementation: { path: *packController, symbol: "QuestionPack update(" }
+    request:
+      mediaType: application/json
+      body: *packDraftInput
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/pack_draft_revision_conflict
+        title: Không thể xử lý yêu cầu về gói câu hỏi
+        status: 409
+        code: PACK_DRAFT_REVISION_CONFLICT
+        correlationId: contract-pack-stale
+
+  - name: reject a question pack item with undeclared provenance
+    operationId: createQuestionPack
+    implementation: { path: *packController, symbol: "ApiResponse<?> create(" }
+    request:
+      mediaType: application/json
+      body: *packDraftInput
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/pack_validation_error
+        title: Không thể xử lý yêu cầu về gói câu hỏi
+        status: 422
+        code: PACK_VALIDATION_ERROR
+        correlationId: contract-pack-2
+        errors:
+          - field: /items/0/questionId
+            code: PACK_QUESTION_PROVENANCE_UNDECLARED
+            message: Câu hỏi chưa khai báo nguồn gốc.
+
+  - name: upload a private question pack cover
+    operationId: uploadQuestionPackCover
+    implementation: { path: *packController, symbol: "ApiResponse<?> uploadCover(" }
+    request:
+      mediaType: multipart/form-data
+      body: { file: cover.png }
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          purpose: QUESTION_PACK_COVER
+          url: /api/v1/marketplace/question-packs/cover-images/11111111-1111-4111-8111-111111111111/content
+        meta: *packMeta
+
+  - name: read private question pack cover bytes
+    operationId: getQuestionPackCover
+    implementation: { path: *packController, symbol: "ResponseEntity<InputStreamResource> cover(" }
+    response:
+      status: 200
+      mediaType: image/png
+      body: cover.png
+
   - name: create question metadata successfully
     operationId: createQuestion
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
-      symbol: QuestionView create(
+      symbol: ApiResponse<?> create(
     request:
       mediaType: application/json
       body: &questionInput
@@ -669,7 +1204,7 @@ cases:
         success: true
         code: REQUEST_SUCCEEDED
         message: Yêu cầu đã được xử lý thành công.
-        data:
+        data: &questionTransitionData
           id: 66666666-6666-4666-8666-666666666666
           workspaceId: 22222222-2222-4222-8222-222222222222
           content: Đạo hàm của x² là gì?
@@ -722,6 +1257,77 @@ cases:
           timestamp: 2026-09-26T01:45:00Z
           correlationId: contract-question-1
 
+  - name: list eligible organization question recipients
+    operationId: listQuestionHandoverTargets
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: List<QuestionHandoverTarget> handoverTargets(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - accountId: 33333333-3333-4333-8333-333333333333
+            displayName: Giáo viên nhận bàn giao
+            email: recipient@example.test
+        meta: *questionMeta
+
+  - name: transfer an organization question to an active author
+    operationId: transferQuestionOwnership
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: QuestionView transferOwnership(
+    request:
+      mediaType: application/json
+      body:
+        newAuthorAccountId: 33333333-3333-4333-8333-333333333333
+        expectedVersion: 3
+        reason: Bàn giao ngân hàng câu hỏi Toán.
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          !!merge <<: *questionTransitionData
+          visibility: ORGANIZATION
+          lifecycle: APPROVED
+          version: 4
+          authorId: 33333333-3333-4333-8333-333333333333
+          authorEmail: recipient@example.test
+          handoverEligible: false
+        meta: *questionMeta
+
+  - name: archive an approved organization question for a departed author
+    operationId: archiveQuestionForDepartedAuthor
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: QuestionView archiveForDepartedAuthor(
+    request:
+      mediaType: application/json
+      body:
+        expectedVersion: 3
+        reason: Câu hỏi thuộc chương trình cũ.
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          !!merge <<: *questionTransitionData
+          visibility: ORGANIZATION
+          lifecycle: ARCHIVED
+          version: 4
+          handoverEligible: true
+        meta: *questionMeta
+
   - name: search question metadata successfully
     operationId: searchQuestions
     implementation:
@@ -757,7 +1363,7 @@ cases:
     operationId: createQuestion
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
-      symbol: QuestionView create(
+      symbol: ApiResponse<?> create(
     request:
       mediaType: application/json
       body:
@@ -992,6 +1598,33 @@ cases:
             sourcePage: 12
             occurredAt: "2026-09-26T01:45:00Z"
         meta: *questionMeta
+
+  - name: read the ownership transfer audit for an organization question
+    operationId: getQuestionAudit
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: List<QuestionAuditView> audit(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - actorId: 44444444-4444-4444-8444-444444444444
+            action: OWNERSHIP_TRANSFERRED
+            lifecycle: APPROVED
+            version: 4
+            visibility: ORGANIZATION
+            previousAuthorId: 11111111-1111-4111-8111-111111111111
+            newAuthorId: 33333333-3333-4333-8333-333333333333
+            reason: Bàn giao ngân hàng câu hỏi Toán.
+            authorMembershipState: NO_ACTIVE_MEMBERSHIP
+            occurredAt: "2026-12-04T02:00:00Z"
+        meta:
+          timestamp: "2026-12-04T02:00:01Z"
+          correlationId: contract-question-handover-audit
 
   - name: upload question image successfully
     operationId: uploadQuestionImage
@@ -1526,7 +2159,7 @@ cases:
     operationId: createCurriculumSubject
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/SubjectController.java
-      symbol: SubjectView create(
+      symbol: ApiResponse<?> create(
     request:
       mediaType: application/json
       body:
@@ -1635,6 +2268,29 @@ cases:
           updatedAt: "2026-10-17T08:00:00Z"
         meta: *curriculumMeta
 
+  - name: restore curriculum subject successfully
+    operationId: restoreCurriculumSubject
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/SubjectController.java
+      symbol: SubjectView restore(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 44444444-4444-4444-8444-444444444444
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          name: Toán
+          gradeLevel: Lớp 10
+          framework: GDPT 2018
+          status: ACTIVE
+          createdAt: "2026-10-17T07:00:00Z"
+          updatedAt: "2026-10-17T08:00:00Z"
+        meta: *curriculumMeta
+
   - name: duplicate curriculum subject is rejected with field details
     operationId: createCurriculumSubject
     implementation:
@@ -1659,7 +2315,7 @@ cases:
     operationId: createCurriculumTopic
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/TopicController.java
-      symbol: TopicView create(
+      symbol: ApiResponse<?> create(
     request:
       mediaType: application/json
       body:
@@ -1774,7 +2430,7 @@ cases:
     operationId: createCurriculumConcept
     implementation:
       path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptController.java
-      symbol: ConceptView create(
+      symbol: ApiResponse<?> create(
     request:
       mediaType: application/json
       body:
@@ -2122,6 +2778,46 @@ cases:
         meta:
           timestamp: "2026-10-18T08:00:00Z"
           correlationId: contract-curriculum-concept-1
+  - name: search curriculum concepts within a subject
+    operationId: searchCurriculumConcepts
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptController.java
+      symbol: List<ConceptSearchResult> search(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          - id: 88888888-8888-4888-8888-888888888888
+            subjectId: 44444444-4444-4444-8444-444444444444
+            chapterId: 55555555-5555-4555-8555-555555555555
+            chapterName: Chương 1. Mệnh đề và tập hợp
+            lessonId: 66666666-6666-4666-8666-666666666666
+            lessonName: Bài 1. Mệnh đề
+            name: Mệnh đề phủ định
+            description: Phủ định của một mệnh đề
+            status: ACTIVE
+        meta:
+          timestamp: "2026-10-18T08:00:00Z"
+          correlationId: contract-concept-search
+  - name: hide concepts of a missing or foreign subject
+    operationId: searchCurriculumConcepts
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/curriculum/presentation/controller/ConceptController.java
+      symbol: List<ConceptSearchResult> search(
+    response:
+      status: 404
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/curriculum_not_found
+        title: Không tìm thấy khung chương trình
+        status: 404
+        detail: Không tìm thấy dữ liệu khung chương trình.
+        code: CURRICULUM_NOT_FOUND
+        correlationId: contract-concept-search
   - name: read immutable question grading revision
     operationId: getQuestionRevision
     implementation:
@@ -2232,7 +2928,15 @@ cases:
               createdAt: 2026-10-29T01:00:00Z
               acceptedAt: null
               revokedAt: null
-          links: []
+          links:
+            - linkId: 77777777-7777-4777-8777-777777777777
+              counterpartAccountId: 88888888-8888-4888-8888-888888888888
+              counterpartDisplayName: Phụ huynh mẫu
+              status: ACTIVE
+              linkedAt: "2026-10-29T01:00:00Z"
+              revokedAt: null
+              revokedByRole: null
+              reason: null
         meta:
           timestamp: 2026-10-29T01:00:00Z
           correlationId: contract-guardian
@@ -3026,6 +3730,177 @@ cases:
         meta:
           timestamp: 2026-11-08T01:00:00Z
           correlationId: contract-import
+  - name: list import concept suggestions
+    operationId: getImportConceptSuggestions
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/ConceptSuggestionController.java
+      symbol: ConceptSuggestionQueueView queue(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          modelVersion: lexical-concept-v1
+          highConfidenceThreshold: 0.9
+          items:
+            - candidateIndex: 0
+              candidateStatus: PENDING
+              locked: false
+              confirmed: []
+              open: []
+        meta:
+          timestamp: 2026-12-03T01:00:00Z
+          correlationId: contract-import-concepts
+  - name: generate scored concept suggestions
+    operationId: generateImportConceptSuggestions
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/ConceptSuggestionController.java
+      symbol: ConceptSuggestionQueueView generate(
+    request:
+      mediaType: application/json
+      body:
+        subjectId: 33333333-3333-4333-8333-333333333333
+        source: WORKSPACE
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          modelVersion: lexical-concept-v1
+          highConfidenceThreshold: 0.9
+          items:
+            - candidateIndex: 0
+              candidateStatus: PENDING
+              locked: false
+              confirmed: []
+              open:
+                - suggestionId: 44444444-4444-4444-8444-444444444444
+                  conceptId: 55555555-5555-4555-8555-555555555555
+                  label:
+                    name: Đạo hàm
+                    subjectName: Toán 12
+                    chapterName: Giải tích
+                    lessonName: Tính đạo hàm
+                    platform: false
+                    selectable: true
+                  confidence: 0.95
+                  highConfidence: true
+                  origin: AI
+                  modelVersion: lexical-concept-v1
+                  status: SUGGESTED
+                  primary: false
+                  reviewedBy: null
+                  reviewedAt: null
+                  reviewMode: null
+        meta:
+          timestamp: 2026-12-03T01:00:00Z
+          correlationId: contract-import-concepts
+  - name: confirm selected high-confidence suggestions
+    operationId: confirmImportConceptSuggestions
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/ConceptSuggestionController.java
+      symbol: ConfirmConceptSuggestionsResult confirm(
+    request:
+      mediaType: application/json
+      body:
+        suggestionIds:
+          - 44444444-4444-4444-8444-444444444444
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          results:
+            - suggestionId: 44444444-4444-4444-8444-444444444444
+              candidateIndex: 0
+              result: CONFIRMED
+          queue:
+            modelVersion: lexical-concept-v1
+            highConfidenceThreshold: 0.9
+            items:
+              - candidateIndex: 0
+                candidateStatus: PENDING
+                locked: true
+                open: []
+                confirmed:
+                  - suggestionId: 44444444-4444-4444-8444-444444444444
+                    conceptId: 55555555-5555-4555-8555-555555555555
+                    label:
+                      name: Đạo hàm
+                      subjectName: Toán 12
+                      chapterName: Giải tích
+                      lessonName: Tính đạo hàm
+                      platform: false
+                      selectable: true
+                    confidence: 0.95
+                    highConfidence: true
+                    origin: AI
+                    modelVersion: lexical-concept-v1
+                    status: CONFIRMED
+                    primary: true
+                    reviewedBy: 66666666-6666-4666-8666-666666666666
+                    reviewedAt: 2026-12-03T01:00:00Z
+                    reviewMode: BULK
+        meta:
+          timestamp: 2026-12-03T01:00:00Z
+          correlationId: contract-import-concepts
+  - name: set the concept mapping for one pending candidate
+    operationId: reviewImportCandidateConcepts
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/ConceptSuggestionController.java
+      symbol: ConceptSuggestionQueueView reviewCandidate(
+    request:
+      mediaType: application/json
+      body:
+        conceptIds:
+          - 55555555-5555-4555-8555-555555555555
+        primaryConceptId: 55555555-5555-4555-8555-555555555555
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          modelVersion: lexical-concept-v1
+          highConfidenceThreshold: 0.9
+          items:
+            - candidateIndex: 0
+              candidateStatus: PENDING
+              locked: true
+              open: []
+              confirmed:
+                - suggestionId: 44444444-4444-4444-8444-444444444444
+                  conceptId: 55555555-5555-4555-8555-555555555555
+                  label:
+                    name: Đạo hàm
+                    subjectName: Toán 12
+                    chapterName: Giải tích
+                    lessonName: Tính đạo hàm
+                    platform: false
+                    selectable: true
+                  confidence: 0.95
+                  highConfidence: true
+                  origin: AI
+                  modelVersion: lexical-concept-v1
+                  status: CONFIRMED
+                  primary: true
+                  reviewedBy: 66666666-6666-4666-8666-666666666666
+                  reviewedAt: 2026-12-03T01:00:00Z
+                  reviewMode: SINGLE
+        meta:
+          timestamp: 2026-12-03T01:00:00Z
+          correlationId: contract-import-concepts
   - name: partial verification outcomes
     operationId: verifyImportedQuestions
     implementation:
@@ -4436,6 +5311,100 @@ cases:
         meta:
           timestamp: 2026-11-23T01:00:00Z
           correlationId: contract-platform-admin
+  - name: listAuditTrail successfully
+    operationId: listAuditTrail
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/audit/presentation/controller/AuditTrailController.java
+      symbol: timeline(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Thành công.
+        data:
+          items:
+            - kind: ACTION
+              id: 11111111-1111-4111-8111-111111111111
+              occurredAt: 2026-11-23T01:00:01Z
+              correlationId: contract-audit.55555555-5555-4555-8555-555555555555
+              tenantId: 33333333-3333-4333-8333-333333333333
+              action:
+                source: PLATFORM_ADMIN
+                action: TENANT_LOCKED
+                actor:
+                  id: 22222222-2222-4222-8222-222222222222
+                  email: admin@example.test
+                targetType: WORKSPACE
+                targetId: 33333333-3333-4333-8333-333333333333
+                reason: Xử lý sự cố.
+                previous: { status: ACTIVE }
+                next: { status: SUSPENDED }
+              event: null
+            - kind: EVENT
+              id: 44444444-4444-4444-8444-444444444444
+              occurredAt: 2026-11-23T01:00:00Z
+              correlationId: contract-audit.55555555-5555-4555-8555-555555555555
+              tenantId: 33333333-3333-4333-8333-333333333333
+              action: null
+              event:
+                eventType: membership.created
+                aggregateId: 66666666-6666-4666-8666-666666666666
+                deliveryStatus: FAILED
+                attempts: 2
+                publishedAt: null
+          nextCursor: null
+          hasMore: false
+        meta:
+          timestamp: 2026-11-23T01:00:02Z
+          correlationId: contract-response.77777777-7777-4777-8777-777777777777
+  - name: listAuditTrail requires a filter key
+    operationId: listAuditTrail
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/audit/presentation/exception/AuditTrailExceptionHandler.java
+      symbol: validation(
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/validation_error
+        title: Không thể truy vết audit
+        status: 422
+        detail: "Hãy nhập mã truy vết, mã đối tượng hoặc tenant để tra cứu."
+        code: VALIDATION_ERROR
+        correlationId: contract-response.77777777-7777-4777-8777-777777777777
+        errors:
+          - field: /filter
+            code: VALIDATION_ERROR
+            message: "Hãy nhập mã truy vết, mã đối tượng hoặc tenant để tra cứu."
+  - name: exportAuditTrail downloads CSV
+    operationId: exportAuditTrail
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/audit/presentation/controller/AuditTrailController.java
+      symbol: export(
+    response:
+      status: 200
+      mediaType: text/csv
+      body:
+        "occurredAt,kind,source,action,actorId,tenantId,targetType,targetId,correlationId,deliveryStatus\r\n\
+        2026-11-23T01:00:01Z,ACTION,PLATFORM_ADMIN,TENANT_LOCKED,22222222-2222-4222-8222-222222222222,33333333-3333-4333-8333-333333333333,WORKSPACE,33333333-3333-4333-8333-333333333333,contract-audit.55555555-5555-4555-8555-555555555555,\r\n\
+        2026-11-23T01:00:00Z,EVENT,,membership.created,,33333333-3333-4333-8333-333333333333,,66666666-6666-4666-8666-666666666666,contract-audit.55555555-5555-4555-8555-555555555555,FAILED\r\n"
+  - name: exportAuditTrail exceeds the row limit
+    operationId: exportAuditTrail
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/audit/presentation/exception/AuditTrailExceptionHandler.java
+      symbol: exportTooLarge(
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/audit_export_too_large
+        title: Không thể truy vết audit
+        status: 422
+        detail: Kết quả vượt quá 10.000 dòng. Hãy thu hẹp khoảng thời gian hoặc điều kiện lọc.
+        code: AUDIT_EXPORT_TOO_LARGE
+        correlationId: contract-response.77777777-7777-4777-8777-777777777777
   - name: searchAdminAccounts ACCESS_DENIED
     operationId: searchAdminAccounts
     implementation:
@@ -4740,3 +5709,1157 @@ cases:
         meta:
           timestamp: 2026-11-23T00:00:00Z
           correlationId: tm110
+  - name: listWorkspaceActiveStudentMonths from HTTP
+    operationId: listWorkspaceActiveStudentMonths
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/ActiveStudentMeterAdminController.java
+      symbol: '@GetMapping("/workspaces/{workspaceId}/active-students")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: "REQUEST_SUCCEEDED"
+        message: "Yêu cầu đã được xử lý thành công."
+        data:
+          {
+            "items":
+              [
+                {
+                  "cycle": "2026-09",
+                  "status": "CLOSED",
+                  "revision": 1,
+                  "ruleVersion": 1,
+                  "studentCount": 2,
+                  "computedAt": "2026-11-24T15:10:04.203678Z",
+                },
+                {
+                  "cycle": "2026-10",
+                  "status": "MISSING",
+                  "revision": null,
+                  "ruleVersion": null,
+                  "studentCount": 1,
+                  "computedAt": "2026-11-24T15:10:04.242189Z",
+                },
+                {
+                  "cycle": "2026-11",
+                  "status": "PROVISIONAL",
+                  "revision": null,
+                  "ruleVersion": null,
+                  "studentCount": 1,
+                  "computedAt": "2026-11-24T15:10:04.242189Z",
+                },
+              ],
+          }
+        meta:
+          {
+            "timestamp": "2026-11-24T15:10:04.269665200Z",
+            "correlationId": "a2b321a0-3a9e-4281-80dc-2fb8c972a27a",
+          }
+  - name: listWorkspaceActiveStudents from HTTP
+    operationId: listWorkspaceActiveStudents
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/ActiveStudentMeterAdminController.java
+      symbol: '@GetMapping("/workspaces/{workspaceId}/active-students/{month}/students")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: "REQUEST_SUCCEEDED"
+        message: "Yêu cầu đã được xử lý thành công."
+        data:
+          {
+            "cycle": "2026-09",
+            "status": "CLOSED",
+            "items":
+              [
+                {
+                  "studentId": "2cfa9596-3bc7-4c3d-8be2-5c51158e1dff",
+                  "displayName": "Học sinh B",
+                },
+              ],
+            "page": 1,
+            "size": 1,
+            "total": 2,
+          }
+        meta:
+          {
+            "timestamp": "2026-11-24T15:10:04.332078600Z",
+            "correlationId": "2fe0544f-6a52-46c7-972b-7d0bb3fadede",
+          }
+  - name: reconcileWorkspaceActiveStudents from HTTP
+    operationId: reconcileWorkspaceActiveStudents
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/ActiveStudentMeterAdminController.java
+      symbol: '@GetMapping("/workspaces/{workspaceId}/active-students/{month}/reconciliation")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: "REQUEST_SUCCEEDED"
+        message: "Yêu cầu đã được xử lý thành công."
+        data:
+          {
+            "cycle": "2026-10",
+            "latestRevision": 0,
+            "recordedCount": null,
+            "recomputedCount": 1,
+            "added":
+              [
+                {
+                  "studentId": "4d641178-14a6-4a71-945c-140b895235b8",
+                  "displayName": "Học sinh đối soát",
+                },
+              ],
+            "removed": [],
+          }
+        meta:
+          {
+            "timestamp": "2026-11-24T15:10:04.398074800Z",
+            "correlationId": "c646fc0f-b039-4ea6-a26f-be553040a2a0",
+          }
+  - name: reviseWorkspaceActiveStudentSnapshot from HTTP
+    operationId: reviseWorkspaceActiveStudentSnapshot
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/subscription/presentation/controller/ActiveStudentMeterAdminController.java
+      symbol: '@PostMapping("/workspaces/{workspaceId}/active-students/{month}/revisions")'
+    request:
+      mediaType: application/json
+      body:
+        expectedRevision: 0
+        reason: Đối soát
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: "RESOURCE_CREATED"
+        message: "Tạo dữ liệu thành công."
+        data:
+          {
+            "cycle": "2026-10",
+            "status": "CLOSED",
+            "revision": 1,
+            "ruleVersion": 1,
+            "studentCount": 1,
+            "computedAt": "2026-11-24T15:10:04.588403Z",
+          }
+        meta:
+          {
+            "timestamp": "2026-11-24T15:10:04.604486Z",
+            "correlationId": "c8cb68ff-25b8-4f4d-9998-811a4175f847",
+          }
+  - name: listClassroomCollaborators succeeds
+    operationId: listClassroomCollaborators
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@GetMapping("/{classroomId}/collaborators")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          owner:
+            displayName: Chủ lớp
+            maskedEmail: ow***@example.test
+          items:
+            - id: 66666666-6666-4666-8666-666666666666
+              classroomId: 33333333-3333-4333-8333-333333333333
+              role: CO_TEACHER
+              status: PENDING
+              displayName: Giáo viên thử nghiệm
+              maskedEmail: te***@example.test
+              invitedAt: 2026-11-25T00:00:00Z
+              expiresAt: 2026-12-02T00:00:00Z
+              respondedAt: null
+  - name: inviteClassroomCollaborator succeeds
+    operationId: inviteClassroomCollaborator
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@PostMapping("/{classroomId}/collaborators")'
+    request:
+      mediaType: application/json
+      body:
+        email: teacher@example.test
+        role: CO_TEACHER
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          id: 66666666-6666-4666-8666-666666666666
+          classroomId: 33333333-3333-4333-8333-333333333333
+          role: CO_TEACHER
+          status: PENDING
+          displayName: Giáo viên thử nghiệm
+          maskedEmail: te***@example.test
+          invitedAt: 2026-11-25T00:00:00Z
+          expiresAt: 2026-12-02T00:00:00Z
+          respondedAt: null
+  - name: revokeClassroomCollaborator succeeds
+    operationId: revokeClassroomCollaborator
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@PostMapping("/{classroomId}/collaborators/{collaboratorId}/revoke")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          id: 66666666-6666-4666-8666-666666666666
+          classroomId: 33333333-3333-4333-8333-333333333333
+          role: CO_TEACHER
+          status: REVOKED
+          displayName: Giáo viên thử nghiệm
+          maskedEmail: te***@example.test
+          invitedAt: 2026-11-25T00:00:00Z
+          expiresAt: 2026-12-02T00:00:00Z
+          respondedAt: null
+  - name: listMyCollaborationInvitations succeeds
+    operationId: listMyCollaborationInvitations
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@GetMapping("/collaboration-invitations")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          items:
+            - id: 66666666-6666-4666-8666-666666666666
+              classroomId: 33333333-3333-4333-8333-333333333333
+              classroomName: Lớp thử nghiệm
+              subject: Toán
+              role: CO_TEACHER
+              invitedByDisplayName: Chủ lớp
+              invitedAt: 2026-11-25T00:00:00Z
+              expiresAt: 2026-12-02T00:00:00Z
+          page: 0
+          size: 20
+          totalItems: 1
+          totalPages: 1
+          hasNext: false
+  - name: acceptCollaborationInvitation succeeds
+    operationId: acceptCollaborationInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@PostMapping("/collaboration-invitations/{collaboratorId}/accept")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          id: 66666666-6666-4666-8666-666666666666
+          classroomId: 33333333-3333-4333-8333-333333333333
+          role: CO_TEACHER
+          status: ACTIVE
+          displayName: Giáo viên thử nghiệm
+          maskedEmail: te***@example.test
+          invitedAt: 2026-11-25T00:00:00Z
+          expiresAt: 2026-12-02T00:00:00Z
+          respondedAt: null
+  - name: declineCollaborationInvitation succeeds
+    operationId: declineCollaborationInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomCollaboratorController.java
+      symbol: '@PostMapping("/collaboration-invitations/{collaboratorId}/decline")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        meta:
+          timestamp: 2026-11-25T00:00:00Z
+          correlationId: test-collaboration
+        data:
+          id: 66666666-6666-4666-8666-666666666666
+          classroomId: 33333333-3333-4333-8333-333333333333
+          role: CO_TEACHER
+          status: DECLINED
+          displayName: Giáo viên thử nghiệm
+          maskedEmail: te***@example.test
+          invitedAt: 2026-11-25T00:00:00Z
+          expiresAt: 2026-12-02T00:00:00Z
+          respondedAt: null
+  - {
+      "name": "listStudentGroups succeeds",
+      "operationId": "listStudentGroups",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@GetMapping("/{classroomId}/groups")',
+        },
+      "response":
+        {
+          "status": 200,
+          "mediaType": "application/json",
+          "body":
+            {
+              "success": true,
+              "code": "REQUEST_SUCCEEDED",
+              "message": "Yêu cầu đã được xử lý thành công.",
+              "data":
+                [
+                  {
+                    "id": "44444444-4444-4444-8444-444444444444",
+                    "classroomId": "33333333-3333-4333-8333-333333333333",
+                    "name": "Nhóm 1",
+                    "memberCount": 0,
+                    "members": [],
+                  },
+                ],
+              "meta": { "timestamp": "2026-11-26T00:00:00Z", "correlationId": "contract-tm40" },
+            },
+        },
+    }
+  - {
+      "name": "createStudentGroup succeeds",
+      "operationId": "createStudentGroup",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@PostMapping("/{classroomId}/groups")',
+        },
+      "response":
+        {
+          "status": 201,
+          "mediaType": "application/json",
+          "body":
+            {
+              "success": true,
+              "code": "REQUEST_SUCCEEDED",
+              "message": "Yêu cầu đã được xử lý thành công.",
+              "data":
+                {
+                  "id": "44444444-4444-4444-8444-444444444444",
+                  "classroomId": "33333333-3333-4333-8333-333333333333",
+                  "name": "Nhóm 1",
+                  "memberCount": 0,
+                  "members": [],
+                },
+              "meta": { "timestamp": "2026-11-26T00:00:00Z", "correlationId": "contract-tm40" },
+            },
+        },
+      "request": { "mediaType": "application/json", "body": { "name": "Nhóm 1" } },
+    }
+  - {
+      "name": "getStudentGroup succeeds",
+      "operationId": "getStudentGroup",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@GetMapping("/{classroomId}/groups/{groupId}")',
+        },
+      "response":
+        {
+          "status": 200,
+          "mediaType": "application/json",
+          "body":
+            {
+              "success": true,
+              "code": "REQUEST_SUCCEEDED",
+              "message": "Yêu cầu đã được xử lý thành công.",
+              "data":
+                {
+                  "id": "44444444-4444-4444-8444-444444444444",
+                  "classroomId": "33333333-3333-4333-8333-333333333333",
+                  "name": "Nhóm 1",
+                  "memberCount": 0,
+                  "members": [],
+                },
+              "meta": { "timestamp": "2026-11-26T00:00:00Z", "correlationId": "contract-tm40" },
+            },
+        },
+    }
+  - {
+      "name": "renameStudentGroup succeeds",
+      "operationId": "renameStudentGroup",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@PatchMapping("/{classroomId}/groups/{groupId}")',
+        },
+      "response":
+        {
+          "status": 200,
+          "mediaType": "application/json",
+          "body":
+            {
+              "success": true,
+              "code": "REQUEST_SUCCEEDED",
+              "message": "Yêu cầu đã được xử lý thành công.",
+              "data":
+                {
+                  "id": "44444444-4444-4444-8444-444444444444",
+                  "classroomId": "33333333-3333-4333-8333-333333333333",
+                  "name": "Nhóm 1",
+                  "memberCount": 0,
+                  "members": [],
+                },
+              "meta": { "timestamp": "2026-11-26T00:00:00Z", "correlationId": "contract-tm40" },
+            },
+        },
+      "request": { "mediaType": "application/json", "body": { "name": "Nhóm 1" } },
+    }
+  - {
+      "name": "addStudentGroupMembers succeeds",
+      "operationId": "addStudentGroupMembers",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@PostMapping("/{classroomId}/groups/{groupId}/members")',
+        },
+      "response":
+        {
+          "status": 200,
+          "mediaType": "application/json",
+          "body":
+            {
+              "success": true,
+              "code": "REQUEST_SUCCEEDED",
+              "message": "Yêu cầu đã được xử lý thành công.",
+              "data":
+                {
+                  "id": "44444444-4444-4444-8444-444444444444",
+                  "classroomId": "33333333-3333-4333-8333-333333333333",
+                  "name": "Nhóm 1",
+                  "memberCount": 0,
+                  "members": [],
+                },
+              "meta": { "timestamp": "2026-11-26T00:00:00Z", "correlationId": "contract-tm40" },
+            },
+        },
+      "request":
+        {
+          "mediaType": "application/json",
+          "body": { "enrollmentIds": ["55555555-5555-4555-8555-555555555555"] },
+        },
+    }
+  - {
+      "name": "removeStudentGroupMember succeeds",
+      "operationId": "removeStudentGroupMember",
+      "implementation":
+        {
+          "path": "apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java",
+          "symbol": '@DeleteMapping("/{classroomId}/groups/{groupId}/members/{enrollmentId}")',
+        },
+      "response": { "status": 204 },
+    }
+  - name: addStudentGroupMembers rejects foreign enrollment
+    operationId: addStudentGroupMembers
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/StudentGroupController.java
+      symbol: '@PostMapping("/{classroomId}/groups/{groupId}/members")'
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/student_group_member_not_in_classroom
+        title: Không thể cập nhật nhóm
+        status: 422
+        code: STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM
+        detail: Chỉ có thể thêm học sinh đang học trong lớp này.
+        correlationId: contract-tm40
+        errors:
+          - field: /enrollmentIds
+            code: STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM
+            message: Chỉ có thể thêm học sinh đang học trong lớp này.
+  - name: assignAssessment successful example
+    operationId: assignAssessment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentAssignmentController.java
+      symbol: '@PutMapping("/assignments/{assignmentId}")'
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          assessmentId: 11111111-1111-4111-8111-111111111111
+          publicationId: 11111111-1111-4111-8111-111111111111
+          classroomId: 11111111-1111-4111-8111-111111111111
+          kind: STANDARD
+          targetType: CLASSROOM
+          groupLabel: null
+          opensAt: 2026-11-24T01:00:00Z
+          closesAt: 2099-11-24T03:00:00Z
+          recipientCount: 1
+          recipients:
+            - enrollmentId: 11111111-1111-4111-8111-111111111111
+              studentId: 11111111-1111-4111-8111-111111111111
+          conceptIds: []
+          conceptsConfirmedBy: null
+          conceptsConfirmedAt: null
+          assignedBy: 11111111-1111-4111-8111-111111111111
+          assignedAt: 2026-11-24T01:00:00Z
+          lateJoinerEnrollmentIds: []
+        meta:
+          timestamp: 2026-11-24T01:00:00Z
+          correlationId: contract-assignment
+    request:
+      mediaType: application/json
+      body:
+        publicationId: 11111111-1111-4111-8111-111111111111
+        classroomId: 11111111-1111-4111-8111-111111111111
+        targetType: CLASSROOM
+        opensAt: 2026-11-24T01:00:00Z
+        closesAt: 2099-11-24T03:00:00Z
+  - name: getAssessmentAssignment successful example
+    operationId: getAssessmentAssignment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentAssignmentController.java
+      symbol: '@GetMapping("/assignments/{assignmentId}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          assessmentId: 11111111-1111-4111-8111-111111111111
+          publicationId: 11111111-1111-4111-8111-111111111111
+          classroomId: 11111111-1111-4111-8111-111111111111
+          kind: STANDARD
+          targetType: CLASSROOM
+          groupLabel: null
+          opensAt: 2026-11-24T01:00:00Z
+          closesAt: 2099-11-24T03:00:00Z
+          recipientCount: 1
+          recipients:
+            - enrollmentId: 11111111-1111-4111-8111-111111111111
+              studentId: 11111111-1111-4111-8111-111111111111
+          conceptIds: []
+          conceptsConfirmedBy: null
+          conceptsConfirmedAt: null
+          assignedBy: 11111111-1111-4111-8111-111111111111
+          assignedAt: 2026-11-24T01:00:00Z
+          lateJoinerEnrollmentIds: []
+        meta:
+          timestamp: 2026-11-24T01:00:00Z
+          correlationId: contract-assignment
+  - name: listAssessmentAssignments successful example
+    operationId: listAssessmentAssignments
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentAssignmentController.java
+      symbol: '@GetMapping("/assignments")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: SUCCESS
+        message: Thành công.
+        data:
+          - id: 11111111-1111-4111-8111-111111111111
+            assessmentId: 11111111-1111-4111-8111-111111111111
+            publicationId: 11111111-1111-4111-8111-111111111111
+            classroomId: 11111111-1111-4111-8111-111111111111
+            kind: STANDARD
+            targetType: CLASSROOM
+            groupLabel: null
+            opensAt: 2026-11-24T01:00:00Z
+            closesAt: 2099-11-24T03:00:00Z
+            recipientCount: 1
+            recipients:
+              - enrollmentId: 11111111-1111-4111-8111-111111111111
+                studentId: 11111111-1111-4111-8111-111111111111
+            conceptIds: []
+            conceptsConfirmedBy: null
+            conceptsConfirmedAt: null
+            assignedBy: 11111111-1111-4111-8111-111111111111
+            assignedAt: 2026-11-24T01:00:00Z
+            lateJoinerEnrollmentIds: []
+        meta:
+          timestamp: 2026-11-24T01:00:00Z
+          correlationId: contract-assignment
+  - name: assignAssessment CLASSROOM duplicate recipients
+    operationId: assignAssessment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentAssignmentController.java
+      symbol: '@PutMapping("/assignments/{assignmentId}")'
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/assignment_duplicate_recipient
+        title: Không thể giao bài
+        status: 409
+        code: ASSIGNMENT_DUPLICATE_RECIPIENT
+        correlationId: tm59-duplicate-classroom
+        duplicateEnrollmentIds:
+          - 11111111-1111-4111-8111-111111111111
+        errors:
+          - field: /classroomId
+            code: ASSIGNMENT_DUPLICATE_RECIPIENT
+            message: Học sinh đã nhận đề này.
+  - name: assignAssessment supplementary rejects classroom target
+    operationId: assignAssessment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentAssignmentController.java
+      symbol: '@PutMapping("/assignments/{assignmentId}")'
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/assignment_target_invalid
+        title: Không thể giao bài
+        status: 422
+        code: ASSIGNMENT_TARGET_INVALID
+        correlationId: tm59-supplementary-target
+        errors:
+          - field: /targetType
+            code: ASSIGNMENT_TARGET_INVALID
+            message: Bài bổ sung chỉ được giao cho nhóm hoặc từng học sinh.
+
+  - name: listStudentAssignments success
+    operationId: listStudentAssignments
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/StudentAssignmentController.java
+      symbol: "@GetMapping"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { items: [], page: 0, size: 20, totalItems: 0, totalPages: 0, hasNext: false }
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: tm60-list
+
+  - name: listStudentAssignments resumable at attempt limit
+    operationId: listStudentAssignments
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/StudentAssignmentController.java
+      symbol: "@GetMapping"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          items:
+            - assignmentId: 11111111-1111-4111-8111-111111111111
+              classroomId: 22222222-2222-4222-8222-222222222222
+              classroomName: Lớp Toán
+              subject: Toán
+              title: Ôn tập phân số
+              assessmentType: HOMEWORK
+              opensAt: "2026-12-04T09:00:00Z"
+              closesAt: "2026-12-04T12:00:00Z"
+              durationSeconds: 1800
+              maxAttempts: 1
+              attemptsUsed: 1
+              attemptsRemaining: 0
+              status: OPEN
+              startable: true
+              resumable: true
+          page: 0
+          size: 20
+          totalItems: 1
+          totalPages: 1
+          hasNext: false
+        meta:
+          timestamp: "2026-12-04T09:35:00Z"
+          correlationId: tm61-list-resumable
+
+  - name: getStudentAssignment success
+    operationId: getStudentAssignment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/StudentAssignmentController.java
+      symbol: '@GetMapping("/{assignmentId}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          assignmentId: 11111111-1111-4111-8111-111111111111
+          classroomId: 22222222-2222-4222-8222-222222222222
+          classroomName: Lớp Toán
+          subject: null
+          title: Ôn tập phân số
+          assessmentType: HOMEWORK
+          opensAt: "2026-11-25T00:00:00Z"
+          closesAt: "2026-11-27T00:00:00Z"
+          durationSeconds: 1800
+          maxAttempts: 2
+          attemptsUsed: 0
+          attemptsRemaining: 2
+          status: MISSED
+          startable: false
+          resumable: false
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: tm60-detail
+
+  - name: getStudentAssignment concealed assignment
+    operationId: getStudentAssignment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/StudentAssignmentController.java
+      symbol: '@GetMapping("/{assignmentId}")'
+    response:
+      status: 404
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/assignment_not_found
+        title: Không thể xử lý cấu hình bài đánh giá
+        status: 404
+        code: ASSIGNMENT_NOT_FOUND
+        detail: Không tìm thấy lần giao bài.
+        correlationId: tm60-hidden
+
+  - name: startAttempt created
+    operationId: startAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: "@PostMapping"
+    request:
+      mediaType: application/json
+      body: { assignmentId: 11111111-1111-4111-8111-111111111111 }
+    response:
+      status: 201
+      mediaType: application/json
+      forbiddenProperties:
+        "#/data": [workspaceId, assessmentId, publicationId, policyVersion, points, totalPoints]
+        "#/data/items/0": [points, correctAnswer, shortAnswer, scoringRule, explanation]
+        "#/data/items/0/options/0": [correct, points]
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data: &studentAttempt
+          attemptId: 22222222-2222-4222-8222-222222222222
+          assignmentId: 11111111-1111-4111-8111-111111111111
+          attemptNumber: 1
+          maxAttempts: 1
+          status: IN_PROGRESS
+          startedAt: "2026-12-04T09:30:00Z"
+          deadline: "2026-12-04T10:00:00Z"
+          serverTime: "2026-12-04T09:30:00Z"
+          durationSeconds: 7200
+          title: Ôn tập phân số
+          assessmentType: HOMEWORK
+          items:
+            - position: 1
+              questionId: 33333333-3333-4333-8333-333333333333
+              type: MULTIPLE_CHOICE
+              content: Phân số nào lớn hơn?
+              options:
+                - { itemKey: A, content: "1/3" }
+                - { itemKey: B, content: "1/2" }
+              shortAnswerMaxLength: null
+              expectedTimeSeconds: 60
+              answer: null
+        meta:
+          timestamp: "2026-12-04T09:30:00Z"
+          correlationId: tm61-contract
+
+  - name: startAttempt resumed
+    operationId: startAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: "@PostMapping"
+    request:
+      mediaType: application/json
+      body: { assignmentId: 11111111-1111-4111-8111-111111111111 }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *studentAttempt
+        meta:
+          timestamp: "2026-12-04T09:30:00Z"
+          correlationId: tm61-contract
+
+  - name: startAttempt limit exceeded
+    operationId: startAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: "@PostMapping"
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/attempt_limit_exceeded
+        title: Không thể xử lý yêu cầu bài làm
+        status: 409
+        code: ATTEMPT_LIMIT_EXCEEDED
+        detail: Bạn đã dùng hết số lượt làm bài.
+        correlationId: tm61-contract
+
+  - name: startAttempt concealed assignment
+    operationId: startAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: "@PostMapping"
+    response:
+      status: 404
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/assignment_not_found
+        title: Không thể xử lý yêu cầu bài làm
+        status: 404
+        code: ASSIGNMENT_NOT_FOUND
+        detail: Không tìm thấy lần giao bài.
+        correlationId: tm61-contract
+
+  - name: getAttempt success
+    operationId: getAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@GetMapping("/{attemptId}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *studentAttempt
+        meta:
+          timestamp: "2026-12-04T09:30:00Z"
+          correlationId: tm61-contract
+
+  - name: getAttempt not found
+    operationId: getAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@GetMapping("/{attemptId}")'
+    response:
+      status: 404
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/attempt_not_found
+        title: Không thể xử lý yêu cầu bài làm
+        status: 404
+        code: ATTEMPT_NOT_FOUND
+        detail: Không tìm thấy bài làm.
+        correlationId: tm61-contract
+
+  - name: saveAttemptAnswer success
+    operationId: saveAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PutMapping("/{attemptId}/answers/{questionId}")'
+    request:
+      mediaType: application/json
+      body: { selectedKey: B }
+    response:
+      status: 200
+      mediaType: application/json
+      forbiddenProperties:
+        "#/data": [correct, correctAnswer, points, shortAnswer, scoringRule, explanation]
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          questionId: 33333333-3333-4333-8333-333333333333
+          selectedKey: B
+          version: 1
+          updatedAt: "2026-12-04T09:31:00Z"
+        meta:
+          timestamp: "2026-12-04T09:31:00Z"
+          correlationId: tm62-contract
+
+  - name: clearAttemptAnswer success
+    operationId: clearAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@DeleteMapping("/{attemptId}/answers/{questionId}")'
+    response:
+      status: 200
+      mediaType: application/json
+      forbiddenProperties:
+        "#/data":
+          [
+            correct,
+            correctAnswer,
+            points,
+            shortAnswer,
+            scoringRule,
+            explanation,
+            selectedKey,
+            statements,
+            text,
+          ]
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          questionId: 33333333-3333-4333-8333-333333333333
+          version: 3
+          updatedAt: "2026-12-04T09:32:00Z"
+        meta:
+          timestamp: "2026-12-04T09:32:00Z"
+          correlationId: tm62-contract
+
+  - name: saveAttemptAnswer question outside snapshot
+    operationId: saveAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PutMapping("/{attemptId}/answers/{questionId}")'
+    response:
+      status: 404
+      mediaType: application/problem+json
+      forbiddenProperties:
+        "#": [correct, correctAnswer, points, shortAnswer, scoringRule, explanation]
+      body:
+        type: https://teachmate.example/problems/attempt_item_not_found
+        title: Không thể xử lý yêu cầu bài làm
+        status: 404
+        code: ATTEMPT_ITEM_NOT_FOUND
+        detail: Câu hỏi không thuộc bài làm này.
+        correlationId: tm62-contract
+
+  - name: clearAttemptAnswer expired
+    operationId: clearAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@DeleteMapping("/{attemptId}/answers/{questionId}")'
+    response:
+      status: 409
+      mediaType: application/problem+json
+      forbiddenProperties:
+        "#": [correct, correctAnswer, points, shortAnswer, scoringRule, explanation]
+      body:
+        type: https://teachmate.example/problems/attempt_not_in_progress
+        title: Không thể xử lý yêu cầu bài làm
+        status: 409
+        code: ATTEMPT_NOT_IN_PROGRESS
+        detail: Bài làm đã hết giờ hoặc không còn nhận câu trả lời.
+        correlationId: tm62-contract
+
+  - name: saveAttemptAnswer invalid draft
+    operationId: saveAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PutMapping("/{attemptId}/answers/{questionId}")'
+    response:
+      status: 422
+      mediaType: application/problem+json
+      forbiddenProperties:
+        "#": [correct, correctAnswer, points, shortAnswer, scoringRule, explanation]
+      body:
+        type: https://teachmate.example/problems/answer_invalid
+        title: Không thể xử lý yêu cầu bài làm
+        status: 422
+        code: ANSWER_INVALID
+        detail: Câu trả lời không hợp lệ với loại câu hỏi.
+        correlationId: tm62-contract
+        errors:
+          - field: /text
+            code: INVALID_VALUE
+            message: Câu trả lời không hợp lệ với loại câu hỏi.
+
+  - name: saveAttemptAnswer unsupported type
+    operationId: saveAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PutMapping("/{attemptId}/answers/{questionId}")'
+    response:
+      status: 422
+      mediaType: application/problem+json
+      forbiddenProperties:
+        "#": [correct, correctAnswer, points, shortAnswer, scoringRule, explanation]
+      body:
+        type: https://teachmate.example/problems/answer_type_unsupported
+        title: Không thể xử lý yêu cầu bài làm
+        status: 422
+        code: ANSWER_TYPE_UNSUPPORTED
+        detail: Loại câu hỏi này chưa hỗ trợ trả lời trực tuyến.
+        correlationId: tm62-contract
+
+  - name: listNotifications success
+    operationId: listNotifications
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationController.java
+      symbol: "@GetMapping"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { items: [], page: 0, size: 20, hasNext: false }
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: notification-contract
+
+  - name: getNotification success
+    operationId: getNotification
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationController.java
+      symbol: '@GetMapping("/{id}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          title: Bạn có bài được giao
+          body: Giáo viên đã giao một bài mới cho bạn.
+          createdAt: "2026-11-27T00:00:00Z"
+          readAt: null
+          emailStatus: SKIPPED
+          emailAttempts: 0
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: notification-contract
+
+  - name: readNotification success
+    operationId: readNotification
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationController.java
+      symbol: '@PutMapping("/{id}/read")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          title: Bạn có bài được giao
+          body: Giáo viên đã giao một bài mới cho bạn.
+          createdAt: "2026-11-27T00:00:00Z"
+          readAt: null
+          emailStatus: SKIPPED
+          emailAttempts: 0
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: notification-contract
+
+  - name: getAssignmentEmailPreference success
+    operationId: getAssignmentEmailPreference
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationController.java
+      symbol: '@GetMapping("/email-preference")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { emailOptIn: true }
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: notification-contract
+
+  - name: setAssignmentEmailPreference success
+    operationId: setAssignmentEmailPreference
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationController.java
+      symbol: '@PutMapping("/email-preference")'
+    request:
+      mediaType: application/json
+      body: { emailOptIn: true }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { emailOptIn: true }
+        meta:
+          timestamp: "2026-11-27T00:00:00Z"
+          correlationId: notification-contract
+
+  - name: getNotificationPreferences
+    operationId: getNotificationPreferences
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationPreferenceController.java
+      symbol: "@GetMapping"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          [
+            { type: ASSIGNMENT, inApp: true, email: false },
+            { type: RESULT, inApp: true, email: false },
+            { type: RISK, inApp: true, email: false },
+            { type: REPORT, inApp: true, email: false },
+          ]
+        meta:
+          timestamp: "2026-11-28T00:00:00Z"
+          correlationId: contract-notification-preferences
+
+  - name: setNotificationPreference
+    operationId: setNotificationPreference
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationPreferenceController.java
+      symbol: '@PutMapping("/{type}")'
+    request:
+      mediaType: application/json
+      body: { inApp: false, email: true }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { type: ASSIGNMENT, inApp: false, email: true }
+        meta:
+          timestamp: "2026-11-28T00:00:00Z"
+          correlationId: contract-notification-preferences

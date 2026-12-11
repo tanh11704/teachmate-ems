@@ -52,6 +52,7 @@ export function processingLabel(batch: QuestionImport) {
     REVIEW_REQUIRED: "Cần giáo viên duyệt",
     COMPLETED: "Hoàn tất",
     FAILED: "Xử lý thất bại",
+    EXPIRED: "Đã hết hạn lưu trữ",
   }[batch.status];
 }
 
@@ -82,7 +83,11 @@ export const unresolvedReasons: Record<ImportField, string> = {
 };
 
 /** A blocking problem in the teacher's current draft that prevents checking a field. */
-export function fieldProblem(field: ImportField, draft: SaveQuestionInput | null): string | null {
+export function fieldProblem(
+  field: ImportField,
+  draft: SaveQuestionInput | null,
+  hasLockedConcepts = false,
+): string | null {
   if (!draft) return null;
   if (field === "answer") {
     if (draft.type === "MULTIPLE_CHOICE" && !draft.answerItems.some((item) => item.correct))
@@ -96,7 +101,7 @@ export function fieldProblem(field: ImportField, draft: SaveQuestionInput | null
   if (field === "taxonomy") {
     const missing = [
       ...(draft.subject.trim() ? [] : ["môn học"]),
-      ...(draft.concepts.length ? [] : ["ít nhất một khái niệm"]),
+      ...(hasLockedConcepts || draft.concepts.length ? [] : ["ít nhất một khái niệm"]),
     ];
     return missing.length
       ? `Chưa có ${missing.join(" và ")}. Nhập ở cuối form, hoặc gán hàng loạt bằng "Phân loại các câu đã chọn".`

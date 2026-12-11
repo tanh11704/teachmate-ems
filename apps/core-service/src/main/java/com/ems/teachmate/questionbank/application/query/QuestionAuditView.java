@@ -19,4 +19,8 @@ public record QuestionAuditView(
     Instant occurredAt,
     QuestionLifecycle lifecycle,
     QuestionLifecycle fromLifecycle,
-    QuestionLifecycle toLifecycle) {}
+    QuestionLifecycle toLifecycle,
+    UUID previousAuthorId,
+    UUID newAuthorId,
+    String reason,
+    String authorMembershipState) {}

@@ -168,10 +168,24 @@ class SecurityConfiguration {
             new TenantContextFilter(apiPrefix + "/question-imports", tenantProblems),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
+            new TenantContextFilter(apiPrefix + "/marketplace/question-packs", tenantProblems),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/questions", tenantProblems),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
+            new TenantContextFilter(apiPrefix + "/notifications", tenantProblems),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/assessments", tenantProblems),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
+            new TenantContextFilter(
+                apiPrefix + "/student-assignments", tenantProblems, "ASSESSMENT_ACCESS_DENIED"),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
+            new TenantContextFilter(
+                apiPrefix + "/attempts", tenantProblems, "ASSESSMENT_ACCESS_DENIED"),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/curriculum/", tenantProblems),
@@ -206,7 +220,8 @@ class SecurityConfiguration {
     config.setAllowedHeaders(
         List.of(
             "Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-ID", "X-Tenant-Id"));
-    config.setExposedHeaders(List.of("X-Correlation-ID", "X-RateLimit-Limit", "Retry-After"));
+    config.setExposedHeaders(
+        List.of("X-Correlation-ID", "X-RateLimit-Limit", "Retry-After", "Content-Disposition"));
     config.setAllowCredentials(true);
     config.setMaxAge(3600L);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

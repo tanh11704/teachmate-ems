@@ -56,6 +56,8 @@ import { QuestionImportReview, type ImportEditorProps } from "./QuestionImportRe
 import { QuestionTypePreview } from "./QuestionTypePreview";
 import { availableTransitions, canEditQuestion } from "./lifecycle";
 import { QuestionDeleteAction } from "./QuestionDeleteAction";
+import { HandoverIcon, QuestionHandoverActions } from "./QuestionHandoverActions";
+import type { HandoverAction } from "./useQuestionHandover";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 const difficultyNames: Record<EmpiricalDifficulty, string> = {
@@ -83,6 +85,10 @@ const typeNames: Record<QuestionType, string> = {
   ESSAY: "Tự luận",
 };
 const lifecycleNames: Record<QuestionLifecycle, string> = {
+  PILOT: "Thử nghiệm",
+  CALIBRATED: "Đã hiệu chuẩn",
+  PRODUCTION: "Đang sử dụng",
+  RETIRED: "Ngừng sử dụng",
   DRAFT: "Nháp",
   READY: "Sẵn sàng",
   REVIEW: "Chờ duyệt",
@@ -124,6 +130,7 @@ function filtersFromUrl(): QuestionFilters {
     quality: (params.get("quality") as QuestionQuality | null) || undefined,
     exposure: (params.get("exposure") as QuestionExposure | null) || undefined,
     visibility: (params.get("visibility") as QuestionVisibility | null) || undefined,
+    handoverOnly: params.get("handoverOnly") === "true" || undefined,
     page: Number.isInteger(page) && page >= 0 ? page : 0,
     size: [20, 50, 100].includes(size) ? size : defaultPageSize,
   };
@@ -144,6 +151,7 @@ function syncFiltersToUrl(filters: QuestionFilters) {
   if (filters.quality) params.set("quality", filters.quality);
   if (filters.exposure) params.set("exposure", filters.exposure);
   if (filters.visibility) params.set("visibility", filters.visibility);
+  if (filters.handoverOnly) params.set("handoverOnly", "true");
   if ((filters.page ?? 0) > 0) params.set("page", String(filters.page));
   if ((filters.size ?? defaultPageSize) !== defaultPageSize)
     params.set("size", String(filters.size));
@@ -163,6 +171,13 @@ export function QuestionBank() {
   const canPublish = Boolean(
     session && workspace && hasPermission(session, "CONTENT_PUBLISH", workspace.workspaceId),
   );
+  const canManageHandover = Boolean(
+    session &&
+    workspace?.workspaceType === "ORGANIZATION" &&
+    workspace.roles.some((role) => role === "ORG_OWNER" || role === "ORG_MANAGER") &&
+    hasPermission(session, "MEMBERSHIP_MANAGE", workspace.workspaceId) &&
+    hasPermission(session, "CONTENT_READ", workspace.workspaceId),
+  );
   const [questionPage, setQuestionPage] = useState<QuestionPage>({
     items: [],
     page: 0,
@@ -180,6 +195,7 @@ export function QuestionBank() {
   const requestSequence = useRef(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [handoverPending, setHandoverPending] = useState(false);
   const [error, setError] = useState("");
 
   const [editorError, setEditorError] = useState("");
@@ -267,7 +283,7 @@ export function QuestionBank() {
   }
 
   const load = useCallback(
-    async (nextFilters: QuestionFilters) => {
+    async (nextFilters: QuestionFilters, retainDetailId?: string) => {
       if (!session || !workspace) return;
       const request = ++requestSequence.current;
       setLoading(true);
@@ -284,7 +300,9 @@ export function QuestionBank() {
         setSelected(
           (current) =>
             result.items.find((item) => item.id === current?.id) ??
-            (current?.id === deepLinkedId.current ? current : null),
+            (current && (current.id === deepLinkedId.current || current.id === retainDetailId)
+              ? current
+              : null),
         );
         syncFiltersToUrl(nextFilters);
       } catch (reason) {
@@ -304,6 +322,9 @@ export function QuestionBank() {
     setEditorError("");
     setNotice("");
     const initialFilters = filtersFromUrl();
+    if (!canManageHandover || filterWorkspace.current !== workspace?.workspaceId)
+      initialFilters.handoverOnly = undefined;
+    if (initialFilters.handoverOnly) initialFilters.visibility = undefined;
     if (filterWorkspace.current !== workspace?.workspaceId) initialFilters.conceptId = undefined;
     filterWorkspace.current = workspace?.workspaceId;
     syncFiltersToUrl(initialFilters);
@@ -312,7 +333,7 @@ export function QuestionBank() {
     return () => {
       requestSequence.current += 1;
     };
-  }, [load]);
+  }, [canManageHandover, load, workspace?.workspaceId]);
 
   useEffect(() => {
     if (!notice) return;
@@ -399,7 +420,10 @@ export function QuestionBank() {
   }
 
   return (
-    <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
+    <motion.section
+      initial={importOpen ? false : { opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+    >
       <div className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <p className="text-brand text-xs font-bold uppercase tracking-[.18em]">
@@ -422,7 +446,7 @@ export function QuestionBank() {
               Nhập từ Word
             </Button>
             <Button
-              className="bg-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white shadow-sm transition hover:opacity-90"
+              className="bg-brand focus-visible:ring-brand cursor-pointer rounded-xl px-5 py-3 font-semibold text-white shadow-sm transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.98]"
               onClick={() => startEditing("new")}
               type="button"
             >
@@ -438,7 +462,10 @@ export function QuestionBank() {
         </p>
       )}
       {error && (
-        <p className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p
+          role="alert"
+          className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
           {error}
         </p>
       )}
@@ -470,8 +497,39 @@ export function QuestionBank() {
         </QuestionModal>
       )}
 
+      {canManageHandover && (
+        <Button
+          type="button"
+          aria-pressed={Boolean(filters.handoverOnly)}
+          className="border-line bg-paper text-brand hover:border-brand hover:bg-brand-soft focus-visible:ring-brand aria-pressed:bg-brand-soft mt-6 inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[.98]"
+          onClick={() => {
+            const next = {
+              ...filters,
+              handoverOnly: !filters.handoverOnly || undefined,
+              visibility: undefined,
+              page: 0,
+            };
+            setSelected(null);
+            setNotice("");
+            setQuestionPage({
+              items: [],
+              page: 0,
+              size: next.size ?? defaultPageSize,
+              totalItems: 0,
+              totalPages: 0,
+              hasNext: false,
+            });
+            setFilters(next);
+            void load(next);
+          }}
+        >
+          <HandoverIcon />
+          Câu hỏi cần bàn giao
+        </Button>
+      )}
+
       <QuestionFiltersForm
-        key={workspace.workspaceId}
+        key={`${workspace.workspaceId}:${Boolean(filters.handoverOnly)}`}
         filters={filters}
         conceptLabel={
           questionPage.items
@@ -480,7 +538,12 @@ export function QuestionBank() {
         }
         onApply={(next) => {
           setNotice("");
-          const applied = { ...next, page: 0, size: filters.size ?? defaultPageSize };
+          const applied = {
+            ...next,
+            handoverOnly: filters.handoverOnly,
+            page: 0,
+            size: filters.size ?? defaultPageSize,
+          };
           setFilters(applied);
           void load(applied);
         }}
@@ -489,6 +552,8 @@ export function QuestionBank() {
       <div className="mt-6">
         <QuestionList
           conceptFiltered={Boolean(filters.conceptId)}
+          handoverOnly={Boolean(filters.handoverOnly)}
+          unavailable={Boolean(error)}
           loading={loading}
           questionPage={questionPage}
           selectedId={selected?.id}
@@ -673,6 +738,7 @@ export function QuestionBank() {
       ) : selected ? (
         <QuestionModal
           label="Chi tiết câu hỏi"
+          busy={handoverPending}
           onClose={() => {
             deepLinkedId.current = null;
             const params = new URLSearchParams(window.location.search);
@@ -700,6 +766,19 @@ export function QuestionBank() {
             canAuthor={canAuthor}
             canReview={canReview}
             canPublish={canPublish}
+            canManageHandover={canManageHandover}
+            handoverPending={handoverPending}
+            onHandoverPendingChange={setHandoverPending}
+            onHandoverChanged={(question, action) => {
+              replaceQuestion(question);
+              if (action)
+                setNotice(
+                  action === "transfer"
+                    ? "Đã bàn giao quyền sửa câu hỏi."
+                    : "Đã lưu trữ câu hỏi thay tác giả.",
+                );
+              void load(filters, question.id);
+            }}
             onChanged={async (question) => {
               await load(filters);
               setSelected(question);
@@ -775,6 +854,7 @@ function QuestionFiltersForm({
       onSubmit={submit}
       onClear={() => onApply({})}
       className="mt-9"
+      filtersClassName="sm:grid-cols-2 xl:grid-cols-3"
     >
       <input
         aria-label="Môn học"
@@ -829,13 +909,15 @@ function QuestionFiltersForm({
           </option>
         ))}
       </FilterSelect>
-      <FilterSelect defaultValue={filters.visibility} name="visibility" label="Phạm vi sở hữu">
-        {userManagedVisibilities.map((value) => (
-          <option key={value} value={value}>
-            {visibilityNames[value]}
-          </option>
-        ))}
-      </FilterSelect>
+      {!filters.handoverOnly && (
+        <FilterSelect defaultValue={filters.visibility} name="visibility" label="Phạm vi sở hữu">
+          {userManagedVisibilities.map((value) => (
+            <option key={value} value={value}>
+              {visibilityNames[value]}
+            </option>
+          ))}
+        </FilterSelect>
+      )}
     </SearchFilterForm>
   );
 }
@@ -852,14 +934,14 @@ function FilterSelect({
   children: ReactNode;
 }) {
   return (
-    <label>
-      <span className="sr-only">{label}</span>
+    <label className="grid min-w-0 gap-1.5">
+      <span className="text-sm font-medium">{label}</span>
       <select
-        className="border-line focus:border-brand h-full w-full cursor-pointer rounded-xl border bg-transparent px-4 py-3 outline-none"
+        className="border-line focus-visible:ring-brand hover:border-brand/40 w-full min-w-0 cursor-pointer rounded-xl border bg-transparent px-4 py-3 focus-visible:ring-2"
         defaultValue={defaultValue ?? ""}
         name={name}
       >
-        <option value="">{label}: Tất cả</option>
+        <option value="">Tất cả</option>
         {children}
       </select>
     </label>
@@ -868,6 +950,8 @@ function FilterSelect({
 
 function QuestionList({
   conceptFiltered,
+  handoverOnly,
+  unavailable,
   loading,
   questionPage,
   selectedId,
@@ -876,6 +960,8 @@ function QuestionList({
   onPageSizeChange,
 }: {
   conceptFiltered: boolean;
+  handoverOnly: boolean;
+  unavailable: boolean;
   loading: boolean;
   questionPage: QuestionPage;
   selectedId?: string;
@@ -889,27 +975,33 @@ function QuestionList({
     <section className="border-line bg-paper min-w-0 rounded-2xl border p-5 shadow-sm">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <h2 className="text-xl font-bold">Câu hỏi</h2>
+          <h2 className="text-xl font-bold">{handoverOnly ? "Danh sách bàn giao" : "Câu hỏi"}</h2>
           <InfoTooltip text="Chọn một câu hỏi để xem đầy đủ nội dung, đáp án và metadata." />
         </div>
-        <span className="bg-brand-soft text-brand rounded-full px-3 py-1 text-sm font-bold">
-          {questionPage.totalItems}
-        </span>
+        {(!handoverOnly || !unavailable) && (
+          <span className="bg-brand-soft text-brand rounded-full px-3 py-1 text-sm font-bold">
+            {questionPage.totalItems}
+          </span>
+        )}
       </div>
       {loading ? (
         <p className="text-muted py-12 text-center">Đang tải câu hỏi…</p>
+      ) : unavailable && handoverOnly ? (
+        <p className="text-muted py-12 text-center">Danh sách bàn giao hiện không khả dụng.</p>
       ) : questionPage.items.length === 0 ? (
         <p className="text-muted mt-5 rounded-xl bg-slate-50 p-6 text-center text-sm">
-          {conceptFiltered
-            ? "Không có câu hỏi thuộc khái niệm đã chọn. Bạn có thể bỏ lọc khái niệm ở trên."
-            : "Chưa có câu hỏi phù hợp với bộ lọc."}
+          {handoverOnly
+            ? "Chưa có câu hỏi dùng chung cần bàn giao với bộ lọc hiện tại."
+            : conceptFiltered
+              ? "Không có câu hỏi thuộc khái niệm đã chọn. Bạn có thể bỏ lọc khái niệm ở trên."
+              : "Chưa có câu hỏi phù hợp với bộ lọc."}
         </p>
       ) : (
         <div className="mt-5 grid gap-3 md:grid-cols-2">
           {questionPage.items.map((question) => (
             <button
               aria-pressed={selectedId === question.id}
-              className={`cursor-pointer rounded-xl border p-5 text-left transition ${selectedId === question.id ? "border-brand bg-brand-soft" : "border-line hover:border-brand/40"}`}
+              className={`focus-visible:ring-brand min-w-0 cursor-pointer rounded-xl border p-5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[.99] ${selectedId === question.id ? "border-brand bg-brand-soft" : "border-line hover:border-brand/40"}`}
               key={question.id}
               onClick={() => onSelect(question)}
               type="button"
@@ -939,7 +1031,7 @@ function QuestionList({
           ))}
         </div>
       )}
-      {!loading && questionPage.totalItems > 0 && (
+      {!loading && (!handoverOnly || !unavailable) && questionPage.totalItems > 0 && (
         <div className="border-line mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
           <p className="text-muted text-sm">
             {questionPage.page * questionPage.size + 1}–
@@ -993,6 +1085,10 @@ function QuestionDetail({
   canAuthor,
   canReview,
   canPublish,
+  canManageHandover,
+  handoverPending,
+  onHandoverPendingChange,
+  onHandoverChanged,
   onChanged,
   onEdit,
   onDeleted,
@@ -1002,6 +1098,10 @@ function QuestionDetail({
   canAuthor: boolean;
   canReview: boolean;
   canPublish: boolean;
+  canManageHandover: boolean;
+  handoverPending: boolean;
+  onHandoverPendingChange: (pending: boolean) => void;
+  onHandoverChanged: (question: Question, action?: HandoverAction) => void;
   onChanged: (question: Question) => Promise<void>;
   onEdit: () => void;
   onDeleted: () => Promise<void>;
@@ -1013,12 +1113,14 @@ function QuestionDetail({
   const transitionPending = pendingTarget !== null;
   const [transitionError, setTransitionError] = useState("");
   const [transitionFields, setTransitionFields] = useState<string[]>([]);
+  const eligible =
+    canManageHandover && question.visibility === "ORGANIZATION" && question.handoverEligible;
   const transitions = availableTransitions(question, {
     userId: session.user.id,
     canAuthor,
     canReview,
     canPublish,
-  });
+  }).filter(({ target }) => !(eligible && target === "ARCHIVED"));
   async function transition(targetLifecycle: QuestionLifecycle) {
     setPendingTarget(targetLifecycle);
     setTransitionError("");
@@ -1102,7 +1204,7 @@ function QuestionDetail({
               <button
                 key={target}
                 type="button"
-                disabled={transitionPending}
+                disabled={transitionPending || handoverPending}
                 className={`focus-visible:ring-brand cursor-pointer rounded-xl border px-4 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 enabled:active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 ${primary ? "bg-brand border-brand text-white enabled:hover:brightness-110" : "border-line enabled:hover:border-brand enabled:hover:text-brand"}`}
                 onClick={() => void transition(target)}
               >
@@ -1123,6 +1225,19 @@ function QuestionDetail({
             </ul>
           )}
         </div>
+      )}
+      {eligible && (
+        <QuestionHandoverActions
+          key={`${question.id}:${question.version}`}
+          baseUrl={apiBaseUrl}
+          session={session}
+          workspaceId={workspace.workspaceId}
+          question={question}
+          canArchive={canReview && question.lifecycle === "APPROVED"}
+          disabled={transitionPending}
+          onPendingChange={onHandoverPendingChange}
+          onChanged={onHandoverChanged}
+        />
       )}
       <div className="question-content mt-7 text-lg leading-8">
         <QuestionContent
@@ -1184,7 +1299,7 @@ function QuestionDetail({
                   type="button"
                   aria-pressed={viewingVersion === entry.version}
                   disabled={revisionLoading}
-                  className="text-brand underline"
+                  className="text-brand focus-visible:ring-brand cursor-pointer rounded underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 enabled:hover:decoration-2 enabled:active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-60"
                   onClick={async () => {
                     if (viewingVersion === entry.version && revision) {
                       setViewingVersion(null);
@@ -1223,18 +1338,25 @@ function QuestionDetail({
                   Xem v{entry.version}
                 </button>{" "}
                 ·{" "}
-                {entry.action === "TRANSITIONED"
-                  ? `Chuyển trạng thái: ${entry.fromLifecycle ? lifecycleNames[entry.fromLifecycle] : ""} → ${entry.toLifecycle ? lifecycleNames[entry.toLifecycle] : ""}`
-                  : entry.action === "CREATED"
-                    ? "Tạo"
-                    : "Cập nhật"}{" "}
+                {entry.action === "OWNERSHIP_TRANSFERRED"
+                  ? "Bàn giao quyền sửa"
+                  : entry.action === "TRANSITIONED"
+                    ? entry.authorMembershipState
+                      ? "Lưu trữ thay tác giả"
+                      : `Chuyển trạng thái: ${entry.fromLifecycle ? lifecycleNames[entry.fromLifecycle] : ""} → ${entry.toLifecycle ? lifecycleNames[entry.toLifecycle] : ""}`
+                    : entry.action === "CREATED"
+                      ? "Tạo"
+                      : "Cập nhật"}{" "}
                 · {visibilityNames[entry.visibility]}
                 <div className="text-muted mt-1">
                   {new Date(entry.occurredAt).toLocaleString("vi-VN", {
                     timeZone: "Asia/Ho_Chi_Minh",
                   })}
-                  {` · ${entry.actorId === question.authorId ? question.authorEmail : "Thành viên khác"}`}
+                  {` · ${entry.actorId === session.user.id && entry.authorMembershipState ? "Bạn" : entry.actorId === question.authorId ? question.authorEmail : "Thành viên khác"}`}
                 </div>
+                {entry.reason && (
+                  <p className="text-muted mt-1 break-words">Lý do: {entry.reason}</p>
+                )}
                 <div className="text-muted mt-1">
                   {entry.sourceDocument || "Không có tài liệu"}
                   {entry.source ? ` · ${entry.source}` : ""}
@@ -1304,6 +1426,7 @@ function QuestionEditor({
   onCancel,
   onSave,
   importReview = false,
+  lockedConcepts,
   saveDisabled = false,
   saveHint,
   onInputChange,
@@ -1312,6 +1435,7 @@ function QuestionEditor({
   draft?: QuestionDraft | null;
   onDirtyChange?: (dirty: boolean) => void;
   importReview?: boolean;
+  lockedConcepts?: ImportEditorProps["lockedConcepts"];
   saveDisabled?: boolean;
   saveHint?: ReactNode;
   onInputChange?: (input: SaveQuestionInput) => void;
@@ -1359,6 +1483,7 @@ function QuestionEditor({
   const formRef = useRef<HTMLFormElement>(null);
   const baseline = useRef<SaveQuestionInput | null>(stored ? questionInput(stored) : imported);
   const [formChanges, setFormChanges] = useState(0);
+  const hasLockedConcepts = Boolean(lockedConcepts?.length);
   const readInput = useCallback(
     (element: HTMLFormElement): SaveQuestionInput => {
       const form = new FormData(element);
@@ -1382,13 +1507,15 @@ function QuestionEditor({
         importBatch: String(form.get("importBatch") ?? ""),
         sourcePage: form.get("sourcePage") ? Number(form.get("sourcePage")) : null,
         expectedVersion: initialVersion,
-        // The DOCX import API still verifies candidates by free-form tags, not concept mappings.
+        // Verification reads confirmed concept IDs from the stored candidate.
         ...(importReview
           ? {
-              concepts: String(form.get("concepts") ?? "")
-                .split(",")
-                .map((value) => value.trim())
-                .filter(Boolean),
+              concepts: hasLockedConcepts
+                ? []
+                : String(form.get("concepts") ?? "")
+                    .split(",")
+                    .map((value) => value.trim())
+                    .filter(Boolean),
             }
           : {
               concepts: [],
@@ -1405,6 +1532,7 @@ function QuestionEditor({
       gradingGuide,
       initialVersion,
       importReview,
+      hasLockedConcepts,
       concepts,
       primaryConceptId,
     ],
@@ -1650,7 +1778,21 @@ function QuestionEditor({
             )}
           </div>
         )}
-        {importReview ? (
+        {importReview && lockedConcepts?.length ? (
+          <div className="min-w-0 space-y-2">
+            <p className="font-medium">Khái niệm đã xác nhận</p>
+            <ul aria-label="Khái niệm đã xác nhận" className="flex flex-wrap gap-2">
+              {lockedConcepts.map(({ conceptId, name }) => (
+                <li
+                  className="bg-success/10 text-success max-w-full rounded-full px-3 py-1 text-sm [overflow-wrap:anywhere]"
+                  key={conceptId}
+                >
+                  {name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : importReview ? (
           <Field label="Khái niệm" hint="Phân tách tối đa 12 khái niệm bằng dấu phẩy.">
             <input
               className="border-line focus:border-brand mt-2 w-full rounded-xl border bg-transparent px-4 py-3 outline-none"

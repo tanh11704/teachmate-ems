@@ -66,11 +66,11 @@ Soạn danh sách câu thủ công: [Assessment composition](assessment-composit
 
 `AttemptPolicyEnforcement` là application port nội bộ, không expose cho client. Các story downstream phải:
 
-1. TM-61: kiểm tra tenant, học sinh được giao đề và quyền làm bài; trong transaction/lock của attempt, đếm số lần đã dùng ở database rồi gọi `start`; lưu `(workspaceId, assessmentId, policyVersion)`, thời điểm bắt đầu, deadline. Không nhận `policyVersion` từ client. API học sinh dùng DTO riêng, không trả đáp án.
+1. [TM-61](attempt-start.md) kiểm tra membership STUDENT, quyền ASSESSMENT_TAKE, recipient và ghi danh. Trong transaction start, module attempt đếm lượt dưới khóa theo workspace, assignment và học sinh rồi gọi `start` với phần giao giữa hai khung giờ. Attempt lưu `(workspaceId, assessmentId, policyVersion)`, thời điểm bắt đầu và deadline do `StartDecision` trả về. API học sinh chỉ nhận `assignmentId` và dùng DTO riêng.
 2. TM-65 / TM-66 / TM-67: tải đúng snapshot đã lưu; lấy thời điểm mất kết nối, `receivedAt`, trạng thái nộp/chấm/công bố từ server rồi gọi gate tương ứng.
 3. Khi dựng đề, áp dụng cờ shuffle và lưu thứ tự vào snapshot bài làm; reconnect giữ nguyên thứ tự.
 
-[Phát hành và bàn giao TM-58](assessment-publication.md) quy định blocker, revision, quyền và phần AC8 chuyển TM-61.
+[Phát hành và bàn giao TM-58](assessment-publication.md) quy định blocker, revision, quyền và khóa dùng chung với TM-61 để thực thi AC8.
 
 Kiểm thử: `AssessmentPolicyTests` kiểm tra timing/limit/reconnect/feedback/preview/authorization/race tạo đề bằng Clock cố định; `AssessmentPolicyApiTests` chạy HTTP + PostgreSQL thật, kiểm tra 201/200/409, tạo đồng thời cùng ID (gồm test giữ transaction tạo đề mở bằng latch để request cạnh tranh chắc chắn chờ khóa rồi đi nhánh thua cuộc), phân trang, version, immutability, validation, tenant, REVIEWER, học sinh và revocation. Contract examples và Vitest kiểm tra payload, timezone và lỗi field.
 
@@ -135,7 +135,7 @@ Migration mới `V202611050001` bổ sung repetition cho snapshot bất biến, 
 
 ### Trách nhiệm tích hợp chuyển sang các story tiếp theo
 
-- `QuestionRepetitionSelection.select` là port nội bộ, không có HTTP endpoint mới. TM-56/TM-61 phải kiểm tra assignment, enrollment và quyền của học sinh trước khi gọi; version và ID câu phải lấy từ dữ liệu server, không tin client. Port tải snapshot bằng workspace/assessment/version; không tìm thấy trả ASSESSMENT_NOT_FOUND trước khi đọc lịch sử.
+- `QuestionRepetitionSelection.select` là port nội bộ dùng khi sinh đề. Caller kiểm tra quyền và điều kiện người nhận, dùng version và ID câu từ server. Port tải snapshot bằng workspace/assessment/version và trả ASSESSMENT_NOT_FOUND nếu thiếu snapshot. TM-61 dùng nguyên danh sách câu đã phát hành khi bắt đầu lượt làm.
 - TM-66 gọi `QuestionExposureHistory.recordExposure` cho từng câu chuẩn trong bài nộp được chấp nhận, cùng transaction nộp bài, với thời điểm nộp do server ghi nhận. Retry cùng workspace/attempt/question không tăng số đếm. TM-61 không ghi exposure khi bắt đầu bài.
 - TM-67 gọi `recordOutcome` sau khi có exposure và kết quả chấm; cập nhật chỉ khi timestamp mới hơn. Cùng timestamp hoặc sự kiện cũ không ghi đè. Caller phải kiểm tra quyền và ownership của attempt; adapter chỉ truy vấn trong workspace được cung cấp.
 - TM-56 phải hiển thị thiếu hụt và thông báo tỷ lệ MIXED đã đổi cho giáo viên. Cảnh báo coverage ở form lưu/xem trước không thay thế thông báo trên kết quả sinh đề. Tích hợp này thuộc TM-56 và không chặn nghiệm thu TM-140 theo phạm vi đã được duyệt.

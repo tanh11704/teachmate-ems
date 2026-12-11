@@ -1,8 +1,10 @@
 package com.ems.teachmate.questionbank.application.port.in;
 
+import com.ems.teachmate.questionbank.application.command.QuestionHandoverCommand;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.command.TransitionQuestionCommand;
 import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
+import com.ems.teachmate.questionbank.application.query.QuestionHandoverTarget;
 import com.ems.teachmate.questionbank.application.query.QuestionPageView;
 import com.ems.teachmate.questionbank.application.query.QuestionView;
 import com.ems.teachmate.questionbank.domain.model.CognitiveLevel;
@@ -16,7 +18,15 @@ import java.util.List;
 import java.util.UUID;
 
 public interface QuestionMetadataUseCase {
+  void requireCreateAccess(TenantContext tenant, QuestionVisibility visibility);
+
   QuestionView transition(TransitionQuestionCommand command);
+
+  List<QuestionHandoverTarget> handoverTargets(TenantContext tenant, UUID questionId);
+
+  QuestionView transferOwnership(QuestionHandoverCommand command, UUID newAuthorAccountId);
+
+  QuestionView archiveForDepartedAuthor(QuestionHandoverCommand command);
 
   void delete(TenantContext tenant, UUID questionId, int expectedVersion);
 
@@ -40,6 +50,7 @@ public interface QuestionMetadataUseCase {
       QuestionQuality quality,
       QuestionExposure exposure,
       QuestionVisibility visibility,
+      boolean handoverOnly,
       int page,
       int size);
 }

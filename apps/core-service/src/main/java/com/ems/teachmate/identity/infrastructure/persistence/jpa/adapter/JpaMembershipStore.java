@@ -8,6 +8,7 @@ import com.ems.teachmate.identity.domain.model.StaffSeatRoles;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.entity.MembershipEntity;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.mapper.MembershipMapper;
 import com.ems.teachmate.identity.infrastructure.persistence.jpa.repository.JpaMembershipRepository;
+import jakarta.persistence.Query;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,11 +36,17 @@ class JpaMembershipStore implements MembershipStore {
   }
 
   public void lockSeats(UUID workspaceId) {
-    entityManager
-        .createNativeQuery(
-            "SELECT pg_advisory_xact_lock(hashtextextended(cast(:workspace as text),107))")
-        .setParameter("workspace", workspaceId.toString())
-        .getSingleResult();
+    lockSeats(workspaceId, 0);
+  }
+
+  public void lockSeats(UUID workspaceId, int timeoutMillis) {
+    Query query =
+        entityManager
+            .createNativeQuery(
+                "SELECT pg_advisory_xact_lock(hashtextextended(cast(:workspace as text),107))")
+            .setParameter("workspace", workspaceId.toString());
+    if (timeoutMillis > 0) query.setHint("jakarta.persistence.query.timeout", timeoutMillis);
+    query.getSingleResult();
   }
 
   @Override
@@ -100,6 +107,17 @@ class JpaMembershipStore implements MembershipStore {
   public boolean hasActiveRole(UUID accountId, UUID workspaceId, String role) {
     return repository.existsByAccountIdAndWorkspaceIdAndRoleAndStatus(
         accountId, workspaceId, role, MembershipStatus.ACTIVE);
+  }
+
+  @Override
+  public boolean hasActiveMembershipRow(UUID accountId, UUID workspaceId) {
+    return repository.existsByAccountIdAndWorkspaceIdAndStatus(
+        accountId, workspaceId, MembershipStatus.ACTIVE);
+  }
+
+  @Override
+  public java.util.Set<UUID> activeMembershipAccountIds(UUID workspaceId) {
+    return repository.findAccountIdsByWorkspaceAndStatus(workspaceId, MembershipStatus.ACTIVE);
   }
 
   @Override

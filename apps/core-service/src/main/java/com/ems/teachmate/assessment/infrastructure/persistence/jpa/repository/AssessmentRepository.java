@@ -49,6 +49,14 @@ public interface AssessmentRepository extends JpaRepository<AssessmentEntity, UU
   @Query("select a from AssessmentEntity a where a.id = :id and a.workspaceId = :workspaceId")
   Optional<AssessmentEntity> findLocked(UUID id, UUID workspaceId);
 
+  @Query(
+      value =
+          """
+      SELECT id FROM assessment.assessments WHERE workspace_id = :workspaceId AND id = :id FOR SHARE
+      """,
+      nativeQuery = true)
+  Optional<UUID> findIdForShare(UUID workspaceId, UUID id);
+
   // A concurrent insert of the same ID waits for the other transaction, so a lost race is
   // reported as 0 rows instead of aborting this transaction with a unique violation.
   // Cover both the primary key and UNIQUE (workspace_id, id): targeting only the primary

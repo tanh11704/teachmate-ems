@@ -24,6 +24,7 @@ const ajv = new Ajv({ strict: false, allErrors: true, allowUnionTypes: true });
 addFormats(ajv);
 
 const pointer = (document, ref) => {
+  if (ref === "#") return document;
   if (!ref?.startsWith("#/")) throw new Error(`Only local references are supported: ${ref}`);
   return ref
     .slice(2)
@@ -62,11 +63,22 @@ const substitute = (value) => {
   return value;
 };
 
-const validate = (schema, value, label, document = api) => {
+const validate = (schema, value, label, document = api, rejectedProperty = null) => {
   try {
     const resolved = dereference(schema, document);
     const validator = ajv.compile(resolved);
-    if (!validator(value)) fail(`${label}: ${ajv.errorsText(validator.errors)}`);
+    const valid = validator(value);
+    if (rejectedProperty) {
+      if (
+        valid ||
+        !validator.errors?.some(
+          (error) =>
+            error.keyword === "additionalProperties" &&
+            error.params.additionalProperty === rejectedProperty,
+        )
+      )
+        fail(`${label}: response schema must reject ${rejectedProperty}`);
+    } else if (!valid) fail(`${label}: ${ajv.errorsText(validator.errors)}`);
   } catch (error) {
     fail(`${label}: cannot compile schema: ${error.message}`);
   }
@@ -109,7 +121,19 @@ for (const contractCase of restCases.cases ?? []) {
     )
       fail(`${label}: 204 must be declared without a response body or media type`);
   } else if (!responseSchema) fail(`${label}: response status/media type is not declared`);
-  else validate(responseSchema, substitute(contractCase.response.body), `${label} response`);
+  else {
+    const body = substitute(contractCase.response.body);
+    validate(responseSchema, body, `${label} response`);
+    for (const [path, properties] of Object.entries(
+      contractCase.response.forbiddenProperties ?? {},
+    )) {
+      for (const property of properties) {
+        const invalidBody = structuredClone(body);
+        pointer(invalidBody, path)[property] = true;
+        validate(responseSchema, invalidBody, `${label} response at ${path}`, api, property);
+      }
+    }
+  }
 }
 
 const envelopeSchema = asyncapi?.components?.schemas?.DomainEventEnvelope;

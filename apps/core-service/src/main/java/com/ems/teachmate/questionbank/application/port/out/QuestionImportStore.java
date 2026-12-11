@@ -8,6 +8,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface QuestionImportStore {
+  boolean tryPurgeLock();
+
+  List<UUID> purgeCandidates(Instant completed, Instant failed, Instant review);
+
   Optional<QuestionImport> findByRequestKey(UUID workspaceId, UUID ownerId, UUID requestKey);
 
   QuestionImport save(QuestionImport batch);

@@ -8,6 +8,7 @@ export type GuardianInvitation = {
 };
 export type GuardianLink = {
   linkId: string;
+  counterpartAccountId?: string | null;
   counterpartDisplayName: string | null;
   status: "ACTIVE" | "REVOKED";
   linkedAt: string;

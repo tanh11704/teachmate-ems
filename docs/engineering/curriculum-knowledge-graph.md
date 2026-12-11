@@ -12,7 +12,7 @@ EP05 (TM-5) gắn câu hỏi và đề thi với khung chương trình để ph�
 | TM-160 | Taxonomy nền tảng, seed và phát hành có phiên bản                      | Đã có backend, UI admin và teacher; Sinh 12 chờ rà |
 | TM-45  | Gắn câu hỏi với concept có ID ổn định                                  | Đã triển khai backend và teacher-web             |
 | TM-58  | Publish đề và snapshot nhãn concept                                    | Thuộc assessment, ngoài TM-44                    |
-| TM-161 | Duyệt hàng loạt gợi ý concept do AI đề xuất                            | Chốt hướng mở rộng                               |
+| TM-161 | Duyệt hàng loạt gợi ý concept do AI đề xuất                            | API hàng đợi, duyệt hàng loạt và duyệt từng câu |
 
 ## Mô hình
 
@@ -53,7 +53,7 @@ Application service ghi `curriculum.change_log` sau khi lưu thành công, trong
 
 Sửa/ẩn/hiện/xóa concept dùng `PESSIMISTIC_WRITE` trước khi đọc trạng thái để xử lý nghiệp vụ. Reorder khóa các concept hiện có của bài theo ID cố định, rồi xử lý theo thứ tự hiển thị. Khóa được giữ tới cuối transaction, nên thao tác chờ sau archive đọc được trạng thái mới và không ghi đè concept về `ACTIVE` từ dữ liệu cũ. Các API đọc lịch sử/tree vẫn dùng query không khóa.
 
-`SubjectService.update` và `archive` cũng đọc môn bằng `PESSIMISTIC_WRITE`, lọc theo workspace. Update chờ sau archive bị từ chối với `CURRICULUM_SUBJECT_ARCHIVED`; archive chờ sau update giữ lại thông tin mới; archive đồng thời không ghi trùng log chuyển trạng thái.
+`SubjectService.update`, `archive` và `restore` cũng đọc môn bằng `PESSIMISTIC_WRITE`, lọc theo workspace. Update chờ sau archive bị từ chối với `CURRICULUM_SUBJECT_ARCHIVED`; archive chờ sau update giữ lại thông tin mới; archive đồng thời không ghi trùng log chuyển trạng thái.
 
 Mọi thao tác sửa cây khóa theo thứ tự **môn → node**: `CurriculumAccess` khóa dòng môn trước khi đọc hoặc khóa Chương/Bài/Concept, kể cả khi request chỉ có ID của node (khóa môn qua subquery, không nạp node trước). Vì vậy các ghi trong một môn chạy tuần tự, không deadlock và không dùng node đọc từ trước khi chờ khóa; thao tác chờ sau archive môn nhận `CURRICULUM_SUBJECT_ARCHIVED`. Code mới sửa cây phải giữ thứ tự này.
 
@@ -94,6 +94,7 @@ Database thử nghiệm đã áp dụng số cũ cần được xử lý riêng 
 | `idx_change_log_subject_time`, `idx_change_log_node_time` | Query có workspace và môn/node, sắp `occurred_at DESC, id DESC`                                                   |
 
 Thứ tự hiển thị là `sort_order` sắp theo `(sort_order, id)`. Mục mới xếp sau mục cuối (`max + 1`); sắp xếp lại phải gửi đủ và đúng tập anh em, server gán lại `0..n-1`.
+Server kiểm tra cấp của nút cha trước khi đọc danh sách cùng cấp, nên cha sai cấp trả `CURRICULUM_INVALID_PARENT` ngay cả khi danh sách gửi lên rỗng.
 
 ## API
 
@@ -106,6 +107,8 @@ Prefix `${teachmate.api.prefix}/curriculum`, header `X-Tenant-Id`. Đọc cần 
 | Concept         | `POST /topics/{lessonId}/concepts`, `PUT /topics/{lessonId}/concepts/order`, `PATCH/DELETE /concepts/{id}` |
 | Ẩn/hiện concept | `POST /concepts/{id}/archive`, `POST /concepts/{id}/restore`                                               |
 | Lịch sử         | `GET /subjects/{id}/changes`, `GET /concepts/{id}/changes`                                                 |
+
+Khôi phục môn (TM-184) yêu cầu `CONTENT_AUTHOR`: `POST /subjects/{id}/restore` chuyển `ARCHIVED` → `ACTIVE`, trả 200 cùng môn học và ghi lịch sử `RESTORED` trong cùng transaction. Môn đang dùng trả 409 `CURRICULUM_SUBJECT_ACTIVE`; trùng môn đang dùng theo tên, khối và bộ chương trình trả 422 `CURRICULUM_NAME_DUPLICATE` tại `/name` nhờ unique index hiện có. Khôi phục không đổi trạng thái các concept đã ẩn. Teacher-web có nút **Khôi phục**, xác nhận, trạng thái đang xử lý và lỗi tiếng Việt; danh sách được tải lại theo bộ lọc hiện tại.
 
 Môn đã lưu trữ chỉ đọc: mọi thay đổi cây trả `409 CURRICULUM_SUBJECT_ARCHIVED`. Tài nguyên của workspace khác trả `404 CURRICULUM_NOT_FOUND`.
 
@@ -186,9 +189,9 @@ Cạnh "A là tiên quyết của B" lưu ở `curriculum.concept_prerequisites`
 - Snapshot cần giữ nghĩa lịch sử phải chép `conceptId`, dấu concept chính, tên concept và đường dẫn Chương › Bài tại thời điểm chụp; không dựng lại nhãn lịch sử từ cây hiện tại.
 - TM-45 đã triển khai mapping câu hỏi trong `questionbank.question_concept_mappings`; migration chuyển tag khớp duy nhất thành mapping, tag còn lại giữ trong `questionbank.question_concepts`. Mapping không phụ thuộc bảng phiên bản của TM-44. TM-43 tiếp nhận cạnh tiên quyết giữa concept cùng môn, không tự trỏ và không có chu trình; invariant chu trình thuộc đồ thị của môn.
 - TM-160 cung cấp taxonomy nền tảng có phiên bản (mục bên dưới); TM-58 tiếp nhận snapshot nhãn concept khi publish đề.
-- TM-161 bổ sung nguồn, độ tin cậy, phiên bản model và người duyệt cho gợi ý mapping; gợi ý độ tin cậy thấp không tự xác nhận.
+- TM-161 đọc cây môn workspace đang hoạt động hoặc cây nền tảng đã phát hành để tạo hàng đợi gợi ý. Duyệt ghi nguồn, độ tin cậy, phiên bản và người duyệt. Xác nhận hàng loạt chỉ nhận gợi ý đạt ngưỡng cho câu chưa khóa. Gợi ý dưới ngưỡng cần giáo viên duyệt từng câu. Xem [Duyệt gợi ý concept](question-metadata.md#duyệt-gợi-ý-concept-tm-161).
 
 ## Giới hạn hiện tại
 
 - Tài khoản có `CONTENT_AUTHOR` nhưng thiếu `CONTENT_READ` nhận 403 khi lưu mapping; quyền tác giả không thay thế quyền đọc mà `ConceptReferenceUseCase` yêu cầu.
-- `Idempotency-Key` mới được khai báo trong contract như các endpoint khác của repo; server chưa xử lý.
+- TM-180 thực thi `Idempotency-Key` cho tạo subject/topic/concept: receipt theo workspace, actor, operation (gồm ID cha), key; cùng JSON body trả lại envelope 201 đã lưu trong 24 giờ, khác body trả `409 IDEMPOTENCY_KEY_REUSED`. Hết TTL cùng key là request mới. Membership/permission hiện hành vẫn được kiểm tra. Các thao tác mapping, archive/restore và prerequisite không thuộc cơ chế receipt create này.

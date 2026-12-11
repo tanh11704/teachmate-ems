@@ -6,6 +6,7 @@ import com.ems.teachmate.questionbank.domain.model.QuestionExposure;
 import com.ems.teachmate.questionbank.domain.model.QuestionLifecycle;
 import com.ems.teachmate.questionbank.domain.model.QuestionQuality;
 import com.ems.teachmate.questionbank.domain.model.QuestionVisibility;
+import java.util.Set;
 import java.util.UUID;
 
 public record QuestionSearchCriteria(
@@ -21,5 +22,6 @@ public record QuestionSearchCriteria(
     QuestionQuality quality,
     QuestionExposure exposure,
     QuestionVisibility visibility,
+    Set<UUID> excludedAuthorIds,
     int page,
     int size) {}

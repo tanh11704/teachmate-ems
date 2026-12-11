@@ -1,5 +1,7 @@
 package com.ems.teachmate.assessment.domain.exception;
 
+import java.util.List;
+
 public class AssessmentPolicyException extends RuntimeException {
   private final AssessmentPolicyError error;
   private final String field;
@@ -8,6 +10,10 @@ public class AssessmentPolicyException extends RuntimeException {
     super(field == null ? error.name() : error.name() + " (" + field + ")");
     this.error = error;
     this.field = field;
+  }
+
+  public List<String> fields() {
+    return field == null ? List.of() : List.of(field);
   }
 
   public AssessmentPolicyError error() {

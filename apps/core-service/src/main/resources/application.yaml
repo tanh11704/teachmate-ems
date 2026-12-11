@@ -61,7 +61,23 @@ spring:
       max-file-size: ${API_UPLOAD_MAX_SIZE:15MB}
       max-request-size: ${API_UPLOAD_MAX_REQUEST_SIZE:16MB}
 teachmate:
+  moderation:
+    report-limit:
+      capacity: 10
+      window: PT24H
+  notification:
+    student-url: ${NOTIFICATION_STUDENT_URL:http://localhost:5174}
+    consumer-group: ${NOTIFICATION_CONSUMER_GROUP:assignment-notification-v1}
+    mail:
+      enabled: ${NOTIFICATION_MAIL_ENABLED:false}
+      from: ${NOTIFICATION_MAIL_FROM:no-reply@example.invalid}
+      batch-size: ${NOTIFICATION_MAIL_BATCH_SIZE:20}
+      max-attempts: ${NOTIFICATION_MAIL_MAX_ATTEMPTS:5}
+      delay: ${NOTIFICATION_MAIL_DELAY:PT10S}
   subscription:
+    meter:
+      enabled: true
+      cron: "0 0 2 1 * *"
     expiry:
       enabled: true
       sweep-delay: 60000
@@ -129,10 +145,18 @@ teachmate:
       fixed-delay: ${KAFKA_OUTBOX_FIXED_DELAY:PT2S}
   question:
     import:
+      purge-cron: ${QUESTION_IMPORT_PURGE_CRON:0 0 3 * * *}
+      retention:
+        completed: ${QUESTION_IMPORT_RETENTION_COMPLETED:P30D}
+        failed: ${QUESTION_IMPORT_RETENTION_FAILED:P7D}
+        review: ${QUESTION_IMPORT_RETENTION_REVIEW:P30D}
       dispatch: ${QUESTION_IMPORT_DISPATCH:}
       max-concurrent: ${QUESTION_IMPORT_MAX_CONCURRENT:2}
       poll-delay: ${QUESTION_IMPORT_POLL_DELAY_MS:2000}
       sweep-delay: ${QUESTION_IMPORT_SWEEP_DELAY_MS:30000}
+      concept-suggestion:
+        high-confidence-threshold: ${QUESTION_IMPORT_CONCEPT_HIGH_CONFIDENCE_THRESHOLD:0.9}
+        max-per-candidate: ${QUESTION_IMPORT_CONCEPT_MAX_PER_CANDIDATE:3}
     statistics:
       min-sample-size: ${QUESTION_STATISTICS_MIN_SAMPLE_SIZE:30}
       hard-upper-bound: ${QUESTION_STATISTICS_HARD_UPPER_BOUND:0.40}

@@ -35,9 +35,17 @@ public class QuestionHistoryRecorder {
     saved(question, tenant, "UPDATED");
   }
 
-  public void transitioned(Question question, TenantContext tenant, QuestionLifecycle from) {
+  public void transitioned(
+      Question question, TenantContext tenant, QuestionLifecycle from, String handoverReason) {
     appendRevision(question, tenant);
-    audit.appendTransition(question, tenant.accountId(), from);
+    if (handoverReason == null) audit.appendTransition(question, tenant.accountId(), from);
+    else audit.appendHandoverArchive(question, tenant.accountId(), from, handoverReason);
+  }
+
+  public void ownershipTransferred(
+      Question question, TenantContext tenant, UUID previousAuthorId, String reason) {
+    appendRevision(question, tenant);
+    audit.appendOwnershipTransfer(question, tenant.accountId(), previousAuthorId, reason);
   }
 
   private void saved(Question question, TenantContext tenant, String action) {

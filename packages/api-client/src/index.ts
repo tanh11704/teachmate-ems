@@ -47,21 +47,23 @@ const isEnvelope = <T>(value: unknown): value is ApiEnvelope<T> =>
     "data" in value,
   );
 
-export async function requestApiResult<T>(
-  baseUrl: string,
-  path: string,
-  init?: RequestInit,
-): Promise<ApiResult<T>> {
-  let response: Response;
+async function requestResponse(baseUrl: string, path: string, init?: RequestInit) {
   try {
-    response = await fetch(`${baseUrl}${path}`, init);
+    return await fetch(`${baseUrl}${path}`, init);
   } catch {
     throw new ApiError(0, {
       code: "NETWORK_ERROR",
       detail: "Không thể kết nối máy chủ. Vui lòng thử lại.",
     });
   }
+}
 
+export async function requestApiResult<T>(
+  baseUrl: string,
+  path: string,
+  init?: RequestInit,
+): Promise<ApiResult<T>> {
+  const response = await requestResponse(baseUrl, path, init);
   const contentType = response.headers.get("content-type") ?? "";
   const body = contentType.includes("json") ? ((await response.json()) as unknown) : undefined;
   if (!response.ok) throw new ApiError(response.status, (body ?? {}) as ApiProblem);
@@ -76,6 +78,15 @@ export async function requestApiResult<T>(
     code: "LEGACY_RESPONSE",
     message: "Yêu cầu đã được xử lý thành công.",
   };
+}
+
+export async function requestApiBlob(baseUrl: string, path: string, init?: RequestInit) {
+  const response = await requestResponse(baseUrl, path, init);
+  if (!response.ok) {
+    const type = response.headers.get("content-type") ?? "";
+    throw new ApiError(response.status, type.includes("json") ? await response.json() : {});
+  }
+  return response.blob();
 }
 
 export async function requestApi<T>(baseUrl: string, path: string, init?: RequestInit): Promise<T> {
@@ -95,3 +106,9 @@ export const createApiClient = ({ baseUrl, getAccessToken }: ApiClientOptions) =
     });
   },
 });
+
+export {
+  notificationPreferencesApi,
+  type NotificationType,
+  type NotificationPreference,
+} from "./notificationPreferences";

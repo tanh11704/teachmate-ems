@@ -36,14 +36,16 @@ Chạy lại hoặc rollback thủ công: **Actions → CD → Run workflow** tr
 
 ## 1. Chuẩn bị bên ngoài
 
-### DNS (trang quản lý tên miền `teachmate.id.vn`)
+### DNS (iNET OnePortal → OneShield → Bản ghi DNS của `teachmate.id.vn`)
 
-| Type | Host | Value  |
-| ---- | ---- | ------ |
-| A    | `@`  | IP VPS |
-| A    | `*`  | IP VPS |
+| Type | Host | Value  | Bảo vệ |
+| ---- | ---- | ------ | ------ |
+| A    | `@`  | IP VPS | Tắt    |
+| A    | `*`  | IP VPS | Tắt    |
 
-Kiểm tra: `dig +short teacher.teachmate.id.vn` phải trả về IP VPS. Caddy tự xin chứng chỉ cho từng subdomain khi có request đầu tiên; `teachmate.id.vn` chuyển hướng sang `teacher.teachmate.id.vn`. `id.vn` nằm trong Public Suffix List nên giới hạn Let's Encrypt và cookie chỉ tính riêng cho `teachmate.id.vn`.
+Cột **Bảo vệ** phải để **Tắt** cho cả hai bản ghi. Khi bật, OneShield (proxy/WAF của iNET) đứng giữa người dùng và VPS. Lớp này có thể gây vòng lặp redirect (`ERR_TOO_MANY_REDIRECTS`) hoặc trang 502 của OneShield, và còn chèn script lạ (`/_rum/beacon.js`, `/_osh-cs/widget.js`) vào mọi trang. Caddy đã tự lo HTTPS và HSTS nên không cần lớp này. Nếu buộc phải bật lại, vào **OneShield → Cài đặt SSL/TLS** chọn chế độ kết nối origin bằng HTTPS có kiểm tra chứng chỉ (Full strict), không chọn Flexible.
+
+Kiểm tra: `dig +short teacher.teachmate.id.vn` phải trả về đúng một dòng là IP VPS, không phải các IP `103.x.x.10` của OneShield. `curl -sI https://auth.teachmate.id.vn | grep -i x-osh` không được in ra dòng nào. Caddy tự xin chứng chỉ cho từng subdomain khi có request đầu tiên; `teachmate.id.vn` chuyển hướng sang `teacher.teachmate.id.vn`. `id.vn` nằm trong Public Suffix List nên giới hạn Let's Encrypt và cookie chỉ tính riêng cho `teachmate.id.vn`.
 
 ### Resend (gửi email)
 
@@ -175,6 +177,7 @@ docker compose start core-service
 | Lỗi CORS hoặc redirect khi đăng nhập | `AUTH_ALLOWED_ORIGINS` và `AUTH_*_CALLBACK` trong `.env`                   |
 | Không gửi được email                | Domain trên Resend đã Verified chưa, `nc -vz smtp.resend.com 587` từ VPS   |
 | `deploy.sh` không healthy           | `docker compose logs core-service`; Flyway lỗi thì xử lý migration trước   |
+| `ERR_TOO_MANY_REDIRECTS`, hoặc trang 502 ghi "được bảo vệ bởi Oneshield" | Cột **Bảo vệ** trong OneShield phải là **Tắt** (xem phần DNS). Sau khi tắt, chờ khoảng 5 phút theo TTL, hoặc trên máy mình vào `chrome://net-internals/#dns` → **Clear host cache** |
 
 ### Cờ tính năng vận hành
 

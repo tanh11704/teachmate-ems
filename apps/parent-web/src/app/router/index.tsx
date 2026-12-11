@@ -1,3 +1,5 @@
+import { NotificationPreferencesPage } from "../../features/notification-preferences/NotificationPreferencesPage";
+import { ModerationDecisionsPage } from "../../features/moderation-decisions/ModerationDecisionsPage";
 import {
   AuthorizationCallback,
   AuthProvider,
@@ -31,6 +33,8 @@ export function AppRouter() {
           <Route path="/auth/callback" element={<AuthorizationCallback />} />
           <Route path="/guardian-links/accept" element={<AcceptGuardianInvitation />} />
           <Route element={<ProtectedLayout />}>
+            <Route path="notification-preferences" element={<NotificationPreferencesPage />} />
+            <Route path="moderation-decisions" element={<ModerationDecisionsPage />} />
             <Route index element={<LinkedChildren />} />
           </Route>
         </Routes>
