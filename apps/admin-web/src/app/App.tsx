@@ -14,8 +14,9 @@ import { PlatformAdminPage } from "../features/platform-admin/PlatformAdminPage"
 import { FeatureFlagsPage } from "../features/feature-flags/FeatureFlagsPage";
 import { AuditTrailPage } from "../features/audit-trail/AuditTrailPage";
 import { ModerationPage } from "../features/moderation/ModerationPage";
-import { packAuthorWorkspace } from "../features/question-packs/api";
+import { packAuthorWorkspace, packReviewWorkspace } from "../features/question-packs/api";
 import { QuestionPacksPage } from "../features/question-packs/QuestionPacksPage";
+import { QuestionPackReviewPage } from "../features/question-packs/QuestionPackReviewPage";
 import { AuditPage } from "./AuditPage";
 import { AccountsPage } from "./AccountsPage";
 import { AdminLayout } from "./AdminLayout";
@@ -35,6 +36,7 @@ export function App() {
           <Route element={<ProtectedAdmin />}>
             <Route element={<AdminLayout />}>
               <Route path="question-packs" element={<QuestionPacksRoute />} />
+              <Route path="question-pack-reviews" element={<QuestionPackReviewRoute />} />
               <Route element={<SystemRoutes />}>
                 <Route index element={<Dashboard />} />
                 <Route path="roles" element={<TokenPage page="roles" />} />
@@ -63,6 +65,7 @@ function ProtectedAdmin() {
   if (
     !session ||
     (!packAuthorWorkspace(session) &&
+      !packReviewWorkspace(session) &&
       !(hasPortalAccess(session, "ADMIN") && hasPermission(session, "SYSTEM_MANAGE")))
   ) {
     return <CentralAuthRedirect authUrl={authUrl} path="login" />;
@@ -74,7 +77,27 @@ function SystemRoutes() {
   const session = useAuthSession()?.session;
   if (session && hasPortalAccess(session, "ADMIN") && hasPermission(session, "SYSTEM_MANAGE"))
     return <Outlet />;
-  return <Navigate to="/question-packs" replace />;
+  const reviewOnly = session && !packAuthorWorkspace(session) && packReviewWorkspace(session);
+  return <Navigate to={reviewOnly ? "/question-pack-reviews" : "/question-packs"} replace />;
+}
+
+function QuestionPackReviewRoute() {
+  const session = useAuthSession()?.session;
+  if (!session) return null;
+  const workspaceId = packReviewWorkspace(session);
+  if (!workspaceId)
+    return (
+      <p role="alert" className="bg-danger-soft text-danger rounded-xl p-4">
+        Bạn không có quyền duyệt gói câu hỏi trong workspace nền tảng.
+      </p>
+    );
+  return (
+    <QuestionPackReviewPage
+      key={`${session.user.id}/${workspaceId}`}
+      workspaceId={workspaceId}
+      token={session.accessToken}
+    />
+  );
 }
 
 function QuestionPacksRoute() {
@@ -88,7 +111,11 @@ function QuestionPacksRoute() {
       </p>
     );
   return (
-    <QuestionPacksPage key={workspaceId} workspaceId={workspaceId} token={session.accessToken} />
+    <QuestionPacksPage
+      key={`${session.user.id}/${workspaceId}`}
+      workspaceId={workspaceId}
+      token={session.accessToken}
+    />
   );
 }
 

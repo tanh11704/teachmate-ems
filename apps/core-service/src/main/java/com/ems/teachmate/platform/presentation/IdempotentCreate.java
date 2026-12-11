@@ -24,23 +24,42 @@ public class IdempotentCreate {
       Object body,
       String permission,
       Supplier<?> create) {
+    return executeForResource(
+        tenant, operation, key, null, body, permission, () -> new CreateResult(create.get(), true));
+  }
+
+  public ApiResponse<?> executeForResource(
+      TenantContext tenant,
+      String operation,
+      String key,
+      String resourceId,
+      Object body,
+      String permission,
+      Supplier<CreateResult> create) {
+    String bodyHash = bodyHash(body);
     String response =
         requests.execute(
             tenant,
             operation,
             key,
-            bodyHash(body),
+            resourceId == null ? bodyHash : RequestHash.sha256(resourceId + ":" + bodyHash),
             permission,
-            () ->
-                json.writeValueAsString(
-                    new ApiResponse<>(
-                        true,
-                        "RESOURCE_CREATED",
-                        "Tạo dữ liệu thành công.",
-                        create.get(),
-                        new ApiResponse.Meta(Instant.now(), tenant.correlationId()))));
+            () -> {
+              CreateResult result = create.get();
+              return json.writeValueAsString(
+                  new ApiResponse<>(
+                      true,
+                      result.created() ? "RESOURCE_CREATED" : "REQUEST_SUCCEEDED",
+                      result.created()
+                          ? "Tạo dữ liệu thành công."
+                          : "Yêu cầu đã được xử lý thành công.",
+                      result.body(),
+                      new ApiResponse.Meta(Instant.now(), tenant.correlationId())));
+            });
     return json.readValue(response, ApiResponse.class);
   }
+
+  public record CreateResult(Object body, boolean created) {}
 
   private String bodyHash(Object body) {
     String captured = (String) request.getAttribute(CreateBodyHashAdvice.ATTRIBUTE);

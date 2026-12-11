@@ -21,6 +21,8 @@ public interface QuestionPackAuthoring {
 
   QuestionPack update(TenantContext tenant, UUID packId, int expectedRevision, DraftInput input);
 
+  QuestionPack submitForReview(TenantContext tenant, UUID packId, int expectedRevision);
+
   record Page<T>(List<T> items, boolean hasNext) {
     public Page {
       items = List.copyOf(items);
@@ -28,7 +30,12 @@ public interface QuestionPackAuthoring {
   }
 
   record DraftSummary(
-      UUID id, String title, String subject, int questionCount, Instant updatedAt) {}
+      UUID id,
+      String title,
+      String subject,
+      int questionCount,
+      Instant updatedAt,
+      QuestionPack.Status status) {}
 
   record Candidate(UUID questionId, int version, String excerpt, String subject) {}
 

@@ -116,6 +116,16 @@ public class QuestionPackController {
     return packs.update(tenant, packId, expectedDraftRevision, body.input());
   }
 
+  @PostMapping("/authoring/drafts/{packId}/review-submissions")
+  QuestionPack submit(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID packId,
+      @RequestParam @Min(1) int expectedDraftRevision) {
+    requireScopedClaim(jwt, tenant);
+    return packs.submitForReview(tenant, packId, expectedDraftRevision);
+  }
+
   @PostMapping(value = "/cover-images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
   ApiResponse<?> uploadCover(

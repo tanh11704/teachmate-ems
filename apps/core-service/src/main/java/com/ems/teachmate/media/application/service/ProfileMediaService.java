@@ -127,7 +127,7 @@ public class ProfileMediaService implements ProfileMediaUseCase {
   @Override
   public ObjectStorage.StoredObject questionPackCover(
       UUID accountId, UUID workspaceId, UUID mediaId) {
-    requirePackCoverAccess(accountId, workspaceId);
+    requirePackCoverAccess(accountId, workspaceId, true);
     MediaAsset asset =
         media
             .findActiveById(mediaId)
@@ -138,7 +138,8 @@ public class ProfileMediaService implements ProfileMediaUseCase {
   }
 
   private void authorizeUpload(UUID accountId, UUID workspaceId, MediaPurpose purpose) {
-    if (purpose == MediaPurpose.QUESTION_PACK_COVER) requirePackCoverAccess(accountId, workspaceId);
+    if (purpose == MediaPurpose.QUESTION_PACK_COVER)
+      requirePackCoverAccess(accountId, workspaceId, false);
     if (purpose == MediaPurpose.ACCOUNT_AVATAR && workspaceId != null)
       throw new MediaAccessDeniedException();
     if (purpose == MediaPurpose.ORGANIZATION_LOGO
@@ -151,11 +152,14 @@ public class ProfileMediaService implements ProfileMediaUseCase {
       throw new MediaAccessDeniedException();
   }
 
-  private void requirePackCoverAccess(UUID accountId, UUID workspaceId) {
+  private void requirePackCoverAccess(UUID accountId, UUID workspaceId, boolean allowReviewer) {
     if (workspaceId == null
         || accounts.workspaceType(workspaceId).orElse(null) != WorkspaceType.PLATFORM
         || accounts.activeAccount(accountId).isEmpty()
-        || !accounts.hasEffectivePermission(accountId, workspaceId, "QUESTION_PACK_AUTHOR"))
+        || !(accounts.hasEffectivePermission(accountId, workspaceId, "QUESTION_PACK_AUTHOR")
+            || (allowReviewer
+                && accounts.hasEffectivePermission(
+                    accountId, workspaceId, "QUESTION_PACK_REVIEW"))))
       throw new MediaAccessDeniedException();
   }
 

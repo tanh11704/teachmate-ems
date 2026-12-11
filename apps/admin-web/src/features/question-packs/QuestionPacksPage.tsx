@@ -1,151 +1,23 @@
-import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Button as SharedButton } from "@teachmate/ui";
-import type { ApiError } from "@teachmate/api-client";
-import { RIGHTS_BASES, type RightsBasis, type questionPackApi } from "./api";
-import { questionPackAssets } from "./assets";
+import { useState } from "react";
+import { RIGHTS_BASES, type RightsBasis } from "./api";
+import {
+  Button,
+  CoverPreview,
+  DraftField,
+  ErrorNotice,
+  Pager,
+  SectionTitle,
+  card,
+  PackTime,
+  field,
+} from "./components";
 import { useQuestionPacks } from "./useQuestionPacks";
-
-const card = "border-line bg-paper min-w-0 rounded-2xl border p-4 sm:p-5";
-const field =
-  "border-line bg-paper focus-visible:ring-brand min-w-0 w-full rounded-lg border px-3 py-2 text-ink focus-visible:ring-2";
-function Button({
-  className = "",
-  primary = false,
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) {
-  const colors = primary
-    ? "border-brand bg-brand text-white hover:bg-brand/90"
-    : "border-line bg-paper text-ink hover:border-brand/40 hover:bg-brand-soft aria-pressed:border-brand/40 aria-pressed:bg-brand-soft";
-  return (
-    <SharedButton
-      className={`focus-visible:ring-brand min-h-10 min-w-0 cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 ${colors} ${className}`}
-      {...props}
-    />
-  );
-}
-const dateFormat = new Intl.DateTimeFormat("vi-VN", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: "Asia/Ho_Chi_Minh",
-});
-
-function ErrorNotice({ error }: { error: ApiError }) {
-  return (
-    <div role="alert" className="bg-danger-soft text-danger wrap-anywhere rounded-xl p-3 text-sm">
-      <p className="font-semibold">
-        {error.status === 403 ? "Bạn không có quyền quản lý gói câu hỏi." : error.message}
-      </p>
-      {error.fieldErrors.length > 0 && (
-        <ul className="mt-2 list-inside list-disc">
-          {error.fieldErrors.map(({ field, code, message }) => {
-            const item = /^\/items\/(\d+)/.exec(field);
-            return (
-              <li key={`${field}-${code}`}>
-                {item ? `Câu ${Number(item[1]) + 1} · ` : ""}
-                {message}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function Pager({
-  page,
-  hasNext,
-  label,
-  change,
-}: {
-  page: number;
-  hasNext: boolean;
-  label: string;
-  change: (page: number) => void;
-}) {
-  if (page === 0 && !hasNext) return null;
-  return (
-    <nav aria-label={label} className="mt-3 grid grid-cols-2 gap-2">
-      <Button type="button" disabled={page === 0} onClick={() => change(page - 1)}>
-        Trang trước
-      </Button>
-      <Button type="button" disabled={!hasNext} onClick={() => change(page + 1)}>
-        Trang sau
-      </Button>
-    </nav>
-  );
-}
-
-function CoverPreview({
-  api,
-  file,
-  id,
-}: {
-  api: ReturnType<typeof questionPackApi>;
-  file?: File;
-  id: string;
-}) {
-  const [src, setSrc] = useState("");
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    let url: string | undefined;
-    const load = file ? Promise.resolve(file) : id ? api.cover(id, controller.signal) : undefined;
-    void load?.then(
-      (image) => {
-        if (controller.signal.aborted) return;
-        url = URL.createObjectURL(image);
-        setSrc(url);
-      },
-      () => {
-        if (!controller.signal.aborted) setFailed(true);
-      },
-    );
-    return () => {
-      controller.abort();
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [api, file, id]);
-  return (
-    <div className="from-app to-brand-soft text-muted bg-linear-to-br grid aspect-video w-full place-items-center overflow-hidden rounded-xl">
-      {src && !failed ? (
-        <img
-          className="h-full w-full object-cover"
-          width={640}
-          height={360}
-          alt="Ảnh bìa gói câu hỏi"
-          loading="lazy"
-          src={src}
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <div className="grid justify-items-center gap-2 p-3 text-center text-xs">
-          <img {...questionPackAssets.coverFallback} />
-          {failed ? "Không thể xem trước ảnh bìa" : id ? "Đang tải ảnh bìa" : "Ảnh bìa xem trước"}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function SectionTitle({ icon, children }: { icon: string; children: ReactNode }) {
-  return (
-    <h2 className="text-ink flex items-center gap-2 text-base font-bold">
-      <span
-        aria-hidden="true"
-        className="bg-brand-soft text-brand grid size-8 shrink-0 place-items-center rounded-lg"
-      >
-        {icon}
-      </span>
-      {children}
-    </h2>
-  );
-}
 
 export function QuestionPacksPage({ token, workspaceId }: { token: string; workspaceId: string }) {
   const pack = useQuestionPacks(token, workspaceId);
   const [searchText, setSearchText] = useState("");
-  const locked = pack.saving || pack.opening;
+  const locked = pack.saving || pack.opening || pack.submitting;
+  const readOnly = locked || pack.inReview;
   const { fields, items } = pack;
 
   return (
@@ -196,11 +68,16 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                     >
                       <span className="block">
                         <span className="block font-semibold">{draft.title}</span>
+                        {draft.status === "REVIEW" && (
+                          <span className="bg-attention/25 text-ink mt-1 inline-block rounded-full px-2 py-1 text-xs font-semibold">
+                            Chờ duyệt
+                          </span>
+                        )}
                         <span className="text-muted mt-1 block text-xs">
                           {draft.subject} · {draft.questionCount} câu
                         </span>
                         <span className="text-muted mt-1 block text-xs">
-                          {dateFormat.format(new Date(draft.updatedAt))}
+                          <PackTime at={draft.updatedAt} />
                         </span>
                       </span>
                     </Button>
@@ -232,6 +109,14 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
               {pack.notice}
             </p>
           )}
+          {pack.inReview && !pack.opening && (
+            <p
+              role="status"
+              className="border-attention/65 bg-attention/15 rounded-xl border p-3 text-sm"
+            >
+              Gói đang chờ duyệt. Reviewer sẽ phát hành hoặc trả lại để bạn chỉnh sửa.
+            </p>
+          )}
           {!pack.opening && (
             <form
               className="min-w-0 space-y-4"
@@ -240,18 +125,23 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                 void pack.save();
               }}
             >
-              <fieldset disabled={locked} className={`${card} space-y-3`}>
+              <fieldset disabled={readOnly} className={`${card} space-y-3`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <SectionTitle icon="▣">
-                    {pack.draft ? "Chỉnh sửa bản nháp" : "Thông tin gói"}
+                    {pack.draft && !pack.inReview ? "Chỉnh sửa bản nháp" : "Thông tin gói"}
                   </SectionTitle>
-                  <span className="bg-brand-soft text-brand rounded-full px-3 py-1 text-xs font-semibold">
-                    Bản nháp{pack.draft ? ` · Lần lưu ${pack.draft.draftRevision}` : ""}
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${pack.inReview ? "bg-attention/25 text-ink" : "bg-brand-soft text-brand"}`}
+                  >
+                    {pack.inReview ? "Chờ duyệt" : "Bản nháp"}
+                    {pack.draft ? ` · Lần lưu ${pack.draft.draftRevision}` : ""}
                   </span>
                 </div>
                 <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-                  <label className="min-w-0 space-y-1 text-sm font-medium">
-                    <span>Tiêu đề</span>
+                  <DraftField
+                    label="Tiêu đề"
+                    readOnlyText={pack.inReview ? fields.title : undefined}
+                  >
                     <input
                       className={field}
                       value={fields.title}
@@ -260,9 +150,8 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                       placeholder="Ôn tập đạo hàm"
                       onChange={(e) => pack.setFields({ ...fields, title: e.target.value })}
                     />
-                  </label>
-                  <label className="min-w-0 space-y-1 text-sm font-medium">
-                    <span>Môn</span>
+                  </DraftField>
+                  <DraftField label="Môn" readOnlyText={pack.inReview ? fields.subject : undefined}>
                     <input
                       className={field}
                       value={fields.subject}
@@ -271,10 +160,12 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                       placeholder="Toán"
                       onChange={(e) => pack.setFields({ ...fields, subject: e.target.value })}
                     />
-                  </label>
+                  </DraftField>
                 </div>
-                <label className="block space-y-1 text-sm font-medium">
-                  <span>Độ phủ chương trình</span>
+                <DraftField
+                  label="Độ phủ chương trình"
+                  readOnlyText={pack.inReview ? fields.coverage : undefined}
+                >
                   <textarea
                     className={field}
                     value={fields.coverage}
@@ -284,9 +175,11 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                     placeholder="Khối 12 · Đạo hàm và ứng dụng"
                     onChange={(e) => pack.setFields({ ...fields, coverage: e.target.value })}
                   />
-                </label>
-                <label className="block space-y-1 text-sm font-medium">
-                  <span>Điều khoản sử dụng</span>
+                </DraftField>
+                <DraftField
+                  label="Điều khoản sử dụng"
+                  readOnlyText={pack.inReview ? fields.terms : undefined}
+                >
                   <textarea
                     className={field}
                     value={fields.terms}
@@ -296,10 +189,12 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                     placeholder="Mô tả phạm vi sử dụng của gói"
                     onChange={(e) => pack.setFields({ ...fields, terms: e.target.value })}
                   />
-                </label>
+                </DraftField>
                 <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
-                  <label className="min-w-0 space-y-1 text-sm font-medium">
-                    <span>Ảnh bìa (PNG hoặc JPEG)</span>
+                  <DraftField
+                    label="Ảnh bìa (PNG hoặc JPEG)"
+                    readOnlyText={pack.inReview ? "Đã có ảnh bìa" : undefined}
+                  >
                     <span className="border-line bg-paper hover:border-brand/40 focus-within:ring-brand relative grid min-h-10 min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-lg border px-3 py-2 focus-within:ring-2">
                       <input
                         key={pack.formReset}
@@ -316,21 +211,21 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                           (fields.coverMediaId ? "Đã có ảnh bìa" : "Chưa chọn ảnh")}
                       </span>
                     </span>
-                  </label>
+                  </DraftField>
                   <CoverPreview
                     key={
                       pack.coverFile
                         ? `${pack.coverFile.name}-${pack.coverFile.lastModified}`
                         : fields.coverMediaId
                     }
-                    api={pack.api}
+                    loadCover={pack.api.cover}
                     file={pack.coverFile}
                     id={fields.coverMediaId}
                   />
                 </div>
               </fieldset>
 
-              <fieldset disabled={locked} className={`${card} space-y-3`}>
+              <fieldset disabled={readOnly} className={`${card} space-y-3`}>
                 <SectionTitle icon="⌕">Câu hỏi nền tảng đã duyệt</SectionTitle>
                 <div className="grid min-w-0 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                   <label className="min-w-0 space-y-1 text-sm font-medium">
@@ -416,7 +311,7 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                 )}
               </fieldset>
 
-              <fieldset disabled={locked} className={`${card} space-y-3`}>
+              <fieldset disabled={readOnly} className={`${card} space-y-3`}>
                 <SectionTitle icon="✓">Khai báo quyền phân phối ({items.length})</SectionTitle>
                 {items.length === 0 && (
                   <p className="text-muted rounded-xl border border-dashed p-3 text-sm">
@@ -453,8 +348,14 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                       </Button>
                     </div>
                     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-                      <label className="min-w-0 space-y-1 text-sm font-medium">
-                        <span>Căn cứ quyền phân phối</span>
+                      <DraftField
+                        label="Căn cứ quyền phân phối"
+                        readOnlyText={
+                          pack.inReview && item.rightsBasis
+                            ? RIGHTS_BASES[item.rightsBasis]
+                            : undefined
+                        }
+                      >
                         <select
                           className={`${field} cursor-pointer`}
                           required
@@ -476,9 +377,11 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                             </option>
                           ))}
                         </select>
-                      </label>
-                      <label className="min-w-0 space-y-1 text-sm font-medium">
-                        <span>Dẫn chứng</span>
+                      </DraftField>
+                      <DraftField
+                        label="Dẫn chứng"
+                        readOnlyText={pack.inReview ? item.evidenceReference : undefined}
+                      >
                         <input
                           className={field}
                           required
@@ -495,7 +398,7 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                             )
                           }
                         />
-                      </label>
+                      </DraftField>
                     </div>
                   </div>
                 ))}
@@ -506,21 +409,26 @@ export function QuestionPacksPage({ token, workspaceId }: { token: string; works
                   primary
                   className="w-full sm:w-auto"
                   type="submit"
-                  disabled={locked || (!pack.draft && items.length === 0)}
+                  disabled={readOnly || (!pack.draft && items.length === 0)}
                 >
                   {pack.saving ? "Đang lưu bản nháp…" : "Lưu bản nháp"}
                 </Button>
+                <Button
+                  className="w-full sm:w-auto"
+                  type="button"
+                  disabled={readOnly || !pack.draft || pack.dirty || items.length === 0}
+                  onClick={() => void pack.submit()}
+                >
+                  {pack.submitting ? "Đang gửi…" : "Gửi duyệt"}
+                </Button>
+                {pack.draft && pack.dirty && !readOnly && (
+                  <span className="text-muted text-sm">Lưu thay đổi trước khi gửi duyệt.</span>
+                )}
                 {pack.saving && (
                   <span role="status" className="text-muted text-sm">
                     Đang ghi dữ liệu.
                   </span>
                 )}
-                {pack.error && (
-                  <span className="text-danger text-sm">
-                    Lưu chưa hoàn tất. Xem thông báo phía trên.
-                  </span>
-                )}
-                {pack.notice && <span className="text-brand text-sm">{pack.notice}</span>}
               </div>
             </form>
           )}

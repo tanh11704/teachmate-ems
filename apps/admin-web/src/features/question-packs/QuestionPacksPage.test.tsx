@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   cover: vi.fn(),
   upload: vi.fn(),
+  submitForReview: vi.fn(),
 }));
 
 vi.mock("./api", async (original) => ({
@@ -62,6 +63,7 @@ beforeEach(() => {
         subject: draft.subject,
         questionCount: 1,
         updatedAt: "2026-12-04T00:00:00Z",
+        status: "DRAFT",
       },
     ],
     hasNext: false,
@@ -166,4 +168,59 @@ it("opens a shared draft, shows declarations as unverified and saves the exact r
   await act(async () => complete({ ...draft, draftRevision: 2 }));
   expect(container.textContent).toContain("Đã lưu bản nháp");
   expect(container.textContent).toContain("Lần lưu 2");
+});
+
+it("submits only a saved clean draft, then locks all authoring fieldsets", async () => {
+  let resolve!: (value: PackDraft) => void;
+  mocks.submitForReview.mockReturnValue(
+    new Promise<PackDraft>((done) => {
+      resolve = done;
+    }),
+  );
+  await act(async () =>
+    root.render(<QuestionPacksPage token="fixture-token" workspaceId="platform" />),
+  );
+  expect(button("Gửi duyệt").disabled).toBe(true);
+  await act(async () => button(draft.title).click());
+  expect(button("Gửi duyệt").disabled).toBe(false);
+  const title = container.querySelector("form input")!;
+  function changeTitle(value: string) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(title, value);
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  await act(async () => changeTitle("Đã sửa tiêu đề"));
+  expect(button("Gửi duyệt").disabled).toBe(true);
+  expect(container.textContent).toContain("Lưu thay đổi trước khi gửi duyệt.");
+  await act(async () => changeTitle(draft.title));
+  expect(button("Gửi duyệt").disabled).toBe(false);
+  await act(async () => button("Gửi duyệt").click());
+  expect(button("Đang gửi…").disabled).toBe(true);
+  expect(mocks.submitForReview).toHaveBeenCalledWith(draft.id, draft.draftRevision);
+  await act(async () => resolve({ ...draft, status: "REVIEW" }));
+  expect(container.textContent).toContain("Đã gửi gói để duyệt.");
+  expect(container.textContent).toContain("Chờ duyệt · Lần lưu 1");
+  expect([...container.querySelectorAll("fieldset")].map((field) => field.disabled)).toEqual([
+    true,
+    true,
+    true,
+  ]);
+  expect(button("Gửi duyệt").disabled).toBe(true);
+  expect(button("Lưu bản nháp").disabled).toBe(true);
+});
+
+it("keeps the draft and displays a submit conflict for a stale revision", async () => {
+  mocks.submitForReview.mockRejectedValue(
+    new ApiError(409, {
+      code: "PACK_DRAFT_REVISION_CONFLICT",
+      detail: "Bản nháp đã thay đổi. Hãy tải lại gói và thử lại.",
+    }),
+  );
+  await act(async () =>
+    root.render(<QuestionPacksPage token="fixture-token" workspaceId="platform" />),
+  );
+  await act(async () => button(draft.title).click());
+  await act(async () => button("Gửi duyệt").click());
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Bản nháp đã thay đổi.");
+  expect(container.textContent).toContain("Bản nháp · Lần lưu 1");
+  expect(button("Gửi duyệt").disabled).toBe(false);
 });
