@@ -6957,6 +6957,48 @@ cases:
         detail: Không tìm thấy bài làm.
         correlationId: tm61-contract
 
+  - name: setAttemptReviewOpen success
+    operationId: setAttemptReviewOpen
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PutMapping("/{attemptId}/reviews/current")'
+    request:
+      mediaType: application/json
+      body: { enabled: true }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: { open: true, flaggedQuestionIds: [] }
+        meta:
+          timestamp: "2026-12-04T09:31:00Z"
+          correlationId: tm63-contract
+
+  - name: setAttemptQuestionFlag success
+    operationId: setAttemptQuestionFlag
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PutMapping("/{attemptId}/question-flags/{questionId}")'
+    request:
+      mediaType: application/json
+      body: { enabled: true }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          open: false
+          flaggedQuestionIds: [33333333-3333-4333-8333-333333333333]
+        meta:
+          timestamp: "2026-12-04T09:31:00Z"
+          correlationId: tm63-contract
+
   - name: saveAttemptAnswer success
     operationId: saveAttemptAnswer
     implementation:

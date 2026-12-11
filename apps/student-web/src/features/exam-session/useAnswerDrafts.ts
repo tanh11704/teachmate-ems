@@ -17,6 +17,13 @@ type ExamState = {
   locked: boolean;
 };
 
+export function questionStatus(item: StudentAttempt["items"][number], state: DraftState) {
+  if (state.status === "error" || state.status === "dirty") return "chưa lưu";
+  if (isAnswered(state.draft, item)) return "đã trả lời";
+  if (state.draft) return "đang làm";
+  return "chưa trả lời";
+}
+
 function initialState(attempt: StudentAttempt): ExamState {
   return {
     index: 0,
@@ -37,12 +44,25 @@ function initialState(attempt: StudentAttempt): ExamState {
   };
 }
 
-export function useAnswerDrafts(attempt: StudentAttempt, api: ExamAnswerApi) {
+export function useAnswerDrafts(
+  attempt: StudentAttempt,
+  api: ExamAnswerApi,
+  deadlineReached = false,
+) {
   const [state, setState] = useState(() => initialState(attempt));
   // Blur, Enter and a navigation click can occur before React renders again.
   const latest = useRef(state);
   const writes = useRef(new Map<string, Promise<void>>());
   const activeApi = useRef<ExamAnswerApi | null>(null);
+  const deadlineLock = useRef(deadlineReached);
+
+  useLayoutEffect(() => {
+    deadlineLock.current = deadlineReached;
+  }, [deadlineReached]);
+
+  function isLocked() {
+    return deadlineLock.current || latest.current.locked;
+  }
 
   useLayoutEffect(() => {
     activeApi.current = api;
@@ -60,14 +80,29 @@ export function useAnswerDrafts(attempt: StudentAttempt, api: ExamAnswerApi) {
     update({ ...latest.current, drafts: { ...latest.current.drafts, [id]: next } });
   }
 
+  function lock() {
+    if (!latest.current.locked) update({ ...latest.current, locked: true });
+  }
+
   function write(id: string) {
     const snapshot = latest.current.drafts[id];
-    if (latest.current.locked || snapshot.status === "saving") return;
+    if (isLocked() || snapshot.status === "saving") return;
     updateDraft(id, { ...snapshot, status: "saving", error: undefined });
+
+    function rejectExpiredDraft() {
+      const current = latest.current.drafts[id];
+      if (current.revision === snapshot.revision) {
+        updateDraft(id, { ...current, status: "error", error: "Đã hết giờ lưu câu trả lời." });
+      }
+    }
 
     async function send() {
       const client = activeApi.current;
-      if (!client || latest.current.locked) return;
+      if (!client) return;
+      if (isLocked()) {
+        rejectExpiredDraft();
+        return;
+      }
       try {
         const saved = snapshot.draft
           ? await client.saveAnswer(attempt.attemptId, id, toRequest(snapshot.draft))
@@ -87,7 +122,8 @@ export function useAnswerDrafts(attempt: StudentAttempt, api: ExamAnswerApi) {
           error.status === 409 &&
           error.code === "ATTEMPT_NOT_IN_PROGRESS"
         ) {
-          update({ ...latest.current, locked: true });
+          lock();
+          rejectExpiredDraft();
           return;
         }
         const current = latest.current.drafts[id];
@@ -112,7 +148,7 @@ export function useAnswerDrafts(attempt: StudentAttempt, api: ExamAnswerApi) {
   }
 
   function edit(id: string, draft: AnswerDraft | null) {
-    if (latest.current.locked) return;
+    if (isLocked()) return;
     const current = latest.current.drafts[id];
     updateDraft(id, {
       ...current,
@@ -124,7 +160,7 @@ export function useAnswerDrafts(attempt: StudentAttempt, api: ExamAnswerApi) {
   }
 
   function select(id: string, draft: AnswerDraft) {
-    if (latest.current.locked) return;
+    if (isLocked()) return;
     edit(id, draft);
     write(id);
   }
@@ -145,7 +181,7 @@ export function useAnswerDrafts(attempt: StudentAttempt, api: ExamAnswerApi) {
   function clear(id: string) {
     const current = latest.current.drafts[id];
     // Clicking clear moves focus out of a short answer and may start its blur save.
-    if (latest.current.locked || (current.status === "saving" && current.draft?.kind !== "text")) {
+    if (isLocked() || (current.status === "saving" && current.draft?.kind !== "text")) {
       return;
     }
     edit(id, null);
@@ -154,7 +190,7 @@ export function useAnswerDrafts(attempt: StudentAttempt, api: ExamAnswerApi) {
 
   function saveDirty(id: string) {
     const current = latest.current.drafts[id];
-    if (latest.current.locked || current.status !== "dirty") return;
+    if (isLocked() || current.status !== "dirty") return;
     if (!current.draft && !current.saved && !writes.current.has(id)) {
       updateDraft(id, { ...current, status: "idle" });
     } else {
@@ -172,9 +208,12 @@ export function useAnswerDrafts(attempt: StudentAttempt, api: ExamAnswerApi) {
   const supported = attempt.items.filter((item) => item.type !== "ESSAY");
   return {
     ...state,
+    locked: deadlineReached || state.locked,
     current: attempt.items[state.index],
-    answered: supported.filter((item) => isAnswered(state.drafts[item.questionId].draft, item))
-      .length,
+    answered: supported.filter((item) => {
+      const draft = state.drafts[item.questionId];
+      return draft.status !== "error" && isAnswered(draft.draft, item);
+    }).length,
     total: supported.length,
     select,
     chooseStatement,
@@ -183,6 +222,7 @@ export function useAnswerDrafts(attempt: StudentAttempt, api: ExamAnswerApi) {
     saveDirty,
     retry: write,
     goTo,
+    lock,
   };
 }
 

@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { ExamAnswerApi, StudentAttempt, StudentAttemptAnswer } from "./api";
 import { ExamWorkspace } from "./ExamWorkspace";
 import { useAnswerDrafts } from "./useAnswerDrafts";
+import { useAttemptReview } from "./useAttemptReview";
 
 const time = "2026-12-04T09:35:00Z";
 const attempt: StudentAttempt = {
@@ -84,7 +85,13 @@ function apiFixture() {
 function renderWorkspace(api: ExamAnswerApi, data = attempt) {
   function Harness() {
     const workspace = useAnswerDrafts(data, api);
-    return <ExamWorkspace items={data.items} workspace={workspace} />;
+    const review = useAttemptReview(
+      data,
+      { setReviewOpen: vi.fn(), setQuestionFlag: vi.fn() },
+      workspace.locked,
+      workspace.lock,
+    );
+    return <ExamWorkspace items={data.items} workspace={workspace} review={review} />;
   }
   return render(<Harness />);
 }
@@ -250,6 +257,8 @@ it("locks all input kinds on deadline conflict and keeps navigation available", 
   fireEvent.keyDown(textInput(), { key: "Enter" });
   expect(await screen.findByRole("alert")).toBeTruthy();
   expect(textInput().readOnly).toBe(true);
+  expect(screen.getByRole("button", { name: "Câu 1, chưa lưu" })).toBeTruthy();
+  expect(screen.getByText("Đã trả lời 0/3")).toBeTruthy();
   next();
   expect(screen.getAllByRole("radio").every((input) => input.matches(":disabled"))).toBe(true);
   next();
@@ -260,6 +269,29 @@ it("locks all input kinds on deadline conflict and keeps navigation available", 
   expect(screen.queryByRole("button", { name: "Xóa câu trả lời" })).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(api.saveAnswer).toHaveBeenCalledTimes(1);
+});
+
+it("marks a queued answer as unsaved when an earlier write locks the attempt", async () => {
+  const api = apiFixture();
+  let reject!: (failure: ApiError) => void;
+  api.saveAnswer.mockImplementationOnce(
+    () =>
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+  );
+  renderWorkspace(api);
+  next();
+  next();
+  fireEvent.click(screen.getByRole("radio", { name: /Một nửa/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /Một phần tư/ }));
+  await act(async () => reject(new ApiError(409, { code: "ATTEMPT_NOT_IN_PROGRESS" })));
+  expect(api.saveAnswer).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Câu 3, chưa lưu" })).toBeTruthy();
+  expect(screen.getByText("Đã trả lời 0/3")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Xem lại bài làm" }));
+  const review = screen.getByRole("region", { name: "Xem lại bài làm" });
+  expect(within(review).getByRole("button", { name: "Câu 3 chưa lưu" })).toBeTruthy();
 });
 
 it("serializes rapid writes to one question without blocking navigation", async () => {

@@ -2,9 +2,11 @@ package com.ems.teachmate.attempt.presentation.controller;
 
 import com.ems.teachmate.attempt.application.port.in.AttemptAnswers;
 import com.ems.teachmate.attempt.application.port.in.AttemptQueries;
+import com.ems.teachmate.attempt.application.port.in.AttemptReviews;
 import com.ems.teachmate.attempt.application.port.in.StartAttempt;
 import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttempt;
 import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttemptAnswer;
+import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttemptReview;
 import com.ems.teachmate.attempt.presentation.exception.AttemptAccessDeniedHandler;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
@@ -26,6 +28,7 @@ public class AttemptController {
   private final StartAttempt start;
   private final AttemptQueries queries;
   private final AttemptAnswers answers;
+  private final AttemptReviews reviews;
 
   @PostMapping
   ResponseEntity<StudentAttempt> start(
@@ -58,5 +61,23 @@ public class AttemptController {
       @PathVariable UUID attemptId,
       @PathVariable UUID questionId) {
     return StudentAttemptAnswer.from(answers.clear(tenant, attemptId, questionId));
+  }
+
+  @PutMapping("/{attemptId}/reviews/current")
+  StudentAttemptReview setReviewOpen(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID attemptId,
+      @RequestBody ToggleAttemptReviewRequest request) {
+    return StudentAttemptReview.from(reviews.setOpen(tenant, attemptId, request.value()));
+  }
+
+  @PutMapping("/{attemptId}/question-flags/{questionId}")
+  StudentAttemptReview setQuestionFlag(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID attemptId,
+      @PathVariable UUID questionId,
+      @RequestBody ToggleAttemptReviewRequest request) {
+    return StudentAttemptReview.from(
+        reviews.setFlag(tenant, attemptId, questionId, request.value()));
   }
 }
