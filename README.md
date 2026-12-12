@@ -441,13 +441,13 @@ Chạy các quality gates tương đương CI ở local (cần Docker cho Testco
 make check
 ```
 
-Sau khi CI trên `main` thành công, CD build và publish sáu image lên GitHub Container Registry, rồi deploy lên VPS demo:
+Sau khi CI cho lần push vào `main` thành công, CD publish sáu image lên GitHub Container Registry theo đúng commit đã kiểm thử:
 
 ```text
 ghcr.io/<github-owner>/teachmate-{core-service,auth-web,teacher-web,student-web,parent-web,admin-web}:sha-<commit-sha>
 ```
 
-Tag `sha-<commit-sha>` là bất biến và được dùng để deploy và rollback; tag `latest` chỉ để tham khảo. Bước deploy chạy khi GitHub variable `DEPLOY_ENABLED=true`, gồm backup database, `docker compose up --wait`, smoke test HTTPS và tự rollback khi không có migration mới. Cấu hình VPS, biến môi trường và quy trình vận hành nằm trong [docs/operations/deployment.md](docs/operations/deployment.md).
+GitHub Release `sha-<commit-sha>` ghi link commit, lần chạy CI và digest của cả sáu image. Image mới có SBOM SPDX từ BuildKit. CD giữ nguyên các tag SHA đã publish khi chạy lại. Deploy và rollback dùng tag SHA, còn `latest` là tag tham khảo có thể thay đổi. Bước deploy chạy khi GitHub variable `DEPLOY_ENABLED=true`. Xem cấu hình và quy trình kiểm tra digest trong [hướng dẫn triển khai](docs/operations/deployment.md#luồng-cd).
 
 ## Tài liệu liên quan
 
