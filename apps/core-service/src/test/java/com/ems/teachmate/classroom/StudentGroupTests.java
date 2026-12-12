@@ -153,7 +153,8 @@ class StudentGroupTests {
     assertThat(recipients.currentRecipientStudentIds(context(teacher), classId, gid))
         .containsExactly(sid);
     jdbc.update(
-        "update classroom.enrollment_periods set ended_at=now(),end_status='REMOVED' where enrollment_id=?::uuid and ended_at is null",
+        "update classroom.enrollment_periods set ended_at=greatest(started_at, now()),end_status='REMOVED' "
+            + "where enrollment_id=?::uuid and ended_at is null",
         eid);
     assertThat(recipients.currentRecipientStudentIds(context(teacher), classId, gid)).isEmpty();
     data(post(path + "/archive", "", teacher.token(), teacher.tenantId()));
