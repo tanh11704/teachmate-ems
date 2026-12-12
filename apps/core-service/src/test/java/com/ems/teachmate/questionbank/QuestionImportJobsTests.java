@@ -1,5 +1,6 @@
 package com.ems.teachmate.questionbank;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -172,7 +173,7 @@ class QuestionImportJobsTests {
     QuestionImportView failed = upload("No question labels");
     jobs.process(failed.id());
     HttpResponse<String> retried = postAction(failed.id(), "retry", null);
-    assertThat(retried.statusCode()).isEqualTo(200);
+    assertMatches("retryQuestionImport", 200, retried);
     jobs.process(failed.id());
     QuestionImportView b =
         upload("PHẦN III\nCâu 1. Headerless " + UUID.randomUUID() + "\nĐáp án: 4\nCâu 2. Discard");
@@ -182,11 +183,11 @@ class QuestionImportJobsTests {
             b.id(),
             "taxonomy",
             "{\"candidateIndexes\":[0],\"subject\":\"toan-12\",\"cognitiveLevel\":\"NHAN_BIET\",\"concepts\":[\"Số học\"]}");
-    assertThat(taxonomy.statusCode()).isEqualTo(200);
-    assertThat(postAction(b.id(), "candidates/1/discard", null).statusCode()).isEqualTo(200);
+    assertMatches("assignImportTaxonomy", 200, taxonomy);
+    assertMatches("discardImportedQuestion", 200, postAction(b.id(), "candidates/1/discard", null));
     HttpResponse<String> verified =
         postAction(b.id(), "verifications", "{\"candidateIndexes\":[0]}");
-    assertThat(verified.statusCode()).isEqualTo(200);
+    assertMatches("verifyImportedQuestions", 200, verified);
     assertThat(json.readTree(verified.body()).path("data").get(0).path("result").asString())
         .isEqualTo("VERIFIED");
     HttpResponse<String> replay = postAction(b.id(), "verifications", "{\"candidateIndexes\":[0]}");
@@ -392,6 +393,23 @@ class QuestionImportJobsTests {
     try (InputStream content = service.media(teacher, b.id(), hash).content()) {
       assertThat(content.readAllBytes()).isEqualTo(png);
     }
+    HttpRequest mediaRequest =
+        HttpRequest.newBuilder(
+                URI.create(
+                    "http://localhost:"
+                        + port
+                        + "/api/v1/question-imports/"
+                        + b.id()
+                        + "/media/"
+                        + hash))
+            .header("Authorization", "Bearer " + token)
+            .header("X-Tenant-Id", teacher.tenantId().toString())
+            .GET()
+            .build();
+    HttpResponse<byte[]> media =
+        HttpClient.newHttpClient().send(mediaRequest, BodyHandlers.ofByteArray());
+    assertMatches("getQuestionImportMedia", 200, media);
+    assertThat(media.body()).isEqualTo(png);
     service.taxonomy(
         teacher, b.id(), List.of(0), "toan-12", CognitiveLevel.NHAN_BIET, List.of("Số học"));
     List<BulkResult> results = service.verifyMany(teacher, b.id(), List.of(0));

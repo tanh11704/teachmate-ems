@@ -1,5 +1,6 @@
 package com.ems.teachmate.classroom;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.*;
 
 import com.ems.teachmate.TestcontainersConfiguration;
@@ -50,21 +51,20 @@ class StudentGroupTests {
     String path = path(classroom);
     HttpResponse<String> created =
         post(path + "/groups", "{\"name\":\" Nhóm 1 \"}", teacher.token(), teacher.tenantId());
-    assertThat(created.statusCode()).isEqualTo(201);
+    assertMatches("createStudentGroup", 201, created);
     String groupId = data(created).path("id").asString();
     String groupPath = path + "/groups/" + groupId;
     UUID gid = UUID.fromString(groupId);
     assertThat(data(get(groupPath, teacher.token(), teacher.tenantId())).path("members").size())
         .isZero();
     assertThat(recipients.currentRecipientStudentIds(context(teacher), classId, gid)).isEmpty();
-    assertThat(
-            data(get(path + "/groups", teacher.token(), teacher.tenantId()))
-                .get(0)
-                .path("name")
-                .asString())
-        .isEqualTo("Nhóm 1");
-    JsonNode renamed =
-        data(patch(groupPath, "{\"name\":\"Nhóm mới\"}", teacher.token(), teacher.tenantId()));
+    HttpResponse<String> listed = get(path + "/groups", teacher.token(), teacher.tenantId());
+    assertMatches("listStudentGroups", 200, listed);
+    assertThat(data(listed).get(0).path("name").asString()).isEqualTo("Nhóm 1");
+    HttpResponse<String> renamedResponse =
+        patch(groupPath, "{\"name\":\"Nhóm mới\"}", teacher.token(), teacher.tenantId());
+    assertMatches("renameStudentGroup", 200, renamedResponse);
+    JsonNode renamed = data(renamedResponse);
     assertThat(renamed.path("id").asString()).isEqualTo(groupId);
     assertThat(
             data(get(path + "/groups", teacher.token(), teacher.tenantId()))
@@ -98,7 +98,7 @@ class StudentGroupTests {
         };
     CompletableFuture<HttpResponse<String>> first = CompletableFuture.supplyAsync(adding);
     CompletableFuture<HttpResponse<String>> second = CompletableFuture.supplyAsync(adding);
-    assertThat(first.get().statusCode()).isEqualTo(200);
+    assertMatches("addStudentGroupMembers", 200, first.get());
     assertThat(second.get().statusCode()).isEqualTo(200);
     assertThat(
             jdbc.queryForObject(
@@ -119,7 +119,7 @@ class StudentGroupTests {
                 java.sql.Timestamp.class,
                 groupId)
             .toInstant();
-    assertThat(delete(groupPath + "/members/" + eid, teacher).statusCode()).isEqualTo(204);
+    assertMatches("removeStudentGroupMember", 204, delete(groupPath + "/members/" + eid, teacher));
     assertThat(delete(groupPath + "/members/" + eid, teacher).statusCode()).isEqualTo(204);
     assertThat(
             jdbc.queryForObject(
@@ -137,14 +137,16 @@ class StudentGroupTests {
                 groupId))
         .isEqualTo(2);
     data(post(path + "/enrollments/" + eid + "/remove", "", teacher.token(), teacher.tenantId()));
-    JsonNode detail = data(get(groupPath, teacher.token(), teacher.tenantId()));
+    HttpResponse<String> detailResponse = get(groupPath, teacher.token(), teacher.tenantId());
+    assertMatches("getStudentGroup", 200, detailResponse);
+    JsonNode detail = data(detailResponse);
     assertThat(detail.path("memberCount").asInt()).isZero();
     assertThat(detail.path("members").get(0).path("enrollmentStatus").asString())
         .isEqualTo("REMOVED");
     assertThat(recipients.currentRecipientStudentIds(context(teacher), classId, gid)).isEmpty();
     HttpResponse<String> invalid =
         post(groupPath + "/members", body, teacher.token(), teacher.tenantId());
-    assertThat(invalid.statusCode()).isEqualTo(422);
+    assertMatches("addStudentGroupMembers", 422, invalid);
     assertThat(invalid.body()).contains("STUDENT_GROUP_MEMBER_NOT_IN_CLASSROOM");
     data(post(path + "/enrollments/" + eid + "/restore", "", teacher.token(), teacher.tenantId()));
     assertThat(

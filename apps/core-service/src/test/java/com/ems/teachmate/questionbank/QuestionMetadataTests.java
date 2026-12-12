@@ -1,5 +1,6 @@
 package com.ems.teachmate.questionbank;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -133,7 +134,7 @@ class QuestionMetadataTests {
                         """,
             teacher);
 
-    assertThat(created.statusCode()).isEqualTo(201);
+    assertMatches("createQuestion", 201, created);
     JsonNode question = json.readTree(created.body()).path("data");
     String questionId = question.path("id").asString();
     assertThat(question.path("workspaceId").asString()).isEqualTo(teacher.tenantId());
@@ -161,7 +162,7 @@ class QuestionMetadataTests {
         questionId,
         concept(teacher, "Đạo hàm", "ACTIVE"));
     HttpResponse<String> transitioned = transition(teacher, questionId, "READY", 1);
-    assertThat(transitioned.statusCode()).isEqualTo(200);
+    assertMatches("transitionQuestionLifecycle", 200, transitioned);
     assertThat(json.readTree(transitioned.body()).path("data").path("version").asInt())
         .isEqualTo(2);
 
@@ -171,7 +172,7 @@ class QuestionMetadataTests {
             "/api/v1/questions?q=%C4%91%E1%BA%A1o&subject=To%C3%A1n&concept=%C4%90%E1%BA%A1o+h%C3%A0m&difficulty=INSUFFICIENT_DATA&cognitiveLevel=VAN_DUNG&lifecycle=READY&quality=INSUFFICIENT_DATA&exposure=UNUSED&visibility=PRIVATE",
             null,
             teacher);
-    assertThat(search.statusCode()).isEqualTo(200);
+    assertMatches("searchQuestions", 200, search);
     JsonNode page = json.readTree(search.body()).path("data");
     assertThat(page.path("items").size()).isEqualTo(1);
     assertThat(page.path("totalItems").asLong()).isEqualTo(1);
@@ -245,7 +246,7 @@ class QuestionMetadataTests {
                         "concepts":["Đạo hàm"]}
                         """,
             teacher);
-    assertThat(updated.statusCode()).isEqualTo(200);
+    assertMatches("updateQuestion", 200, updated);
     assertThat(json.readTree(updated.body()).path("data").path("authorEmail").asString())
         .isEqualTo(email);
     assertThat(json.readTree(updated.body()).path("data").path("version").asInt()).isEqualTo(3);
@@ -271,7 +272,7 @@ class QuestionMetadataTests {
         .isEqualTo(QuestionType.MULTIPLE_CHOICE);
     HttpResponse<String> historical =
         send("GET", "/api/v1/questions/" + questionId + "/versions/1", null, teacher);
-    assertThat(historical.statusCode()).isEqualTo(200);
+    assertMatches("getQuestionRevision", 200, historical);
     JsonNode old = json.readTree(historical.body()).path("data");
     assertThat(old.path("type").asString()).isEqualTo("MULTIPLE_CHOICE");
     assertThat(old.path("answerItems").get(0).path("correct").asBoolean()).isTrue();
@@ -323,7 +324,7 @@ class QuestionMetadataTests {
 
     HttpResponse<String> blockedDelete =
         send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=4", null, teacher);
-    assertThat(blockedDelete.statusCode()).isEqualTo(409);
+    assertMatches("deleteQuestion", 409, blockedDelete);
     assertThat(deletions.existsById(UUID.fromString(questionId))).isFalse();
     assertThat(json.readTree(blockedDelete.body()).path("code").asString())
         .isEqualTo("QUESTION_ALREADY_PUBLISHED");
@@ -375,7 +376,7 @@ class QuestionMetadataTests {
 
     HttpResponse<String> audit =
         send("GET", "/api/v1/questions/" + questionId + "/audit", null, teacher);
-    assertThat(audit.statusCode()).isEqualTo(200);
+    assertMatches("getQuestionAudit", 200, audit);
     assertThat(json.readTree(audit.body()).path("data").size()).isEqualTo(4);
     assertThat(json.readTree(audit.body()).path("data").get(0).path("version").asInt())
         .isEqualTo(4);
@@ -388,7 +389,7 @@ class QuestionMetadataTests {
     assertThat(entries.get(3).path("action").asString()).isEqualTo("CREATED");
 
     HttpResponse<String> detail = send("GET", "/api/v1/questions/" + questionId, null, teacher);
-    assertThat(detail.statusCode()).isEqualTo(200);
+    assertMatches("getQuestion", 200, detail);
     assertThat(detail.body()).contains("SGK Toán 12", "VAN_DUNG_CAO");
     Reference student =
         assessmentAccess.grant(
@@ -526,7 +527,7 @@ class QuestionMetadataTests {
     String questionId = json.readTree(created.body()).path("data").path("id").asString();
 
     HttpResponse<String> idor = send("GET", "/api/v1/questions/" + questionId, null, second);
-    assertThat(idor.statusCode()).isEqualTo(404);
+    assertMatches("getQuestion", 404, idor);
     assertThat(idor.body()).doesNotContain("Câu hỏi riêng tenant A", first.tenantId());
     assertThat(
             send("GET", "/api/v1/questions/" + questionId + "/versions/1", null, second)
@@ -828,7 +829,7 @@ class QuestionMetadataTests {
         .isEqualTo(400);
     HttpResponse<String> deleted =
         send("DELETE", "/api/v1/questions/" + questionId + "?expectedVersion=5", null, author);
-    assertThat(deleted.statusCode()).isEqualTo(204);
+    assertMatches("deleteQuestion", 204, deleted);
     QuestionDeletionEntity deletion = deletions.findById(UUID.fromString(questionId)).orElseThrow();
     assertThat(deletion.getWorkspaceId()).isEqualTo(UUID.fromString(author.tenantId()));
     assertThat(deletion.getLastVersion()).isEqualTo(5);
@@ -932,7 +933,7 @@ class QuestionMetadataTests {
                         """,
             teacher);
 
-    assertThat(response.statusCode()).isEqualTo(422);
+    assertMatches("createQuestion", 422, response);
     JsonNode body = json.readTree(response.body());
     assertThat(body.path("code").asString()).isEqualTo("VALIDATION_ERROR");
     assertThat(body.path("errors").toString())
@@ -955,7 +956,7 @@ class QuestionMetadataTests {
         DocxQuestionExtractorTests.docx("Câu 1. 2+2?\nĐáp án: 4\nCâu 2. 2+2?\nĐáp án: 4");
     UUID key = UUID.randomUUID();
     HttpResponse<String> upload = uploadDocument(teacher, bytes, key);
-    assertThat(upload.statusCode()).isEqualTo(202);
+    assertMatches("startQuestionImport", 202, upload);
     JsonNode batch = json.readTree(upload.body()).path("data");
     String id = batch.path("id").asString();
     assertThat(batch.path("status").asString()).isEqualTo("QUEUED");
@@ -992,8 +993,8 @@ class QuestionMetadataTests {
             uploadDocument(teacher, DocxQuestionExtractorTests.docx("Changed source"), key)
                 .statusCode())
         .isEqualTo(409);
-    assertThat(send("GET", "/api/v1/question-imports/" + id, null, outsider).statusCode())
-        .isEqualTo(404);
+    assertMatches(
+        "getQuestionImport", 404, send("GET", "/api/v1/question-imports/" + id, null, outsider));
     assertThat(
             send("GET", "/api/v1/question-imports/" + id + "/source", null, outsider).statusCode())
         .isEqualTo(404);
@@ -1025,9 +1026,12 @@ class QuestionMetadataTests {
             send("GET", "/api/v1/question-imports/" + id + "/source", null, sharedTeacher)
                 .statusCode())
         .isEqualTo(404);
-    HttpResponse<String> source =
-        send("GET", "/api/v1/question-imports/" + id + "/source", null, teacher);
-    assertThat(source.statusCode()).isEqualTo(200);
+    HttpResponse<byte[]> source =
+        client.send(
+            request("GET", "/api/v1/question-imports/" + id + "/source", null, teacher),
+            BodyHandlers.ofByteArray());
+    assertMatches("downloadImportSource", 200, source);
+    assertThat(source.body()).isEqualTo(bytes);
     assertThat(source.headers().firstValue("Cache-Control")).contains("no-store");
     String path = "/api/v1/question-imports/" + id + "/candidates/0/verification";
     String corrected =
@@ -1049,7 +1053,7 @@ class QuestionMetadataTests {
             path,
             review.replace("\"allowDuplicate\":true", "\"allowDuplicate\":false"),
             teacher);
-    assertThat(saved.statusCode()).isEqualTo(200);
+    assertMatches("verifyImportedQuestion", 200, saved);
     String savedId = json.readTree(saved.body()).path("data").path("id").asString();
     HttpResponse<String> duplicate =
         send(
@@ -1066,11 +1070,14 @@ class QuestionMetadataTests {
                 .path("id")
                 .asString())
         .isEqualTo(savedId);
-    JsonNode resumed =
-        json.readTree(send("GET", "/api/v1/question-imports/" + id, null, teacher).body())
-            .path("data");
+    HttpResponse<String> resumedResponse =
+        send("GET", "/api/v1/question-imports/" + id, null, teacher);
+    assertMatches("getQuestionImport", 200, resumedResponse);
+    JsonNode resumed = json.readTree(resumedResponse.body()).path("data");
     assertThat(resumed.path("candidates").get(0).path("savedQuestionId").asString())
         .isEqualTo(savedId);
+    assertMatches(
+        "listQuestionImports", 200, send("GET", "/api/v1/question-imports", null, teacher));
     assertThat(
             json.readTree(send("GET", "/api/v1/questions", null, teacher).body())
                 .path("data")
@@ -1515,7 +1522,10 @@ class QuestionMetadataTests {
     assertThat(list.path("totalItems").asInt()).isEqualTo(1);
     assertThat(list.path("items").get(0).path("id").asString()).isEqualTo(draft);
     assertThat(list.path("items").get(0).path("handoverEligible").asBoolean()).isTrue();
-    JsonNode targets = handoverData(send("GET", path + "/handover-targets", null, org.owner()));
+    HttpResponse<String> targetsResponse =
+        send("GET", path + "/handover-targets", null, org.owner());
+    assertMatches("listQuestionHandoverTargets", 200, targetsResponse);
+    JsonNode targets = handoverData(targetsResponse);
     assertThat(targets.toString())
         .contains(recipient.accountId().toString())
         .doesNotContain(
@@ -1537,8 +1547,10 @@ class QuestionMetadataTests {
       HttpResponse<String> secondResult = second.get(30, TimeUnit.SECONDS);
       assertThat(List.of(firstResult.statusCode(), secondResult.statusCode()))
           .containsExactlyInAnyOrder(200, 409);
-      JsonNode transferred =
-          handoverData(firstResult.statusCode() == 200 ? firstResult : secondResult);
+      HttpResponse<String> transferredResponse =
+          firstResult.statusCode() == 200 ? firstResult : secondResult;
+      assertMatches("transferQuestionOwnership", 200, transferredResponse);
+      JsonNode transferred = handoverData(transferredResponse);
       assertThat(transferred.path("authorId").asString())
           .isEqualTo(recipient.accountId().toString());
       assertThat(transferred.path("version").asInt()).isEqualTo(2);
@@ -1647,7 +1659,10 @@ class QuestionMetadataTests {
         handoverData(send("GET", "/api/v1/questions/" + reviewId, null, manager.session()));
     assertThat(stillReview.path("version").asInt()).isEqualTo(2);
     assertThat(stillReview.path("lifecycle").asString()).isEqualTo("REVIEW");
-    JsonNode archived = handoverData(send("POST", archive, handoverArchive(3), manager.session()));
+    HttpResponse<String> archivedResponse =
+        send("POST", archive, handoverArchive(3), manager.session());
+    assertMatches("archiveQuestionForDepartedAuthor", 200, archivedResponse);
+    JsonNode archived = handoverData(archivedResponse);
     assertThat(archived.path("lifecycle").asString()).isEqualTo("ARCHIVED");
     assertThat(archived.path("version").asInt()).isEqualTo(4);
     assertProblem(
@@ -1922,14 +1937,19 @@ class QuestionMetadataTests {
 
   private HttpResponse<String> send(String method, String path, String body, Session session)
       throws Exception {
+    return client.send(request(method, path, body, session), BodyHandlers.ofString());
+  }
+
+  private HttpRequest request(String method, String path, String body, Session session) {
     Builder builder =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Authorization", "Bearer " + session.token())
             .header("X-Tenant-Id", session.tenantId());
     if (body != null) builder.header("Content-Type", "application/json");
     if (method.equals("POST")) builder.header("Idempotency-Key", UUID.randomUUID().toString());
-    builder.method(method, body == null ? BodyPublishers.noBody() : BodyPublishers.ofString(body));
-    return client.send(builder.build(), BodyHandlers.ofString());
+    return builder
+        .method(method, body == null ? BodyPublishers.noBody() : BodyPublishers.ofString(body))
+        .build();
   }
 
   private record Session(String token, String tenantId) {}

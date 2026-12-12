@@ -1,5 +1,6 @@
 package com.ems.teachmate.organization;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
@@ -48,7 +49,7 @@ class OrganizationProfileTests {
             profile("Trung tâm Ánh Dương", "anh-duong-" + shortId()),
             initial.token(),
             null);
-    assertThat(created.statusCode()).isEqualTo(201);
+    assertMatches("createOrganization", 201, created);
     JsonNode organization = json.readTree(created.body()).path("data");
     String organizationId = organization.path("id").asString();
     assertThat(organization.path("name").asString()).isEqualTo("Trung tâm Ánh Dương");
@@ -63,7 +64,7 @@ class OrganizationProfileTests {
     Session owner = login(email, credential, organizationId);
     HttpResponse<String> found =
         request("GET", "/api/v1/organizations/current", null, owner.token(), organizationId);
-    assertThat(found.statusCode()).isEqualTo(200);
+    assertMatches("getCurrentOrganization", 200, found);
     assertThat(found.body()).contains("Trung tâm Ánh Dương", organizationId);
 
     HttpResponse<String> updated =
@@ -73,7 +74,7 @@ class OrganizationProfileTests {
             profile("Học viện Ánh Dương", "hoc-vien-" + shortId()),
             owner.token(),
             organizationId);
-    assertThat(updated.statusCode()).isEqualTo(200);
+    assertMatches("updateCurrentOrganization", 200, updated);
     assertThat(json.readTree(updated.body()).path("data").path("name").asString())
         .isEqualTo("Học viện Ánh Dương");
 
@@ -108,7 +109,7 @@ class OrganizationProfileTests {
         registerTeacher("outsider-" + UUID.randomUUID() + "@example.test", credential);
     HttpResponse<String> denied =
         request("GET", "/api/v1/organizations/current", null, outsider.token(), organizationId);
-    assertThat(denied.statusCode()).isEqualTo(403);
+    assertMatches("getCurrentOrganization", 403, denied);
     assertThat(denied.body()).doesNotContain("Học viện Ánh Dương");
   }
 
@@ -140,12 +141,22 @@ class OrganizationProfileTests {
             "{\"email\":\"" + invitedEmail + "\",\"role\":\"TEACHER\"}",
             owner.token(),
             organizationId);
-    assertThat(createdInvitation.statusCode()).isEqualTo(201);
+    assertMatches("createOrganizationInvitation", 201, createdInvitation);
     JsonNode invitationData = json.readTree(createdInvitation.body()).path("data");
     String code = invitationData.path("code").asString();
     assertThat(code).matches("[A-Z2-9]{4}-[A-Z2-9]{4}");
     assertThat(invitationData.path("emailDelivered").asBoolean()).isFalse();
     assertThat(createdInvitation.body()).doesNotContain("tokenHash", "codeHash");
+
+    assertMatches(
+        "listOrganizationInvitations",
+        200,
+        request(
+            "GET",
+            "/api/v1/organizations/current/invitations",
+            null,
+            owner.token(),
+            organizationId));
 
     HttpResponse<String> rejectedWrongAccount =
         request(
@@ -154,7 +165,7 @@ class OrganizationProfileTests {
             "{\"secret\":\"" + code + "\"}",
             outsider.token(),
             null);
-    assertThat(rejectedWrongAccount.statusCode()).isEqualTo(403);
+    assertMatches("acceptOrganizationInvitation", 403, rejectedWrongAccount);
     assertThat(json.readTree(rejectedWrongAccount.body()).path("code").asString())
         .isEqualTo("INVITATION_EMAIL_MISMATCH");
 
@@ -166,7 +177,7 @@ class OrganizationProfileTests {
             invited.token(),
             null,
             "invite-ref");
-    assertThat(accepted.statusCode()).isEqualTo(200);
+    assertMatches("acceptOrganizationInvitation", 200, accepted);
     assertThat(json.readTree(accepted.body()).path("data").path("status").asString())
         .isEqualTo("ACCEPTED");
     assertThat(
@@ -192,9 +203,30 @@ class OrganizationProfileTests {
             "{\"secret\":\"" + code + "\"}",
             invited.token(),
             null);
-    assertThat(reused.statusCode()).isEqualTo(409);
+    assertMatches("acceptOrganizationInvitation", 409, reused);
     assertThat(json.readTree(reused.body()).path("code").asString())
         .isEqualTo("INVITATION_UNAVAILABLE");
+
+    HttpResponse<String> pending =
+        request(
+            "POST",
+            "/api/v1/organizations/current/invitations",
+            "{\"email\":\"" + outsiderEmail + "\",\"role\":\"TEACHER\"}",
+            owner.token(),
+            organizationId);
+    assertMatches("createOrganizationInvitation", 201, pending);
+    String pendingId =
+        json.readTree(pending.body()).path("data").path("invitation").path("id").asString();
+    HttpResponse<String> revoked =
+        request(
+            "DELETE",
+            "/api/v1/organizations/current/invitations/" + pendingId,
+            null,
+            owner.token(),
+            organizationId);
+    assertMatches("revokeOrganizationInvitation", 200, revoked);
+    assertThat(json.readTree(revoked.body()).path("data").path("status").asString())
+        .isEqualTo("REVOKED");
   }
 
   private Session registerTeacher(String email, String credential) throws Exception {
