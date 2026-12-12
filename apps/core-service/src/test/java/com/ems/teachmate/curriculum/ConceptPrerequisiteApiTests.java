@@ -1,23 +1,30 @@
 package com.ems.teachmate.curriculum;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
+import com.ems.teachmate.curriculum.domain.model.PlatformWorkspace;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 class ConceptPrerequisiteApiTests extends CurriculumApiTestSupport {
   private Account teacher;
+  private String subjectId;
   private String a;
   private String b;
 
   @BeforeEach
   void tree() throws Exception {
     teacher = register("TEACHING");
-    String subject = createSubject(teacher, "Toán");
-    String chapter = createTopic(teacher, subject, null, "Chương");
-    String lesson = createTopic(teacher, subject, chapter, "Bài");
+    subjectId = createSubject(teacher, "Toán");
+    String chapter = createTopic(teacher, subjectId, null, "Chương");
+    String lesson = createTopic(teacher, subjectId, chapter, "Bài");
     a = concept(lesson, "A");
     b = concept(lesson, "B");
   }
@@ -153,6 +160,199 @@ class ConceptPrerequisiteApiTests extends CurriculumApiTestSupport {
   }
 
   @Test
+  void crossSubjectLinksExposeBothSubjectsAndRecordChangesOnDependent() throws Exception {
+    String subject = createSubject(teacher, "Vật lí");
+    String chapter = createTopic(teacher, subject, null, "Chương");
+    String lesson = createTopic(teacher, subject, chapter, "Bài nền tảng");
+    String prerequisite = concept(lesson, "Đạo hàm");
+    assertThat(add(teacher, prerequisite).statusCode()).isEqualTo(204);
+    JsonNode link = data(send("GET", path(), null, teacher, null)).path("prerequisites").get(0);
+    assertThat(link.path("id").asString()).isEqualTo(prerequisite);
+    assertThat(link.path("subjectId").asString()).isEqualTo(subject);
+    assertThat(link.path("subjectName").asString()).isEqualTo("Vật lí");
+    assertThat(link.path("subjectGradeLevel").asString()).isEqualTo("Lớp 10");
+    assertThat(link.path("subjectStatus").asString()).isEqualTo("ACTIVE");
+    assertThat(link.path("lessonId").asString()).isEqualTo(lesson);
+    JsonNode dependent =
+        data(send("GET", API + "/concepts/" + prerequisite + "/prerequisites", null, teacher, null))
+            .path("dependents")
+            .get(0);
+    assertThat(dependent.path("id").asString()).isEqualTo(b);
+    assertThat(dependent.path("subjectId").asString()).isEqualTo(subjectId);
+    assertThat(dependent.path("subjectName").asString()).isEqualTo("Toán");
+    assertThat(dependent.path("subjectGradeLevel").asString()).isEqualTo("Lớp 10");
+    assertThat(dependent.path("subjectStatus").asString()).isEqualTo("ACTIVE");
+    assertThat(send("GET", API + "/concepts/" + b + "/changes", null, teacher, null).body())
+        .contains("PREREQUISITE_ADDED", "\"relatedNodeId\":\"" + prerequisite + "\"", "Đạo hàm");
+  }
+
+  @Test
+  void hidesActualForeignPrerequisiteWhileDependentIsOwned() throws Exception {
+    Account other = register("TEACHING");
+    String subject = createSubject(other, "Lý");
+    String chapter = createTopic(other, subject, null, "Chương");
+    String lesson = createTopic(other, subject, chapter, "Bài");
+    String foreign =
+        data(send(
+                "POST",
+                API + "/topics/" + lesson + "/concepts",
+                "{\"name\":\"Foreign\"}",
+                other,
+                null))
+            .path("id")
+            .asString();
+    assertProblem(add(teacher, foreign), 404, "CURRICULUM_NOT_FOUND");
+    assertThat(data(send("GET", path(), null, teacher, null)).path("prerequisites").size())
+        .isZero();
+  }
+
+  @Test
+  void allowsCrossSubjectPrerequisitesInPlatformDraftWorkspace() throws Exception {
+    UUID platform = PlatformWorkspace.ID;
+    addMembership(teacher.accountId(), platform, "SYSTEM_ADMIN");
+    Account admin = login(teacher);
+    teacher =
+        new Account(
+            admin.accountId(), admin.email(), admin.password(), admin.accessToken(), platform);
+    String firstSubject = createSubject(teacher, "Toán 11 TM-203");
+    String firstChapter = createTopic(teacher, firstSubject, null, "Chương");
+    String first = concept(createTopic(teacher, firstSubject, firstChapter, "Bài"), "Đạo hàm");
+    String secondSubject = createSubject(teacher, "Toán 12 TM-203");
+    String secondChapter = createTopic(teacher, secondSubject, null, "Chương");
+    b = concept(createTopic(teacher, secondSubject, secondChapter, "Bài"), "Tích phân");
+    assertThat(add(teacher, first).statusCode()).isEqualTo(204);
+    assertThat(
+            data(send("GET", path(), null, teacher, null))
+                .path("prerequisites")
+                .get(0)
+                .path("subjectId")
+                .asString())
+        .isEqualTo(firstSubject);
+  }
+
+  @Test
+  void archivedPrerequisiteSubjectRemainsVisibleAndRemovableWithHistory() throws Exception {
+    String subject = createSubject(teacher, "Lý");
+    String chapter = createTopic(teacher, subject, null, "Chương");
+    String other = concept(createTopic(teacher, subject, chapter, "Bài"), "Nền tảng");
+    assertThat(add(teacher, other).statusCode()).isEqualTo(204);
+    assertThat(
+            send("POST", API + "/subjects/" + subject + "/archive", null, teacher, null)
+                .statusCode())
+        .isEqualTo(200);
+    assertThat(
+            data(send("GET", path(), null, teacher, null))
+                .path("prerequisites")
+                .get(0)
+                .path("subjectStatus")
+                .asString())
+        .isEqualTo("ARCHIVED");
+    assertThat(
+            data(send(
+                    "GET",
+                    API + "/concepts/" + b + "/prerequisite-chain?depth=10",
+                    null,
+                    teacher,
+                    null))
+                .path("items")
+                .get(0)
+                .path("concept")
+                .path("subjectStatus")
+                .asString())
+        .isEqualTo("ARCHIVED");
+    assertThat(send("DELETE", path() + "/" + other, null, teacher, null).statusCode())
+        .isEqualTo(204);
+    assertThat(send("GET", API + "/concepts/" + b + "/changes", null, teacher, null).body())
+        .contains("PREREQUISITE_REMOVED", "\"relatedNodeId\":\"" + other + "\"", "Nền tảng");
+    assertProblem(add(teacher, other), 409, "CURRICULUM_PREREQUISITE_SUBJECT_ARCHIVED");
+    assertThat(data(send("GET", path(), null, teacher, null)).path("prerequisites").size())
+        .isZero();
+    assertProblem(
+        send(
+            "POST",
+            API + "/concepts/" + other + "/prerequisites",
+            "{\"prerequisiteId\":\"" + a + "\"}",
+            teacher,
+            null),
+        409,
+        "CURRICULUM_SUBJECT_ARCHIVED");
+  }
+
+  @Test
+  void rejectsCycleThroughTwoSubjectsAndReadsItSafelyIfInsertedDirectly() throws Exception {
+    String subject = createSubject(teacher, "Lý");
+    String chapter = createTopic(teacher, subject, null, "Chương");
+    String c = concept(createTopic(teacher, subject, chapter, "Bài"), "C");
+    assertThat(add(teacher, c).statusCode()).isEqualTo(204);
+    assertThat(
+            send(
+                    "POST",
+                    API + "/concepts/" + c + "/prerequisites",
+                    "{\"prerequisiteId\":\"" + a + "\"}",
+                    teacher,
+                    null)
+                .statusCode())
+        .isEqualTo(204);
+    assertProblem(
+        send(
+            "POST",
+            API + "/concepts/" + a + "/prerequisites",
+            "{\"prerequisiteId\":\"" + b + "\"}",
+            teacher,
+            null),
+        409,
+        "CURRICULUM_PREREQUISITE_CYCLE");
+    assertThat(
+            data(send("GET", API + "/concepts/" + a + "/prerequisites", null, teacher, null))
+                .path("prerequisites")
+                .size())
+        .isZero();
+
+    // Simulate inconsistent data by bypassing the write service.
+    assertThat(
+            jdbc.update(
+                """
+                INSERT INTO curriculum.concept_prerequisites
+                  (workspace_id, subject_id, prerequisite_subject_id, prerequisite_id,
+                   concept_id, created_by, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, now())
+                """,
+                teacher.workspaceId(),
+                UUID.fromString(subjectId),
+                UUID.fromString(subjectId),
+                UUID.fromString(b),
+                UUID.fromString(a),
+                teacher.accountId()))
+        .isEqualTo(1);
+
+    assertThat(readChainFromA("UPSTREAM"))
+        .containsExactlyInAnyOrder(tuple(b, subjectId, 1), tuple(c, subject, 2));
+    assertThat(readChainFromA("DOWNSTREAM"))
+        .containsExactlyInAnyOrder(tuple(c, subject, 1), tuple(b, subjectId, 2));
+  }
+
+  private List<Tuple> readChainFromA(String direction) throws Exception {
+    HttpResponse<String> response =
+        send(
+            "GET",
+            API + "/concepts/" + a + "/prerequisite-chain?direction=" + direction + "&depth=10",
+            null,
+            teacher,
+            null);
+    assertThat(response.statusCode()).isEqualTo(200);
+    List<Tuple> links = new ArrayList<>();
+    for (JsonNode item : data(response).path("items")) {
+      JsonNode concept = item.path("concept");
+      links.add(
+          tuple(
+              concept.path("id").asString(),
+              concept.path("subjectId").asString(),
+              item.path("depth").asInt()));
+    }
+    return links;
+  }
+
+  @Test
   void rejectsAMissingPrerequisiteId() throws Exception {
     assertProblem(
         send("POST", path(), "{}", teacher, null), 422, "CURRICULUM_PREREQUISITE_REQUIRED");
@@ -175,7 +375,16 @@ class ConceptPrerequisiteApiTests extends CurriculumApiTestSupport {
     String subject = createSubject(teacher, "Lý");
     String chapter = createTopic(teacher, subject, null, "Chương");
     String other = concept(createTopic(teacher, subject, chapter, "Bài"), "C");
-    assertProblem(add(teacher, other), 422, "CURRICULUM_PREREQUISITE_OTHER_SUBJECT");
+    assertThat(add(teacher, other).statusCode()).isEqualTo(204);
+    assertThat(data(send("GET", path(), null, teacher, null)).path("prerequisites").toString())
+        .contains("Lý", "subjectId", "subjectGradeLevel", "subjectStatus");
+    assertThat(
+            data(send("GET", API + "/concepts/" + other + "/prerequisites", null, teacher, null))
+                .path("dependents")
+                .get(0)
+                .path("subjectName")
+                .asString())
+        .isEqualTo("Toán");
     send("POST", API + "/concepts/" + a + "/archive", null, teacher, null);
     assertProblem(add(teacher, a), 409, "CURRICULUM_PREREQUISITE_CONCEPT_ARCHIVED");
     assertThat(send("DELETE", path() + "/" + a, null, teacher, null).statusCode()).isEqualTo(204);

@@ -55,7 +55,9 @@ class CurriculumModelTests {
   void prerequisiteCannotReferToItself() {
     UUID conceptId = UUID.randomUUID();
     assertInvalid(
-        () -> new ConceptPrerequisite(WORKSPACE, subject.id(), conceptId, conceptId, TEACHER, NOW),
+        () ->
+            new ConceptPrerequisite(
+                WORKSPACE, subject.id(), subject.id(), conceptId, conceptId, TEACHER, NOW),
         CurriculumErrorCode.PREREQUISITE_SELF,
         "/prerequisiteId");
   }
