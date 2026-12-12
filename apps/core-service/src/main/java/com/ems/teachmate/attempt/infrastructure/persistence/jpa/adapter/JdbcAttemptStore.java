@@ -133,6 +133,17 @@ public class JdbcAttemptStore implements AttemptStore {
   }
 
   @Override
+  public Optional<UUID> findStudent(UUID workspaceId, UUID attemptId) {
+    return jdbc
+        .queryForList(
+            "SELECT student_id FROM attempt.attempts WHERE workspace_id = :workspace AND id = :id",
+            Map.of("workspace", workspaceId, "id", attemptId),
+            UUID.class)
+        .stream()
+        .findFirst();
+  }
+
+  @Override
   public Optional<Attempt> findOwned(UUID studentId, UUID attemptId) {
     // The account can own attempts across assignment workspaces. The caller rechecks the
     // returned workspace and publication against assignment eligibility before reading items.

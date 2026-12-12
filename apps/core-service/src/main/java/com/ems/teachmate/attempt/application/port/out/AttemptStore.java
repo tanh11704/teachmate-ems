@@ -19,6 +19,8 @@ public interface AttemptStore {
 
   void insertItems(Attempt attempt, List<AttemptItem> items);
 
+  Optional<UUID> findStudent(UUID workspaceId, UUID attemptId);
+
   Optional<Attempt> findOwned(UUID studentId, UUID attemptId);
 
   boolean lockInProgress(Attempt attempt);

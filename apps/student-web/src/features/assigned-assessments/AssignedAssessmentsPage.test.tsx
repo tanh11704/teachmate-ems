@@ -77,6 +77,7 @@ function render(element: ReactElement) {
       <Routes>
         <Route path="/assessments" element={element} />
         <Route path="/attempts/:attemptId" element={<Destination />} />
+        <Route path="/guardians" element={<h1>Liên kết phụ huynh</h1>} />
         <Route path="/" element={<h1>Hôm nay</h1>} />
       </Routes>
     </MemoryRouter>,
@@ -398,4 +399,18 @@ it("keeps the decorative clipboard when the hero file is missing", () => {
   fireEvent.error(image);
   expect(container.querySelector("header img")).toBeNull();
   expect(container.querySelector('header svg[viewBox="0 0 120 80"]')).not.toBeNull();
+});
+
+it("shows guardian consent required message and link to /guardians when start returns GUARDIAN_CONSENT_REQUIRED", async () => {
+  mocks.start.mockRejectedValue(
+    new ApiError(403, { code: "GUARDIAN_CONSENT_REQUIRED", detail: "Chưa có đồng ý." }),
+  );
+  render(<AssignedAssessmentsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Bắt đầu làm bài" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Cần người giám hộ xác nhận trước khi bắt đầu làm bài.",
+  );
+  expect(screen.getByRole("link", { name: "Đi tới Liên kết phụ huynh" }).getAttribute("href")).toBe(
+    "/guardians",
+  );
 });

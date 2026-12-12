@@ -101,6 +101,7 @@ class ConceptPrerequisiteMigrationTests {
       Flyway upgrade =
           Flyway.configure()
               .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+              .target("202612120002")
               .load();
       assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(1);
       assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();

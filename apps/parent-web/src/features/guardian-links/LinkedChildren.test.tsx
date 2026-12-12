@@ -90,6 +90,9 @@ it("shows only server-linked children, confirms a reason and disables revocation
   );
   mount();
   await screen.findByText("Con đã liên kết");
+  expect(screen.getByRole("link", { name: "Quản lý đồng ý" }).getAttribute("href")).toBe(
+    "/children/child/consent",
+  );
   expect(screen.queryByText("Con chưa liên kết")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Hủy liên kết" }));
   fireEvent.change(screen.getByLabelText("Lý do (không bắt buộc)"), {

@@ -3,6 +3,7 @@ import { useAuthSession } from "@teachmate/auth/react";
 import type { LoginSession } from "@teachmate/auth";
 import { AnimatePresence } from "framer-motion";
 import { ConfirmDialog } from "@teachmate/ui";
+import { ConsentStatusCard } from "../guardian-consent/ConsentStatusCard";
 import { useGuardianLinks } from "./useGuardianLinks";
 export function GuardianLinks() {
   const s = useAuthSession()?.session;
@@ -17,6 +18,7 @@ export function GuardianLinksContent({ session }: { session: LoginSession }) {
   return (
     <section className="w-full max-w-3xl space-y-6">
       <h1 className="text-3xl font-bold">Liên kết phụ huynh</h1>
+      <ConsentStatusCard session={session} />
       <form
         className="border-line bg-paper flex flex-wrap items-end gap-3 rounded-xl border p-5 sm:p-6"
         onSubmit={(e) => {

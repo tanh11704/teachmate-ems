@@ -3,6 +3,7 @@ package com.ems.teachmate.attempt.application.service;
 import com.ems.teachmate.attempt.application.port.in.AttemptAnswers;
 import com.ems.teachmate.attempt.application.port.out.AttemptAnswerStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptStore;
+import com.ems.teachmate.attempt.application.port.out.ProcessingConsent;
 import com.ems.teachmate.attempt.domain.exception.AnswerVersionConflict;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
 import com.ems.teachmate.attempt.domain.exception.AttemptException;
@@ -29,6 +30,7 @@ public class AttemptAnswerService implements AttemptAnswers {
   private final AttemptSnapshotReader snapshots;
   private final AttemptAnswerStore answers;
   private final Clock clock;
+  private final ProcessingConsent processingConsent;
 
   @Override
   public AttemptAnswer save(
@@ -49,6 +51,7 @@ public class AttemptAnswerService implements AttemptAnswers {
       Integer expectedVersion,
       AnswerCommand command) {
     Attempt attempt = owned.load(tenant, attemptId);
+    processingConsent.requireAllowed(tenant.accountId());
     // Keep the attempt row locked until commit so a state transition serializes with this write.
     if (!attempts.lockInProgress(attempt)) {
       throw new AttemptException(AttemptError.ATTEMPT_NOT_IN_PROGRESS);

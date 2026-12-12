@@ -3,6 +3,7 @@ package com.ems.teachmate.identity.application.service;
 import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase;
 import com.ems.teachmate.identity.application.port.out.*;
 import com.ems.teachmate.identity.domain.model.*;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -81,6 +82,14 @@ public class AccountLookupService implements AccountLookupUseCase {
   @Override
   public Optional<UUID> platformWorkspaceId() {
     return workspaces.platformWorkspaceId();
+  }
+
+  @Override
+  public Optional<Instant> emailVerifiedAt(UUID id) {
+    return accounts
+        .findById(id)
+        .filter(a -> a.status() == AccountStatus.ACTIVE)
+        .map(Account::emailVerifiedAt);
   }
 
   public Optional<AccountSummary> activeAccount(UUID id) {

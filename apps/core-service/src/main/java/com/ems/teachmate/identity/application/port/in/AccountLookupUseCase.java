@@ -1,6 +1,7 @@
 package com.ems.teachmate.identity.application.port.in;
 
 import com.ems.teachmate.identity.domain.model.WorkspaceType;
+import java.time.Instant;
 import java.util.*;
 
 public interface AccountLookupUseCase {
@@ -19,6 +20,8 @@ public interface AccountLookupUseCase {
   record AccountSummary(UUID id, String email, String displayName) {}
 
   Optional<AccountSummary> activeAccount(UUID accountId);
+
+  Optional<Instant> emailVerifiedAt(UUID accountId);
 
   Map<UUID, AccountSummary> activeAccounts(Collection<UUID> accountIds);
 
