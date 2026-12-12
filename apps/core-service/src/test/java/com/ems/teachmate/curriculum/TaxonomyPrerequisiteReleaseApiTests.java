@@ -146,11 +146,13 @@ class TaxonomyPrerequisiteReleaseApiTests extends CurriculumApiTestSupport {
     add(prerequisite);
 
     UUID firstRelease = publish(0);
-    assertThat(snapshotPrerequisiteIds(firstRelease)).containsExactly(UUID.fromString(prerequisite));
+    assertThat(snapshotPrerequisiteIds(firstRelease))
+        .containsExactly(UUID.fromString(prerequisite));
     assertLink(links(tree(), dependent, "prerequisites"), prerequisite, "Đạo hàm");
 
-    assertThat(send("POST", API + "/subjects/" + otherSubject + "/archive", null, admin, null)
-            .statusCode())
+    assertThat(
+            send("POST", API + "/subjects/" + otherSubject + "/archive", null, admin, null)
+                .statusCode())
         .isEqualTo(200);
     assertThat(snapshotPrerequisiteIds(publish(1))).containsExactly(UUID.fromString(prerequisite));
   }

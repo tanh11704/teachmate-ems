@@ -166,17 +166,25 @@ class ConceptPrerequisiteApiTests extends CurriculumApiTestSupport {
     String lesson = createTopic(teacher, subject, chapter, "Bài nền tảng");
     String prerequisite = concept(lesson, "Đạo hàm");
     assertThat(add(teacher, prerequisite).statusCode()).isEqualTo(204);
-    JsonNode link = data(send("GET", path(), null, teacher, null)).path("prerequisites").get(0);
+    HttpResponse<String> linksResponse = send("GET", path(), null, teacher, null);
+    assertThat(linksResponse.statusCode()).isEqualTo(200);
+    JsonNode links = data(linksResponse).path("prerequisites");
+    assertThat(links).hasSize(1);
+    JsonNode link = links.get(0);
     assertThat(link.path("id").asString()).isEqualTo(prerequisite);
+    assertThat(link.path("name").asString()).isEqualTo("Đạo hàm");
     assertThat(link.path("subjectId").asString()).isEqualTo(subject);
     assertThat(link.path("subjectName").asString()).isEqualTo("Vật lí");
     assertThat(link.path("subjectGradeLevel").asString()).isEqualTo("Lớp 10");
     assertThat(link.path("subjectStatus").asString()).isEqualTo("ACTIVE");
     assertThat(link.path("lessonId").asString()).isEqualTo(lesson);
-    JsonNode dependent =
-        data(send("GET", API + "/concepts/" + prerequisite + "/prerequisites", null, teacher, null))
-            .path("dependents")
-            .get(0);
+    String linkedConceptPath = API + "/concepts/" + link.path("id").asString() + "/prerequisites";
+    HttpResponse<String> linkedConceptResponse =
+        send("GET", linkedConceptPath, null, teacher, null);
+    assertThat(linkedConceptResponse.statusCode()).isEqualTo(200);
+    JsonNode dependents = data(linkedConceptResponse).path("dependents");
+    assertThat(dependents).hasSize(1);
+    JsonNode dependent = dependents.get(0);
     assertThat(dependent.path("id").asString()).isEqualTo(b);
     assertThat(dependent.path("subjectId").asString()).isEqualTo(subjectId);
     assertThat(dependent.path("subjectName").asString()).isEqualTo("Toán");
@@ -184,6 +192,45 @@ class ConceptPrerequisiteApiTests extends CurriculumApiTestSupport {
     assertThat(dependent.path("subjectStatus").asString()).isEqualTo("ACTIVE");
     assertThat(send("GET", API + "/concepts/" + b + "/changes", null, teacher, null).body())
         .contains("PREREQUISITE_ADDED", "\"relatedNodeId\":\"" + prerequisite + "\"", "Đạo hàm");
+  }
+
+  @Test
+  void addsPrerequisiteFromAnotherActiveSubjectsLessonTree() throws Exception {
+    String subject = createSubject(teacher, "Vật lí");
+    String chapter = createTopic(teacher, subject, null, "Chương");
+    String lesson = createTopic(teacher, subject, chapter, "Bài nền tảng");
+    String prerequisite = concept(lesson, "Vận tốc");
+    String archived = createSubject(teacher, "Hóa học");
+    assertThat(
+            send("POST", API + "/subjects/" + archived + "/archive", null, teacher, null)
+                .statusCode())
+        .isEqualTo(200);
+
+    HttpResponse<String> listResponse =
+        send("GET", API + "/subjects?status=ACTIVE", null, teacher, null);
+    assertThat(listResponse.statusCode()).isEqualTo(200);
+    JsonNode subjects = data(listResponse);
+    assertThat(subjects)
+        .extracting(item -> item.path("id").asString())
+        .containsExactlyInAnyOrder(subjectId, subject);
+
+    HttpResponse<String> treeResponse =
+        send("GET", API + "/subjects/" + subject + "/tree", null, teacher, null);
+    assertThat(treeResponse.statusCode()).isEqualTo(200);
+    JsonNode candidateTree = data(treeResponse);
+    assertThat(candidateTree.path("subject").path("id").asString()).isEqualTo(subject);
+    JsonNode candidateLesson = candidateTree.path("chapters").path(0).path("lessons").path(0);
+    assertThat(candidateLesson.path("id").asString()).isEqualTo(lesson);
+    JsonNode candidate = candidateLesson.path("concepts").path(0);
+    assertThat(candidate.path("id").asString()).isEqualTo(prerequisite);
+    assertThat(candidate.path("status").asString()).isEqualTo("ACTIVE");
+
+    assertThat(add(teacher, candidate.path("id").asString()).statusCode()).isEqualTo(204);
+    HttpResponse<String> linksResponse = send("GET", path(), null, teacher, null);
+    assertThat(linksResponse.statusCode()).isEqualTo(200);
+    assertThat(data(linksResponse).path("prerequisites"))
+        .extracting(item -> item.path("id").asString(), item -> item.path("subjectId").asString())
+        .containsExactly(tuple(prerequisite, subject));
   }
 
   @Test

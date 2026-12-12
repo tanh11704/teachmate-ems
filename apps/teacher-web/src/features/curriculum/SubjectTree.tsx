@@ -15,7 +15,7 @@ import { CurriculumNodeDialog } from "./CurriculumNodeDialog";
 import { LEVELS, type CurriculumNode, type ParentOption } from "./nodeLabels";
 import { useSubjectTree } from "./useSubjectTree";
 import { CurriculumHistory } from "./CurriculumHistory";
-import { ConceptPrerequisites } from "./ConceptPrerequisites";
+import { ConceptPrerequisites, type PrerequisiteTarget } from "./ConceptPrerequisites";
 import type { CurriculumHistoryTarget } from "./useCurriculumChanges";
 
 type Level = CurriculumNode["level"];
@@ -42,7 +42,7 @@ export function SubjectTree({
   const [deleting, setDeleting] = useState<Deleting | null>(null);
   const [suggestArchive, setSuggestArchive] = useState(false);
   const [history, setHistory] = useState<CurriculumHistoryTarget | null>(null);
-  const [prerequisites, setPrerequisites] = useState<{ id: string; name: string } | null>(null);
+  const [prerequisites, setPrerequisites] = useState<PrerequisiteTarget | null>(null);
   const [notice, setNotice] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const archiveFilter = useRef<HTMLInputElement>(null);
@@ -203,7 +203,15 @@ export function SubjectTree({
           <ActionButton
             ariaLabel={`Tiên quyết “${node.name}”`}
             disabled={busy}
-            onClick={() => setPrerequisites({ id: node.id, name: node.name })}
+            onClick={() =>
+              setPrerequisites({
+                id: node.id,
+                name: node.name,
+                subjectId: current.id,
+                status: options?.status,
+                subjectStatus: current.status,
+              })
+            }
           >
             Tiên quyết
           </ActionButton>
@@ -420,8 +428,11 @@ export function SubjectTree({
             tenantId={tenantId}
             target={prerequisites}
             lessons={tree.chapters.flatMap((c) => c.lessons)}
+            lessonsSubjectId={current.id}
             canAuthor={editable}
-            onNavigate={setPrerequisites}
+            onNavigate={(link) =>
+              setPrerequisites({ ...link, subjectId: link.subjectId ?? prerequisites.subjectId })
+            }
             onClose={() => setPrerequisites(null)}
           />
         )}

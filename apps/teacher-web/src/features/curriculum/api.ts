@@ -90,6 +90,10 @@ export type ConceptLink = {
   status: Concept["status"];
   lessonId: string;
   lessonName: string;
+  subjectId?: string;
+  subjectName?: string;
+  subjectGradeLevel?: string;
+  subjectStatus?: SubjectStatus;
 };
 export type ConceptPrerequisites = { prerequisites: ConceptLink[]; dependents: ConceptLink[] };
 export type SubjectFilter = { q?: string; gradeLevel?: string; status?: SubjectStatus };
@@ -158,18 +162,19 @@ export function curriculumApi(baseUrl: string, session: LoginSession, tenantId: 
       write<void>("POST", `/concepts/${id}/prerequisites`, { prerequisiteId }),
     removePrerequisite: (id: string, prerequisiteId: string) =>
       write<void>("DELETE", `/concepts/${id}/prerequisites/${prerequisiteId}`),
-    listSubjects(filter: SubjectFilter) {
+    listSubjects(filter: SubjectFilter, signal?: AbortSignal) {
       const query = new URLSearchParams();
       for (const [key, value] of Object.entries(filter)) if (value) query.set(key, value);
       const search = query.toString();
-      return read<Subject[]>(`/subjects${search ? `?${search}` : ""}`);
+      return read<Subject[]>(`/subjects${search ? `?${search}` : ""}`, signal);
     },
     createSubject: (input: SaveSubjectInput) => write<Subject>("POST", "/subjects", input),
     updateSubject: (id: string, input: SaveSubjectInput) =>
       write<Subject>("PATCH", `/subjects/${id}`, input),
     restoreSubject: (id: string) => write<Subject>("POST", `/subjects/${id}/restore`),
     archiveSubject: (id: string) => write<Subject>("POST", `/subjects/${id}/archive`),
-    getTree: (subjectId: string) => read<SubjectTree>(`/subjects/${subjectId}/tree`),
+    getTree: (subjectId: string, signal?: AbortSignal) =>
+      read<SubjectTree>(`/subjects/${subjectId}/tree`, signal),
     listPlatformSubjects: (signal?: AbortSignal) =>
       read<PlatformSubject[]>("/platform/subjects", signal),
     getPlatformTree: (subjectId: string, signal?: AbortSignal) =>

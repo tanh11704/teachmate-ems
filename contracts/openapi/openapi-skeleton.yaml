@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.68.0
+  version: 0.69.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1451,7 +1451,7 @@ paths:
         409 CURRICULUM_PREREQUISITE_SUBJECT_ARCHIVED; an ARCHIVED dependent subject returns
         409 CURRICULUM_SUBJECT_ARCHIVED. Both concepts must belong to the current workspace or
         return 404. Maximum 20 direct prerequisites. Missing prerequisiteId returns
-        422 CURRICULUM_PREREQUISITE_REQUIRED. Platform draft edges are not included in taxonomy releases.
+        422 CURRICULUM_PREREQUISITE_REQUIRED. Taxonomy releases include same-subject edges from the platform draft.
       requestBody:
         required: true
         content:
@@ -11765,18 +11765,7 @@ components:
     ConceptLink:
       type: object
       additionalProperties: false
-      required:
-        [
-          id,
-          name,
-          status,
-          lessonId,
-          lessonName,
-          subjectId,
-          subjectName,
-          subjectGradeLevel,
-          subjectStatus,
-        ]
+      required: [id, name, status, lessonId, lessonName]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
