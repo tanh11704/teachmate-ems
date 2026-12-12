@@ -5,14 +5,17 @@ import com.ems.teachmate.questionbank.application.command.AssessmentSnapshotPerm
 import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCase;
 import com.ems.teachmate.questionbank.application.port.out.*;
 import com.ems.teachmate.questionbank.application.query.AttemptQuestionContent;
+import com.ems.teachmate.questionbank.application.query.PublishedQuestionConcepts;
 import com.ems.teachmate.questionbank.application.query.PublishedQuestionReference;
 import com.ems.teachmate.questionbank.application.query.QuestionGradingKey;
 import com.ems.teachmate.questionbank.application.query.QuestionRevisionConcept;
 import com.ems.teachmate.questionbank.application.query.QuestionUsagePage;
+import com.ems.teachmate.questionbank.application.query.QuestionVersionRef;
 import com.ems.teachmate.questionbank.domain.exception.*;
 import com.ems.teachmate.questionbank.domain.model.*;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -69,6 +72,19 @@ public class QuestionSnapshotService implements QuestionSnapshotUseCase {
     revisions.pin(tenant.tenantId(), assessmentId, questionId, expectedVersion);
     return new PublishedQuestionReference(
         tenant.tenantId(), assessmentId, questionId, expectedVersion);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<PublishedQuestionConcepts> publishedConcepts(
+      TenantContext tenant, UUID publicationId, List<QuestionVersionRef> refs) {
+    assessmentAccess.verify(tenant, publicationId, null, AssessmentSnapshotPermission.SCOPE_READ);
+    Map<QuestionVersionRef, List<QuestionRevisionConcept>> pinned =
+        revisions.publishedConcepts(tenant.tenantId(), publicationId, refs);
+    if (!pinned.keySet().containsAll(refs)) throw new QuestionAccessDeniedException();
+    return refs.stream()
+        .map(ref -> new PublishedQuestionConcepts(ref.questionId(), ref.version(), pinned.get(ref)))
+        .toList();
   }
 
   @Override

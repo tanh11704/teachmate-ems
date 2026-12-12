@@ -2,6 +2,7 @@ package com.ems.teachmate.questionbank.application.command;
 
 public enum AssessmentSnapshotPermission {
   PUBLISH,
+  SCOPE_READ,
   CONTENT_FOR_ATTEMPT,
   GRADING_KEY,
   TRACE_USAGE,

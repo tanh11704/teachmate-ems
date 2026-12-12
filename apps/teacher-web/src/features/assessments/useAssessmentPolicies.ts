@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import { ApiError } from "@teachmate/api-client";
 import { useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { createRequestId } from "../../shared/createRequestId";
 import { assessmentAccess } from "./access";
 import {
   assessmentApi,
@@ -17,7 +18,7 @@ import { typeDefaults } from "./policyPresets";
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
-export function useAssessmentPolicies() {
+export function useAssessmentPolicies(initialAssessmentId: string | null = null) {
   const session = useAuthSession()?.session;
   const workspaceId = useActiveWorkspace()?.activeWorkspace?.workspaceId;
   const api = useMemo(
@@ -38,16 +39,29 @@ export function useAssessmentPolicies() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // Preserve a draft ID across retries, including an ambiguous network failure.
-  const [draftId, setDraftId] = useState(() => crypto.randomUUID());
+  const [draftId, setDraftId] = useState(() => createRequestId());
+  const initialSelection = useRef(!initialAssessmentId);
   useEffect(() => {
     let active = true;
     if (api && canRead)
       void api
         .list()
-        .then((page) => {
+        .then(async (page) => {
           if (!active) return;
           setItems(page.items);
           setNextCursor(page.nextCursor);
+          if (!initialSelection.current && initialAssessmentId) {
+            const assessment =
+              page.items.find((item) => item.id === initialAssessmentId) ??
+              (await api.get(initialAssessmentId));
+            if (!active) return;
+            initialSelection.current = true;
+            setSelected(assessment);
+            setSelectedType(assessment.type);
+            setUnlimitedDuration(assessment.policySnapshot.policy.durationSeconds === 0);
+            if (!page.items.some((item) => item.id === assessment.id))
+              setItems([assessment, ...page.items]);
+          }
         })
         .catch((reason) => {
           if (active) setError(messageOf(reason));
@@ -58,7 +72,7 @@ export function useAssessmentPolicies() {
     return () => {
       active = false;
     };
-  }, [api, canRead]);
+  }, [api, canRead, initialAssessmentId]);
 
   async function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
@@ -184,7 +198,7 @@ export function useAssessmentPolicies() {
     );
     clearMessages();
     setFieldErrors({});
-    setDraftId(crypto.randomUUID());
+    setDraftId(createRequestId());
   }
 
   function changeType(type: AssessmentType) {

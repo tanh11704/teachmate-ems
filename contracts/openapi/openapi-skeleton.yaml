@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.69.0
+  version: 0.70.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -5155,7 +5155,7 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
   /assessments/{assessmentId}/assignments/{assignmentId}:
-    parameters:
+    parameters: &assignmentPathParameters
       - $ref: "#/components/parameters/CorrelationId"
       - $ref: "#/components/parameters/TenantId"
       - name: assessmentId
@@ -5169,7 +5169,12 @@ paths:
     put:
       operationId: assignAssessment
       summary: assignAssessment
-      description: Requires ASSESSMENT_MANAGE and CLASSROOM_MANAGE. Immutable recipient snapshot; same UUID and payload replays with 200. Duplicate students across revisions return 409 ASSIGNMENT_DUPLICATE_RECIPIENT.
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE và CLASSROOM_MANAGE. Danh sách người nhận được chụp bất biến.
+        Cùng UUID và payload trả 200 khi gửi lại. Học sinh nhận trùng qua các phiên bản trả 409
+        ASSIGNMENT_DUPLICATE_RECIPIENT. Với SUPPLEMENTARY mới, nếu bản phát hành không có câu nào thuộc
+        concept đã xác nhận, trả 422 ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED tại /conceptIds.
+        Cho phép phủ một phần và có câu ngoài phạm vi.
       responses:
         "200": &assignmentSuccess
           description: Thành công
@@ -5238,6 +5243,45 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /assessments/{assessmentId}/assignments/{assignmentId}/diagnostic-scope:
+    parameters: *assignmentPathParameters
+    get:
+      operationId: getAssignmentDiagnosticScope
+      summary: Đọc phạm vi kiểm tra bổ sung
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW và CLASSROOM_READ tại lớp được giao bài.
+        Trả 404 ASSIGNMENT_NOT_FOUND cho assignment STANDARD, sai assessment hoặc ngoài workspace.
+        Số câu lấy từ bản phát hành đã ghim. Một câu gắn nhiều concept được tính một lần cho mỗi
+        concept khớp. Concept và danh sách chưa có câu hỏi giữ thứ tự giáo viên xác nhận.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssignmentDiagnosticScope"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
@@ -8108,6 +8152,62 @@ components:
         assignedBy: *assignment1
         assignedAt: *assignment2
         lateJoinerEnrollmentIds: *assignment5
+    AssignmentDiagnosticScope:
+      type: object
+      required:
+        - assignmentId
+        - assessmentId
+        - publicationId
+        - classroomId
+        - recipientCount
+        - conceptsConfirmedBy
+        - conceptsConfirmedAt
+        - questionCount
+        - outOfScopeQuestionCount
+        - uncoveredConceptIds
+        - concepts
+      properties:
+        assignmentId: *assignment1
+        assessmentId: *assignment1
+        publicationId: *assignment1
+        classroomId: *assignment1
+        recipientCount:
+          type: integer
+          minimum: 1
+        conceptsConfirmedBy: *assignment1
+        conceptsConfirmedAt: *assignment2
+        questionCount:
+          type: integer
+          minimum: 0
+          description: Tổng số câu trong bản phát hành, gồm cả câu ngoài phạm vi.
+        outOfScopeQuestionCount:
+          type: integer
+          minimum: 0
+          description: Số câu không gắn với concept nào đã được xác nhận.
+        uncoveredConceptIds: *assignment5
+        concepts:
+          type: array
+          items:
+            type: object
+            required:
+              - conceptId
+              - name
+              - subjectName
+              - chapterName
+              - lessonName
+              - questionCount
+            properties:
+              conceptId: *assignment1
+              name: &scopeConceptLabel
+                type:
+                  - string
+                  - "null"
+              subjectName: *scopeConceptLabel
+              chapterName: *scopeConceptLabel
+              lessonName: *scopeConceptLabel
+              questionCount:
+                type: integer
+                minimum: 0
     AssessmentAssignmentSummary:
       $ref: "#/components/schemas/AssessmentAssignment"
     AssignmentRecipient:

@@ -16,6 +16,9 @@ public interface QuestionSnapshotUseCase {
   PublishedQuestionReference publish(
       TenantContext tenant, UUID assessmentId, UUID questionId, int expectedVersion);
 
+  List<PublishedQuestionConcepts> publishedConcepts(
+      TenantContext tenant, UUID publicationId, List<QuestionVersionRef> refs);
+
   AttemptQuestionContent contentForAttempt(
       TenantContext tenant, UUID assessmentId, UUID attemptId, UUID questionId);
 

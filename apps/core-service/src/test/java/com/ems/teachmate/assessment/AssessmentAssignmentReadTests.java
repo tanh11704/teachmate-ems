@@ -77,6 +77,7 @@ class AssessmentAssignmentReadTests {
             store,
             classes,
             null,
+            null,
             new AssessmentAuthorization((t, p) -> true),
             null,
             Clock.fixed(now, ZoneOffset.UTC));

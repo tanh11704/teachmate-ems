@@ -41,7 +41,7 @@ export const warningLabels: Record<PolicyWarning, string> = {
 export const typeLabels: Record<AssessmentType, string> = {
   QUIZ: "Quiz",
   HOMEWORK: "Bài tập",
-  DIAGNOSTIC: "Khảo sát đầu vào",
+  DIAGNOSTIC: "Kiểm tra chẩn đoán",
   MOCK: "Thi thử",
   DRILL: "Luyện tập theo giờ",
 };
