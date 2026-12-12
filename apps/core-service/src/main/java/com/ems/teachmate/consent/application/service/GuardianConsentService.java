@@ -122,7 +122,7 @@ class GuardianConsentService implements GuardianConsentUseCase {
             .orElseThrow(
                 () ->
                     new ConsentException(FORBIDDEN, "Vui lòng xác minh email của người giám hộ."));
-    Instant now = clock.instant();
+    Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     ProcessingPolicy current = eligibility.studentPolicy(studentId, now).policy();
     Optional<Receipt> replay = requests.findGrant(tenant, key);
     if (replay.isPresent()) {
