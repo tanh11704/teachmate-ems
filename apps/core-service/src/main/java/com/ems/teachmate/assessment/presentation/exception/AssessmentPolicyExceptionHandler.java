@@ -3,6 +3,7 @@ package com.ems.teachmate.assessment.presentation.exception;
 import com.ems.teachmate.assessment.domain.exception.AssessmentNotPublishableException;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.domain.exception.AssignmentRecipientsException;
+import com.ems.teachmate.assessment.presentation.controller.AssessmentAccommodationController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentAssignmentController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentBlueprintController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentItemsController;
@@ -28,6 +29,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
       AssessmentBlueprintController.class,
       AssessmentPublicationController.class,
       AssessmentAssignmentController.class,
+      AssessmentAccommodationController.class,
       StudentAssignmentController.class
     })
 class AssessmentPolicyExceptionHandler {
@@ -71,7 +73,8 @@ class AssessmentPolicyExceptionHandler {
       AssessmentPolicyException exception, String field, HttpServletResponse response) {
     HttpStatus status =
         switch (exception.error()) {
-          case ASSIGNMENT_CONCEPTS_NOT_ALLOWED -> HttpStatus.UNPROCESSABLE_CONTENT;
+          case ASSIGNMENT_CONCEPTS_NOT_ALLOWED, INVALID_ASSIGNMENT_ACCOMMODATION ->
+              HttpStatus.UNPROCESSABLE_CONTENT;
           case ASSIGNMENT_TARGET_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT;
           case ASSIGNMENT_CLASSROOM_NOT_FOUND -> HttpStatus.NOT_FOUND;
           case ASSIGNMENT_GROUP_LABEL_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT;

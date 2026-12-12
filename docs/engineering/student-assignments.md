@@ -27,8 +27,8 @@ Server lấy một thời điểm UTC cho mỗi request. Thứ tự phụ là ID
 | Bộ lọc | Điều kiện TM-60 | Trạng thái | Thứ tự chính |
 | --- | --- | --- | --- |
 | UPCOMING | `now < opensAt` | UPCOMING | Giờ mở tăng dần |
-| OPEN | `opensAt <= now < closesAt` | OPEN khi còn lượt mới hoặc có lượt đang làm còn hạn. COMPLETED khi đã hết lượt mới và lượt cũ đã kết thúc. | Hạn đóng tăng dần |
-| DONE | `closesAt <= now` | MISSED khi chưa dùng lượt. COMPLETED khi đã dùng lượt. | Hạn đóng giảm dần |
+| OPEN | Bài đã mở và chưa đóng, hoặc có lượt đang làm còn hạn | OPEN khi còn lượt mới hoặc có lượt đang làm còn hạn. COMPLETED khi đã hết lượt mới và lượt cũ đã kết thúc. | Hạn đóng tăng dần |
+| DONE | Đã tới giờ đóng và học sinh không còn lượt đang làm còn hạn | MISSED khi chưa dùng lượt. COMPLETED khi đã dùng lượt. | Hạn đóng giảm dần |
 
 `attemptsRemaining = max(0, maxAttempts - attemptsUsed)`. Số lượt đã dùng bao gồm cả lượt đang làm và lượt hết giờ chưa nộp. `JdbcStudentAttempts` trả thêm `resumable` khi lượt của học sinh có trạng thái `IN_PROGRESS` và thời gian server nhỏ hơn deadline. Bài có lượt có thể tiếp tục giữ trạng thái OPEN với `startable=true` cả khi `attemptsRemaining=0`. Portal dùng tab **Đã làm / Đã kết thúc**, badge **Đã hết hạn** và footer “Bài đã hết hạn và không thể mở lại.” cho MISSED.
 

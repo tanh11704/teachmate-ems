@@ -146,6 +146,50 @@ của câu đã xóa. Các response loại trừ đáp án đúng, điểm và k
 
 ## Bàn giao
 
+### Thời gian thêm theo học sinh (TM-147)
+
+Giáo viên có membership `TEACHER` đang hoạt động, quyền `ASSESSMENT_MANAGE` và
+quyền quản lý lớp có thể gọi `GET` hoặc
+`PUT /assessments/{assessmentId}/assignments/{assignmentId}/recipients/{studentId}/accommodation`.
+Học sinh phải là người nhận bài và còn ghi danh. `GET` trả 0 giây với metadata
+rỗng khi chưa có cấu hình. `PUT` nhận `extraTimeSeconds` và `reason` bắt buộc.
+Gửi 0 giây để thu hồi cho lượt mới. Máy chủ ghi người thực hiện và thời điểm UTC.
+Lỗi số giây hoặc lý do trả 422 với con trỏ trường.
+
+Migration `V202612130001` tạo bảng revision chỉ thêm, có khóa ngoại ghép tới
+recipient. PUT khóa hàng recipient, đọc phiên bản mới nhất rồi ghi số giây cũ
+và mới cùng lý do, người sửa, thời điểm. Cùng người sửa gửi lại số giây và lý do
+đã cắt khoảng trắng của phiên bản hiện hành thì nhận lại phiên bản đó. Giới hạn nằm
+ở hàm `assessment.max_extra_time_seconds`: bằng thời lượng bản phát hành hoặc
+86.400 giây khi thời lượng bằng 0.
+
+Start vẫn chỉ tạo lượt trong cửa sổ nửa mở theo D01. Start đọc revision đã
+commit mới nhất cho đúng workspace, assignment và học sinh, không lấy khóa
+recipient. Lượt làm lưu ID revision và số giây thêm. Hạn cá nhân bằng
+`min(startedAt + duration, closesAt) + extraTimeSeconds`. Nếu thời lượng bằng 0,
+hạn cơ sở là `closesAt`. CHECK của DB kiểm tra phép tính, giới hạn và quan hệ
+với revision. Có thể truy vết hạn cơ sở bằng cách trừ số giây thêm khỏi hạn đã
+lưu. API đọc cờ `deadlineExtendedBeyondClose` từ hai mốc thời gian trong
+snapshot. Giáo viên sửa cấu hình không thay đổi lượt đã tạo. Event
+`attempt.started` mang hạn cá nhân qua trường `deadline` hiện có.
+
+Lượt còn hạn được tiếp tục sau giờ đóng bài. Danh sách bài áp dụng điều kiện
+này trước khi đếm và phân trang, dùng quyền theo tài khoản của học sinh.
+Thông tin audit cấu hình chỉ xuất hiện ở API giáo viên.
+
+Công việc tiếp theo:
+
+- TM-66 kiểm tra `receivedAt` theo `attempt.deadline` đã lưu. Hàm
+  `AttemptPolicyService.submit` hiện tính lại hạn từ policy gốc và sẽ từ chối
+  nhầm bài được gia hạn nếu được gọi nguyên trạng.
+- Nghỉ giữa giờ sau TM-64. Thời gian nghỉ được duyệt cộng vào hạn cá nhân và
+  có thể đi qua giờ đóng bài.
+- Sau TM-66, trì hoãn `AFTER_WINDOW_CLOSE` và chặn `MANUAL_RELEASE` trong khi
+  còn lượt được gia hạn đang làm để tránh lộ đáp án.
+- Cỡ chữ, tương phản và reconnect thuộc công việc tiếp theo.
+
+### Luồng làm bài
+
 - Portal học sinh dùng `startable` từ [danh sách bài được giao](student-assignments.md)
   để hiện nút làm bài và `resumable` để chọn nhãn **Tiếp tục làm bài**.
   Lượt đang làm còn hạn giữ trạng thái OPEN kể cả khi đã dùng hết lượt mới.

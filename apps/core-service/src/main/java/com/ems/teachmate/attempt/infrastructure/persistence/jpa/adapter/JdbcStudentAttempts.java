@@ -6,6 +6,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,26 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class JdbcStudentAttempts implements StudentAttempts {
   private final NamedParameterJdbcTemplate jdbc;
+
+  @Override
+  public List<UUID> resumableAfterClose(
+      UUID studentId, Collection<UUID> workspaceIds, Instant now) {
+    if (workspaceIds.isEmpty()) return List.of();
+    return jdbc.queryForList(
+        """
+        SELECT assignment_id FROM attempt.attempts
+        WHERE student_id = :student AND workspace_id IN (:workspaces)
+          AND status = 'IN_PROGRESS' AND window_closes_at <= :now AND deadline > :now
+        """,
+        Map.of(
+            "student",
+            studentId,
+            "workspaces",
+            workspaceIds,
+            "now",
+            now.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC)),
+        UUID.class);
+  }
 
   @Override
   public Map<UUID, Summary> summaries(UUID studentId, Collection<UUID> assignmentIds, Instant now) {

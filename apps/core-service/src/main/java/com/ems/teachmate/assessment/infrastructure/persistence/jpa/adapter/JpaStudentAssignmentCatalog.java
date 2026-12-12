@@ -44,16 +44,25 @@ public class JpaStudentAssignmentCatalog implements StudentAssignmentCatalog {
   public Slice page(
       UUID studentId,
       Collection<ClassroomKey> classrooms,
+      List<UUID> resumableAfterClose,
       Bucket bucket,
       Instant now,
       int page,
       int size) {
     if (classrooms.isEmpty()) return new Slice(List.of(), 0);
+    String openWindow =
+        resumableAfterClose.isEmpty()
+            ? "a.closes_at > :now"
+            : "(a.closes_at > :now OR a.id IN (:resumable))";
+    String closedWindow =
+        resumableAfterClose.isEmpty()
+            ? "a.closes_at <= :now"
+            : "a.closes_at <= :now AND a.id NOT IN (:resumable)";
     String window =
         switch (bucket) {
           case UPCOMING -> " AND a.opens_at > :now";
-          case OPEN -> " AND a.opens_at <= :now AND a.closes_at > :now";
-          case DONE -> " AND a.closes_at <= :now";
+          case OPEN -> " AND a.opens_at <= :now AND " + openWindow;
+          case DONE -> " AND " + closedWindow;
         };
     String ordering =
         switch (bucket) {
@@ -64,6 +73,7 @@ public class JpaStudentAssignmentCatalog implements StudentAssignmentCatalog {
     MapSqlParameterSource params =
         scope(studentId, classrooms)
             .addValue("now", now.atOffset(ZoneOffset.UTC))
+            .addValue("resumable", resumableAfterClose)
             .addValue("limit", size)
             .addValue("offset", (long) page * size);
     long total = jdbc.queryForObject("SELECT count(*) " + ELIGIBLE + window, params, Long.class);

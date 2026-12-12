@@ -81,6 +81,7 @@ class AttemptSnapshotReader {
         status,
         attempt.startedAt(),
         attempt.deadline(),
+        attempt.deadlineExtendedBeyondClose(),
         now,
         attempt.durationSeconds(),
         title,

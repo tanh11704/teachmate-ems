@@ -17,6 +17,7 @@ public record AttemptView(
     AttemptStatus status,
     Instant startedAt,
     Instant deadline,
+    boolean deadlineExtendedBeyondClose,
     Instant serverTime,
     int durationSeconds,
     String title,

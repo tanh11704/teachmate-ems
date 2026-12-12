@@ -52,7 +52,7 @@ Soạn danh sách câu thủ công: [Assessment composition](assessment-composit
 
 - API và database dùng UTC instant; UI nhập và hiển thị theo Asia/Ho_Chi_Minh, độ chính xác đến giây.
 - Bắt đầu khi `opensAt <= serverNow < closesAt`. Deadline = min(bắt đầu + thời lượng, `closesAt`); khi thời lượng bằng 0, deadline là `closesAt`. Gia hạn (sự cố, accommodation) là override có audit ở TM-147, không sửa snapshot.
-- Nộp bài: `AttemptPolicyEnforcement.submit` nhận `receivedAt` do luồng submit (TM-66) chụp một lần khi core-service đã nhận đủ request; chấp nhận khi `startedAt <= receivedAt <= deadline`. Không dùng giờ client hoặc header. Không có grace tự động.
+- Nộp bài: TM-66 chụp `receivedAt` một lần khi core-service đã nhận đủ request và kiểm tra `startedAt <= receivedAt <= attempt.deadline`. `AttemptPolicyEnforcement.submit` hiện tính lại hạn từ policy gốc. TM-66 cần dùng hạn cá nhân đã lưu để xử lý [thời gian thêm TM-147](attempt-start.md#thời-gian-thêm-theo-học-sinh-tm-147). Giờ client và header không tham gia so sánh. Không có grace tự động.
 - Reconnect trong grace (kể cả bằng hạn) và chưa quá deadline; không tự gia hạn; grace 0 chặn reconnect.
 
 ## Phản hồi (D07 — đã chấp nhận 2026-10-18)

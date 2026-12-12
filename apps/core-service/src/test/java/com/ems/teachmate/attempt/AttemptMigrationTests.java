@@ -2,7 +2,9 @@ package com.ems.teachmate.attempt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -12,6 +14,49 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 class AttemptMigrationTests extends AttemptApiFixture {
   @Autowired Flyway flyway;
+
+  @Test
+  void personalDeadlineMustMatchAuditedSecondsAndTheOriginalStartWindow() throws Exception {
+    Scenario s = scenario(2, 600, -60, 300);
+    at(NOW);
+    String resource =
+        s.assessmentPath()
+            + "/assignments/"
+            + s.assignmentId()
+            + "/recipients/"
+            + s.student().id()
+            + "/accommodation";
+    data(call(s.teacher(), put(resource), Map.of("extraTimeSeconds", 600, "reason", "Lý do")), 200);
+    UUID existing =
+        UUID.fromString(
+            data(start(s.student(), s.assignmentId()), 201).path("attemptId").asString());
+    String copy =
+        """
+        INSERT INTO attempt.attempts (id, workspace_id, assignment_id, assessment_id, publication_id,
+          policy_version, items_version, student_id, attempt_number, max_attempts, status, started_at,
+          deadline, window_opens_at, window_closes_at, duration_seconds, shuffle_questions,
+          shuffle_answers, accommodation_revision_id, extra_time_seconds)
+        SELECT ?, workspace_id, assignment_id, assessment_id, publication_id, policy_version,
+          items_version, student_id, 2, max_attempts, 'EXPIRED',
+          started_at + make_interval(secs => ?), deadline + make_interval(secs => ?),
+          window_opens_at, window_closes_at, duration_seconds, shuffle_questions,
+          shuffle_answers, accommodation_revision_id, extra_time_seconds + ?
+        FROM attempt.attempts WHERE id = ?
+        """;
+    assertThatThrownBy(() -> jdbc.update(copy, UUID.randomUUID(), 0, 1, 0, existing))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("attempt_personal_deadline_valid");
+    assertThatThrownBy(() -> jdbc.update(copy, UUID.randomUUID(), 0, 1, 1, existing))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("attempt_extra_time_valid");
+    assertThatThrownBy(() -> jdbc.update(copy, UUID.randomUUID(), 0, -1, -1, existing))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("attempt_accommodation_revision_scope");
+    assertThatThrownBy(() -> jdbc.update(copy, UUID.randomUUID(), 300, 0, 0, existing))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("check constraint");
+    assertThat(jdbc.update(copy, UUID.randomUUID(), 0, 0, 0, existing)).isEqualTo(1);
+  }
 
   @Test
   void migrationValidatesAndPreservesSnapshotAndTerminalState() throws Exception {
