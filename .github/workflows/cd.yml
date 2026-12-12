@@ -8,20 +8,19 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: Existing tag to redeploy without building (sha-<40-char commit>), e.g. for rollback. Leave empty to build and deploy main.
-        required: false
-        default: ""
+        description: Existing tag to redeploy or roll back to (sha-<40-char commit>).
+        required: true
+        type: string
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
+  # Keep releases serial without replacing a pending release for another tested commit.
   group: cd-main
-  cancel-in-progress: false
+  queue: max
 
 env:
-  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/teachmate
   APP_DIR: ${{ vars.DEPLOY_PATH || '/home/teachmate/deploy' }}
 
 jobs:
@@ -29,12 +28,15 @@ jobs:
     name: Resolve release
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
       tag: ${{ steps.resolve.outputs.tag }}
-      build: ${{ steps.resolve.outputs.build }}
+      image-prefix: ${{ steps.resolve.outputs.image-prefix }}
+      images: ${{ steps.resolve.outputs.images }}
     steps:
       - name: Resolve commit and image tag
         id: resolve
@@ -43,57 +45,74 @@ jobs:
           # workflow_run runs on the latest main commit, which may be newer than the tested one.
           TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          if [[ -n "$INPUT_TAG" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             [[ "$INPUT_TAG" =~ ^sha-[0-9a-f]{40}$ ]] || { echo "::error::image_tag must be sha-<40-char commit>"; exit 1; }
             sha=${INPUT_TAG#sha-}
-            build=false
           else
-            sha=${TESTED_SHA:-$GITHUB_SHA}
-            build=true
+            [[ "$TESTED_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::CI did not report a valid commit SHA"; exit 1; }
+            sha=$TESTED_SHA
           fi
           {
             echo "sha=$sha"
             echo "tag=sha-$sha"
-            echo "build=$build"
+            echo "image-prefix=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/teachmate"
+            echo 'images=["core-service","auth-web","teacher-web","student-web","parent-web","admin-web"]'
           } >>"$GITHUB_OUTPUT"
 
   publish-images:
     name: Publish ${{ matrix.image }}
     needs: prepare
-    if: needs.prepare.outputs.build == 'true'
+    if: github.event_name == 'workflow_run'
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      IMAGE: ${{ needs.prepare.outputs.image-prefix }}-${{ matrix.image }}
+      SHA: ${{ needs.prepare.outputs.sha }}
+      TAG: ${{ needs.prepare.outputs.tag }}
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
-        include:
-          - image: core-service
-            context: apps/core-service
-            dockerfile: apps/core-service/Dockerfile
-          - image: auth-web
-            context: .
-            dockerfile: infrastructure/docker/frontend.Dockerfile
-          - image: teacher-web
-            context: .
-            dockerfile: infrastructure/docker/frontend.Dockerfile
-          - image: student-web
-            context: .
-            dockerfile: infrastructure/docker/frontend.Dockerfile
-          - image: parent-web
-            context: .
-            dockerfile: infrastructure/docker/frontend.Dockerfile
-          - image: admin-web
-            context: .
-            dockerfile: infrastructure/docker/frontend.Dockerfile
+        image: ${{ fromJSON(needs.prepare.outputs.images) }}
     steps:
+      - name: Checkout release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: infrastructure/docker
+          persist-credentials: false
+
       - name: Checkout tested revision
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.sha }}
+          path: source
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve existing image digest
+        id: existing
+        run: |
+          digest=$(bash infrastructure/docker/resolve-release-image.sh "$IMAGE:$TAG" "$SHA")
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          if [[ -n "$digest" ]]; then
+            echo "Reusing $IMAGE@$digest for $TAG"
+          fi
 
       - name: Compute frontend build arguments
         id: args
-        if: matrix.image != 'core-service'
+        if: matrix.image != 'core-service' && steps.existing.outputs.digest == ''
         env:
           APP_NAME: ${{ matrix.image }}
           APP_DOMAIN: ${{ vars.APP_DOMAIN }}
@@ -114,8 +133,45 @@ jobs:
             echo "EOF"
           } >>"$GITHUB_OUTPUT"
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - name: Build and publish image
+        if: steps.existing.outputs.digest == ''
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.image == 'core-service' && 'source/apps/core-service' || 'source' }}
+          file: ${{ matrix.image == 'core-service' && 'source/apps/core-service/Dockerfile' || 'source/infrastructure/docker/frontend.Dockerfile' }}
+          build-args: ${{ steps.args.outputs.args }}
+          push: true
+          sbom: true
+          provenance: mode=min
+          tags: |
+            ${{ env.IMAGE }}:${{ env.TAG }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  record-release:
+    name: Record container release
+    needs: [prepare, publish-images]
+    permissions:
+      contents: write
+      packages: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      IMAGE_PREFIX: ${{ needs.prepare.outputs.image-prefix }}
+      IMAGES: ${{ needs.prepare.outputs.images }}
+      SHA: ${{ needs.prepare.outputs.sha }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      CI_URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - name: Checkout release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: infrastructure/docker
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -124,30 +180,22 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and publish image
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
-          build-args: ${{ steps.args.outputs.args }}
-          push: true
-          tags: |
-            ${{ env.IMAGE_PREFIX }}-${{ matrix.image }}:${{ needs.prepare.outputs.tag }}
-            ${{ env.IMAGE_PREFIX }}-${{ matrix.image }}:latest
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - name: Record release notes and image digests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash infrastructure/docker/record-container-release.sh
 
   deploy:
     name: Deploy to demo VPS
-    needs: [prepare, publish-images]
+    needs: [prepare, record-release]
+    permissions:
+      contents: read
+      packages: read
     # Stays off until the VPS is provisioned and DEPLOY_ENABLED=true is set.
     if: >-
       !cancelled() && vars.DEPLOY_ENABLED == 'true' &&
       needs.prepare.result == 'success' &&
-      (needs.publish-images.result == 'success' || needs.publish-images.result == 'skipped')
+      (needs.record-release.result == 'success' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

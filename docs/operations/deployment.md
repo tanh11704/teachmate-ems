@@ -1,6 +1,6 @@
 # Triển khai môi trường demo
 
-Môi trường demo duy nhất chạy trên một VPS (4 vCPU, 8 GB RAM, Ubuntu 24.04) bằng Docker Compose. Mỗi commit vào `main` đã qua CI sẽ được build image, deploy, smoke test và tự rollback khi an toàn.
+Môi trường demo duy nhất chạy trên một VPS (4 vCPU, 8 GB RAM, Ubuntu 24.04) bằng Docker Compose. Mỗi lần CI của một push vào `main` thành công, CD publish bộ image của commit đã kiểm thử. Khi bật deploy, CD triển khai lên VPS, smoke test và tự rollback khi an toàn.
 
 ## Kiến trúc
 
@@ -25,7 +25,8 @@ Internet ─▶ Caddy :80/:443 (TLS Let's Encrypt)
 ```text
 push main ─▶ CI ─(success)─▶ CD
   prepare         chọn commit đã test (workflow_run.head_sha) và tag sha-<commit>
-  publish-images  build 6 image, push ghcr.io/tanh11704/teachmate-*:sha-<commit> và :latest
+  publish-images  giữ tag SHA đã có, build và push image còn thiếu kèm SBOM SPDX
+  record-release  xác nhận đủ 6 digest và tạo GitHub Release sha-<commit>
   deploy          (chỉ khi DEPLOY_ENABLED=true)
      ├─ chép infrastructure/deploy/ lên /home/teachmate/deploy qua SSH
      ├─ docker login GHCR bằng GITHUB_TOKEN tạm thời của job
@@ -34,7 +35,11 @@ push main ─▶ CI ─(success)─▶ CD
      └─ lỗi: rollback về tag trước nếu không có migration mới, ngược lại dừng để xử lý tay
 ```
 
-Chạy lại hoặc rollback thủ công: **Actions → CD → Run workflow** trên `main`, điền `image_tag = sha-<commit>` (bỏ trống thì build và deploy `main` hiện tại).
+Mở **Releases → Container images sha-<commit>** để tra link commit, lần chạy CI, tag và tham chiếu theo digest của `core-service`, `auth-web`, `teacher-web`, `student-web`, `parent-web` và `admin-web`. Job **Record container release** cũng ghi bảng digest vào phần Summary. Để xem SBOM SPDX của image mới, chạy `docker buildx imagetools inspect <image>@<digest> --format '{{json .SBOM}}'`. Image đã phát hành trước khi bật SBOM có thể thiếu dữ liệu này.
+
+Nếu CD thất bại giữa chừng, chạy lại lần CD đã được kích hoạt bởi CI xanh. CD giữ nguyên các tag SHA có revision đúng, build các image còn thiếu và chỉ ghi release sau khi xác nhận đủ bộ. `latest` có thể thay đổi khi build image mới. Dùng `sha-<commit>` để triển khai hoặc rollback và so sánh digest với release note khi cần xác minh nội dung.
+
+Để triển khai lại hoặc rollback thủ công, mở **Actions → CD → Run workflow** trên `main` và nhập tag `sha-<commit>` của bộ image đã publish. Luồng thủ công chỉ redeploy tag đã chọn. Khi cần đổi cấu hình được đóng gói trong web image, release một commit mới qua CI trên `main`.
 
 ## 1. Chuẩn bị bên ngoài
 
@@ -61,7 +66,7 @@ Gói miễn phí giới hạn 100 email/ngày. Muốn đổi nhà cung cấp ch�
 
 1. Vào Google Cloud Console → **APIs & Services → Credentials → Create credentials → OAuth client ID**, chọn loại _Web application_.
 2. Ở **Authorized JavaScript origins**, thêm `https://auth.teachmate.id.vn`, `https://teacher.teachmate.id.vn`, `https://student.teachmate.id.vn` và `https://parent.teachmate.id.vn`.
-3. Đặt Client ID vào hai nơi: GitHub variable `GOOGLE_CLIENT_ID` (cho frontend) và `GOOGLE_CLIENT_ID` trong `.env` trên VPS (cho backend). Sau đó chạy lại CD để build lại frontend.
+3. Đặt Client ID vào hai nơi: GitHub variable `GOOGLE_CLIENT_ID` (cho frontend) và `GOOGLE_CLIENT_ID` trong `.env` trên VPS (cho backend). Sau đó release một commit mới để build frontend với cấu hình mới.
 
 Khi chưa có Client ID, nút đăng nhập Google tự ẩn.
 
@@ -175,7 +180,7 @@ docker compose start core-service
 | Triệu chứng                         | Kiểm tra                                                                  |
 | ----------------------------------- | ------------------------------------------------------------------------- |
 | Trình duyệt báo lỗi chứng chỉ        | DNS đã trỏ đúng chưa, cổng 80/443 có mở không, `docker compose logs caddy` |
-| Web gọi `localhost:8080`            | GitHub variable `APP_DOMAIN` thiếu khi build, cần chạy lại CD              |
+| Web gọi `localhost:8080`            | Kiểm tra `APP_DOMAIN`, sau đó phát hành commit mới                           |
 | Lỗi CORS hoặc redirect khi đăng nhập | `AUTH_ALLOWED_ORIGINS` và `AUTH_*_CALLBACK` trong `.env`                   |
 | Không gửi được email                | Domain trên Resend đã Verified chưa, `nc -vz smtp.resend.com 587` từ VPS   |
 | `deploy.sh` không healthy           | `docker compose logs core-service`; Flyway lỗi thì xử lý migration trước   |
