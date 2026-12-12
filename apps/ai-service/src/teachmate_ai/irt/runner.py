@@ -10,7 +10,7 @@ import numpy as np
 import yaml
 
 from ..kt.config import canonical_json
-from ..kt.dataset import file_sha256
+from ..kt.dataset import Source, file_sha256
 from ..kt.errors import DirtyWorkingTreeError, ExperimentError
 from ..kt.registry import RunRegistry
 from ..kt.reproducibility import git_state
@@ -24,7 +24,8 @@ PROJECT_DIR = Path(__file__).resolve().parents[3]
 @dataclass(frozen=True)
 class RunResult:
     run_id: str
-    version: str
+    dataset_source: Source
+    quality_gate_passed: bool
     stage_counts: dict[Stage, int]
 
 
@@ -42,15 +43,21 @@ def run_calibration(config: IrtConfig, registry: RunRegistry, allow_dirty: bool 
         required_source="synthetic" if policy.startswith("synthetic-") else None,
     )
     snapshot = responses.snapshot
+    source = snapshot.manifest.source
+    evidence_kind = "SYNTHETIC_SMOKE" if source == "synthetic" else "RESEARCH_BENCHMARK"
     config_hash = config.config_hash()
     lock_hash = file_sha256(PROJECT_DIR / "uv.lock")
+    calibration_id = hashlib.sha256(f"{commit}{snapshot.sha256}{config_hash}{lock_hash}".encode()).hexdigest()
     tags = {
         "git_commit": commit,
         "git_dirty": str(dirty).lower(),
         "reproducible": str(not dirty).lower(),
         "dataset_snapshot_id": snapshot.manifest.snapshotId,
         "dataset_sha256": snapshot.sha256,
-        "dataset_source": snapshot.manifest.source,
+        "dataset_source": source,
+        "evidence_kind": evidence_kind,
+        "calibration_id": calibration_id,
+        "publication_status": "BLOCKED",
         "config_hash": config_hash,
         "gate_policy_version": policy,
         "seed": str(config.seed),
@@ -58,14 +65,39 @@ def run_calibration(config: IrtConfig, registry: RunRegistry, allow_dirty: bool 
         "numpy_version": np.__version__,
         "uv_lock_sha256": lock_hash,
     }
-    calibration_id = hashlib.sha256(f"{commit}{snapshot.sha256}{config_hash}{lock_hash}".encode()).hexdigest()
     run_id = registry.start_run("staged", tags)
     try:
         report = calibrate(responses.data, config)
         counts = Counter(item.stage for item in report.items)
         stage_counts = {stage: counts[stage] for stage in Stage}
+        eligible_count = sum(item.passes_irt_gate for item in report.items)
+        ineligible_count = len(report.items) - eligible_count
+        quality_gate_passed = eligible_count > 0 and ineligible_count == 0
+        if quality_gate_passed:
+            quality_reason = "ALL_ITEMS_PASSED_IRT_GATE"
+        elif eligible_count == 0:
+            quality_reason = "NO_ITEMS_PASSED_IRT_GATE"
+        else:
+            quality_reason = "ITEMS_FAILED_IRT_GATE"
+
+        # Caller-supplied policies are for research. Production policy approval is pending D14.
+        publication_reasons = ["D14_POLICY_NOT_APPROVED"]
+        if not quality_gate_passed:
+            publication_reasons.append("QUALITY_GATE_FAILED")
+        if source == "synthetic":
+            publication_reasons.append("SYNTHETIC_DATA")
+
         registry.log_metrics(
             run_id, "stage", {stage.value.lower(): count for stage, count in stage_counts.items()}
+        )
+        registry.log_metrics(
+            run_id,
+            "quality_gate",
+            {
+                "passed": int(quality_gate_passed),
+                "eligible_items": eligible_count,
+                "ineligible_items": ineligible_count,
+            },
         )
         for stage, diagnostics in report.models.items():
             metrics = {
@@ -81,9 +113,17 @@ def run_calibration(config: IrtConfig, registry: RunRegistry, allow_dirty: bool 
             "schemaVersion": 1,
             "calibrationId": calibration_id,
             "gatePolicyVersion": policy,
-            "datasetSource": snapshot.manifest.source,
+            "datasetSource": source,
+            "evidenceKind": evidence_kind,
             "droppedRepeats": responses.dropped_repeats,
             "stageCounts": stage_counts,
+            "qualityGate": {
+                "status": "PASSED" if quality_gate_passed else "FAILED",
+                "reasons": [quality_reason],
+                "eligibleItemCount": eligible_count,
+                "ineligibleItemCount": ineligible_count,
+            },
+            "publication": {"status": "BLOCKED", "reasons": publication_reasons},
             "models": report.models,
             "items": [item.payload() for item in report.items],
         }
@@ -97,9 +137,6 @@ def run_calibration(config: IrtConfig, registry: RunRegistry, allow_dirty: bool 
                 yaml.safe_dump(config.model_dump(), allow_unicode=True), encoding="utf-8"
             )
             registry.log_artifacts(run_id, directory)
-        version = registry.register_model(
-            run_id, f"{config.registry.registered_model_prefix}-staged", "model", tags
-        )
     except ExperimentError as error:
         registry.end_run(run_id, "FAILED", error.code)
         raise
@@ -107,4 +144,4 @@ def run_calibration(config: IrtConfig, registry: RunRegistry, allow_dirty: bool 
         registry.end_run(run_id, "FAILED", "UNEXPECTED_ERROR")
         raise
     registry.end_run(run_id, "FINISHED")
-    return RunResult(run_id, version, stage_counts)
+    return RunResult(run_id, source, quality_gate_passed, stage_counts)

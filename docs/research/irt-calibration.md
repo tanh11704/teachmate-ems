@@ -47,7 +47,12 @@ Một lần fit thiếu lượt trả lời có trọng số cho câu hỏi đư
 suất mô hình tại các nút lưới. RMSD phụ thuộc mô hình và không đo khả năng khái quát trên tập độc lập.
 Các tham số 1PL được giữ lại và tham số 2PL được nâng bậc chỉ cùng quy chiếu theo thang `N(0,1)`.
 
-`reasons` ghi lý do từ chối bậc kế tiếp. Chẩn đoán số trên câu hỏi đi cùng bậc đã chọn.
+`reasons` ghi lý do từ chối bậc kế tiếp. `stageGates` lưu riêng kết luận `PASSED` hoặc `FAILED`
+của từng bậc đã được xét, kể cả khi 2PL trượt và câu giữ kết quả 1PL. `CRITERIA_MET` ghi nhận
+bậc đã qua tất cả kiểm tra áp dụng. Cổng có thể dừng sớm khi thiếu mẫu, thiếu biến thiên, mất liên thông
+hoặc mô hình không hội tụ. Bậc chưa xét vắng mặt trong `stageGates`. `observed` lưu độ khó, độ phân
+biệt, RMSD, độ lệch chuẩn bootstrap và tỷ lệ bootstrap hội tụ khi đã tính các số đo theo câu.
+Giá trị chưa xác định được ghi `null`. Chẩn đoán ở cấp mô hình nằm trong `models`.
 
 | Mã | Ý nghĩa |
 | --- | --- |
@@ -71,26 +76,44 @@ uv run --frozen irt-calibrate run --config configs/irt/synthetic-smoke.yaml --al
 ```
 
 Nếu chỉ muốn chạy lại calibration, dùng lại snapshot đã tạo và chạy lệnh cuối. Chạy chính thức
-yêu cầu Git sạch. `--allow-dirty` đánh dấu run và model version với `reproducible=false`.
+yêu cầu Git sạch. `--allow-dirty` đánh dấu run với `reproducible=false`.
 
-MLflow đăng ký `<prefix>-staged` cho mọi kết quả hợp lệ, kể cả khi toàn bộ câu hỏi giữ bậc thấp.
-Tag lưu phiên bản policy, nguồn và SHA-256 snapshot, ID snapshot, hash config, commit, seed, phiên bản
-Python và NumPy cùng SHA-256 của `uv.lock`. Run lưu `dataset.manifest.json`, `config.yaml` và
-`model/calibration.json`. Báo cáo calibration chứa số câu theo bậc, chẩn đoán hai mô hình nếu đã fit
-và kết quả xếp theo ID câu hỏi và phiên bản. `calibrationId` là SHA-256 của commit, SHA-256 snapshot,
-hash config và SHA-256 của lockfile ghép theo thứ tự đó. Báo cáo không ghi timestamp. Cùng đầu vào
-trên môi trường CPU tương đương cho báo cáo giống nhau từng byte. Khác biệt nền tảng hoặc thư viện
-số có thể ảnh hưởng các chữ số cuối. Registry SQLite và artifact smoke nằm trong `.research/`.
+MLflow lưu báo cáo của cả lần chạy đạt và trượt dưới dạng artifact của run. Tag lưu phiên bản policy,
+nguồn và SHA-256 snapshot, ID snapshot, hash config, commit, seed, phiên bản Python và NumPy,
+SHA-256 của `uv.lock`, `calibrationId`, loại bằng chứng và trạng thái phát hành. Run lưu
+`dataset.manifest.json`, `config.yaml` và `model/calibration.json`. Báo cáo chứa phân bố số câu theo
+bậc, số phản hồi đúng/sai và kết quả kiểm tra theo ID và phiên bản câu hỏi. Các trường mới được bổ
+sung vào schema báo cáo v1.
+
+`irtGateStatus` của câu hỏi đạt khi câu vượt đủ kiểm tra để giữ kết quả 1PL hoặc 2PL.
+`qualityGate` của toàn báo cáo đạt khi có ít nhất một câu và mọi câu trong báo cáo đều đạt.
+Đây là kết luận thống kê cho toàn bộ artifact. Trường hợp có cả câu đạt và trượt, báo cáo giữ từng
+kết luận cùng số lượng theo nhóm. Lệnh `run` trả mã 0 khi đã ghi xong báo cáo, kể cả khi gate trượt.
+
+`calibrationId` là SHA-256 của commit, SHA-256 snapshot, hash config và SHA-256 của lockfile ghép theo
+thứ tự đó. Báo cáo không ghi timestamp. Cùng đầu vào trên môi trường CPU tương đương cho báo cáo giống
+nhau từng byte. Khác biệt nền tảng hoặc thư viện số có thể ảnh hưởng các chữ số cuối. Cơ sở dữ liệu
+MLflow SQLite và artifact smoke nằm trong `.research/`.
 
 ## Giới hạn sử dụng
 
 [D14](../process/decision-register.md) vẫn ở trạng thái **Đề xuất**. Mọi trường trong `gates`, kể cả
 `policy_version`, đều bắt buộc. CLI từ chối cấu hình thiếu hoặc sai với `CONFIG_INVALID`, mã thoát 2,
 trước khi tạo run. Policy bắt đầu bằng `synthetic-` chỉ chạy với nguồn synthetic. Config duy nhất
-được giao là `synthetic-smoke-v1`. Kết quả synthetic chỉ kiểm tra pipeline và không phải bằng chứng
-nghiên cứu. Nhóm Research có thể tạo policy phiên bản riêng cho benchmark thực nghiệm. Chỉ đưa
-tham số từ dữ liệu thật vào ngân hàng câu hỏi sau khi D14 được chấp nhận và các bước kiểm soát
-chất lượng, tích hợp của TM-93 và TM-94 hoàn tất.
+được giao là `synthetic-smoke-v1`. Mọi run dùng snapshot có nguồn `synthetic` mang nhãn
+`SYNTHETIC_SMOKE`, kể cả khi đạt gate thống kê hoặc dùng policy có tên khác. Nhóm Research có thể
+tạo policy phiên bản riêng cho benchmark thực nghiệm (`RESEARCH_BENCHMARK`). Nhãn benchmark dựa trên
+nguồn khai trong manifest. Manifest hiện hỗ trợ một nguồn cho mỗi snapshot. Snapshot pha dữ liệu
+synthetic với dữ liệu thật nằm ngoài giao thức này.
+
+Phạm vi nghiệm thu TM-93 là báo cáo nghiên cứu. `publication.status` luôn là `BLOCKED` với lý do
+`D14_POLICY_NOT_APPROVED`, kể cả khi `qualityGate.status` là `PASSED`. Báo cáo bổ sung
+`QUALITY_GATE_FAILED` khi gate thống kê trượt và `SYNTHETIC_DATA` khi dùng snapshot synthetic.
+`irt-calibrate run` chỉ ghi artifact và thông tin audit vào MLflow. `--allow-dirty` chỉ áp dụng cho
+kiểm tra Git. Các phiên bản model được đăng ký trước TM-93 thiếu báo cáo gate này.
+
+Mở khóa cần ticket riêng sau khi Research và PO chuyển D14 sang **Đã chấp nhận**, phê duyệt một
+phiên bản policy và xác nhận nguồn dữ liệu thật. TM-94 và TM-95 tiếp tục bị chặn cho tới lúc đó.
 
 Worktree này không có dataset Eedi hay mã 1PL của TM-83. TM-91 triển khai và kiểm chứng 1PL trên
 synthetic, chưa hiệu chỉnh trên Eedi hay bất kỳ dữ liệu thật nào. Người phụ trách cần đối chiếu

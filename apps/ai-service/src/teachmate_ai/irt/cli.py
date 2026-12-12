@@ -17,7 +17,7 @@ def _parser() -> argparse.ArgumentParser:
     synthetic.add_argument("--out", type=Path, required=True)
     synthetic.add_argument("--students", type=int, required=True)
     synthetic.add_argument("--seed", type=int, required=True)
-    run = commands.add_parser("run", help="Hiệu chỉnh và ghi kết quả vào registry.")
+    run = commands.add_parser("run", help="Hiệu chỉnh và lưu báo cáo kiểm tra vào MLflow.")
     run.add_argument("--config", type=Path, required=True)
     run.add_argument("--allow-dirty", action="store_true", help="Cho chạy thử khi worktree có thay đổi.")
     return parser
@@ -38,7 +38,14 @@ def main(argv: list[str] | None = None) -> int:
             registry = MlflowRunRegistry(config.registry, config.experiment_name)
             result = run_calibration(config, registry, args.allow_dirty)
             counts = ", ".join(f"{stage}={count}" for stage, count in result.stage_counts.items())
-            print(f"Run {result.run_id}, phiên bản {result.version}. Số câu theo bậc {counts}.")
+            outcome = "đạt" if result.quality_gate_passed else "trượt"
+            evidence = (
+                "Dữ liệu synthetic, chỉ dùng kiểm tra pipeline."
+                if result.dataset_source == "synthetic"
+                else f"Benchmark nghiên cứu, nguồn {result.dataset_source}."
+            )
+            print(f"Run {result.run_id}. Gate thống kê {outcome}. Số câu theo bậc {counts}.")
+            print(f"{evidence} Phát hành bị chặn. Xem lý do trong báo cáo MLflow.")
     except ExperimentError as error:
         print(f"[{error.code}] {error}", file=sys.stderr)
         return 2
