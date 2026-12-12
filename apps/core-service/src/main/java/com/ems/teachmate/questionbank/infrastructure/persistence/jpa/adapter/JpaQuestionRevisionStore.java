@@ -5,14 +5,19 @@ import com.ems.teachmate.questionbank.application.query.QuestionConceptLabel;
 import com.ems.teachmate.questionbank.application.query.QuestionRevisionConcept;
 import com.ems.teachmate.questionbank.application.query.QuestionUsagePage;
 import com.ems.teachmate.questionbank.application.query.QuestionUsageView;
+import com.ems.teachmate.questionbank.application.query.QuestionVersionRef;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.model.Question;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.*;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.*;
 import com.ems.teachmate.questionbank.infrastructure.persistence.snapshot.QuestionSnapshotCodec;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -106,6 +111,23 @@ class JpaQuestionRevisionStore implements QuestionRevisionStore {
         .findById(new QuestionRevisionEntity.Key(workspaceId, questionId, version))
         .map(entity -> snapshots.decodeConceptMappings(entity.getSnapshot()))
         .orElse(List.of());
+  }
+
+  @Override
+  public Map<QuestionVersionRef, List<QuestionRevisionConcept>> publishedConcepts(
+      UUID workspaceId, UUID publicationId, Collection<QuestionVersionRef> refs) {
+    if (refs.isEmpty()) return Map.of();
+    Set<QuestionVersionRef> requested = new HashSet<>(refs);
+    List<UUID> questionIds = refs.stream().map(QuestionVersionRef::questionId).distinct().toList();
+    Map<QuestionVersionRef, List<QuestionRevisionConcept>> result = new HashMap<>();
+    for (QuestionRevisionEntity revision :
+        revisions.findPinned(workspaceId, publicationId, questionIds)) {
+      QuestionVersionRef ref =
+          new QuestionVersionRef(revision.getQuestionId(), revision.getVersion());
+      if (requested.contains(ref))
+        result.put(ref, snapshots.decodeConceptMappings(revision.getSnapshot()));
+    }
+    return result;
   }
 
   public Optional<Question> published(UUID workspaceId, UUID assessmentId, UUID questionId) {

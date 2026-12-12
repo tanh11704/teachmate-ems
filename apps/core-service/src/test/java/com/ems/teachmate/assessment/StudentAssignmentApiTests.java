@@ -213,6 +213,103 @@ VALUES (?, ?, 'ASSESSMENT_READ', 'DENY')
   }
 
   @Test
+  void joiningAndSkippingSupplementaryStillAllowsClassAndIndividualStandardAttempts()
+      throws Exception {
+    Actor teacher = member("TEACHER");
+    Actor first = member("STUDENT");
+    Actor late = member("STUDENT");
+    JsonNode classroom = classroom(teacher, "Lớp mới");
+
+    join(first, classroom);
+    assertThat(assignmentCount(teacher, "STANDARD")).isZero();
+    assertThat(assignmentCount(teacher, "SUPPLEMENTARY")).isZero();
+    assertThat(assignmentEventCount(teacher)).isZero();
+
+    String question = readyQuestion(teacher, concept(teacher));
+    PublishedAssessment exam = publish(teacher, question);
+    String common = standardAssignment(teacher, classroom, exam, null);
+    String commonPath = exam.path() + "/assignments/" + common;
+    int assignmentsBeforeLateJoin = assignmentCount(teacher, "STANDARD");
+    int eventsBeforeLateJoin = assignmentEventCount(teacher);
+    String lateEnrollment = join(late, classroom);
+    assertThat(assignmentCount(teacher, "STANDARD")).isEqualTo(assignmentsBeforeLateJoin);
+    assertThat(assignmentCount(teacher, "SUPPLEMENTARY")).isZero();
+    assertThat(assignmentEventCount(teacher)).isEqualTo(eventsBeforeLateJoin);
+    String state =
+        jdbc.queryForObject(
+            "SELECT status FROM classroom.enrollments WHERE id=?::uuid AND workspace_id=?",
+            String.class,
+            lateEnrollment,
+            teacher.workspaceId());
+    assertThat(state).isEqualTo("ACTIVE");
+    read(teacher, commonPath)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.lateJoinerEnrollmentIds[0]").value(lateEnrollment));
+
+    String individual = standardAssignment(teacher, classroom, exam, lateEnrollment);
+    read(teacher, commonPath)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.lateJoinerEnrollmentIds").isEmpty());
+
+    when(clock.instant()).thenReturn(NOW);
+    assertCanStartStandard(first, common);
+    assertCanStartStandard(late, individual);
+    assertThat(assignmentCount(teacher, "SUPPLEMENTARY")).isZero();
+    for (String id : List.of(common, individual))
+      problem(
+          read(teacher, exam.path() + "/assignments/" + id + "/diagnostic-scope"),
+          404,
+          "ASSIGNMENT_NOT_FOUND");
+  }
+
+  private int assignmentCount(Actor teacher, String kind) {
+    return jdbc.queryForObject(
+        "SELECT count(*) FROM assessment.assessment_assignments WHERE workspace_id=? AND kind=?",
+        Integer.class,
+        teacher.workspaceId(),
+        kind);
+  }
+
+  private int assignmentEventCount(Actor teacher) {
+    return jdbc.queryForObject(
+        "SELECT count(*) FROM platform.domain_event_outbox WHERE tenant_id=? AND event_type='assessment.assigned'",
+        Integer.class,
+        teacher.workspaceId());
+  }
+
+  private String standardAssignment(
+      Actor teacher, JsonNode classroom, PublishedAssessment exam, String enrollment)
+      throws Exception {
+    String id = UUID.randomUUID().toString();
+    Map<String, Object> body =
+        new java.util.LinkedHashMap<>(
+            Map.of(
+                "publicationId", exam.publication(),
+                "classroomId", classroom.path("id").asString(),
+                "kind", "STANDARD",
+                "targetType", enrollment == null ? "CLASSROOM" : "STUDENTS",
+                "opensAt", NOW.minusSeconds(60),
+                "closesAt", NOW.plusSeconds(300)));
+    if (enrollment != null) body.put("enrollmentIds", List.of(enrollment));
+    data(call(teacher, put(exam.path() + "/assignments/" + id), body), 201);
+    return id;
+  }
+
+  private void assertCanStartStandard(Actor student, String id) throws Exception {
+    read(student, LIST + "?status=OPEN")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.items.length()").value(1))
+        .andExpect(jsonPath("$.data.items[0].assignmentId").value(id));
+    read(student, LIST + "/" + id)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.startable").value(true));
+    call(student, post("/api/v1/attempts"), Map.of("assignmentId", id))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.assignmentId").value(id))
+        .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"));
+  }
+
+  @Test
   void anArchivedClassOrEnrollmentWithNoOpenPeriodCannotGrantAccess() throws Exception {
     Actor teacher = member("TEACHER");
     Actor student = member("STUDENT");
@@ -388,6 +485,33 @@ VALUES (?, ?, 'ASSESSMENT_READ', 'DENY')
       int opens,
       int closes)
       throws Exception {
+    PublishedAssessment exam = publish(teacher, question);
+    Map<String, Object> assignment =
+        new java.util.LinkedHashMap<>(
+            Map.of(
+                "publicationId",
+                exam.publication(),
+                "classroomId",
+                classroom.path("id").asString(),
+                "targetType",
+                groupEnrollment == null ? "CLASSROOM" : "GROUP",
+                "opensAt",
+                NOW.plusSeconds(opens),
+                "closesAt",
+                NOW.plusSeconds(closes)));
+    if (groupEnrollment != null) {
+      assignment.put("kind", "SUPPLEMENTARY");
+      assignment.put("enrollmentIds", List.of(groupEnrollment));
+      assignment.put("groupLabel", "Nhóm cần hỗ trợ");
+      assignment.put("conceptIds", List.of(concept));
+      assignment.put("conceptsConfirmed", true);
+    }
+    String id = UUID.randomUUID().toString();
+    data(call(teacher, put(exam.path() + "/assignments/" + id), assignment), 201);
+    return id;
+  }
+
+  private PublishedAssessment publish(Actor teacher, String question) throws Exception {
     String assessment = "/api/v1/assessments/" + UUID.randomUUID();
     data(
         call(
@@ -438,30 +562,10 @@ VALUES (?, ?, 'ASSESSMENT_READ', 'DENY')
             put(assessment + "/publications/" + publication),
             Map.of("expectedPolicyVersion", 1, "expectedItemsVersion", 1)),
         201);
-    Map<String, Object> assignment =
-        new java.util.LinkedHashMap<>(
-            Map.of(
-                "publicationId",
-                publication,
-                "classroomId",
-                classroom.path("id").asString(),
-                "targetType",
-                groupEnrollment == null ? "CLASSROOM" : "GROUP",
-                "opensAt",
-                NOW.plusSeconds(opens),
-                "closesAt",
-                NOW.plusSeconds(closes)));
-    if (groupEnrollment != null) {
-      assignment.put("kind", "SUPPLEMENTARY");
-      assignment.put("enrollmentIds", List.of(groupEnrollment));
-      assignment.put("groupLabel", "Nhóm cần hỗ trợ");
-      assignment.put("conceptIds", List.of(concept));
-      assignment.put("conceptsConfirmed", true);
-    }
-    String id = UUID.randomUUID().toString();
-    data(call(teacher, put(assessment + "/assignments/" + id), assignment), 201);
-    return id;
+    return new PublishedAssessment(assessment, publication);
   }
+
+  private record PublishedAssessment(String path, String publication) {}
 
   private static RequestPostProcessor jwtFor(Actor actor) {
     return jwt()

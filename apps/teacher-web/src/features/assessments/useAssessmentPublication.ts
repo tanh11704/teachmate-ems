@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@teachmate/api-client";
 import { hasPermission } from "@teachmate/auth";
 import { useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { createRequestId } from "../../shared/createRequestId";
 import { assessmentAccess } from "./access";
 import {
   assessmentApi,
@@ -41,7 +42,7 @@ export function useAssessmentPublication(
   const [success, setSuccess] = useState<AssessmentPublication | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const publicationId = useRef(crypto.randomUUID());
+  const publicationId = useRef(createRequestId());
   const versions = useRef("");
   const scope = useRef("");
   const generation = useRef(0);
@@ -53,7 +54,7 @@ export function useAssessmentPublication(
     if (scope.current !== nextScope) {
       scope.current = nextScope;
       versions.current = "";
-      publicationId.current = crypto.randomUUID();
+      publicationId.current = createRequestId();
       setSuccess(null);
     }
     inFlight.current = false;
@@ -71,7 +72,7 @@ export function useAssessmentPublication(
           const key = `${workspaceId}:${assessment.id}:${value.policyVersion}:${value.itemsVersion}`;
           if (versions.current !== key) {
             versions.current = key;
-            publicationId.current = crypto.randomUUID();
+            publicationId.current = createRequestId();
           }
           setReadiness(value);
         })
@@ -115,7 +116,7 @@ export function useAssessmentPublication(
       if (token !== generation.current) return;
       setSuccess(publication);
       setConfirmOpen(false);
-      publicationId.current = crypto.randomUUID();
+      publicationId.current = createRequestId();
       setReadiness({ ...readiness, latestPublication: publication, hasUnpublishedChanges: false });
       // A refresh failure must not turn a successful publish into an ambiguous retry.
       try {

@@ -20,8 +20,13 @@ import { useAssessmentPolicies } from "./useAssessmentPolicies";
 
 const inputClass = "assessment-input";
 const buttonClass = "assessment-button";
+const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
 export function AssessmentPolicies() {
+  const [initialSelection] = useState(() => new URLSearchParams(window.location.search));
+  const linkedAssessment = initialSelection.get("assessmentId");
+  const initialAssessmentId =
+    linkedAssessment && uuid.test(linkedAssessment) ? linkedAssessment : null;
   const [itemsRevision, setItemsRevision] = useState(0);
   const [metadataRevision, setMetadataRevision] = useState(0);
   const [draftItems, setDraftItems] = useState<{ id: string; count: number } | null>(null);
@@ -47,7 +52,7 @@ export function AssessmentPolicies() {
     selectAssessment,
     clearMessages,
     refreshSelected,
-  } = useAssessmentPolicies();
+  } = useAssessmentPolicies(initialAssessmentId);
   const publication = useAssessmentPublication(
     selected ?? null,
     itemsRevision + metadataRevision,
@@ -363,9 +368,14 @@ export function AssessmentPolicies() {
           />
           <AssessmentPublishPanel assessment={selected} state={publication} />
           <AssessmentAssignPanel
-            key={selected.id}
+            key={`assign-${selected.id}`}
             assessment={selected}
             publication={publication.readiness?.latestPublication ?? null}
+            initialScopeAssignmentId={
+              selected.id === initialAssessmentId
+                ? (initialSelection.get("diagnosticScope") ?? undefined)
+                : undefined
+            }
           />
         </>
       ) : (

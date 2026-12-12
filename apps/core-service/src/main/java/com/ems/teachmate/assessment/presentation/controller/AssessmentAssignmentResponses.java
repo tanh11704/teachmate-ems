@@ -25,4 +25,25 @@ public final class AssessmentAssignmentResponses {
       UUID assignedBy,
       Instant assignedAt,
       List<UUID> lateJoinerEnrollmentIds) {}
+
+  public record AssignmentDiagnosticScopeResponse(
+      UUID assignmentId,
+      UUID assessmentId,
+      UUID publicationId,
+      UUID classroomId,
+      int recipientCount,
+      UUID conceptsConfirmedBy,
+      Instant conceptsConfirmedAt,
+      int questionCount,
+      int outOfScopeQuestionCount,
+      List<UUID> uncoveredConceptIds,
+      List<ConceptCoverage> concepts) {}
+
+  public record ConceptCoverage(
+      UUID conceptId,
+      String name,
+      String subjectName,
+      String chapterName,
+      String lessonName,
+      int questionCount) {}
 }

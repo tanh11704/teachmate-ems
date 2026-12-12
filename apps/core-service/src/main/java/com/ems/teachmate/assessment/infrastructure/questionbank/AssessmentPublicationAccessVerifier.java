@@ -27,10 +27,16 @@ public class AssessmentPublicationAccessVerifier implements AssessmentAccessVeri
         && attempts.ownsSnapshot(tenant.tenantId(), assessmentId, attemptId, tenant.accountId())) {
       return;
     }
-    if (permission != AssessmentSnapshotPermission.PUBLISH
-        || attemptId != null
-        || !permissions.has(tenant, "ASSESSMENT_MANAGE")
-        || publications.find(tenant, assessmentId).isEmpty())
+    if (attemptId != null) throw new QuestionAccessDeniedException();
+    boolean allowed =
+        switch (permission) {
+          case PUBLISH -> permissions.has(tenant, "ASSESSMENT_MANAGE");
+          case SCOPE_READ ->
+              permissions.has(tenant, "ASSESSMENT_MANAGE")
+                  || permissions.has(tenant, "ASSESSMENT_REVIEW");
+          default -> false;
+        };
+    if (!allowed || publications.find(tenant, assessmentId).isEmpty())
       throw new QuestionAccessDeniedException();
   }
 }

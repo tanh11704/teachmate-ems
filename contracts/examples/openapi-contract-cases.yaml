@@ -6705,6 +6705,72 @@ cases:
         meta:
           timestamp: 2026-11-24T01:00:00Z
           correlationId: contract-assignment
+  - name: getAssignmentDiagnosticScope partial coverage
+    operationId: getAssignmentDiagnosticScope
+    implementation: &diagnosticScopeImplementation
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentAssignmentController.java
+      symbol: '@GetMapping("/assignments/{assignmentId}/diagnostic-scope")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          assignmentId: 11111111-1111-4111-8111-111111111111
+          assessmentId: 22222222-2222-4222-8222-222222222222
+          publicationId: 33333333-3333-4333-8333-333333333333
+          classroomId: 44444444-4444-4444-8444-444444444444
+          recipientCount: 1
+          conceptsConfirmedBy: 55555555-5555-4555-8555-555555555555
+          conceptsConfirmedAt: 2026-12-10T02:30:00Z
+          questionCount: 3
+          outOfScopeQuestionCount: 1
+          uncoveredConceptIds:
+            - 77777777-7777-4777-8777-777777777777
+          concepts:
+            - conceptId: 66666666-6666-4666-8666-666666666666
+              name: Hàm số bậc nhất
+              subjectName: Toán
+              chapterName: Hàm số
+              lessonName: Đồ thị hàm số bậc nhất
+              questionCount: 2
+            - conceptId: 77777777-7777-4777-8777-777777777777
+              name: Phương trình bậc hai
+              subjectName: Toán
+              chapterName: Phương trình
+              lessonName: null
+              questionCount: 0
+        meta:
+          timestamp: 2026-12-10T02:31:00Z
+          correlationId: tm138-scope
+  - name: getAssignmentDiagnosticScope hides standard or foreign assignments
+    operationId: getAssignmentDiagnosticScope
+    implementation: *diagnosticScopeImplementation
+    response:
+      status: 404
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/assignment_not_found
+        title: Không thể xử lý cấu hình bài đánh giá
+        detail: Không tìm thấy lần giao bài.
+        status: 404
+        code: ASSIGNMENT_NOT_FOUND
+        correlationId: tm138-scope-not-found
+  - name: getAssignmentDiagnosticScope rejects callers without assessment read permission
+    operationId: getAssignmentDiagnosticScope
+    implementation: *diagnosticScopeImplementation
+    response:
+      status: 403
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/access_denied
+        title: Không có quyền truy cập
+        detail: Tài khoản hiện tại không có quyền thực hiện thao tác này.
+        status: 403
+        code: ACCESS_DENIED
+        correlationId: tm138-scope-denied
   - name: listAssessmentAssignments successful example
     operationId: listAssessmentAssignments
     implementation:
@@ -6778,6 +6844,26 @@ cases:
           - field: /targetType
             code: ASSIGNMENT_TARGET_INVALID
             message: Bài bổ sung chỉ được giao cho nhóm hoặc từng học sinh.
+
+  - name: assignAssessment supplementary rejects uncovered scope
+    operationId: assignAssessment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentAssignmentController.java
+      symbol: '@PutMapping("/assignments/{assignmentId}")'
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/assignment_diagnostic_scope_uncovered
+        title: Không thể xử lý cấu hình bài đánh giá
+        detail: Đề đã chọn không có câu hỏi nào thuộc các concept đã xác nhận. Hãy chọn đề khác hoặc điều chỉnh phạm vi.
+        status: 422
+        code: ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED
+        correlationId: tm138-scope-uncovered
+        errors:
+          - field: /conceptIds
+            code: ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED
+            message: Đề đã chọn không có câu hỏi nào thuộc các concept đã xác nhận. Hãy chọn đề khác hoặc điều chỉnh phạm vi.
 
   - name: listStudentAssignments success
     operationId: listStudentAssignments

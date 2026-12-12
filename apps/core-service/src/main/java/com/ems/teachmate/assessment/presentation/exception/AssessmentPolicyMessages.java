@@ -62,6 +62,8 @@ public final class AssessmentPolicyMessages {
       case ASSIGNMENT_WINDOW_INVALID ->
           "Khung giờ giao bài không hợp lệ hoặc ngoài khung phát hành.";
       case ASSIGNMENT_CONCEPTS_REQUIRED -> "Vui lòng chọn và xác nhận phạm vi concept đã dạy.";
+      case ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED ->
+          "Đề đã chọn không có câu hỏi nào thuộc các concept đã xác nhận. Hãy chọn đề khác hoặc điều chỉnh phạm vi.";
       case ASSIGNMENT_CONCEPT_NOT_FOUND -> "Không tìm thấy concept hoặc không có quyền sử dụng.";
       case ASSIGNMENT_CLASSROOM_EMPTY -> "Lớp chưa có học sinh đang tham gia.";
 
