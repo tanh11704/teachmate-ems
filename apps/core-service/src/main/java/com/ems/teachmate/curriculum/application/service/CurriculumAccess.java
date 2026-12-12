@@ -33,6 +33,9 @@ public class CurriculumAccess {
    *
    * <p>The subject row lock serializes writes to one tree. Callers take it before reading or
    * locking any node, so writers cannot deadlock or act on a node read before they waited.
+   * Prerequisite writers must acquire the workspace advisory graph lock BEFORE any subject row
+   * lock. They are serialized; other tree writers hold one subject lock and never wait on the graph
+   * lock, so taking both subjects for a cross-subject edge cannot form a deadlock.
    */
   public Subject activeSubject(TenantContext tenant, UUID subjectId) {
     return requireActive(subjects.findForUpdate(tenant, subjectId));
@@ -46,6 +49,15 @@ public class CurriculumAccess {
   /** Same guard as {@link #activeSubject}, for writes addressed by a concept id. */
   public Subject activeSubjectOfConcept(TenantContext tenant, UUID conceptId) {
     return requireActive(subjects.findForUpdateByConcept(tenant, conceptId));
+  }
+
+  /**
+   * Locks the concept's subject without requiring it to be active. Graph lock must be held first.
+   */
+  public Subject subjectOfConceptForUpdate(TenantContext tenant, UUID conceptId) {
+    return subjects
+        .findForUpdateByConcept(tenant, conceptId)
+        .orElseThrow(CurriculumNotFoundException::new);
   }
 
   private static Subject requireActive(Optional<Subject> found) {

@@ -61,24 +61,26 @@ export function SearchFilterForm({
           Tìm kiếm
         </button>
       </div>
-      <details className="mt-3" open={hasAdvancedFilters}>
+      <details className="group mt-3" open={hasAdvancedFilters}>
         <summary className="text-brand cursor-pointer py-2 text-sm font-bold">
           Bộ lọc nâng cao
         </summary>
-        <div className={`mt-2 grid gap-3 ${filtersClassName}`}>{children}</div>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button
-            className="bg-brand cursor-pointer rounded-xl px-5 py-3 text-sm font-semibold text-white"
-            type="submit"
-          >
-            Áp dụng bộ lọc
-          </button>
-          <button
-            className="border-line cursor-pointer rounded-xl border px-5 py-3 text-sm font-semibold"
-            type="reset"
-          >
-            Xóa bộ lọc
-          </button>
+        <div className="hidden group-open:block">
+          <div className={`mt-2 grid gap-3 ${filtersClassName}`}>{children}</div>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button
+              className="bg-brand cursor-pointer rounded-xl px-5 py-3 text-sm font-semibold text-white"
+              type="submit"
+            >
+              Áp dụng bộ lọc
+            </button>
+            <button
+              className="border-line cursor-pointer rounded-xl border px-5 py-3 text-sm font-semibold"
+              type="reset"
+            >
+              Xóa bộ lọc
+            </button>
+          </div>
         </div>
       </details>
     </form>

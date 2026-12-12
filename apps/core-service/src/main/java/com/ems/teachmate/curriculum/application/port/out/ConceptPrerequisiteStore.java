@@ -8,18 +8,20 @@ import java.util.List;
 import java.util.UUID;
 
 public interface ConceptPrerequisiteStore {
+  void lockGraph(TenantContext tenant);
+
   List<ConceptPrerequisiteChainView.Item> chain(
-      TenantContext tenant, UUID subjectId, UUID conceptId, boolean upstream, int maxDepth);
+      TenantContext tenant, UUID conceptId, boolean upstream, int maxDepth);
 
-  List<TaxonomyPrerequisite> findBySubject(TenantContext tenant, UUID subjectId);
+  List<TaxonomyPrerequisite> findSameSubjectEdges(TenantContext tenant, UUID subjectId);
 
-  boolean exists(TenantContext tenant, UUID subjectId, UUID prerequisiteId, UUID conceptId);
+  boolean exists(TenantContext tenant, UUID prerequisiteId, UUID conceptId);
 
-  int countPrerequisites(TenantContext tenant, UUID subjectId, UUID conceptId);
+  int countPrerequisites(TenantContext tenant, UUID conceptId);
 
-  boolean leadsTo(TenantContext tenant, UUID subjectId, UUID fromId, UUID toId);
+  boolean leadsTo(TenantContext tenant, UUID fromId, UUID toId);
 
   void add(TenantContext tenant, ConceptPrerequisite prerequisite);
 
-  void remove(TenantContext tenant, UUID subjectId, UUID prerequisiteId, UUID conceptId);
+  void remove(TenantContext tenant, UUID prerequisiteId, UUID conceptId);
 }

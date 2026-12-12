@@ -26,6 +26,10 @@ export type ConceptLink = {
   status: DraftConcept["status"];
   lessonId: string;
   lessonName: string;
+  subjectId?: string;
+  subjectName?: string;
+  subjectGradeLevel?: string;
+  subjectStatus?: DraftSubject["status"];
 };
 export type ConceptPrerequisites = { prerequisites: ConceptLink[]; dependents: ConceptLink[] };
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.68.0
+  version: 0.69.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -1418,7 +1418,9 @@ paths:
     get:
       operationId: getConceptPrerequisites
       summary: Read direct prerequisites and dependents including archived concepts
-      description: Requires CONTENT_READ. Links sorted by case-insensitive concept name then id.
+      description: Requires CONTENT_READ. Includes links across subjects in the workspace,
+        even when a concept or its subject is ARCHIVED. Each link carries its own subject labels
+        and status. Links sorted by case-insensitive concept name then id.
       responses:
         "200":
           description: Direct links
@@ -1439,13 +1441,17 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: addConceptPrerequisite
-      summary: Add a prerequisite within the same subject
+      summary: Add a prerequisite within the workspace (same or other subject)
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
-      description: Requires CONTENT_AUTHOR. Rejects self and other-subject edges with
-        422, duplicate/cyclic/over-limit/archived edges with 409. Both concepts
-        must belong to the current workspace or return 404. Maximum 20 direct prerequisites.
-        Missing prerequisiteId returns 422 CURRICULUM_PREREQUISITE_REQUIRED.
+      description: Requires CONTENT_AUTHOR. The prerequisite may belong to another ACTIVE subject
+        in the same workspace, including the platform draft workspace. No grade or framework restriction.
+        Self edges return 422. Duplicate, cyclic, over-limit or archived-concept edges return 409.
+        Cycle detection spans all subjects in the workspace. An ARCHIVED prerequisite subject returns
+        409 CURRICULUM_PREREQUISITE_SUBJECT_ARCHIVED; an ARCHIVED dependent subject returns
+        409 CURRICULUM_SUBJECT_ARCHIVED. Both concepts must belong to the current workspace or
+        return 404. Maximum 20 direct prerequisites. Missing prerequisiteId returns
+        422 CURRICULUM_PREREQUISITE_REQUIRED. Taxonomy releases include same-subject edges from the platform draft.
       requestBody:
         required: true
         content:
@@ -1484,7 +1490,7 @@ paths:
       operationId: removeConceptPrerequisite
       summary: Remove a prerequisite relationship
       description: Requires CONTENT_AUTHOR and an ACTIVE subject of the dependent.
-        Archived concepts are allowed. Missing relationship returns 404.
+        Archived concepts and an ARCHIVED prerequisite subject are allowed. Missing relationship returns 404.
       responses:
         "204":
           description: Removed; no response body.
@@ -1515,7 +1521,8 @@ paths:
       operationId: getConceptPrerequisiteChain
       summary: Read prerequisite chains up to ten levels
       description: Requires CONTENT_READ. Each concept appears once at its shortest depth,
-        sorted by case-insensitive name then id. Includes archived concepts. Invalid direction
+        sorted by case-insensitive name then id. Traverses subjects within the workspace, including
+        archived concepts and subjects. Invalid direction
         or depth returns 422 CURRICULUM_PREREQUISITE_CHAIN_INVALID.
       responses:
         "200":
@@ -11765,6 +11772,10 @@ components:
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
         lessonId: { type: string, format: uuid }
         lessonName: { type: string }
+        subjectId: { type: string, format: uuid }
+        subjectName: { type: string }
+        subjectGradeLevel: { type: string }
+        subjectStatus: { type: string, enum: [ACTIVE, ARCHIVED] }
     ConceptPrerequisitesView:
       type: object
       additionalProperties: false

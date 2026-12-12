@@ -20,19 +20,26 @@ const lessons: DraftLesson[] = ["Bài 1", "Bài 2"].map((name, i) => ({
 }));
 const links = {
   prerequisites: [
-    { id: "old", name: "Đã học", status: "ARCHIVED", lessonId: "l0", lessonName: "Bài 1" },
+    {
+      id: "old",
+      name: "Đã học",
+      status: "ARCHIVED" as const,
+      lessonId: "l0",
+      lessonName: "Bài 1",
+    },
   ],
   dependents: [],
 };
 const navigate = vi.fn();
 let container: HTMLDivElement;
 let root: Root;
+
 async function panel() {
   await act(async () =>
     root.render(
       <ConceptPrerequisites
         api={api}
-        target={{ id: "target", name: "Đích" }}
+        target={{ id: "target", name: "Đích", subjectId: "subject-1", status: "ACTIVE" }}
         lessons={[
           ...lessons,
           {
@@ -51,6 +58,7 @@ async function panel() {
     ),
   );
 }
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -67,11 +75,13 @@ beforeEach(() => {
   api.addPrerequisite.mockResolvedValue(undefined);
   api.removePrerequisite.mockResolvedValue(undefined);
 });
+
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
 });
+
 async function click(label: string) {
   await act(async () =>
     [...container.querySelectorAll("button")]
@@ -80,14 +90,46 @@ async function click(label: string) {
   );
 }
 
-it("groups duplicate names by lesson, shows lesson labels, and navigates", async () => {
+it("groups duplicate names by lesson and navigates links without subject metadata", async () => {
   await panel();
   expect(container.textContent).toContain("đã ẩn");
   expect(container.querySelector('optgroup[label="Bài 1"]')).toBeTruthy();
   expect(container.querySelector('optgroup[label="Bài 2"]')).toBeTruthy();
   expect(container.textContent).toContain("Bài 1");
+  expect(container.textContent).not.toContain("Môn khác");
+  expect(container.textContent).not.toContain("Tìm ở môn khác");
   await click("Đã học");
   expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ id: "old" }));
+});
+
+it("shows subject badge and disables navigation for cross-subject links without cross-subject picker", async () => {
+  api.getPrerequisites.mockResolvedValue({
+    prerequisites: [
+      {
+        id: "other-1",
+        name: "Đạo hàm",
+        status: "ACTIVE",
+        lessonId: "l-other",
+        lessonName: "Bài 1",
+        subjectId: "subject-11",
+        subjectName: "Toán",
+        subjectGradeLevel: "11",
+        subjectStatus: "ARCHIVED",
+      },
+    ],
+    dependents: [],
+  });
+  await panel();
+  expect(container.textContent).toContain("Môn khác: Toán · Lớp 11");
+  expect(container.textContent).toContain("đã lưu trữ");
+  expect(container.textContent).not.toContain("Tìm ở môn khác");
+  const button = [...container.querySelectorAll("button")].find(
+    (b) => b.textContent === "Đạo hàm",
+  )!;
+  expect(button.disabled).toBe(true);
+  expect(button.title).toBe("Thuộc môn khác");
+  await act(async () => button.click());
+  expect(navigate).not.toHaveBeenCalled();
 });
 
 it("reloads after writes and announces success", async () => {
