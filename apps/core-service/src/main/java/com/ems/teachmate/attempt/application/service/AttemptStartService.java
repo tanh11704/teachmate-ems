@@ -13,6 +13,7 @@ import com.ems.teachmate.attempt.application.port.in.StartAttempt;
 import com.ems.teachmate.attempt.application.port.out.AttemptAnswerStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptRandom;
 import com.ems.teachmate.attempt.application.port.out.AttemptStore;
+import com.ems.teachmate.attempt.application.port.out.ProcessingConsent;
 import com.ems.teachmate.attempt.application.port.out.TakerAccess;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
 import com.ems.teachmate.attempt.domain.exception.AttemptException;
@@ -44,12 +45,14 @@ public class AttemptStartService implements StartAttempt {
   private final AttemptRandom random;
   private final AttemptStartedEvents events;
   private final Clock clock;
+  private final ProcessingConsent processingConsent;
 
   @Override
   @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = StartRejected.class)
   public Result start(TenantContext tenant, UUID assignmentId) {
     if (!access.canTake(tenant)) throw new AttemptException(AttemptError.ASSESSMENT_ACCESS_DENIED);
     UUID studentId = tenant.accountId();
+    processingConsent.requireAllowed(studentId);
     StartableAssignment assignment =
         source
             .load(studentId, assignmentId)

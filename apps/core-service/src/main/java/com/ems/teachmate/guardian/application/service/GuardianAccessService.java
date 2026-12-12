@@ -2,8 +2,10 @@ package com.ems.teachmate.guardian.application.service;
 
 import com.ems.teachmate.guardian.application.port.in.GuardianAccessUseCase;
 import com.ems.teachmate.guardian.application.port.out.GuardianLinkStore;
+import com.ems.teachmate.guardian.domain.model.GuardianLink;
 import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -19,7 +21,12 @@ public class GuardianAccessService implements GuardianAccessUseCase {
   public boolean canReadStudent(TenantContext tenant, UUID studentId) {
     return accounts.hasActiveRoleAndPermission(
             tenant.accountId(), tenant.tenantId(), "PARENT", "CHILD_PROGRESS_READ")
-        && links.findActiveByParentAndStudent(tenant.accountId(), studentId).isPresent()
+        && activeLinkId(tenant.accountId(), studentId).isPresent()
         && accounts.activeAccount(studentId).isPresent();
+  }
+
+  @Override
+  public Optional<UUID> activeLinkId(UUID parentId, UUID studentId) {
+    return links.findActiveByParentAndStudent(parentId, studentId).map(GuardianLink::id);
   }
 }

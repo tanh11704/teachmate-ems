@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { Button } from "@teachmate/ui";
 import { TimerIcon } from "../assigned-assessments/icons";
 import { AnswerInput } from "./AnswerInput";
@@ -27,6 +28,7 @@ type ExamWorkspaceProps = {
 };
 
 export function ExamWorkspace(props: ExamWorkspaceProps) {
+  const inRouter = useInRouterContext();
   return (
     <div className="min-w-0 space-y-4">
       {props.workspace.locked && (
@@ -36,6 +38,26 @@ export function ExamWorkspace(props: ExamWorkspaceProps) {
         >
           <AlertIcon /> Bài làm đã hết giờ hoặc không còn nhận câu trả lời.
         </p>
+      )}
+      {!props.workspace.locked && props.workspace.consentError && (
+        <div
+          className="border-attention bg-paper text-ink sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm"
+          role="alert"
+        >
+          <span className="flex min-w-0 flex-1 items-start gap-2 font-semibold">
+            <AlertIcon />
+            <span className="min-w-0 break-words">{props.workspace.consentError}</span>
+          </span>
+          {inRouter ? (
+            <Link className="action-link text-brand shrink-0 font-semibold" to="/guardians">
+              Đi tới Liên kết phụ huynh
+            </Link>
+          ) : (
+            <a className="action-link text-brand shrink-0 font-semibold" href="/guardians">
+              Đi tới Liên kết phụ huynh
+            </a>
+          )}
+        </div>
       )}
       <ExamWorkspaceContent {...props} />
     </div>

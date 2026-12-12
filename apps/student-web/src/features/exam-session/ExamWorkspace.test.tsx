@@ -435,3 +435,43 @@ it("renders safe question and option Markdown, formulae, and image placeholders"
     screen.getByText("Hình minh họa: hình phương án (chưa hiển thị trên bài làm)"),
   ).toBeTruthy();
 });
+
+it("freezes autosave without losing saved answers on 403 GUARDIAN_CONSENT_REQUIRED and allows retry", async () => {
+  const api = apiFixture();
+  const consentMessage =
+    "Bài làm đã lưu được giữ nguyên. Cần người giám hộ xác nhận để tiếp tục; liên hệ giáo viên nếu cần hỗ trợ.";
+  api.saveAnswer
+    .mockResolvedValueOnce({
+      questionId: "mc",
+      selectedKey: "B",
+      version: 1,
+      updatedAt: time,
+    })
+    .mockRejectedValueOnce(
+      new ApiError(403, { code: "GUARDIAN_CONSENT_REQUIRED", detail: consentMessage }),
+    )
+    .mockResolvedValueOnce({
+      questionId: "mc",
+      selectedKey: "C",
+      version: 2,
+      updatedAt: time,
+    });
+
+  renderWorkspace(api);
+  next();
+  next();
+  fireEvent.click(screen.getByRole("radio", { name: /Một nửa/ }));
+  await screen.findByText(/Đã lưu lúc/);
+
+  fireEvent.click(screen.getByRole("radio", { name: /Một phần tư/ }));
+  const alerts = await screen.findAllByRole("alert");
+  expect(alerts.some((a) => a.textContent?.includes(consentMessage))).toBe(true);
+  expect(screen.getByRole("link", { name: "Đi tới Liên kết phụ huynh" }).getAttribute("href")).toBe(
+    "/guardians",
+  );
+  expect(screen.getByRole("radio", { name: /Một phần tư/, checked: true })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+  await screen.findByText(/Đã lưu lúc/);
+  expect(screen.queryByRole("link", { name: "Đi tới Liên kết phụ huynh" })).toBeNull();
+});

@@ -10,6 +10,7 @@ import {
 } from "@teachmate/auth/react";
 import { LinkedChildren } from "../../features/guardian-links/LinkedChildren";
 import { AcceptGuardianInvitation } from "../../features/guardian-links/AcceptGuardianInvitation";
+import { ChildConsentPage } from "../../features/guardian-consent/ChildConsentPage";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { ParentLayout } from "../layouts/ParentLayout";
 
@@ -35,6 +36,7 @@ export function AppRouter() {
           <Route element={<ProtectedLayout />}>
             <Route path="notification-preferences" element={<NotificationPreferencesPage />} />
             <Route path="moderation-decisions" element={<ModerationDecisionsPage />} />
+            <Route path="children/:studentId/consent" element={<ChildConsentPage />} />
             <Route index element={<LinkedChildren />} />
           </Route>
         </Routes>

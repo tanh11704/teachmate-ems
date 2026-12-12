@@ -29,7 +29,7 @@ class AttemptReviewServiceTests {
   private final TenantContext tenant =
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "tm63-unit");
   private final AttemptReviewService service =
-      new AttemptReviewService(owned, attempts, reviews, clock);
+      new AttemptReviewService(owned, attempts, reviews, clock, studentId -> true);
 
   @Test
   void checksTheServerDeadlineAfterTakingTheLockAndBeforeWriting() {
