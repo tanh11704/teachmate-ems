@@ -12,6 +12,10 @@ class DatasetSchemaError(ExperimentError):
     code = "DATASET_SCHEMA_INVALID"
 
 
+class BehavioralFeatureSchemaError(ExperimentError):
+    code = "BEHAVIORAL_FEATURE_SCHEMA_INVALID"
+
+
 class SnapshotMismatchError(ExperimentError):
     code = "DATASET_SNAPSHOT_MISMATCH"
 
