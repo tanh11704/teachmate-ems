@@ -38,20 +38,6 @@ public class JdbcAttemptReviewStore implements AttemptReviewStore {
   }
 
   @Override
-  public boolean lockInProgress(Attempt attempt) {
-    return !jdbc.queryForList(
-            """
-        SELECT id FROM attempt.attempts
-        WHERE workspace_id = :workspace AND id = :id AND student_id = :student
-          AND status = 'IN_PROGRESS'
-        FOR UPDATE
-        """,
-            new MapSqlParameterSource(scope(attempt)).addValue("student", attempt.studentId()),
-            UUID.class)
-        .isEmpty();
-  }
-
-  @Override
   public void setOpen(Attempt attempt, boolean open) {
     jdbc.update(
         open
