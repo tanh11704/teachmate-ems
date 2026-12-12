@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.67.0
+  version: 0.68.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -954,8 +954,9 @@ paths:
       operationId: publishPlatformTaxonomy
       summary: Publish the platform draft. Requires platform workspace and
         CONTENT_PUBLISH.
-      description: No Idempotency-Key is used. expectedVersion provides
-        compare-and-set; safe retries return 409
+      description: A change to prerequisites alone is sufficient for publication.
+        No Idempotency-Key is used. expectedVersion provides compare-and-set;
+        safe retries return 409
         CURRICULUM_TAXONOMY_RELEASE_STALE without creating another version.
         Missing, null or negative expectedVersion returns 422
         CURRICULUM_TAXONOMY_EXPECTED_VERSION_INVALID at /expectedVersion.
@@ -971,7 +972,7 @@ paths:
                 expectedVersion: { type: integer, minimum: 0 }
       responses:
         "201":
-          description: Immutable release created atomically with its nodes.
+          description: Immutable release created atomically with its nodes and prerequisites.
           headers:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
@@ -1036,14 +1037,14 @@ paths:
       - { $ref: "#/components/parameters/TenantId" }
     get:
       operationId: getPlatformTaxonomyChanges
-      summary: Preview draft changes. Requires platform workspace and effective
-        CONTENT_PUBLISH.
+      summary: Preview draft node and prerequisite changes. Requires platform workspace
+        and effective CONTENT_PUBLISH.
       responses:
         "200":
           description: Ordered by Vietnamese collation of subject name, node type
             (SUBJECT, CHAPTER, LESSON, CONCEPT), name (after, or before when
-            removed), nodeId, then change type; baseVersion is zero before first
-            publication.
+            removed), nodeId, change type, then related concept name and ID for prerequisites.
+            baseVersion is zero before first publication.
           headers:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
@@ -1101,8 +1102,9 @@ paths:
       - { name: subjectId, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       operationId: getPlatformTaxonomyTree
-      summary: Latest published subject tree ordered by sortOrder and id; excludes
-        archived concepts. Requires CONTENT_READ.
+      summary: Latest published subject tree ordered by sortOrder and id, with direct
+        prerequisites and dependents from that release. Excludes archived concepts
+        and their relationships. Requires CONTENT_READ.
       responses:
         "200":
           description: Published snapshot shared across workspaces.
@@ -9776,12 +9778,31 @@ components:
           {
             type: string,
             enum:
-              [ADDED, RENAMED, DESCRIPTION_CHANGED, MOVED, REORDERED, HIDDEN, RESTORED, REMOVED],
+              [
+                ADDED,
+                RENAMED,
+                DESCRIPTION_CHANGED,
+                MOVED,
+                REORDERED,
+                HIDDEN,
+                RESTORED,
+                REMOVED,
+                PREREQUISITE_ADDED,
+                PREREQUISITE_REMOVED,
+              ],
           }
         nameBefore: { type: [string, "null"] }
         nameAfter: { type: [string, "null"] }
         parentNameBefore: { type: [string, "null"] }
         parentNameAfter: { type: [string, "null"] }
+        relatedNodeId:
+          type: [string, "null"]
+          format: uuid
+          description: ID of the prerequisite concept when the change is a relationship.
+        relatedName:
+          type: [string, "null"]
+          description: Name of the prerequisite concept in the draft for an addition
+            or in the base release for a removal.
     PlatformTaxonomySubject:
       type: object
       required: [id, name, gradeLevel, framework, version]
@@ -9825,6 +9846,20 @@ components:
                           name: { type: string }
                           description: { type: [string, "null"] }
                           sortOrder: { type: integer }
+                          prerequisites:
+                            type: array
+                            items: { $ref: "#/components/schemas/PlatformTaxonomyConceptLink" }
+                            description: Direct concepts to learn first in this release.
+                          dependents:
+                            type: array
+                            items: { $ref: "#/components/schemas/PlatformTaxonomyConceptLink" }
+                            description: Direct concepts unlocked in this release.
+    PlatformTaxonomyConceptLink:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
     RosterImportRowReason:
       type: string
       enum:

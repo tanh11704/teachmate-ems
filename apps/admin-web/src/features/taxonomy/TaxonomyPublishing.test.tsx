@@ -210,3 +210,49 @@ it("shows a server note error under the note field", async () => {
   );
   expect(container.querySelector("#release-note-error")?.getAttribute("role")).toBe("alert");
 });
+
+it("lists added and removed prerequisite relationships and accepts an edge-only release", async () => {
+  const edge = {
+    ...item,
+    nodeType: "CONCEPT" as const,
+    nodeId: "k1",
+    nameBefore: null,
+    nameAfter: "Cực trị",
+    parentNameAfter: null,
+  };
+  mocks.getChanges.mockResolvedValue({
+    baseVersion: 3,
+    items: [
+      { ...edge, change: "PREREQUISITE_ADDED", relatedNodeId: "k2", relatedName: "Đạo hàm" },
+      { ...edge, change: "PREREQUISITE_ADDED", relatedNodeId: "k3", relatedName: "Giới hạn" },
+      {
+        ...edge,
+        change: "PREREQUISITE_REMOVED",
+        relatedNodeId: "k4",
+        relatedName: "Tính đơn điệu",
+        nameBefore: "Cực trị",
+        nameAfter: null,
+      },
+    ],
+  });
+  await act(async () => root.render(<TaxonomyPage session={session} />));
+  await click("Tiếp: Kiểm tra thay đổi");
+  expect(container.textContent).toContain("Thêm 2 quan hệ tiên quyết · Bỏ 1 quan hệ tiên quyết");
+  expect(container.textContent).toContain("Thêm quan hệ tiên quyết “Đạo hàm” → “Cực trị”");
+  expect(container.textContent).toContain("Thêm quan hệ tiên quyết “Giới hạn” → “Cực trị”");
+  expect(container.textContent).toContain("Bỏ quan hệ tiên quyết “Tính đơn điệu” → “Cực trị”");
+  expect(button("Tiếp: Phát hành").disabled).toBe(false);
+});
+
+it("shows a permission denial without retrying the release preview", async () => {
+  mocks.getChanges.mockRejectedValue(
+    new ApiError(403, { code: "ACCESS_DENIED", detail: "Không có quyền." }),
+  );
+  await act(async () => root.render(<TaxonomyPage session={session} />));
+  await click("Tiếp: Kiểm tra thay đổi");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "Tài khoản chưa có quyền",
+  );
+  expect(button("Thử lại")).toBeUndefined();
+  expect(button("Tiếp: Phát hành")).toBeUndefined();
+});

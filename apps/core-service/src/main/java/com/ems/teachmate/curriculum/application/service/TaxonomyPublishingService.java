@@ -1,6 +1,7 @@
 package com.ems.teachmate.curriculum.application.service;
 
 import com.ems.teachmate.curriculum.application.port.in.TaxonomyPublishingUseCase;
+import com.ems.teachmate.curriculum.application.port.out.ConceptPrerequisiteStore;
 import com.ems.teachmate.curriculum.application.port.out.ConceptStore;
 import com.ems.teachmate.curriculum.application.port.out.SubjectStore;
 import com.ems.teachmate.curriculum.application.port.out.TaxonomyReleaseStore;
@@ -14,8 +15,10 @@ import com.ems.teachmate.curriculum.domain.model.CurriculumNodeType;
 import com.ems.teachmate.curriculum.domain.model.PlatformWorkspace;
 import com.ems.teachmate.curriculum.domain.model.Subject;
 import com.ems.teachmate.curriculum.domain.model.SubjectStatus;
+import com.ems.teachmate.curriculum.domain.model.TaxonomyChange;
 import com.ems.teachmate.curriculum.domain.model.TaxonomyDiff;
 import com.ems.teachmate.curriculum.domain.model.TaxonomyNodeStatus;
+import com.ems.teachmate.curriculum.domain.model.TaxonomyPrerequisite;
 import com.ems.teachmate.curriculum.domain.model.TaxonomyRelease;
 import com.ems.teachmate.curriculum.domain.model.TaxonomyReleaseNode;
 import com.ems.teachmate.curriculum.domain.model.Topic;
@@ -23,11 +26,12 @@ import com.ems.teachmate.identity.application.port.out.RbacStore;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -40,6 +44,7 @@ public class TaxonomyPublishingService implements TaxonomyPublishingUseCase {
   private final SubjectStore subjects;
   private final TopicStore topics;
   private final ConceptStore concepts;
+  private final ConceptPrerequisiteStore prerequisites;
 
   public boolean isPublisher(TenantContext tenant) {
     return PlatformWorkspace.ID.equals(tenant.tenantId())
@@ -51,17 +56,15 @@ public class TaxonomyPublishingService implements TaxonomyPublishingUseCase {
   }
 
   @Override
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public DraftChanges changes(TenantContext tenant) {
     requirePublisher(tenant);
     TaxonomyRelease latest = releases.findLatest().orElse(null);
-    List<TaxonomyReleaseNode> published =
-        latest == null ? List.of() : releases.findNodes(latest.id());
-    // Draft identity is only structural; it is never persisted or compared by the
-    // diff.
     UUID snapshotId = latest == null ? PlatformWorkspace.ID : latest.id();
+    List<Subject> activeSubjects = subjects.findAll(tenant, null, null, SubjectStatus.ACTIVE);
     return new DraftChanges(
         latest == null ? 0 : latest.version(),
-        TaxonomyDiff.compare(published, draftNodes(tenant, snapshotId)));
+        changesFrom(latest, draftSnapshot(tenant, snapshotId, activeSubjects)));
   }
 
   @Override
@@ -75,19 +78,24 @@ public class TaxonomyPublishingService implements TaxonomyPublishingUseCase {
     TaxonomyRelease validated =
         new TaxonomyRelease(id, 1, note, tenant.accountId(), clock.instant());
     releases.lockPublishing();
-    subjects.findAll(tenant, null, null, null).stream()
-        .sorted(Comparator.comparing(Subject::id))
-        .forEach(subject -> subjects.findForUpdate(tenant, subject.id()));
+    List<Subject> activeSubjects =
+        subjects.findAll(tenant, null, null, null).stream()
+            .map(Subject::id)
+            .sorted()
+            .map(subjectId -> subjects.findForUpdate(tenant, subjectId))
+            .flatMap(Optional::stream)
+            .filter(subject -> subject.status() == SubjectStatus.ACTIVE)
+            .toList();
     TaxonomyRelease latest = releases.findLatest().orElse(null);
     int version = latest == null ? 0 : latest.version();
     if (expectedVersion != version)
       throw new CurriculumConflictException(CurriculumErrorCode.TAXONOMY_RELEASE_STALE);
-    List<TaxonomyReleaseNode> nodes = draftNodes(tenant, id);
-    if (TaxonomyDiff.compare(latest == null ? List.of() : releases.findNodes(latest.id()), nodes)
-        .isEmpty()) throw new CurriculumConflictException(CurriculumErrorCode.TAXONOMY_NO_CHANGES);
+    DraftSnapshot draft = draftSnapshot(tenant, id, activeSubjects);
+    if (changesFrom(latest, draft).isEmpty())
+      throw new CurriculumConflictException(CurriculumErrorCode.TAXONOMY_NO_CHANGES);
     TaxonomyRelease release =
         new TaxonomyRelease(id, version + 1, validated.note(), tenant.accountId(), clock.instant());
-    releases.create(release, nodes);
+    releases.create(release, draft.nodes(), draft.prerequisites());
     return release;
   }
 
@@ -108,9 +116,19 @@ public class TaxonomyPublishingService implements TaxonomyPublishingUseCase {
         ((long) page + 1) * size < total);
   }
 
-  private List<TaxonomyReleaseNode> draftNodes(TenantContext tenant, UUID snapshotId) {
+  private List<TaxonomyChange> changesFrom(TaxonomyRelease latest, DraftSnapshot draft) {
+    return TaxonomyDiff.compare(
+        latest == null ? List.of() : releases.findNodes(latest.id()),
+        draft.nodes(),
+        latest == null ? List.of() : releases.findPrerequisites(latest.id()),
+        draft.prerequisites());
+  }
+
+  private DraftSnapshot draftSnapshot(
+      TenantContext tenant, UUID snapshotId, List<Subject> activeSubjects) {
     List<TaxonomyReleaseNode> nodes = new ArrayList<>();
-    for (Subject subject : subjects.findAll(tenant, null, null, SubjectStatus.ACTIVE)) {
+    List<TaxonomyPrerequisite> edges = new ArrayList<>();
+    for (Subject subject : activeSubjects) {
       nodes.add(
           new TaxonomyReleaseNode(
               snapshotId,
@@ -154,7 +172,11 @@ public class TaxonomyPublishingService implements TaxonomyPublishingUseCase {
                 TaxonomyNodeStatus.valueOf(concept.status().name()),
                 concept.sortOrder()));
       }
+      edges.addAll(prerequisites.findBySubject(tenant, subject.id()));
     }
-    return nodes;
+    return new DraftSnapshot(nodes, edges);
   }
+
+  private record DraftSnapshot(
+      List<TaxonomyReleaseNode> nodes, List<TaxonomyPrerequisite> prerequisites) {}
 }
