@@ -22,7 +22,8 @@ public record AttemptView(
     String title,
     AssessmentType assessmentType,
     AttemptReview review,
-    List<ItemView> items) {
+    List<ItemView> items,
+    Instant submittedAt) {
   public AttemptView {
     items = List.copyOf(items);
   }

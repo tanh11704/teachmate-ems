@@ -67,6 +67,22 @@ Nếu tắt Kafka, dừng `kafka-exporter` và `kafka` trước khi bỏ `observ
 1. Khi `OTLP_METRICS_ENABLED=true`, kiểm tra readiness của core-service, log xuất OTLP và endpoint `/api/v1/otlp/v1/metrics` của Prometheus. Metric JVM vẫn phải xuất khi API không có traffic.
 2. Khôi phục đường truyền hoặc dịch vụ. Trong Prometheus, xác nhận `jvm_memory_used_bytes{job="TeachMate"}` có mẫu mới và cảnh báo đã hết.
 
+### Đồng hồ nộp bài
+
+1. Bật đồng bộ NTP trên host của từng replica core-service và PostgreSQL. Dùng
+   công cụ quản lý thời gian của host (ví dụ `chronyc tracking` và
+   `chronyc sources` nếu dùng chrony) để xác nhận host đã đồng bộ với nguồn được
+   vận hành phê duyệt. Giám sát trạng thái đồng bộ và độ lệch tới nguồn NTP trên
+   mỗi host để phát hiện cả trường hợp các host lệch cùng chiều.
+2. Khi bật OTLP, core-service lấy mẫu `teachmate.clock.database.offset` mỗi phút.
+   Trong Prometheus, tìm `teachmate_clock_database_offset_seconds` và kiểm tra theo
+   từng instance. Giá trị là giờ PostgreSQL trừ giờ replica, ước lượng ở giữa hai
+   thời điểm đọc quanh truy vấn. Nếu mất mẫu hoặc thấy độ lệch tăng, kiểm tra DB,
+   độ trễ mạng rồi đối chiếu với trạng thái NTP trên hai host.
+3. Trước khi nghiệm thu AC9, xác nhận NTP và giám sát trên toàn bộ replica phục vụ
+   nộp bài. Luồng nộp dùng đồng hồ của replica tại ranh giới HTTP. Việc lấy mẫu
+   diễn ra ngoài luồng request và không thay đổi cách áp dụng deadline.
+
 ### Kafka exporter
 
 1. Khi `OBSERVABILITY_KAFKA_EXPORTER_EXPECTED=true`, xem lỗi scrape của target `kafka-exporter` trong Prometheus. Kiểm tra container exporter, kết nối tới broker và log của hai dịch vụ.

@@ -30,6 +30,30 @@ events:
         policyVersion: 2
         attemptNumber: 1
         deadline: 2026-12-04T10:00:00Z
+  attempt.submitted:
+    producer:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/application/service/AttemptSubmitService.java
+      symbol: '"attempt.submitted"'
+    consumers:
+      - path: apps/core-service/src/main/java/com/ems/teachmate/events/infrastructure/outbox/OutboxDomainEventPublisher.java
+        symbol: event.eventType()
+      - path: apps/core-service/src/main/java/com/ems/teachmate/events/infrastructure/kafka/KafkaOutboxRelay.java
+        symbol: event.eventType()
+    envelope:
+      eventId: 44444444-4444-4444-8444-444444444444
+      eventType: attempt.submitted
+      schemaVersion: 1
+      tenantId: 33333333-3333-4333-8333-333333333333
+      aggregateId: 22222222-2222-4222-8222-222222222222
+      occurredAt: 2026-12-04T10:00:00Z
+      receivedAt: 2026-12-04T10:00:00Z
+      correlationId: tm66-contract
+      causationId: null
+      producer: core-service
+      payload:
+        attemptId: 22222222-2222-4222-8222-222222222222
+        idempotencyKey: 55555555-5555-4555-8555-555555555555
+        submittedAt: 2026-12-04T10:00:00Z
   classroom.created:
     producer:
       path: apps/core-service/src/main/java/com/ems/teachmate/classroom/application/service/ClassroomService.java

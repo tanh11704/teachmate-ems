@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { LoginSession } from "@teachmate/auth";
 import { useAuthSession } from "@teachmate/auth/react";
@@ -7,16 +7,24 @@ import { dateTime } from "../assigned-assessments/format";
 import { CalendarIcon, ClipboardIcon, RepeatIcon, TimerIcon } from "../assigned-assessments/icons";
 import type { examSessionApi, StudentAttempt } from "./api";
 import { attemptReadyAssets } from "./assets";
+import { AttemptSubmitPanel } from "./AttemptSubmitPanel";
 import { ExamWorkspace } from "./ExamWorkspace";
+import { CheckIcon } from "./icons";
 import { attemptMembership } from "./membership";
 import { useAnswerDrafts } from "./useAnswerDrafts";
 import { useAttempt } from "./useAttempt";
 import { useAttemptCountdown } from "./useAttemptCountdown";
 import { useAttemptReview } from "./useAttemptReview";
+import { useAttemptSubmission } from "./useAttemptSubmission";
 
 const sectionClass = "w-full min-w-0 max-w-5xl space-y-5 self-start";
 const secondaryAction =
   "border-line bg-paper text-ink hover:border-brand hover:bg-brand-soft active:brightness-95 focus-visible:outline-ink inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-lg border px-4 py-2 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-auto";
+const receiptTime = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  dateStyle: "medium",
+  timeStyle: "medium",
+});
 
 export function AttemptReadyPage() {
   const { attemptId } = useParams();
@@ -68,6 +76,7 @@ function AttemptReadyContent({
           api={api}
           monotonicDeadline={result.monotonicDeadline}
           reconnectedAttempt={result.reconnectedAttempt}
+          reload={retry}
         />
       )}
       {result.kind === "notFound" && <AttemptProblem message="Không tìm thấy bài làm." />}
@@ -88,16 +97,26 @@ function AttemptSnapshot({
   api,
   monotonicDeadline,
   reconnectedAttempt,
+  reload,
 }: {
   attempt: StudentAttempt;
   api: ReturnType<typeof examSessionApi>;
   monotonicDeadline: number;
   reconnectedAttempt?: StudentAttempt;
+  reload: () => void;
 }) {
   const seconds = useAttemptCountdown(monotonicDeadline);
   const workspace = useAnswerDrafts(attempt, api, seconds === 0, reconnectedAttempt);
   const review = useAttemptReview(attempt, api, workspace.locked, workspace.lock);
+  const submission = useAttemptSubmission(attempt.attemptId, api, workspace.lock);
   const serverStatus = reconnectedAttempt?.status ?? attempt.status;
+  const submitted = submission.state.kind === "confirmed" || serverStatus === "SUBMITTED";
+  const submittedAt =
+    submission.state.kind === "confirmed"
+      ? submission.state.receipt.submittedAt
+      : (reconnectedAttempt?.submittedAt ?? attempt.submittedAt);
+  const frozen = submission.state.kind === "pending" || submission.state.kind === "uncertain";
+  const progress = `${workspace.answered}/${workspace.total} câu đã trả lời`;
   const remaining = workspace.locked ? 0 : seconds;
   const countdown = [
     Math.floor(remaining / 3600),
@@ -116,50 +135,93 @@ function AttemptSnapshot({
           </span>
           <h1 className="wrap-anywhere text-2xl font-bold sm:text-3xl">{attempt.title}</h1>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="border-line bg-app flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 text-sm">
-              <TimerIcon />
-              <span>Thời gian còn lại</span>
-              <span
-                aria-label="Thời gian còn lại"
-                className="font-semibold tabular-nums"
-                role="timer"
-              >
-                {countdown}
-              </span>
-            </div>
+            {!submitted && (
+              <div className="border-line bg-app flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 text-sm">
+                <TimerIcon />
+                <span>Thời gian còn lại</span>
+                <span
+                  aria-label="Thời gian còn lại"
+                  className="font-semibold tabular-nums"
+                  role="timer"
+                >
+                  {countdown}
+                </span>
+              </div>
+            )}
             <span
-              className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${workspace.locked ? "bg-danger-soft text-danger" : "bg-brand-soft text-ink"}`}
+              className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${!submitted && workspace.locked ? "bg-danger-soft text-danger" : "bg-brand-soft text-ink"}`}
               role="status"
             >
-              {workspace.locked
-                ? seconds === 0 && serverStatus !== "SUBMITTED"
-                  ? "Đã hết giờ"
-                  : "Đã khóa"
-                : "Đang làm"}
+              {submitted
+                ? "Đã nộp"
+                : workspace.locked
+                  ? seconds === 0
+                    ? "Đã hết giờ"
+                    : "Đã khóa"
+                  : "Đang làm"}
             </span>
-            <span className="text-muted text-xs font-medium tabular-nums">
-              {workspace.answered}/{workspace.total} câu đã trả lời
-            </span>
+            {!submitted && workspace.locked && (
+              <span className="text-muted text-xs font-medium tabular-nums">{progress}</span>
+            )}
           </div>
         </div>
         <AttemptIllustration />
       </header>
-      <dl className="border-line bg-paper grid min-w-0 grid-cols-2 gap-3 rounded-xl border p-4 sm:grid-cols-4">
-        <AttemptFact icon={<CalendarIcon />} label="Hạn nộp">
-          <time dateTime={attempt.deadline}>{dateTime(attempt.deadline)}</time>
-        </AttemptFact>
-        <AttemptFact icon={<TimerIcon />} label="Bắt đầu lúc">
-          <time dateTime={attempt.startedAt}>{dateTime(attempt.startedAt)}</time>
-        </AttemptFact>
-        <AttemptFact icon={<ClipboardIcon />} label="Số câu">
-          {attempt.items.length}
-        </AttemptFact>
-        <AttemptFact icon={<RepeatIcon />} label="Lượt">
-          {attempt.attemptNumber}/{attempt.maxAttempts}
-        </AttemptFact>
-      </dl>
-      <ExamWorkspace items={attempt.items} workspace={workspace} review={review} />
+      {submitted ? (
+        <SubmissionReceipt submittedAt={submittedAt} />
+      ) : (
+        <>
+          <dl className="border-line bg-paper grid min-w-0 grid-cols-2 gap-3 rounded-xl border p-4 sm:grid-cols-4">
+            <AttemptFact icon={<CalendarIcon />} label="Hạn nộp">
+              <time dateTime={attempt.deadline}>{dateTime(attempt.deadline)}</time>
+            </AttemptFact>
+            <AttemptFact icon={<TimerIcon />} label="Bắt đầu lúc">
+              <time dateTime={attempt.startedAt}>{dateTime(attempt.startedAt)}</time>
+            </AttemptFact>
+            <AttemptFact icon={<ClipboardIcon />} label="Số câu">
+              {attempt.items.length}
+            </AttemptFact>
+            <AttemptFact icon={<RepeatIcon />} label="Lượt">
+              {attempt.attemptNumber}/{attempt.maxAttempts}
+            </AttemptFact>
+          </dl>
+          <AttemptSubmitPanel
+            submission={submission}
+            locked={workspace.locked}
+            progress={progress}
+            prepare={workspace.prepareSubmission}
+            reload={reload}
+          />
+          <div inert={frozen} className="min-w-0">
+            <ExamWorkspace items={attempt.items} workspace={workspace} review={review} />
+          </div>
+        </>
+      )}
     </>
+  );
+}
+
+function SubmissionReceipt({ submittedAt }: { submittedAt?: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+
+  return (
+    <section className="border-brand bg-paper flex min-w-0 items-start gap-3 rounded-xl border p-4 sm:p-5">
+      <span className="bg-brand-soft text-ink grid size-10 shrink-0 place-items-center rounded-full">
+        <CheckIcon />
+      </span>
+      <div className="min-w-0 space-y-1">
+        <h2 ref={heading} tabIndex={-1} className="text-ink text-lg font-bold">
+          Biên nhận nộp bài
+        </h2>
+        {submittedAt && (
+          <p className="text-muted wrap-anywhere text-sm">
+            Đã ghi nhận lúc{" "}
+            <time dateTime={submittedAt}>{receiptTime.format(new Date(submittedAt))}</time>
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
 

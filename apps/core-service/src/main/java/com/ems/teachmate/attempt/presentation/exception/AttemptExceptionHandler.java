@@ -34,10 +34,13 @@ class AttemptExceptionHandler {
               ATTEMPT_LIMIT_EXCEEDED,
               ATTEMPT_CONFLICT,
               ANSWER_VERSION_CONFLICT,
+              ATTEMPT_DEADLINE_PASSED,
+              SUBMISSION_ANSWERS_CHANGED,
               ATTEMPT_NOT_IN_PROGRESS ->
               HttpStatus.CONFLICT;
-          case ANSWER_INVALID, ANSWER_TYPE_UNSUPPORTED, REVIEW_INVALID ->
+          case ANSWER_INVALID, ANSWER_TYPE_UNSUPPORTED, REVIEW_INVALID, SUBMISSION_INVALID ->
               HttpStatus.UNPROCESSABLE_CONTENT;
+          case SUBMISSION_KEY_INVALID -> HttpStatus.BAD_REQUEST;
           case ATTEMPT_SNAPSHOT_UNAVAILABLE -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
     String message =

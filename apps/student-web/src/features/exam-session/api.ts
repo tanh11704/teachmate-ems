@@ -59,6 +59,7 @@ export type StudentAttempt = {
   attemptNumber: number;
   maxAttempts: number;
   status: "IN_PROGRESS" | "EXPIRED" | "SUBMITTED";
+  submittedAt?: string;
   startedAt: string;
   deadline: string;
   serverTime: string;
@@ -70,6 +71,12 @@ export type StudentAttempt = {
 };
 
 export type AttemptReview = { open: boolean; flaggedQuestionIds: string[] };
+export type AttemptSubmission = { key: string; answerVersions: Record<string, number> };
+export type AttemptSubmissionReceipt = {
+  attemptId: string;
+  status: "SUBMITTED";
+  submittedAt: string;
+};
 
 export function examSessionApi(session: LoginSession, tenantId: string) {
   const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
@@ -93,6 +100,13 @@ export function examSessionApi(session: LoginSession, tenantId: string) {
         headers,
         signal,
         cache: "no-store",
+      }),
+    submit: (id: string, { key, answerVersions }: AttemptSubmission) =>
+      requestApi<AttemptSubmissionReceipt>(baseUrl, `${attemptPath(id)}/submit`, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ answerVersions }),
+        signal: AbortSignal.timeout(10_000),
       }),
     setReviewOpen: (id: string, open: boolean, signal: AbortSignal) =>
       updateReview(`${attemptPath(id)}/reviews/current`, open, signal),

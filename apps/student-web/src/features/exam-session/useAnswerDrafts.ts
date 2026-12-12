@@ -349,6 +349,21 @@ export function useAnswerDrafts(
     update({ ...latest.current, index });
   }
 
+  function prepareSubmission() {
+    if (isLocked()) return null;
+    const entries = Object.entries(latest.current.drafts);
+    for (const [id, draft] of entries) {
+      if (draft.status === "dirty") saveDirty(id);
+    }
+    const drafts = Object.entries(latest.current.drafts);
+    if (drafts.some(([, draft]) => ["dirty", "saving", "error"].includes(draft.status))) {
+      return null;
+    }
+    return Object.fromEntries(
+      drafts.filter(([, draft]) => draft.version > 0).map(([id, draft]) => [id, draft.version]),
+    );
+  }
+
   const supported = attempt.items.filter((item) => item.type !== "ESSAY");
   return {
     ...state,
@@ -365,6 +380,7 @@ export function useAnswerDrafts(
     clear,
     saveDirty,
     retry: write,
+    prepareSubmission,
     goTo,
     lock,
   };

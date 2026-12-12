@@ -14,7 +14,7 @@ class AttemptMigrationTests extends AttemptApiFixture {
   @Autowired Flyway flyway;
 
   @Test
-  void migrationValidatesAndOnlyAllowsExpiration() throws Exception {
+  void migrationValidatesAndPreservesSnapshotAndTerminalState() throws Exception {
     assertThat(flyway.info().applied())
         .anySatisfy(
             migration -> assertThat(migration.getVersion().getVersion()).isEqualTo("202612090001"));

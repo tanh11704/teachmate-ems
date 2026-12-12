@@ -173,6 +173,34 @@ public class JdbcAttemptStore implements AttemptStore {
   }
 
   @Override
+  public Optional<AttemptStatus> lockStatus(Attempt attempt) {
+    return jdbc
+        .queryForList(
+            """
+        SELECT status FROM attempt.attempts
+        WHERE workspace_id = :workspace AND id = :id AND student_id = :student
+        FOR UPDATE
+        """,
+            owner(attempt),
+            String.class)
+        .stream()
+        .findFirst()
+        .map(AttemptStatus::valueOf);
+  }
+
+  @Override
+  public boolean markSubmitted(Attempt attempt) {
+    return jdbc.update(
+            """
+        UPDATE attempt.attempts SET status = 'SUBMITTED'
+        WHERE workspace_id = :workspace AND id = :id AND student_id = :student
+          AND status IN ('IN_PROGRESS', 'EXPIRED')
+        """,
+            owner(attempt))
+        == 1;
+  }
+
+  @Override
   public List<AttemptItem> items(Attempt attempt) {
     return jdbc.query(
         """
