@@ -15,7 +15,7 @@ import type { ApiError } from "@teachmate/api-client";
 
 export type QueueTab = "REVIEW" | ListingStatus;
 type Detail = { kind: "review"; draft: ReviewDraft } | { kind: "listing"; offer: ListingDetail };
-type Action = "publish" | "return" | "price" | "unlist";
+type Action = "publish" | "return" | "price" | "unlist" | "grade";
 
 export function useQuestionPackReview(token: string, workspaceId: string) {
   const api = useMemo(() => questionPackReviewApi(token, workspaceId), [token, workspaceId]);
@@ -139,6 +139,14 @@ export function useQuestionPackReview(token: string, workspaceId: string) {
     });
   }
 
+  function setGrade(offer: ListingDetail, grade: number | null) {
+    return run("grade", async () => {
+      await api.setGrade(offer.listing.packId, grade);
+      reloadDetail();
+      setNotice("Đã cập nhật khối lớp.");
+    });
+  }
+
   return {
     api,
     tab,
@@ -157,6 +165,7 @@ export function useQuestionPackReview(token: string, workspaceId: string) {
     publish,
     returnToDraft,
     reprice,
+    setGrade,
     unlist,
   };
 }

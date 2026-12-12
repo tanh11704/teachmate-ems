@@ -82,6 +82,7 @@ export type Listing = {
   packVersion: number;
   title: string;
   subject: string;
+  gradeLevel?: number | null;
   questionCount: number;
   coverMediaId: string;
   status: ListingStatus;
@@ -113,6 +114,7 @@ export type ListingDetail = {
   priceHistory: PriceVersion[];
 };
 export type PublishInput = PriceInput & {
+  gradeLevel?: number;
   reviewedDraftRevision: number;
   verifiedItems: Pick<Candidate, "questionId" | "version">[];
 };
@@ -210,6 +212,12 @@ export function questionPackReviewApi(token: string, workspaceId: string) {
     listings: (status: ListingStatus, page: number, signal: AbortSignal) =>
       read<Page<Listing>>(`/listings?status=${status}&page=${page}`, signal),
     listing: (id: string, signal: AbortSignal) => read<ListingDetail>(`/listings/${id}`, signal),
+    setGrade: (id: string, gradeLevel: number | null) =>
+      requestApi<ListingDetail>(baseUrl, `${root}/listings/${id}/grade`, {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ gradeLevel }),
+      }),
     createPriceVersion: (id: string, version: number, body: PriceInput) =>
       post<ListingDetail>(`/listings/${id}/price-versions?expectedPriceVersion=${version}`, body),
     unlist: (id: string, reason: string) =>

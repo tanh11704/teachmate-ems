@@ -147,6 +147,30 @@ hành, hoặc trả lại kèm ghi chú. Các thẻ **Đang bán** và **Đã g�
 tại, lịch sử điều khoản và người thao tác. Khi backend báo xung đột phiên bản, giao diện tải
 lại chi tiết để reviewer kiểm tra dữ liệu mới trước khi xác nhận lại.
 
+### Catalog và xem trước gói câu hỏi (TM-155)
+
+Giáo viên mở **Kho gói câu hỏi** trong Teacher Web. API sử dụng vai trò `TEACHER`
+đang hoạt động trong workspace của người gọi. Catalog chỉ đọc listing đang bán
+trong workspace nền tảng do backend xác định và dùng phiên bản giá hiện hành.
+
+- `GET /marketplace/question-packs` lọc theo `subject`, `grade`, `coverage`,
+  `minPrice` và `maxPrice`. `grade` nhận từ 1 đến 12 hoặc `UNCLASSIFIED`.
+- `GET /marketplace/question-packs/{packId}` trả metadata và các câu đầu trong
+  bản phát hành. Số câu là `min(3, ceil(questionCount / 5), questionCount - 1)`.
+  Gói một câu trả `samples: []` và `previewAvailable: false`. Mẫu dùng số thứ tự,
+  đề dạng văn bản và lựa chọn trắc nghiệm. Tệp đính kèm chỉ được biểu thị bằng cờ `hasMedia`.
+- `GET /marketplace/question-packs/licensed/{packId}/content` kiểm tra giấy phép
+  theo tài khoản, workspace và phiên bản gói trước khi đọc câu hỏi. Bộ xác minh
+  mặc định của TM-155 trả `403 LICENSE_REQUIRED`. TM-156/TM-157 cung cấp bộ xác
+  minh giấy phép thực tế. Cả hai đường đọc chi tiết dùng cùng lỗi 404 cho gói vắng,
+  chưa phát hành hoặc đã gỡ.
+- Reviewer có thể chọn khối khi phát hành hoặc dùng
+  `PUT /marketplace/question-packs/listings/{packId}/grade` với `{gradeLevel}`.
+  `null` nghĩa là chưa phân loại. Thay đổi khối ghi giá trị trước và sau vào audit
+  trong cùng giao dịch. Gửi lại cùng giá trị giữ nguyên lịch sử.
+
+### Giao diện ngân hàng câu hỏi
+
 Teacher web có route `/questions` với các trạng thái loading, empty, error và permission-aware. Giáo viên có thể lọc danh sách, xem toàn bộ metadata, tạo câu hỏi và chỉnh sửa câu hỏi. Thông báo lỗi backend bằng tiếng Việt được hiển thị qua API client chung.
 
 Nội dung câu hỏi dùng Markdown kết hợp LaTeX và được xem trước bằng KaTeX. Giáo viên không cần nhớ cú pháp: MathLive cung cấp vùng soạn trực quan, bàn phím toán học và mẫu cho phân số, căn, lũy thừa, tích phân, tổng, giới hạn, hệ phương trình và ma trận. Mỗi lần xác nhận chèn một công thức inline hoặc riêng dòng tại con trỏ, vì vậy một câu có thể chứa nhiều công thức xen kẽ chữ và ảnh. HTML thô không được thực thi. Editor cho phép tải ảnh PNG/JPEG tối đa 15 MB; backend kiểm tra MIME type và chữ ký file, kiểm tra quyền `CONTENT_AUTHOR`, sau đó lưu object vào MinIO với purpose `QUESTION_CONTENT`.

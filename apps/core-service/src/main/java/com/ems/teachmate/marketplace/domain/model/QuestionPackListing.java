@@ -20,7 +20,36 @@ public record QuestionPackListing(
     UUID unlistedBy,
     Instant unlistedAt,
     String unlistReason,
-    Instant updatedAt) {
+    Instant updatedAt,
+    String coverage,
+    Integer gradeLevel) {
+  public static void validateGrade(Integer gradeLevel) {
+    if (gradeLevel != null && (gradeLevel < 1 || gradeLevel > 12))
+      throw new QuestionPackListingException(
+          Kind.BAD_REQUEST, "PACK_GRADE_INVALID", "Khối lớp phải nằm trong khoảng từ 1 đến 12.");
+  }
+
+  public QuestionPackListing withGrade(Integer grade, Instant at) {
+    requirePublished();
+    return new QuestionPackListing(
+        workspaceId,
+        packId,
+        packVersion,
+        title,
+        subject,
+        questionCount,
+        coverMediaId,
+        status,
+        currentPriceVersion,
+        publishedBy,
+        publishedAt,
+        unlistedBy,
+        unlistedAt,
+        unlistReason,
+        at,
+        coverage,
+        grade);
+  }
 
   public void requirePublished() {
     if (status == ListingStatus.UNLISTED)
@@ -45,7 +74,9 @@ public record QuestionPackListing(
         actor,
         at,
         reason,
-        at);
+        at,
+        coverage,
+        gradeLevel);
   }
 
   public QuestionPackListing withPriceVersion(int version, Instant at) {
@@ -65,6 +96,8 @@ public record QuestionPackListing(
         null,
         null,
         null,
-        at);
+        at,
+        coverage,
+        gradeLevel);
   }
 }

@@ -28,6 +28,8 @@ public interface AccountLookupUseCase {
   /** Display names for historical actors, including inactive accounts. */
   Map<UUID, String> accountDisplayNames(Collection<UUID> accountIds);
 
+  boolean hasActiveRole(UUID accountId, UUID workspaceId, String role);
+
   boolean hasActiveRoleAndPermission(
       UUID accountId, UUID workspaceId, String role, String permission);
 

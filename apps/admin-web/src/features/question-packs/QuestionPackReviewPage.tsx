@@ -189,9 +189,11 @@ export function QuestionPackReviewPage({
               offer={detail.offer}
               loadCover={state.api.cover}
               pricing={state.pending === "price"}
+              grading={state.pending === "grade"}
               unlisting={state.pending === "unlist"}
               error={state.error}
               onPrice={(body) => state.reprice(detail.offer, body)}
+              onGrade={(grade) => state.setGrade(detail.offer, grade)}
               onUnlist={(reason) => state.unlist(detail.offer, reason)}
               fallbackFocusRef={heading}
             />

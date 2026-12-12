@@ -15,15 +15,18 @@ import {
 } from "./components";
 import { IconEyeOff, IconHistory, IconTag } from "./icons";
 import { PriceFields } from "./PriceFields";
+import { GradeField } from "./GradeField";
 import { formatPrice, priceInput, type PriceForm } from "./pricing";
 
 type Props = {
   offer: ListingOffer;
   loadCover: (id: string, signal: AbortSignal) => Promise<Blob>;
   pricing: boolean;
+  grading: boolean;
   unlisting: boolean;
   error?: ApiError;
   onPrice: (input: PriceInput) => Promise<void>;
+  onGrade: (grade: number | null) => Promise<void>;
   onUnlist: (reason: string) => Promise<void>;
   fallbackFocusRef: RefObject<HTMLElement | null>;
 };
@@ -32,9 +35,11 @@ export function ListingDetail({
   offer,
   loadCover,
   pricing,
+  grading,
   unlisting,
   error,
   onPrice,
+  onGrade,
   onUnlist,
   fallbackFocusRef,
 }: Props) {
@@ -47,8 +52,11 @@ export function ListingDetail({
   });
   const [confirmUnlist, setConfirmUnlist] = useState(false);
   const [reason, setReason] = useState("");
+  const [grade, setGrade] = useState<string>();
   const input = priceInput(price, true);
-  const busy = pricing || unlisting;
+  const busy = pricing || unlisting || grading;
+  const savedGrade = listing.gradeLevel?.toString() ?? "";
+  const selectedGrade = grade ?? savedGrade;
   const published = listing.status === "PUBLISHED";
 
   return (
@@ -63,7 +71,9 @@ export function ListingDetail({
             </div>
             <h3 className="font-display wrap-anywhere text-xl font-bold">{listing.title}</h3>
             <p className="text-muted wrap-anywhere text-sm">
-              {listing.subject} · {listing.questionCount} câu
+              {listing.subject} ·{" "}
+              {listing.gradeLevel == null ? "Chưa phân loại" : `Lớp ${listing.gradeLevel}`} ·{" "}
+              {listing.questionCount} câu
             </p>
             <p className="text-brand font-display wrap-anywhere text-3xl font-bold tabular-nums tracking-tight">
               {formatPrice(currentPrice.amount)}
@@ -79,6 +89,25 @@ export function ListingDetail({
           <p className="font-semibold">Điều khoản sử dụng</p>
           <p className="mt-1 whitespace-pre-wrap">{currentPrice.licenseTerms}</p>
         </div>
+        {published && (
+          <form
+            className="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (busy || selectedGrade === savedGrade) return;
+              void onGrade(selectedGrade ? Number(selectedGrade) : null);
+            }}
+          >
+            <GradeField value={selectedGrade} onChange={setGrade} disabled={busy} />
+            <Button
+              type="submit"
+              className="min-h-11 w-full"
+              disabled={busy || selectedGrade === savedGrade}
+            >
+              {grading ? "Đang lưu…" : "Lưu khối lớp"}
+            </Button>
+          </form>
+        )}
         {!published && (
           <div className="border-line wrap-anywhere space-y-1 border-t pt-3 text-sm">
             <p className="font-semibold">Gói đã gỡ không thể phát hành lại.</p>

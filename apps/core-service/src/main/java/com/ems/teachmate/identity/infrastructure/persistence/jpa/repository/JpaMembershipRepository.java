@@ -58,6 +58,12 @@ public interface JpaMembershipRepository extends JpaRepository<MembershipEntity,
       "select distinct m.accountId from MembershipEntity m where m.workspaceId=:workspaceId and m.status=:status")
   java.util.Set<UUID> findAccountIdsByWorkspaceAndStatus(UUID workspaceId, MembershipStatus status);
 
+  @org.springframework.data.jpa.repository.Query(
+      """
+      SELECT COUNT(m) > 0 FROM MembershipEntity m JOIN WorkspaceEntity w ON w.id = m.workspaceId
+      WHERE m.accountId = :accountId AND m.workspaceId = :workspaceId
+        AND m.role = :role AND m.status = :status AND w.status = ACTIVE
+      """)
   boolean existsByAccountIdAndWorkspaceIdAndRoleAndStatus(
       UUID accountId, UUID workspaceId, String role, MembershipStatus status);
 

@@ -23,7 +23,7 @@ class JdbcQuestionPackListingStore implements QuestionPackListingStore {
       """
       SELECT workspace_id, pack_id, pack_version, title, subject, question_count, cover_media_id,
         status, current_price_version, published_by, published_at, unlisted_by, unlisted_at,
-        unlist_reason, updated_at
+        unlist_reason, updated_at, coverage, grade_level
       FROM marketplace.question_pack_listings WHERE workspace_id=?
       """;
 
@@ -65,8 +65,8 @@ class JdbcQuestionPackListingStore implements QuestionPackListingStore {
         """
         INSERT INTO marketplace.question_pack_listings
           (workspace_id, pack_id, pack_version, title, subject, question_count, cover_media_id,
-           status, current_price_version, published_by, published_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           status, current_price_version, published_by, published_at, updated_at, coverage, grade_level)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         listing.workspaceId(),
         listing.packId(),
@@ -79,7 +79,9 @@ class JdbcQuestionPackListingStore implements QuestionPackListingStore {
         listing.currentPriceVersion(),
         listing.publishedBy(),
         Timestamp.from(listing.publishedAt()),
-        Timestamp.from(listing.updatedAt()));
+        Timestamp.from(listing.updatedAt()),
+        listing.coverage(),
+        listing.gradeLevel());
   }
 
   @Override
@@ -87,7 +89,8 @@ class JdbcQuestionPackListingStore implements QuestionPackListingStore {
     jdbc.update(
         """
         UPDATE marketplace.question_pack_listings
-        SET status=?, current_price_version=?, unlisted_by=?, unlisted_at=?, unlist_reason=?, updated_at=?
+        SET status=?, current_price_version=?, unlisted_by=?, unlisted_at=?, unlist_reason=?,
+          updated_at=?, grade_level=?
         WHERE workspace_id=? AND pack_id=?
         """,
         listing.status().name(),
@@ -96,6 +99,7 @@ class JdbcQuestionPackListingStore implements QuestionPackListingStore {
         listing.unlistedAt() == null ? null : Timestamp.from(listing.unlistedAt()),
         listing.unlistReason(),
         Timestamp.from(listing.updatedAt()),
+        listing.gradeLevel(),
         listing.workspaceId(),
         listing.packId());
   }
@@ -166,6 +170,25 @@ class JdbcQuestionPackListingStore implements QuestionPackListingStore {
         reason);
   }
 
+  @Override
+  public void auditGrade(
+      QuestionPackListing listing, UUID actor, Instant at, Integer previousGrade) {
+    jdbc.update(
+        """
+        INSERT INTO marketplace.question_pack_listing_audit
+          (workspace_id, pack_id, actor_id, occurred_at, action, price_version,
+           previous_grade_level, new_grade_level)
+        VALUES (?, ?, ?, ?, 'GRADE_CHANGED', ?, ?, ?)
+        """,
+        listing.workspaceId(),
+        listing.packId(),
+        actor,
+        Timestamp.from(at),
+        listing.currentPriceVersion(),
+        previousGrade,
+        listing.gradeLevel());
+  }
+
   private static QuestionPackListing readListing(ResultSet row, int index) throws SQLException {
     Timestamp unlistedAt = row.getTimestamp("unlisted_at");
     return new QuestionPackListing(
@@ -183,6 +206,8 @@ class JdbcQuestionPackListingStore implements QuestionPackListingStore {
         row.getObject("unlisted_by", UUID.class),
         unlistedAt == null ? null : unlistedAt.toInstant(),
         row.getString("unlist_reason"),
-        row.getTimestamp("updated_at").toInstant());
+        row.getTimestamp("updated_at").toInstant(),
+        row.getString("coverage"),
+        row.getObject("grade_level", Integer.class));
   }
 }

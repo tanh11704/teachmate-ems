@@ -124,7 +124,8 @@ final class QuestionPackListingViews {
       ActorRef unlistedBy,
       Instant unlistedAt,
       String unlistReason,
-      Instant updatedAt) {
+      Instant updatedAt,
+      Integer gradeLevel) {
     static ListingView from(QuestionPackListing listing, Map<UUID, String> names) {
       return new ListingView(
           listing.packId(),
@@ -140,7 +141,8 @@ final class QuestionPackListingViews {
           ActorRef.from(listing.unlistedBy(), names),
           listing.unlistedAt(),
           listing.unlistReason(),
-          listing.updatedAt());
+          listing.updatedAt(),
+          listing.gradeLevel());
     }
   }
 

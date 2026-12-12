@@ -39,6 +39,8 @@ public interface QuestionPackStore {
 
   Optional<Publication> publication(UUID workspaceId, UUID packId);
 
+  Optional<QuestionPack> publishedSnapshot(UUID workspaceId, UUID packId, int packVersion);
+
   void appendPublication(UUID workspaceId, UUID packId, Publication publication);
 
   enum Action {

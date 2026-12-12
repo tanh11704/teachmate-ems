@@ -4127,9 +4127,55 @@ paths:
     parameters: *correlationParams
     get:
       operationId: listQuestionPacks
-      summary: Browse published question packs
-      parameters: *pagination
-      responses: *pageResponses
+      summary: Duyệt catalog gói câu hỏi đang bán
+      description: Yêu cầu vai trò TEACHER đang hoạt động trong workspace của người gọi.
+      parameters:
+        - { $ref: "#/components/parameters/TenantId" }
+        - name: subject
+          in: query
+          schema: { type: string, maxLength: 120 }
+          description: Tìm một phần tên môn, không phân biệt chữ hoa và chữ thường.
+        - name: grade
+          in: query
+          schema: { type: string, pattern: "^(?:[1-9]|1[0-2]|UNCLASSIFIED)$" }
+          description: Khối từ 1 đến 12 hoặc UNCLASSIFIED. Bỏ qua để xem mọi khối.
+        - name: coverage
+          in: query
+          schema: { type: string, maxLength: 2000 }
+          description: Tìm một phần mô tả độ phủ, không phân biệt chữ hoa và chữ thường.
+        - name: minPrice
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          description: Giá hiện hành tối thiểu tính bằng đồng.
+        - name: maxPrice
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          description: Giá hiện hành tối đa tính bằng đồng.
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Các gói đang bán, mới nhất trước.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/MarketplaceCatalogPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createQuestionPack
       summary: Tạo bản nháp gói câu hỏi nền tảng
@@ -4170,6 +4216,70 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/{packId}:
+    parameters: &catalogPackResource
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: packId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getMarketplaceQuestionPack
+      summary: Xem thông tin gói đang bán và câu hỏi mẫu
+      description: >-
+        Yêu cầu vai trò TEACHER đang hoạt động. Trả các câu đầu theo bản phát hành,
+        tối đa ba câu và luôn ít hơn tổng số câu. Không trả mã câu hỏi, đáp án hoặc địa chỉ tệp.
+        Gói không tồn tại, chưa phát hành hoặc đã gỡ dùng cùng lỗi 404.
+      responses:
+        "200":
+          description: Thông tin gói và mẫu đã ẩn đáp án.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/MarketplacePackPreview" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/licensed/{packId}/content:
+    parameters: *catalogPackResource
+    get:
+      operationId: getLicensedMarketplaceQuestionPack
+      summary: Đọc nội dung gói với giấy phép được xác minh
+      description: >-
+        Yêu cầu vai trò TEACHER đang hoạt động và giấy phép hợp lệ cho phiên bản gói.
+        TM-155 luôn từ chối bằng LICENSE_REQUIRED trước khi đọc câu hỏi vì chưa tích hợp nguồn cấp giấy phép.
+        Gói không tồn tại, chưa phát hành hoặc đã gỡ dùng cùng lỗi 404 như xem trước.
+      responses:
+        "200":
+          description: Nội dung sau khi đã xác minh giấy phép.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/MarketplaceLicensedPack" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /marketplace/question-packs/authoring/drafts:
     parameters: &questionPackTenant
@@ -4594,6 +4704,41 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/listings/{packId}/grade:
+    parameters: *questionPackResource
+    put:
+      operationId: setQuestionPackGrade
+      summary: Đặt hoặc bỏ phân loại khối lớp của gói đang bán
+      description: Yêu cầu QUESTION_PACK_REVIEW trong workspace nền tảng. Chỉ ghi audit khi giá trị thay đổi.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gradeLevel]
+              properties:
+                gradeLevel: { $ref: "#/components/schemas/MarketplacePackGrade" }
+      responses:
+        "200":
+          description: Thông tin listing đã cập nhật.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /marketplace/question-packs/listings/{packId}/price-versions:
@@ -11890,6 +12035,7 @@ components:
         - type: object
           required: [reviewedDraftRevision, verifiedItems]
           properties:
+            gradeLevel: { $ref: "#/components/schemas/MarketplacePackGrade" }
             reviewedDraftRevision: { type: integer, minimum: 1 }
             verifiedItems:
               type: array
@@ -11935,6 +12081,7 @@ components:
         packVersion: { type: integer, minimum: 1 }
         title: { type: string }
         subject: { type: string }
+        gradeLevel: { $ref: "#/components/schemas/MarketplacePackGrade" }
         questionCount: { type: integer, minimum: 1 }
         coverMediaId: { type: string, format: uuid }
         status: { $ref: "#/components/schemas/QuestionPackListingStatus" }
@@ -11948,6 +12095,96 @@ components:
         unlistedAt: { type: [string, "null"], format: date-time }
         unlistReason: { type: [string, "null"], maxLength: 500 }
         updatedAt: { type: string, format: date-time }
+    MarketplacePackGrade:
+      type: [integer, "null"]
+      minimum: 1
+      maximum: 12
+      description: Null nghĩa là chưa phân loại.
+    MarketplaceCatalogPack:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          packId,
+          packVersion,
+          title,
+          subject,
+          gradeLevel,
+          coverage,
+          questionCount,
+          amount,
+          currency,
+          publishedAt,
+        ]
+      properties:
+        packId: { type: string, format: uuid }
+        packVersion: { type: integer, minimum: 1 }
+        title: { type: string }
+        subject: { type: string }
+        gradeLevel: { $ref: "#/components/schemas/MarketplacePackGrade" }
+        coverage: { type: string }
+        questionCount: { type: integer, minimum: 1 }
+        amount:
+          { type: string, pattern: "^[1-9][0-9]{0,18}$", description: Giá nguyên tính bằng đồng. }
+        currency: { type: string, const: VND }
+        publishedAt: { type: string, format: date-time }
+    MarketplaceCatalogPage:
+      type: object
+      required: [items, hasNext]
+      properties:
+        hasNext: { type: boolean }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/MarketplaceCatalogPack" }
+    MarketplacePackPreview:
+      type: object
+      additionalProperties: false
+      required: [pack, licenseTerms, previewAvailable, samples]
+      properties:
+        pack: { $ref: "#/components/schemas/MarketplaceCatalogPack" }
+        licenseTerms: { type: string }
+        previewAvailable: { type: boolean }
+        samples:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required: [number, type, stem, choices, hasMedia]
+            properties:
+              number: { type: integer, minimum: 1, maximum: 3 }
+              type: { $ref: "#/components/schemas/QuestionType" }
+              stem: { type: string }
+              choices:
+                type: array
+                items: { type: string }
+              hasMedia: { type: boolean }
+    MarketplaceLicensedPack:
+      type: object
+      required: [packId, packVersion, questions]
+      properties:
+        packId: { type: string, format: uuid }
+        packVersion: { type: integer, minimum: 1 }
+        questions:
+          type: array
+          items:
+            type: object
+            required: [number, type, stem, choices, hasMedia]
+            properties:
+              number: { type: integer, minimum: 1 }
+              type: { $ref: "#/components/schemas/QuestionType" }
+              stem: { type: string }
+              choices:
+                type: array
+                items:
+                  type: object
+                  required: [text, correct]
+                  properties:
+                    text: { type: string }
+                    correct: { type: boolean }
+              shortAnswer: { type: [string, "null"] }
+              gradingGuide: { type: [string, "null"] }
+              hasMedia: { type: boolean }
     QuestionPackListingDetail:
       type: object
       required: [listing, currentPrice, priceHistory]

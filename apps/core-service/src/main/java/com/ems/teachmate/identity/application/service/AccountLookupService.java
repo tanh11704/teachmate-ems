@@ -116,10 +116,14 @@ public class AccountLookupService implements AccountLookupUseCase {
         .collect(Collectors.toMap(Account::id, Account::displayName));
   }
 
+  @Override
+  public boolean hasActiveRole(UUID id, UUID workspace, String role) {
+    return activeAccount(id).isPresent() && memberships.hasActiveRole(id, workspace, role);
+  }
+
   public boolean hasActiveRoleAndPermission(
       UUID id, UUID workspace, String role, String permission) {
-    return activeAccount(id).isPresent()
-        && memberships.hasActiveRole(id, workspace, role)
+    return hasActiveRole(id, workspace, role)
         && permissions.hasEffectivePermission(id, workspace, permission);
   }
 
