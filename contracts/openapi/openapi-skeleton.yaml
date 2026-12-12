@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.75.0
+  version: 0.76.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -3932,6 +3932,7 @@ paths:
         Chỉ chủ lượt làm có membership STUDENT với ASSESSMENT_TAKE, là người nhận bài
         và còn ghi danh được đọc. Trả câu trả lời đã lưu theo từng item, trạng thái
         xem lại và đánh dấu, cùng trạng thái EXPIRED nếu đã tới hạn nộp. Thao tác chỉ đọc.
+        Lượt đã nộp giữ trạng thái SUBMITTED và thời điểm trên biên nhận (submittedAt).
       responses:
         "200":
           description: Snapshot và thứ tự câu hỏi của lượt làm bài
@@ -4085,16 +4086,55 @@ paths:
       requestBody: *attemptReviewToggle
       responses: *attemptReviewResponses
   /attempts/{attemptId}/submit:
-    parameters: *correlationParams
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
     post:
       operationId: submitAttempt
-      summary: Submit attempt idempotently
+      summary: Chốt câu trả lời và nhận biên nhận nộp bài
+      description: >-
+        Chỉ chủ lượt làm đủ điều kiện như GET được nộp bài. Server đối chiếu phiên bản
+        các câu đã lưu, tính cả lần xóa, rồi chốt câu trả lời và ghi biên nhận cùng outbox.
+        Lần nộp đầu chỉ được nhận khi startedAt ≤ receivedAt ≤ deadline của snapshot.
+        Server chụp receivedAt khi nhận đủ body. Cùng khóa UUID trong một lượt làm và cùng
+        map phiên bản trả lại biên nhận gốc kể cả sau deadline. Cùng khóa với map khác trả
+        IDEMPOTENCY_KEY_REUSED. Biên nhận chỉ xác nhận nộp thành công.
       parameters:
-        - { $ref: "#/components/parameters/AttemptId" }
-        - { $ref: "#/components/parameters/IdempotencyKey" }
-      responses: &okResponses
-        "200": { $ref: "#/components/responses/Ok" }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Khóa UUID cho lần nộp, lưu vĩnh viễn theo lượt làm.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubmitAttemptRequest" }
+      responses:
+        "200":
+          description: Biên nhận nộp bài bất biến. Meta thuộc lần nộp gốc, header correlation thuộc request hiện tại.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttemptReceipt" }
         "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: ATTEMPT_DEADLINE_PASSED, ATTEMPT_NOT_IN_PROGRESS, SUBMISSION_ANSWERS_CHANGED hoặc IDEMPOTENCY_KEY_REUSED.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /telemetry/batch:
@@ -4115,7 +4155,11 @@ paths:
       summary: Get Student Twin analytics
       parameters:
         - { $ref: "#/components/parameters/StudentId" }
-      responses: *okResponses
+      responses: &okResponses
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /ai/recommendations:
     parameters: *correlationParams
     post:
@@ -13870,6 +13914,25 @@ components:
       required: [assignmentId]
       properties:
         assignmentId: { type: string, format: uuid }
+    SubmitAttemptRequest:
+      type: object
+      additionalProperties: false
+      required: [answerVersions]
+      properties:
+        answerVersions:
+          type: object
+          description: Map questionId → version từ autosave, bao gồm phiên bản khi đã xóa câu trả lời. Bỏ qua câu chưa từng lưu (version 0).
+          maxProperties: 200
+          propertyNames: { format: uuid }
+          additionalProperties: { type: integer, minimum: 1, maximum: 2147483647 }
+    StudentAttemptReceipt:
+      type: object
+      additionalProperties: false
+      required: [attemptId, status, submittedAt]
+      properties:
+        attemptId: { type: string, format: uuid }
+        status: { type: string, const: SUBMITTED }
+        submittedAt: { type: string, format: date-time }
     StudentAttempt:
       type: object
       additionalProperties: false
@@ -13892,7 +13955,9 @@ components:
         assignmentId: { type: string, format: uuid }
         attemptNumber: { type: integer, minimum: 1, maximum: 100 }
         maxAttempts: { type: integer, minimum: 1, maximum: 100 }
-        status: { type: string, enum: [IN_PROGRESS, EXPIRED] }
+        status: { type: string, enum: [IN_PROGRESS, EXPIRED, SUBMITTED] }
+        submittedAt:
+          { type: string, format: date-time, description: Có khi trạng thái là SUBMITTED. }
         startedAt: { type: string, format: date-time }
         deadline: { type: string, format: date-time }
         serverTime: { type: string, format: date-time }

@@ -4,12 +4,17 @@ import com.ems.teachmate.attempt.application.port.in.AttemptAnswers;
 import com.ems.teachmate.attempt.application.port.in.AttemptQueries;
 import com.ems.teachmate.attempt.application.port.in.AttemptReviews;
 import com.ems.teachmate.attempt.application.port.in.StartAttempt;
+import com.ems.teachmate.attempt.application.port.in.SubmitAttempt;
+import com.ems.teachmate.attempt.application.port.in.SubmitAttempt.Receipt;
 import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttempt;
 import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttemptAnswer;
+import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttemptReceipt;
 import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttemptReview;
 import com.ems.teachmate.attempt.presentation.exception.AttemptAccessDeniedHandler;
+import com.ems.teachmate.platform.presentation.ApiResponse;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -29,6 +34,7 @@ public class AttemptController {
   private final AttemptQueries queries;
   private final AttemptAnswers answers;
   private final AttemptReviews reviews;
+  private final SubmitAttempt submissions;
 
   @PostMapping
   ResponseEntity<StudentAttempt> start(
@@ -43,6 +49,19 @@ public class AttemptController {
   StudentAttempt get(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID attemptId) {
     return StudentAttempt.from(queries.get(tenant, attemptId));
+  }
+
+  @PostMapping(path = "/{attemptId}/submit", consumes = "application/json")
+  ResponseEntity<ApiResponse<StudentAttemptReceipt>> submit(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID attemptId,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @RequestBody SubmitAttemptRequest request,
+      @RequestAttribute(SubmitAttemptBodyAdvice.RECEIVED_AT) Instant receivedAt) {
+    Receipt receipt =
+        submissions.submit(
+            tenant, attemptId, SubmitAttemptRequest.key(key), request.versions(), receivedAt);
+    return ResponseEntity.ok(StudentAttemptReceipt.response(receipt));
   }
 
   @PutMapping("/{attemptId}/answers/{questionId}")

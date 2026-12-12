@@ -21,4 +21,24 @@ public record PolicySnapshot(
         || createdAt == null)
       throw new AssessmentPolicyException(AssessmentPolicyError.INVALID_ASSESSMENT_POLICY, null);
   }
+
+  public PolicySnapshot withWindow(Instant opensAt, Instant closesAt) {
+    return new PolicySnapshot(
+        assessmentId,
+        workspaceId,
+        version,
+        new AssessmentPolicy(
+            policy.durationSeconds(),
+            policy.maxAttempts(),
+            policy.feedbackReleaseMode(),
+            policy.feedbackDetailLevel(),
+            policy.shuffleQuestions(),
+            policy.shuffleAnswers(),
+            opensAt,
+            closesAt,
+            policy.reconnectGraceSeconds(),
+            policy.repetition()),
+        createdBy,
+        createdAt);
+  }
 }

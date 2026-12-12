@@ -86,9 +86,10 @@ export function useAttempt(session: LoginSession, tenantId: string, attemptId: s
                     result: {
                       ...current.result,
                       monotonicDeadline,
-                      reconnectedAttempt: reconnecting
-                        ? attempt
-                        : current.result.reconnectedAttempt,
+                      reconnectedAttempt:
+                        reconnecting || attempt.status === "SUBMITTED"
+                          ? attempt
+                          : current.result.reconnectedAttempt,
                     },
                   }
                 : current,

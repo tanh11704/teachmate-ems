@@ -19,6 +19,7 @@ import com.ems.teachmate.attempt.application.port.in.StartAttempt.Result;
 import com.ems.teachmate.attempt.application.port.out.AttemptAnswerStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptReviewStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptStore;
+import com.ems.teachmate.attempt.application.port.out.AttemptSubmissionStore;
 import com.ems.teachmate.attempt.application.port.out.TakerAccess;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
 import com.ems.teachmate.attempt.domain.exception.AttemptException;
@@ -269,7 +270,7 @@ class AttemptStartServiceTests {
         store,
         answers,
         policy,
-        new AttemptSnapshotReader(questions, reviews),
+        new AttemptSnapshotReader(questions, reviews, mock(AttemptSubmissionStore.class)),
         () -> new Random(1),
         events,
         clock,

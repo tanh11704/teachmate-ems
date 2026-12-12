@@ -166,23 +166,7 @@ public class AttemptStartService implements StartAttempt {
     if (policy.opensAt() != null && policy.opensAt().isAfter(opens)) opens = policy.opensAt();
     if (policy.closesAt() != null && policy.closesAt().isBefore(closes)) closes = policy.closesAt();
     if (!opens.isBefore(closes)) throw new StartRejected(AttemptError.ATTEMPT_WINDOW_CLOSED);
-    return new PolicySnapshot(
-        pinned.assessmentId(),
-        pinned.workspaceId(),
-        pinned.version(),
-        new AssessmentPolicy(
-            policy.durationSeconds(),
-            policy.maxAttempts(),
-            policy.feedbackReleaseMode(),
-            policy.feedbackDetailLevel(),
-            policy.shuffleQuestions(),
-            policy.shuffleAnswers(),
-            opens,
-            closes,
-            policy.reconnectGraceSeconds(),
-            policy.repetition()),
-        pinned.createdBy(),
-        pinned.createdAt());
+    return pinned.withWindow(opens, closes);
   }
 
   // These policy rejections occur before new writes. Commit an old attempt's expiration.

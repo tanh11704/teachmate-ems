@@ -7418,6 +7418,49 @@ cases:
         detail: Loại câu hỏi này chưa hỗ trợ trả lời trực tuyến.
         correlationId: tm62-contract
 
+  - name: submitAttempt durable receipt
+    operationId: submitAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '"/{attemptId}/submit"'
+    request:
+      mediaType: application/json
+      body:
+        answerVersions:
+          33333333-3333-4333-8333-333333333333: 2
+    response:
+      status: 200
+      mediaType: application/json
+      forbiddenProperties:
+        "#/data": [score, correctAnswer, feedback]
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          attemptId: 22222222-2222-4222-8222-222222222222
+          status: SUBMITTED
+          submittedAt: "2026-12-04T10:00:00Z"
+        meta:
+          timestamp: "2026-12-04T10:00:00Z"
+          correlationId: tm66-contract
+
+  - name: submitAttempt same key different answer versions
+    operationId: submitAttempt
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '"/{attemptId}/submit"'
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/idempotency_key_reused
+        title: Yêu cầu không hợp lệ
+        status: 409
+        code: IDEMPOTENCY_KEY_REUSED
+        detail: Idempotency-Key đã được sử dụng với dữ liệu khác.
+        correlationId: tm66-retry-contract
+
   - name: listNotifications success
     operationId: listNotifications
     implementation:

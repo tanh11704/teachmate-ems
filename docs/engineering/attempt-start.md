@@ -163,9 +163,23 @@ của câu đã xóa. Các response loại trừ đáp án đúng, điểm và k
   lại, portal đọc bản máy chủ và không tự gửi lại lượt ghi đã lỗi kết nối.
   Khi nhận `ATTEMPT_NOT_IN_PROGRESS`, portal khóa ô nhập và dừng hàng đợi. Đếm câu
   đúng/sai đã trả lời khi đủ tất cả ý. Hiển thị tự luận chỉ đọc và loại khỏi mẫu số.
-- TM-66 bổ sung nộp bài và trạng thái SUBMITTED. Giao dịch nộp phải khóa cùng dòng
-  lượt làm trước khi chụp câu trả lời cho biên nhận.
-  TM-67 chấm theo quy tắc của snapshot. Các lượt EXPIRED vẫn tính vào số lượt đã sử dụng.
+- Nộp bài dùng `POST /attempts/{attemptId}/submit` với `Idempotency-Key` UUID
+  và `answerVersions`, gồm phiên bản của các câu đã lưu hoặc đã xóa. Lượt chưa
+  từng lưu câu nào gửi map rỗng. Giao dịch nộp khóa cùng dòng lượt làm với autosave
+  rồi đối chiếu toàn bộ phiên bản. Nếu khác, portal yêu cầu tải lại bài làm để
+  học sinh kiểm tra trước khi xác nhận.
+- Core ghi `SUBMITTED`, biên nhận vĩnh viễn và outbox `attempt.submitted` cùng
+  giao dịch PostgreSQL. Các câu đã lưu trở thành snapshot cuối khi lượt chuyển
+  trạng thái. Sau khi nộp, PUT và DELETE câu trả lời đều trả 409. GET giữ
+  `SUBMITTED` và trả `submittedAt`, kể cả sau hạn. TM-67 chấm theo snapshot này.
+  Các lượt EXPIRED vẫn tính vào số lượt đã sử dụng.
+- Nếu mất phản hồi, portal gửi lại cùng key và map phiên bản. Server trả đúng
+  biên nhận và meta của lần nộp đã lưu, kể cả khi retry sau hạn. Cùng key và map
+  khác trả `IDEMPOTENCY_KEY_REUSED`. Lần nộp đầu dùng giờ core-service nhận đủ
+  body và so theo khoảng đóng từ `startedAt` đến `deadline` trong snapshot.
+  Một yêu cầu đến đúng hạn vẫn có thể hoàn tất nếu lượt đó bị đánh dấu
+  `EXPIRED` khi giao dịch bắt đầu lượt kế tiếp giành khóa trước.
+  Xem [giám sát đồng hồ](../operations/observability.md#đồng-hồ-nộp-bài).
 - Portal dùng ô giữ chỗ cho ảnh trong đề và hiển thị văn bản của liên kết. PO tạo ticket
   tiếp theo cho endpoint đọc ảnh học sinh. Quyền đọc cần kiểm tra đúng workspace,
   attempt thuộc sở hữu của học sinh và media thực sự có trong nội dung snapshot của attempt đó.
