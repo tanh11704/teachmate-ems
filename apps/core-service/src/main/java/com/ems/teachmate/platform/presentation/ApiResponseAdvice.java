@@ -49,15 +49,11 @@ public class ApiResponseAdvice implements ResponseBodyAdvice<Object> {
 
     HttpStatus status = HttpStatus.resolve(response.getStatus());
     if (status == null) status = HttpStatus.OK;
-    boolean created = status == HttpStatus.CREATED;
-    String code = created ? "RESOURCE_CREATED" : "REQUEST_SUCCEEDED";
-    String message = created ? "Tạo dữ liệu thành công." : "Yêu cầu đã được xử lý thành công.";
-    return new ApiResponse<>(
-        true,
-        code,
-        message,
-        body,
+    ApiResponse.Meta meta =
         new ApiResponse.Meta(
-            Instant.now(clock), (String) request.getAttribute(CorrelationIdFilter.ATTRIBUTE)));
+            Instant.now(clock), (String) request.getAttribute(CorrelationIdFilter.ATTRIBUTE));
+    return status == HttpStatus.CREATED
+        ? new ApiResponse<>(true, "RESOURCE_CREATED", "Tạo dữ liệu thành công.", body, meta)
+        : ApiResponse.ok(body, meta);
   }
 }

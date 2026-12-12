@@ -2,6 +2,7 @@ package com.ems.teachmate.attempt.application.service;
 
 import com.ems.teachmate.assessment.domain.model.AssessmentType;
 import com.ems.teachmate.attempt.application.port.out.AttemptReviewStore;
+import com.ems.teachmate.attempt.application.port.out.AttemptSubmissionStore;
 import com.ems.teachmate.attempt.application.query.AttemptView;
 import com.ems.teachmate.attempt.application.query.AttemptView.ItemView;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
@@ -31,6 +32,7 @@ import org.springframework.stereotype.Component;
 class AttemptSnapshotReader {
   private final QuestionSnapshotUseCase questions;
   private final AttemptReviewStore reviews;
+  private final AttemptSubmissionStore submissions;
 
   AttemptQuestionContent question(
       TenantContext request, Attempt attempt, UUID questionId, int questionVersion) {
@@ -59,12 +61,24 @@ class AttemptSnapshotReader {
       Instant now) {
     Map<UUID, AttemptAnswer> byQuestion =
         answers.stream().collect(Collectors.toMap(AttemptAnswer::questionId, Function.identity()));
+    AttemptStatus status = attempt.status();
+    if (status == AttemptStatus.IN_PROGRESS && attempt.expiredAt(now)) {
+      status = AttemptStatus.EXPIRED;
+    }
+    Instant submittedAt =
+        status == AttemptStatus.SUBMITTED
+            ? submissions
+                .find(attempt)
+                .orElseThrow(() -> new AttemptException(AttemptError.ATTEMPT_SNAPSHOT_UNAVAILABLE))
+                .receipt()
+                .submittedAt()
+            : null;
     return new AttemptView(
         attempt.id(),
         attempt.assignmentId(),
         attempt.attemptNumber(),
         attempt.maxAttempts(),
-        attempt.expiredAt(now) ? AttemptStatus.EXPIRED : attempt.status(),
+        status,
         attempt.startedAt(),
         attempt.deadline(),
         now,
@@ -79,7 +93,8 @@ class AttemptSnapshotReader {
                         item.position(),
                         reorder(item, content.apply(item)),
                         byQuestion.get(item.questionId())))
-            .toList());
+            .toList(),
+        submittedAt);
   }
 
   private AttemptQuestionContent reorder(AttemptItem item, AttemptQuestionContent question) {

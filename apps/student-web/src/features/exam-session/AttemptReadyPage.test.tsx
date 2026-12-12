@@ -7,6 +7,7 @@ import { AttemptReadyPage } from "./AttemptReadyPage";
 import type {
   AttemptAnswerReceipt,
   AttemptReview,
+  AttemptSubmissionReceipt,
   StudentAttempt,
   StudentAttemptAnswer,
 } from "./api";
@@ -108,7 +109,12 @@ function renderPage() {
 
 function response(
   status: number,
-  data: StudentAttempt | StudentAttemptAnswer | AttemptAnswerReceipt | AttemptReview = attempt,
+  data:
+    | StudentAttempt
+    | StudentAttemptAnswer
+    | AttemptAnswerReceipt
+    | AttemptReview
+    | AttemptSubmissionReceipt = attempt,
 ) {
   return new Response(JSON.stringify(status === 200 ? { success: true, data } : {}), {
     status,
@@ -847,4 +853,69 @@ it("shows the guardian consent required state with link to /guardians on 403 GUA
   expect(screen.getByRole("link", { name: "Đi tới Liên kết phụ huynh" }).getAttribute("href")).toBe(
     "/guardians",
   );
+});
+
+it("retries an unconfirmed submission with identical data even after the countdown ends", async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
+  let rejectSubmit!: (error: unknown) => void;
+  const submittedAt = attempt.deadline;
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(
+      response(200, {
+        ...attempt,
+        items: attempt.items.map((item) =>
+          item.questionId === "q3" ? { ...item, answerVersion: 2 } : item,
+        ),
+      }),
+    )
+    .mockReturnValueOnce(new Promise<Response>((_, reject) => (rejectSubmit = reject)))
+    .mockResolvedValueOnce(response(200, { ...attempt, status: "EXPIRED" }))
+    .mockResolvedValueOnce(
+      response(200, { attemptId: attempt.attemptId, submittedAt, status: "SUBMITTED" }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  renderPage();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Nộp bài" }));
+  fireEvent.click(await screen.findByText("Xác nhận nộp", { selector: "button" }));
+  expect(screen.getByRole("button", { name: "Đang nộp…" }).matches(":disabled")).toBe(true);
+  await act(async () => rejectSubmit(new TypeError("network unavailable")));
+  expect(screen.getByRole("alert").textContent).toContain("Chưa nhận được biên nhận");
+  await act(async () => window.dispatchEvent(new Event("online")));
+  fireEvent.click(screen.getByRole("button", { name: "Thử xác nhận lại" }));
+
+  expect(await screen.findByRole("heading", { name: "Biên nhận nộp bài" })).toBeTruthy();
+  const first = fetch.mock.calls[1];
+  const retry = fetch.mock.calls[3];
+  expect(first[0]).toBe(`http://api.example.test/api/v1/attempts/${attempt.attemptId}/submit`);
+  expect(first[1]).toMatchObject({
+    method: "POST",
+    body: JSON.stringify({ answerVersions: { q3: 2 } }),
+    headers: { "Idempotency-Key": expect.any(String), "X-Tenant-Id": "personal" },
+  });
+  expect(retry[1]).toMatchObject({ body: first[1]?.body, headers: first[1]?.headers });
+  expect(screen.queryByRole("timer")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Nộp bài" })).toBeNull();
+});
+
+it("shows the existing receipt when a submitted attempt is reopened", async () => {
+  const fetch = vi.fn().mockResolvedValue(
+    response(200, {
+      ...attempt,
+      status: "SUBMITTED",
+      submittedAt: attempt.deadline,
+    }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  renderPage();
+  expect(await screen.findByRole("heading", { name: "Biên nhận nộp bài" })).toBeTruthy();
+  expect(screen.getByText(/17:00/).tagName).toBe("TIME");
+  expect(screen.queryByRole("button", { name: "Nộp bài" })).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

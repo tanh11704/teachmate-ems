@@ -1,6 +1,7 @@
 package com.ems.teachmate.attempt.presentation.controller;
 
 import com.ems.teachmate.assessment.domain.model.AssessmentType;
+import com.ems.teachmate.attempt.application.port.in.SubmitAttempt.Receipt;
 import com.ems.teachmate.attempt.application.query.AttemptView;
 import com.ems.teachmate.attempt.application.query.AttemptView.ItemView;
 import com.ems.teachmate.attempt.domain.model.AnswerValue.ChoiceAnswer;
@@ -9,6 +10,7 @@ import com.ems.teachmate.attempt.domain.model.AnswerValue.TrueFalseAnswer;
 import com.ems.teachmate.attempt.domain.model.AttemptAnswer;
 import com.ems.teachmate.attempt.domain.model.AttemptReview;
 import com.ems.teachmate.attempt.domain.model.AttemptStatus;
+import com.ems.teachmate.platform.presentation.ApiResponse;
 import com.ems.teachmate.questionbank.application.query.AttemptQuestionContent;
 import com.ems.teachmate.questionbank.domain.model.QuestionType;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -19,6 +21,15 @@ import java.util.UUID;
 
 public final class AttemptResponses {
   private AttemptResponses() {}
+
+  public record StudentAttemptReceipt(UUID attemptId, AttemptStatus status, Instant submittedAt) {
+    static ApiResponse<StudentAttemptReceipt> response(Receipt receipt) {
+      return ApiResponse.ok(
+          new StudentAttemptReceipt(
+              receipt.attemptId(), AttemptStatus.SUBMITTED, receipt.submittedAt()),
+          new ApiResponse.Meta(receipt.submittedAt(), receipt.correlationId()));
+    }
+  }
 
   public record StudentAttempt(
       UUID attemptId,
@@ -33,7 +44,8 @@ public final class AttemptResponses {
       String title,
       AssessmentType assessmentType,
       StudentAttemptReview review,
-      List<StudentAttemptItem> items) {
+      List<StudentAttemptItem> items,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Instant submittedAt) {
 
     static StudentAttempt from(AttemptView view) {
       return new StudentAttempt(
@@ -49,7 +61,8 @@ public final class AttemptResponses {
           view.title(),
           view.assessmentType(),
           StudentAttemptReview.from(view.review()),
-          view.items().stream().map(StudentAttemptItem::from).toList());
+          view.items().stream().map(StudentAttemptItem::from).toList(),
+          view.submittedAt());
     }
   }
 
