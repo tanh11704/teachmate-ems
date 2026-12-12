@@ -64,6 +64,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 
 - [DevOps and MLOps](operations/devops-mlops.md)
 - [Triển khai môi trường demo](operations/deployment.md)
+- [Giám sát và xử lý cảnh báo](operations/observability.md)
 - [AI research plan](research/ai-research-plan.md)
 - [Giao thức chạy baseline BKT, DKT và SAKT](research/kt-baselines.md)
 - [Research source log](research/source-log.md)
