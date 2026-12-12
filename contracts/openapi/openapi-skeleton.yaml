@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.77.0
+  version: 0.78.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -483,7 +483,12 @@ paths:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/AuthorizationRedirect" }
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AuthorizationRedirect" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }

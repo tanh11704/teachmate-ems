@@ -1,5 +1,6 @@
 package com.ems.teachmate.support;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -168,7 +169,7 @@ public abstract class QuestionPackApiFixtures {
             .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
             .build();
     HttpResponse<String> uploaded = http.send(request, HttpResponse.BodyHandlers.ofString());
-    assertThat(uploaded.statusCode()).as(uploaded.body()).isEqualTo(201);
+    assertMatches("uploadQuestionPackCover", 201, uploaded);
     UUID id = UUID.fromString(data(uploaded).path("id").asString());
     assertThat(data(http.send(request, HttpResponse.BodyHandlers.ofString())).path("id").asString())
         .isEqualTo(id.toString());

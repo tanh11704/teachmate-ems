@@ -1,5 +1,6 @@
 package com.ems.teachmate.questionbank;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -53,14 +54,14 @@ class QuestionPackApiTests extends QuestionPackApiFixtures {
             "Tài liệu riêng");
     HttpResponse<String> picked =
         send("GET", PATH + "/candidates", admin.token(), PLATFORM, null, null);
-    assertThat(picked.statusCode()).isEqualTo(200);
+    assertMatches("listQuestionPackCandidates", 200, picked);
     assertThat(picked.body()).contains(question.toString()).doesNotContain(privateId.toString());
 
     UUID cover = cover(admin);
     String key = UUID.randomUUID().toString();
     String draft = body(cover, question, "Evidence-01");
     HttpResponse<String> created = send("POST", PATH, admin.token(), PLATFORM, draft, key);
-    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    assertMatches("createQuestionPack", 201, created);
     JsonNode data = data(created);
     UUID pack = UUID.fromString(data.path("id").asString());
     JsonNode declaration = data.path("items").get(0).path("declaration");
@@ -80,17 +81,15 @@ class QuestionPackApiTests extends QuestionPackApiFixtures {
     problem(invalid, 422, "PACK_VALIDATION_ERROR");
     assertThat(json.readTree(invalid.body()).path("errors").get(0).path("code").asString())
         .isEqualTo("PACK_QUESTION_PRIVATE");
-    assertThat(
-            data(send(
-                    "GET", PATH + "/authoring/drafts/" + pack, admin.token(), PLATFORM, null, null))
-                .path("draftRevision")
-                .asInt())
-        .isEqualTo(1);
+    HttpResponse<String> savedDraft =
+        send("GET", PATH + "/authoring/drafts/" + pack, admin.token(), PLATFORM, null, null);
+    assertMatches("getQuestionPackDraft", 200, savedDraft);
+    assertThat(data(savedDraft).path("draftRevision").asInt()).isEqualTo(1);
 
     Session editor = session("TEACHER", PERMISSION);
     HttpResponse<String> changed =
         send("PUT", update, editor.token(), PLATFORM, body(cover, question, "Evidence-02"), null);
-    assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
+    assertMatches("replaceQuestionPackDraft", 200, changed);
     assertThat(data(changed).path("updatedBy").asString()).isEqualTo(editor.account().toString());
     assertThat(
             jdbc.queryForList(
@@ -138,7 +137,7 @@ class QuestionPackApiTests extends QuestionPackApiFixtures {
     String submit =
         PATH + "/authoring/drafts/" + pack + "/review-submissions?expectedDraftRevision=2";
     HttpResponse<String> submitted = send("POST", submit, editor.token(), PLATFORM, null, null);
-    assertThat(submitted.statusCode()).as(submitted.body()).isEqualTo(200);
+    assertMatches("submitQuestionPackForReview", 200, submitted);
     assertThat(data(submitted).path("status").asString()).isEqualTo("REVIEW");
     assertThat(data(submitted).path("draftRevision").asInt()).isEqualTo(2);
     UUID reviewer = admin.account();
@@ -216,10 +215,10 @@ class QuestionPackApiTests extends QuestionPackApiFixtures {
             """,
             null);
     assertThat(authorization.statusCode()).isEqualTo(200);
-    assertThat(
-            send("GET", PATH + "/authoring/drafts", editor.token(), PLATFORM, null, null)
-                .statusCode())
-        .isEqualTo(200);
+    assertMatches(
+        "listQuestionPackDrafts",
+        200,
+        send("GET", PATH + "/authoring/drafts", editor.token(), PLATFORM, null, null));
     jdbc.update(
         """
         UPDATE identity.memberships SET status='SUSPENDED' WHERE account_id=? AND workspace_id=?

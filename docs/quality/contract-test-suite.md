@@ -27,6 +27,28 @@ Các test case nằm tại `contracts/examples/openapi-contract-cases.yaml`. M�
 
 Runner kiểm tra request/response bằng JSON Schema được khai báo trong OpenAPI, đồng thời xác nhận implementation được tham chiếu vẫn tồn tại. Các giá trị nhạy cảm trong ví dụ phải dùng placeholder như `{{VALID_PASSWORD}}` hoặc `{{ACCESS_TOKEN}}`, không ghi credential trực tiếp vào repository.
 
+### Bảng độ phủ example
+
+```bash
+pnpm test:contracts --inventory
+```
+
+Mỗi dòng chứa HTTP method và route, `operationId`, số example và lý do miễn trừ (nếu có). Runner lấy route từ các `@RestController` của core-service và đối chiếu theo method và path. OpenAPI có thể chứa operation dự kiến chưa có route Spring. Các operation đó nằm ngoài mẫu số.
+
+CI báo lỗi kèm method và path khi một route triển khai thiếu example hoặc lý do miễn trừ. Các khoảng trống hiện có được ghi trong `contracts/examples/openapi-example-exemptions.yaml`, theo từng method và path. Xóa miễn trừ khi bổ sung example hoặc khi xóa route. Với controller mới, dùng một path literal trong mỗi annotation mapping như các controller hiện tại để bước kiểm kê nhận diện được route.
+
+### Response HTTP trong integration test
+
+Các suite auth, organization, classroom, question bank và media dùng `OpenApiResponses.assertMatches` trên response trả về từ Spring Boot với PostgreSQL Testcontainers. Assertion đối chiếu method và path của request, status mong đợi, media type, header `X-Correlation-Id`, JSON Schema OpenAPI 3.1 và trường `status` của Problem Details. Với response nhị phân, assertion kiểm tra media type và body byte khác rỗng. Test nghiệp vụ kiểm tra byte mong đợi khi có fixture. Response `204` phải có body rỗng.
+
+`./mvnw verify` từ `apps/core-service` chạy các assertion trong bước Backend quality của CI. Thông báo schema chỉ in vị trí và từ khóa vi phạm để bảo vệ dữ liệu trong response.
+
+**Mục tiêu độ phủ.** Mọi route REST đã triển khai cần ít nhất một `OpenApiResponses.assertMatches` trên response HTTP thật của ca thành công. Khuyến khích thêm assertion cho các nhánh lỗi đã khai báo trong OpenAPI, ưu tiên validation, phân quyền và truy cập chéo tenant.
+
+**Quy tắc cho route mới.** Kể từ khi merge TM-174, PR tạo operation mới hoặc controller mới ở bất kỳ module nào phải kèm assertion runtime trên response ca thành công cho từng route mới ngay trong PR đó. Reviewer kiểm tra yêu cầu này trong quá trình review PR.
+
+**Mở rộng các route hiện có.** Tại thời điểm bàn giao TM-174, 93 trong 231 route REST đã triển khai có assertion cho ca thành công trong auth, organization, classroom, question bank và media. Mở rộng dần theo module, ưu tiên các module có thao tác ghi dữ liệu nghiệp vụ hoặc chấm điểm, như assignment/assessment và notification, rồi đến các module chỉ đọc.
+
 ## Domain-event contracts
 
 Các test case nằm tại `contracts/examples/domain-event-contract-cases.yaml`. Mỗi case liên kết event type với:
