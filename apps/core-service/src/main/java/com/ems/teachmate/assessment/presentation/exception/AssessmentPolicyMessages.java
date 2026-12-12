@@ -33,6 +33,8 @@ public final class AssessmentPolicyMessages {
           Map.entry("closesAt", "Giờ kết thúc phải sau giờ bắt đầu."),
           Map.entry("reconnectGraceSeconds", "Thời gian kết nối lại phải từ 0 đến 604800 giây."),
           Map.entry("attemptsUsed", "Số lần đã làm không hợp lệ."),
+          Map.entry("reason", "Vui lòng nhập lý do cấp thêm giờ."),
+          Map.entry("extraTimeSeconds", "Số giây thêm phải trong giới hạn của đề đã phát hành."),
           Map.entry("status", "Bộ lọc trạng thái bài được giao không hợp lệ."),
           Map.entry("page", "Số trang phải từ 0 trở lên."),
           Map.entry("size", "Số bài trên mỗi trang phải từ 1 đến 100."),
@@ -54,6 +56,7 @@ public final class AssessmentPolicyMessages {
       case ASSIGNMENT_GROUP_LABEL_INVALID ->
           "Tên nhóm phải có từ 1 đến 80 ký tự và chỉ áp dụng khi giao cho nhóm.";
       case ASSIGNMENT_NOT_FOUND -> "Không tìm thấy lần giao bài.";
+      case INVALID_ASSIGNMENT_ACCOMMODATION -> invalidField(exception.field());
       case ASSIGNMENT_CONFLICT -> "Mã giao bài đã được dùng với dữ liệu khác.";
       case ASSIGNMENT_DUPLICATE_RECIPIENT -> "Học sinh đã nhận đề này.";
       case ASSIGNMENT_CLASSROOM_ARCHIVED -> "Lớp đã lưu trữ.";

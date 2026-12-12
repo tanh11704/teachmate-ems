@@ -19,6 +19,10 @@ public interface AttemptStartSource {
 
   Optional<PolicySnapshot> policyVersion(UUID workspaceId, UUID assessmentId, int version);
 
+  Optional<ExtraTime> latestExtraTime(UUID workspaceId, UUID assignmentId, UUID studentId);
+
+  record ExtraTime(UUID revisionId, int seconds) {}
+
   record PublicationDetails(String title, AssessmentType type) {}
 
   record StartableAssignment(

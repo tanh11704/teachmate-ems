@@ -10,6 +10,7 @@ import com.ems.teachmate.assessment.application.port.in.AssignmentEligibility.El
 import com.ems.teachmate.assessment.application.port.in.AttemptPolicyEnforcement;
 import com.ems.teachmate.assessment.application.port.in.AttemptPolicyEnforcement.StartDecision;
 import com.ems.teachmate.assessment.application.port.in.AttemptStartSource;
+import com.ems.teachmate.assessment.application.port.in.AttemptStartSource.ExtraTime;
 import com.ems.teachmate.assessment.application.port.in.AttemptStartSource.StartableAssignment;
 import com.ems.teachmate.assessment.application.service.AttemptPolicyService;
 import com.ems.teachmate.assessment.domain.model.*;
@@ -33,6 +34,7 @@ import com.ems.teachmate.questionbank.domain.model.QuestionType;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -137,6 +139,25 @@ class AttemptStartServiceTests {
     assertThat(start.start(tenant, assignment).view().deadline()).isEqualTo(close);
     prepare(3, 60, NOW, close);
     assertThat(start.start(tenant, assignment).view().deadline()).isEqualTo(NOW.plusSeconds(60));
+  }
+
+  @Test
+  void snapshotsTheStudentsRevisionAndAddsTimeAfterCappingTheBaseDeadline() {
+    Instant close = NOW.plusSeconds(300);
+    UUID revision = UUID.randomUUID();
+    prepare(2, 1200, NOW.minusSeconds(60), close);
+    when(source.latestExtraTime(workspace, assignment, tenant.accountId()))
+        .thenReturn(Optional.of(new ExtraTime(revision, 600)));
+
+    Result result = start.start(tenant, assignment);
+
+    assertThat(result.view().deadline()).isEqualTo(close.plusSeconds(600));
+    assertThat(result.view().deadlineExtendedBeyondClose()).isTrue();
+    ArgumentCaptor<Attempt> inserted = ArgumentCaptor.forClass(Attempt.class);
+    verify(store).insert(inserted.capture());
+    assertThat(inserted.getValue().accommodationRevisionId()).isEqualTo(revision);
+    assertThat(inserted.getValue().extraTimeSeconds()).isEqualTo(600);
+    verify(events).publish(tenant, inserted.getValue());
   }
 
   @Test
@@ -255,9 +276,11 @@ class AttemptStartServiceTests {
         deadline,
         NOW.minusSeconds(60),
         NOW.plusSeconds(600),
-        60,
+        Math.toIntExact(Duration.between(NOW.minusSeconds(30), deadline).getSeconds()),
         true,
-        true);
+        true,
+        null,
+        0);
   }
 
   private AttemptStartService service(AttemptPolicyEnforcement policy) {

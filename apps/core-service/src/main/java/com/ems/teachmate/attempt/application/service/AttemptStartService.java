@@ -4,6 +4,7 @@ import com.ems.teachmate.assessment.application.port.in.AssignmentEligibility;
 import com.ems.teachmate.assessment.application.port.in.AttemptPolicyEnforcement;
 import com.ems.teachmate.assessment.application.port.in.AttemptPolicyEnforcement.StartDecision;
 import com.ems.teachmate.assessment.application.port.in.AttemptStartSource;
+import com.ems.teachmate.assessment.application.port.in.AttemptStartSource.ExtraTime;
 import com.ems.teachmate.assessment.application.port.in.AttemptStartSource.StartableAssignment;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.domain.model.AssessmentItem;
@@ -85,6 +86,10 @@ public class AttemptStartService implements StartAttempt {
     PolicySnapshot effective = effectivePolicy(assignment);
     StartDecision decision = decide(effective, used);
     AssessmentPolicy policy = effective.policy();
+    ExtraTime extraTime =
+        source
+            .latestExtraTime(workspaceId, assignmentId, studentId)
+            .orElseGet(() -> new ExtraTime(null, 0));
     Attempt attempt =
         new Attempt(
             UUID.randomUUID(),
@@ -99,12 +104,14 @@ public class AttemptStartService implements StartAttempt {
             policy.maxAttempts(),
             AttemptStatus.IN_PROGRESS,
             decision.startedAt().truncatedTo(ChronoUnit.MICROS),
-            decision.deadline().truncatedTo(ChronoUnit.MICROS),
+            decision.deadline().truncatedTo(ChronoUnit.MICROS).plusSeconds(extraTime.seconds()),
             policy.opensAt(),
             policy.closesAt(),
             policy.durationSeconds(),
             policy.shuffleQuestions(),
-            policy.shuffleAnswers());
+            policy.shuffleAnswers(),
+            extraTime.revisionId(),
+            extraTime.seconds());
     try {
       store.insert(attempt);
     } catch (DataIntegrityViolationException conflict) {

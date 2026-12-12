@@ -3,6 +3,7 @@ package com.ems.teachmate.assessment.application.service;
 import com.ems.teachmate.assessment.application.port.in.AssignmentEligibility;
 import com.ems.teachmate.assessment.application.port.in.AssignmentEligibility.Eligibility;
 import com.ems.teachmate.assessment.application.port.in.AttemptStartSource;
+import com.ems.teachmate.assessment.application.port.out.AssessmentAccommodationStore;
 import com.ems.teachmate.assessment.application.port.out.AssessmentPublicationStore;
 import com.ems.teachmate.assessment.application.port.out.AssessmentReader;
 import com.ems.teachmate.assessment.domain.model.PolicySnapshot;
@@ -20,6 +21,7 @@ public class AttemptStartSourceService implements AttemptStartSource {
   private final AssignmentEligibility eligibility;
   private final AssessmentPublicationStore publications;
   private final AssessmentReader assessments;
+  private final AssessmentAccommodationStore accommodations;
   private final Clock clock;
 
   @Override
@@ -44,6 +46,14 @@ public class AttemptStartSourceService implements AttemptStartSource {
                     eligible.closesAt(),
                     p.policySnapshot(),
                     p.items()));
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+  public Optional<ExtraTime> latestExtraTime(UUID workspaceId, UUID assignmentId, UUID studentId) {
+    return accommodations
+        .latest(workspaceId, assignmentId, studentId)
+        .map(revision -> new ExtraTime(revision.id(), revision.extraTimeSeconds()));
   }
 
   @Override

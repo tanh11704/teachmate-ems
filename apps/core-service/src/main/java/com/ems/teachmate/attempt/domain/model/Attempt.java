@@ -22,7 +22,9 @@ public record Attempt(
     Instant windowClosesAt,
     int durationSeconds,
     boolean shuffleQuestions,
-    boolean shuffleAnswers) {
+    boolean shuffleAnswers,
+    UUID accommodationRevisionId,
+    int extraTimeSeconds) {
 
   public Attempt {
     Objects.requireNonNull(id);
@@ -41,10 +43,25 @@ public record Attempt(
         || durationSeconds < 0
         || durationSeconds > 604800
         || startedAt.isBefore(windowOpensAt)
+        || !startedAt.isBefore(windowClosesAt)
         || !startedAt.isBefore(deadline)
-        || deadline.isAfter(windowClosesAt)) {
+        || extraTimeSeconds < 0
+        || (accommodationRevisionId == null && extraTimeSeconds != 0)
+        || !deadline.equals(
+            baseDeadline(startedAt, windowClosesAt, durationSeconds)
+                .plusSeconds(extraTimeSeconds))) {
       throw new IllegalArgumentException("Invalid attempt snapshot");
     }
+  }
+
+  public boolean deadlineExtendedBeyondClose() {
+    return deadline.isAfter(windowClosesAt);
+  }
+
+  private static Instant baseDeadline(Instant startedAt, Instant closesAt, int durationSeconds) {
+    if (durationSeconds == 0) return closesAt;
+    Instant timedDeadline = startedAt.plusSeconds(durationSeconds);
+    return timedDeadline.isBefore(closesAt) ? timedDeadline : closesAt;
   }
 
   public boolean expiredAt(Instant now) {
