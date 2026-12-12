@@ -34,12 +34,18 @@ public interface QuestionPackListingUseCase {
 
   ListingDetail unlist(TenantContext tenant, UUID packId, String reason);
 
+  ListingDetail setGrade(TenantContext tenant, UUID packId, Integer gradeLevel);
+
   record ItemRef(UUID questionId, int version) {}
 
   record PriceInput(long amount, String currency, String licenseTerms, String changeNote) {}
 
   record PublishInput(
-      UUID packId, int reviewedDraftRevision, List<ItemRef> verifiedItems, PriceInput price) {}
+      UUID packId,
+      int reviewedDraftRevision,
+      List<ItemRef> verifiedItems,
+      PriceInput price,
+      Integer gradeLevel) {}
 
   record ReviewQueue(Page<ReviewSummary> page, Map<UUID, String> displayNames) {}
 

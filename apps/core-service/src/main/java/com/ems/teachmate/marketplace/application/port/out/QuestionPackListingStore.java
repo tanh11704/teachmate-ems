@@ -24,6 +24,8 @@ public interface QuestionPackListingStore {
 
   void audit(QuestionPackListing listing, UUID actor, Instant at, Action action, String reason);
 
+  void auditGrade(QuestionPackListing listing, UUID actor, Instant at, Integer previousGrade);
+
   enum Action {
     PUBLISHED,
     PRICE_VERSION_CREATED,

@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -88,6 +89,7 @@ public class QuestionPackListingService implements QuestionPackListingUseCase {
   @Transactional
   public PublishResult publish(TenantContext tenant, PublishInput input) {
     requireAccess(tenant);
+    QuestionPackListing.validateGrade(input.gradeLevel());
     UUID workspace = tenant.tenantId();
     UUID packId = input.packId();
     UUID reviewer = tenant.accountId();
@@ -133,10 +135,13 @@ public class QuestionPackListingService implements QuestionPackListingUseCase {
             null,
             null,
             null,
-            publishedAt);
+            publishedAt,
+            snapshot.coverage(),
+            input.gradeLevel());
     store.insert(listing);
     store.appendPriceVersion(workspace, packId, price);
     store.audit(listing, reviewer, publishedAt, Action.PUBLISHED, price.changeNote());
+    if (listing.gradeLevel() != null) store.auditGrade(listing, reviewer, publishedAt, null);
     events.publish(tenant, listing, price);
     return new PublishResult(detail(listing), true);
   }
@@ -186,6 +191,21 @@ public class QuestionPackListingService implements QuestionPackListingUseCase {
     QuestionPackListing updated = listing.unlist(tenant.accountId(), at, note);
     store.update(updated);
     store.audit(updated, tenant.accountId(), at, Action.UNLISTED, note);
+    return detail(updated);
+  }
+
+  @Override
+  @Transactional
+  public ListingDetail setGrade(TenantContext tenant, UUID packId, Integer gradeLevel) {
+    requireAccess(tenant);
+    QuestionPackListing.validateGrade(gradeLevel);
+    QuestionPackListing listing = find(tenant.tenantId(), packId, true);
+    listing.requirePublished();
+    if (Objects.equals(listing.gradeLevel(), gradeLevel)) return detail(listing);
+    Instant at = now();
+    QuestionPackListing updated = listing.withGrade(gradeLevel, at);
+    store.update(updated);
+    store.auditGrade(updated, tenant.accountId(), at, listing.gradeLevel());
     return detail(updated);
   }
 

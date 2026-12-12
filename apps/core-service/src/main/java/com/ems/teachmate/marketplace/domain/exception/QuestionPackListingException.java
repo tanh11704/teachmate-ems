@@ -5,6 +5,7 @@ import java.util.List;
 public final class QuestionPackListingException extends RuntimeException {
   public enum Kind {
     NOT_FOUND,
+    BAD_REQUEST,
     CONFLICT,
     FORBIDDEN,
     VALIDATION

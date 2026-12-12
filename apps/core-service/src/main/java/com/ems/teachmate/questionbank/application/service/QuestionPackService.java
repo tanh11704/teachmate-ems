@@ -6,6 +6,7 @@ import com.ems.teachmate.media.application.port.in.ProfileMediaUseCase;
 import com.ems.teachmate.media.domain.exception.MediaAccessDeniedException;
 import com.ems.teachmate.media.domain.exception.MediaNotFoundException;
 import com.ems.teachmate.media.domain.model.MediaPurpose;
+import com.ems.teachmate.questionbank.application.port.in.PublishedQuestionPackContent;
 import com.ems.teachmate.questionbank.application.port.in.QuestionPackAuthoring;
 import com.ems.teachmate.questionbank.application.port.in.QuestionPackPublication;
 import com.ems.teachmate.questionbank.application.port.in.QuestionPackReview;
@@ -46,7 +47,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class QuestionPackService
-    implements QuestionPackAuthoring, QuestionPackPublication, QuestionPackReview {
+    implements QuestionPackAuthoring,
+        QuestionPackPublication,
+        QuestionPackReview,
+        PublishedQuestionPackContent {
   private final QuestionPackStore packs;
   private final QuestionStore questions;
   private final QuestionRevisionStore revisions;
@@ -65,6 +69,23 @@ public class QuestionPackService
   private void requirePlatform(UUID workspaceId) {
     if (accounts.workspaceType(workspaceId).orElse(null) != WorkspaceType.PLATFORM)
       throw new AccessDeniedException("Gói câu hỏi phải thuộc workspace nền tảng.");
+  }
+
+  @Override
+  public List<Question> firstQuestions(UUID workspaceId, UUID packId, int packVersion, int limit) {
+    requirePlatform(workspaceId);
+    QuestionPack snapshot =
+        packs
+            .publishedSnapshot(workspaceId, packId, packVersion)
+            .orElseThrow(QuestionPackService::notFound);
+    return snapshot.items().stream()
+        .limit(limit)
+        .map(
+            item ->
+                revisions
+                    .find(workspaceId, item.questionId(), item.version())
+                    .orElseThrow(QuestionPackService::questionNotFound))
+        .toList();
   }
 
   @Override

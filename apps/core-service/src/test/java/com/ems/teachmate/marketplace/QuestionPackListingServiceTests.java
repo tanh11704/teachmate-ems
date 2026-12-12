@@ -250,7 +250,7 @@ class QuestionPackListingServiceTests {
   }
 
   private PublishInput publish(List<ItemRef> items) {
-    return new PublishInput(pack, 2, items, offer);
+    return new PublishInput(pack, 2, items, offer, null);
   }
 
   private QuestionPackListing published() {
@@ -269,7 +269,9 @@ class QuestionPackListingServiceTests {
         null,
         null,
         null,
-        NOW);
+        NOW,
+        "Khối 12",
+        null);
   }
 
   private PriceVersion price() {

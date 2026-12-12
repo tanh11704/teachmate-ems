@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   listings: vi.fn(),
   listing: vi.fn(),
   createPriceVersion: vi.fn(),
+  setGrade: vi.fn(),
   unlist: vi.fn(),
   cover: vi.fn(),
 }));
@@ -192,6 +193,24 @@ const openListing = async () => {
   await act(async () => button("Đang bán").click());
   await act(async () => row().click());
 };
+
+it("assigns a grade to a published pack and confirms the change after refresh", async () => {
+  await openListing();
+  const select = container.querySelector<HTMLSelectElement>("select")!;
+  expect(select.value).toBe("");
+  expect(button("Lưu khối lớp").disabled).toBe(true);
+  const updated = { ...listing, listing: { ...listing.listing, gradeLevel: 10 } };
+  mocks.setGrade.mockResolvedValue(updated);
+  mocks.listing.mockResolvedValue(updated);
+  await act(async () => {
+    select.value = "10";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () => button("Lưu khối lớp").click());
+  expect(mocks.setGrade).toHaveBeenCalledWith(listing.listing.packId, 10);
+  expect(container.textContent).toContain("Đã cập nhật khối lớp.");
+  expect(container.textContent).toContain("Lớp 10 · 2 câu");
+});
 function fill(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -324,7 +343,7 @@ it("shows historical prices and the reviewer, and reloads the version after a pr
   expect(container.textContent).not.toContain(reviewer.id);
   expect(container.textContent).toContain("07:00");
   expect(button("Lưu phiên bản giá").disabled).toBe(true);
-  const form = container.querySelector("form")!;
+  const form = button("Lưu phiên bản giá").closest("form")!;
   await act(async () => fill(form.querySelectorAll("textarea")[1], "Thay đổi mức giá"));
   mocks.createPriceVersion.mockRejectedValueOnce(
     new ApiError(409, {

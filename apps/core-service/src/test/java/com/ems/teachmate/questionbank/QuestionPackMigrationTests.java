@@ -52,6 +52,18 @@ class QuestionPackMigrationTests {
           pack,
           actor);
 
+      Flyway.configure().dataSource(source).target("202612110001").load().migrate();
+      UUID unlisted = UUID.randomUUID();
+      jdbc.update(
+          """
+          INSERT INTO questionbank.question_packs (workspace_id, id, draft, updated_at)
+          VALUES (?, ?, '{"status":"REVIEW","items":[]}', now())
+          """,
+          workspace,
+          unlisted);
+      insertListing(jdbc, workspace, pack, actor, "PUBLISHED");
+      insertListing(jdbc, workspace, unlisted, actor, "UNLISTED");
+
       Flyway upgraded = Flyway.configure().dataSource(source).load();
       upgraded.migrate();
       assertThat(upgraded.validateWithResult().validationSuccessful).isTrue();
@@ -72,6 +84,52 @@ class QuestionPackMigrationTests {
           """,
                   Integer.class))
           .isEqualTo(1);
+      assertThat(
+              jdbc.queryForList(
+                  """
+          SELECT coverage FROM marketplace.question_pack_listings
+          WHERE workspace_id=? AND grade_level IS NULL ORDER BY status
+          """,
+                  String.class,
+                  workspace))
+          .containsExactly("Đạo hàm", "Đạo hàm");
     }
+  }
+
+  private static void insertListing(
+      JdbcTemplate jdbc, UUID workspace, UUID pack, UUID actor, String status) {
+    jdbc.update(
+        """
+        INSERT INTO questionbank.question_pack_versions
+          (workspace_id, pack_id, pack_version, published_at, snapshot)
+        VALUES (?, ?, 1, now(), '{"coverage":"Đạo hàm"}')
+        """,
+        workspace,
+        pack);
+    boolean unlisted = status.equals("UNLISTED");
+    jdbc.update(
+        """
+        WITH listing AS (
+          INSERT INTO marketplace.question_pack_listings
+            (workspace_id, pack_id, pack_version, title, subject, question_count, cover_media_id,
+             status, current_price_version, published_by, published_at, updated_at,
+             unlisted_by, unlisted_at, unlist_reason)
+          VALUES (?, ?, 1, 'Gói mẫu', 'Toán', 1, gen_random_uuid(), ?, 1, ?, now(), now(),
+            ?, CASE WHEN ? THEN now() END, ?)
+          RETURNING workspace_id, pack_id, published_by
+        )
+        INSERT INTO marketplace.question_pack_price_versions
+          (id, workspace_id, pack_id, version, amount, currency, license_type,
+           license_terms, created_by, created_at)
+        SELECT gen_random_uuid(), workspace_id, pack_id, 1, 99000, 'VND', 'STANDARD',
+          'Dùng trong lớp', published_by, now() FROM listing
+        """,
+        workspace,
+        pack,
+        status,
+        actor,
+        unlisted ? actor : null,
+        unlisted,
+        unlisted ? "Gỡ gói mẫu" : null);
   }
 }
