@@ -2,6 +2,7 @@ package com.ems.teachmate.marketplace.presentation.exception;
 
 import com.ems.teachmate.marketplace.domain.exception.QuestionPackListingException;
 import com.ems.teachmate.marketplace.domain.exception.QuestionPackListingException.Violation;
+import com.ems.teachmate.marketplace.presentation.controller.QuestionPackCatalogController;
 import com.ems.teachmate.marketplace.presentation.controller.QuestionPackListingController;
 import com.ems.teachmate.media.domain.exception.MediaNotFoundException;
 import com.ems.teachmate.media.domain.exception.MediaStorageException;
@@ -25,7 +26,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
-@RestControllerAdvice(assignableTypes = QuestionPackListingController.class)
+@RestControllerAdvice(
+    assignableTypes = {QuestionPackListingController.class, QuestionPackCatalogController.class})
 @Order(0)
 class QuestionPackListingExceptionHandler {
   @ExceptionHandler(QuestionPackListingException.class)
@@ -34,6 +36,7 @@ class QuestionPackListingExceptionHandler {
     HttpStatus status =
         switch (error.kind()) {
           case NOT_FOUND -> HttpStatus.NOT_FOUND;
+          case BAD_REQUEST -> HttpStatus.BAD_REQUEST;
           case CONFLICT -> HttpStatus.CONFLICT;
           case FORBIDDEN -> HttpStatus.FORBIDDEN;
           case VALIDATION -> HttpStatus.UNPROCESSABLE_CONTENT;
@@ -144,6 +147,8 @@ class QuestionPackListingExceptionHandler {
     problem.setType(
         URI.create("https://teachmate.example/problems/" + code.toLowerCase(Locale.ROOT)));
     problem.setTitle("Không thể xử lý yêu cầu về gói câu hỏi");
+    if ("CATALOG_PACK_NOT_FOUND".equals(code))
+      problem.setInstance(URI.create("urn:teachmate:marketplace:pack-not-found"));
     problem.setProperty("code", code);
     problem.setProperty("correlationId", request.getAttribute(CorrelationIdFilter.ATTRIBUTE));
     if (!errors.isEmpty()) problem.setProperty("errors", errors);

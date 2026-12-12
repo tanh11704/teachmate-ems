@@ -32,6 +32,7 @@ export function TeacherLayout() {
     workspace?.activeWorkspace &&
     hasPermission(session, "CONTENT_READ", workspace.activeWorkspace.workspaceId),
   );
+  const canBrowsePacks = Boolean(workspace?.activeWorkspace?.roles?.includes("TEACHER"));
 
   useEffect(() => setMobileNavigationOpen(false), [location.pathname]);
 
@@ -54,6 +55,7 @@ export function TeacherLayout() {
       <aside className="border-line bg-paper sticky top-0 hidden h-screen min-w-0 flex-col self-start overflow-hidden border-r px-5 py-7 md:flex">
         <LayoutGroup id="teacher-desktop-navigation">
           <TeacherNavigation
+            canBrowsePacks={canBrowsePacks}
             canReadMembers={canReadMembers}
             canReadQuestions={canReadQuestions}
             canReadSubscription={canReadSubscription}
@@ -134,6 +136,7 @@ export function TeacherLayout() {
               </button>
               <LayoutGroup id="teacher-mobile-navigation">
                 <TeacherNavigation
+                  canBrowsePacks={canBrowsePacks}
                   canReadMembers={canReadMembers}
                   canReadQuestions={canReadQuestions}
                   canReadSubscription={canReadSubscription}
@@ -148,10 +151,12 @@ export function TeacherLayout() {
 }
 
 function TeacherNavigation({
+  canBrowsePacks,
   canReadMembers,
   canReadQuestions,
   canReadSubscription,
 }: {
+  canBrowsePacks: boolean;
   canReadMembers: boolean;
   canReadQuestions: boolean;
   canReadSubscription: boolean;
@@ -165,6 +170,7 @@ function TeacherNavigation({
     ...(canReadMembers ? [{ label: "Thành viên", to: "/members" }] : []),
     ...(canReadQuestions ? [{ label: "Chương trình học", to: "/curriculum" }] : []),
     ...(canReadQuestions ? [{ label: "Ngân hàng câu hỏi", to: "/questions" }] : []),
+    ...(canBrowsePacks ? [{ label: "Kho gói câu hỏi", to: "/question-packs" }] : []),
     ...(canReadSubscription ? [{ label: "Gói & hạn mức", to: "/usage" }] : []),
   ];
   return (
@@ -180,7 +186,7 @@ function TeacherNavigation({
         {links.map((link) => (
           <NavLink
             className={({ isActive }) =>
-              `relative isolate rounded-lg px-4 py-3 text-[15px] font-medium no-underline active:scale-[0.98] ${isActive ? "text-brand font-semibold" : "text-muted hover:bg-app hover:text-ink"}`
+              `focus-visible:ring-brand relative isolate cursor-pointer rounded-lg px-4 py-3 text-[15px] font-medium no-underline focus-visible:ring-2 active:scale-[0.98] ${isActive ? "text-brand font-semibold" : "text-muted hover:bg-app hover:text-ink"}`
             }
             end={link.end}
             key={link.to}

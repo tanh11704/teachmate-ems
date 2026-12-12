@@ -251,6 +251,22 @@ class JdbcQuestionPackStore implements QuestionPackStore {
   }
 
   @Override
+  public Optional<QuestionPack> publishedSnapshot(UUID workspaceId, UUID packId, int packVersion) {
+    return jdbc
+        .query(
+            """
+            SELECT snapshot FROM questionbank.question_pack_versions
+            WHERE workspace_id=? AND pack_id=? AND pack_version=?
+            """,
+            (rs, row) -> json.readValue(rs.getString(1), QuestionPack.class),
+            workspaceId,
+            packId,
+            packVersion)
+        .stream()
+        .findFirst();
+  }
+
+  @Override
   public void appendPublication(UUID workspaceId, UUID packId, Publication publication) {
     jdbc.update(
         """

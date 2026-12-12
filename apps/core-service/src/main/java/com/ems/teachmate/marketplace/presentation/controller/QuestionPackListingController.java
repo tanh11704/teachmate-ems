@@ -9,6 +9,7 @@ import com.ems.teachmate.marketplace.application.port.in.QuestionPackListingUseC
 import com.ems.teachmate.marketplace.application.port.in.QuestionPackListingUseCase.PublishInput;
 import com.ems.teachmate.marketplace.application.port.in.QuestionPackListingUseCase.PublishResult;
 import com.ems.teachmate.marketplace.application.port.in.QuestionPackListingUseCase.ReviewQueue;
+import com.ems.teachmate.marketplace.domain.exception.QuestionPackListingException;
 import com.ems.teachmate.marketplace.domain.model.ListingStatus;
 import com.ems.teachmate.marketplace.presentation.controller.QuestionPackListingViews.ListingDetailView;
 import com.ems.teachmate.marketplace.presentation.controller.QuestionPackListingViews.ListingView;
@@ -46,6 +47,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import tools.jackson.databind.JsonNode;
 
 @RestController
 @RequestMapping("${teachmate.api.prefix}/marketplace/question-packs")
@@ -142,6 +144,16 @@ public class QuestionPackListingController {
     return ListingDetailView.from(packs.listing(tenant, packId));
   }
 
+  @PutMapping("/listings/{packId}/grade")
+  ListingDetailView setGrade(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID packId,
+      @RequestBody GradeRequest body) {
+    requireScopedClaim(jwt, tenant);
+    return ListingDetailView.from(packs.setGrade(tenant, packId, grade(body.gradeLevel())));
+  }
+
   @PostMapping("/listings/{packId}/price-versions")
   @ResponseStatus(HttpStatus.CREATED)
   ListingDetailView createPriceVersion(
@@ -194,7 +206,8 @@ public class QuestionPackListingController {
           BigDecimal amount,
       @NotBlank String currency,
       @NotBlank @CodePointLength(max = 10000) String licenseTerms,
-      @CodePointLength(max = 500) String changeNote) {
+      @CodePointLength(max = 500) String changeNote,
+      JsonNode gradeLevel) {
     PublishInput input(UUID packId) {
       return new PublishInput(
           packId,
@@ -202,7 +215,8 @@ public class QuestionPackListingController {
           verifiedItems.stream()
               .map(item -> new ItemRef(item.questionId(), item.version()))
               .toList(),
-          new PriceInput(amount.longValueExact(), currency, licenseTerms, changeNote));
+          new PriceInput(amount.longValueExact(), currency, licenseTerms, changeNote),
+          grade(gradeLevel));
     }
   }
 
@@ -222,4 +236,17 @@ public class QuestionPackListingController {
   record ReturnRequest(@NotBlank @CodePointLength(max = 500) String note) {}
 
   record UnlistRequest(@NotBlank @CodePointLength(max = 500) String reason) {}
+
+  record GradeRequest(
+      @com.fasterxml.jackson.annotation.JsonProperty(required = true) JsonNode gradeLevel) {}
+
+  private static Integer grade(JsonNode value) {
+    if (value == null || value.isNull()) return null;
+    if (!value.isIntegralNumber() || !value.canConvertToInt())
+      throw new QuestionPackListingException(
+          QuestionPackListingException.Kind.BAD_REQUEST,
+          "PACK_GRADE_INVALID",
+          "Khối lớp phải là số nguyên từ 1 đến 12.");
+    return value.intValue();
+  }
 }

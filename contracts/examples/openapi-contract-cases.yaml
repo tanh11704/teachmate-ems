@@ -1303,6 +1303,103 @@ cases:
           priceHistory: [*packPriceV1]
         meta: *packMeta
 
+  - name: browse published question packs by grade
+    operationId: listQuestionPacks
+    implementation:
+      path: &catalogController apps/core-service/src/main/java/com/ems/teachmate/marketplace/presentation/controller/QuestionPackCatalogController.java
+      symbol: "ResponseEntity<CatalogPage> browse("
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          hasNext: false
+          items:
+            - &catalogPack
+              packId: 33333333-3333-4333-8333-333333333333
+              packVersion: 1
+              title: Ôn tập đạo hàm
+              subject: Toán
+              gradeLevel: 12
+              coverage: Ứng dụng đạo hàm
+              amount: "99000"
+              currency: VND
+              questionCount: 20
+              publishedAt: "2026-12-04T00:00:00Z"
+        meta: *packMeta
+
+  - name: read a redacted preview of a published pack
+    operationId: getMarketplaceQuestionPack
+    implementation: { path: *catalogController, symbol: "ResponseEntity<Detail> detail(" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          pack: *catalogPack
+          licenseTerms: Dùng trong lớp.
+          previewAvailable: true
+          samples:
+            - {
+                number: 1,
+                type: MULTIPLE_CHOICE,
+                stem: Chọn đạo hàm của hàm số.,
+                choices: [x, 2x],
+                hasMedia: false,
+              }
+            - { number: 2, type: SHORT_ANSWER, stem: Tính giới hạn., choices: [], hasMedia: false }
+            - { number: 3, type: ESSAY, stem: Tìm khoảng đồng biến., choices: [], hasMedia: true }
+        meta: *packMeta
+
+  - name: deny marketplace content before license verification succeeds
+    operationId: getLicensedMarketplaceQuestionPack
+    implementation: { path: *catalogController, symbol: "ResponseEntity<FullContent> fullContent(" }
+    response:
+      status: 403
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/license_required
+        title: Không thể xử lý yêu cầu về gói câu hỏi
+        status: 403
+        detail: Bạn cần giấy phép hợp lệ để xem toàn bộ gói.
+        code: LICENSE_REQUIRED
+        correlationId: pack-contract-test
+
+  - name: classify the grade of a published pack
+    operationId: setQuestionPackGrade
+    implementation: { path: *packListingController, symbol: "ListingDetailView setGrade(" }
+    request: { mediaType: application/json, body: { gradeLevel: 10 } }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          listing:
+            packId: 33333333-3333-4333-8333-333333333333
+            packVersion: 1
+            title: Ôn tập đạo hàm
+            subject: Toán
+            gradeLevel: 10
+            questionCount: 1
+            coverMediaId: 11111111-1111-4111-8111-111111111111
+            status: PUBLISHED
+            currentPriceVersion: 1
+            publishedBy: *packReviewerRef
+            publishedAt: "2026-12-04T00:00:00Z"
+            updatedAt: "2026-12-04T00:00:00Z"
+          currentPrice: *packPriceV1
+          priceHistory: [*packPriceV1]
+        meta: *packMeta
+
   - name: return the current listing for a previously published pack
     operationId: publishQuestionPack
     implementation: { path: *packListingController, symbol: "ApiResponse<?> publish(" }

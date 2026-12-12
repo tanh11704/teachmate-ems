@@ -14,6 +14,7 @@ import {
 } from "./components";
 import { IconInbox, IconSend, IconShieldCheck, IconTag } from "./icons";
 import { PriceFields } from "./PriceFields";
+import { GradeField } from "./GradeField";
 import { formatPrice, priceInput, type PriceForm } from "./pricing";
 
 type Props = {
@@ -46,6 +47,7 @@ export function ReviewDetail({
   });
   const [dialog, setDialog] = useState<"publish" | "return">();
   const [note, setNote] = useState("");
+  const [grade, setGrade] = useState("");
   const busy = publishing || returning;
   const allVerified =
     draft.items.length > 0 && draft.items.every((item) => verified.has(item.questionId));
@@ -157,6 +159,7 @@ export function ReviewDetail({
       <fieldset disabled={busy} className={`${card} space-y-3`}>
         <SectionTitle icon={<IconTag />}>Giá và điều khoản</SectionTitle>
         <PriceFields value={price} onChange={setPrice} errors={error?.fieldErrors} />
+        <GradeField value={grade} onChange={setGrade} />
       </fieldset>
 
       {error && !rightsError && <ErrorNotice error={error} denied={reviewDenied} />}
@@ -193,6 +196,7 @@ export function ReviewDetail({
             if (!allVerified || busy) return;
             void onPublish({
               ...input,
+              ...(grade ? { gradeLevel: Number(grade) } : {}),
               reviewedDraftRevision: draft.draftRevision,
               verifiedItems: draft.items.map(({ questionId, version }) => ({
                 questionId,
@@ -204,7 +208,8 @@ export function ReviewDetail({
           <div className="border-line bg-app wrap-anywhere mt-4 space-y-2 rounded-xl border p-3 text-sm">
             <p className="font-semibold">{draft.title}</p>
             <p className="text-brand font-semibold">
-              {draft.items.length} câu · {formatPrice(input.amount)}
+              {draft.items.length} câu · {grade ? `Lớp ${grade}` : "Chưa phân loại"} ·{" "}
+              {formatPrice(input.amount)}
             </p>
             <p className="whitespace-pre-wrap">
               {input.licenseTerms.length > 240

@@ -14,6 +14,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AssessmentPolicies } from "../../features/assessments/AssessmentPolicies";
 import { TeacherClassrooms } from "../../features/classrooms/TeacherClassrooms";
 import { CurriculumPage } from "../../features/curriculum/CurriculumPage";
+import { QuestionPackCatalogPage } from "../../features/question-pack-catalog/QuestionPackCatalogPage";
 import { OrganizationMembers } from "../../features/members/OrganizationMembers";
 import { OrganizationProfileManager } from "../../features/organization/OrganizationProfileManager";
 import { UsageOverview } from "../../features/subscription/UsageOverview";
@@ -51,6 +52,7 @@ export function AppRouter() {
               <Route path="assessments" element={<AssessmentPolicies />} />
               <Route path="classrooms" element={<TeacherClassrooms />} />
               <Route path="curriculum" element={<CurriculumPage />} />
+              <Route path="question-packs/:packId?" element={<QuestionPackCatalogPage />} />
               <Route path="organization" element={<OrganizationProfileManager />} />
               <Route path="members" element={<OrganizationMembers />} />
               <Route path="usage" element={<UsageOverview />} />
