@@ -67,6 +67,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Giám sát và xử lý cảnh báo](operations/observability.md)
 - [AI research plan](research/ai-research-plan.md)
 - [Giao thức chạy baseline BKT, DKT và SAKT](research/kt-baselines.md)
+- [Giao thức hiệu chỉnh IRT theo bậc](research/irt-calibration.md)
 - [Research source log](research/source-log.md)
 
 Các executable contract nằm trong `contracts/`; tài liệu Jira và script đồng bộ backlog nằm trong `docs/jira/` ở môi trường quản trị dự án.
