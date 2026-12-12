@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@teachmate/api-client";
 import { hasPermission } from "@teachmate/auth";
 import { useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { createRequestId } from "../../shared/createRequestId";
 import {
   assessmentApi,
   type AssessmentBlueprint,
@@ -42,12 +43,12 @@ export function useAssessmentBlueprint(
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [reloadKey, setReloadKey] = useState(0);
   const generation = useRef(0);
-  const generationId = useRef(crypto.randomUUID());
+  const generationId = useRef(createRequestId());
   const pendingGeneration = useRef<{ id: string; body: GenerateAssessmentRequest } | null>(null);
   useEffect(() => {
     let active = true;
     generation.current++;
-    generationId.current = crypto.randomUUID();
+    generationId.current = createRequestId();
     pendingGeneration.current = null;
     setServer(null);
     setCells([]);
@@ -113,20 +114,20 @@ export function useAssessmentBlueprint(
     setCells(next);
     setRowErrors({});
     setNotice("");
-    generationId.current = crypto.randomUUID();
+    generationId.current = createRequestId();
     pendingGeneration.current = null;
   }
   function changePoints(value: number) {
     if (canManage && !busy) {
       setPoints(value);
-      generationId.current = crypto.randomUUID();
+      generationId.current = createRequestId();
       pendingGeneration.current = null;
     }
   }
   function setSeed(value: string) {
     if (!busy) {
       setSeedValue(value);
-      generationId.current = crypto.randomUUID();
+      generationId.current = createRequestId();
       pendingGeneration.current = null;
     }
   }
@@ -180,7 +181,7 @@ export function useAssessmentBlueprint(
       setPoints(value.pointsPerItem);
       setConflict(false);
       setNotice("Đã lưu ma trận.");
-      generationId.current = crypto.randomUUID();
+      generationId.current = createRequestId();
       pendingGeneration.current = null;
     } catch (reason) {
       if (current === generation.current) failed(reason);
@@ -211,7 +212,7 @@ export function useAssessmentBlueprint(
       pendingGeneration.current = request;
       const value = await api.generate(assessmentId, request.id, request.body);
       if (current !== generation.current) return;
-      generationId.current = crypto.randomUUID();
+      generationId.current = createRequestId();
       pendingGeneration.current = null;
       setServer({
         ...server,
@@ -223,7 +224,7 @@ export function useAssessmentBlueprint(
     } catch (reason) {
       if (current !== generation.current) return;
       if (reason instanceof ApiError && reason.status >= 400 && reason.status < 500) {
-        generationId.current = crypto.randomUUID();
+        generationId.current = createRequestId();
         pendingGeneration.current = null;
       }
       failed(reason);

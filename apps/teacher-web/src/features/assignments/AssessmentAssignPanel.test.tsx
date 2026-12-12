@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   workspaceId: "workspace-a",
   list: vi.fn(),
   assign: vi.fn(),
+  diagnosticScope: vi.fn(),
   publication: vi.fn(),
   classrooms: vi.fn(),
   roster: vi.fn(),
@@ -22,7 +23,11 @@ vi.mock("@teachmate/auth/react", () => ({
   useActiveWorkspace: () => ({ activeWorkspace: { workspaceId: mocks.workspaceId } }),
 }));
 vi.mock("./api", () => ({
-  assignmentApi: () => ({ list: mocks.list, assign: mocks.assign, get: vi.fn() }),
+  assignmentApi: () => ({
+    list: mocks.list,
+    assign: mocks.assign,
+    diagnosticScope: mocks.diagnosticScope,
+  }),
 }));
 vi.mock("../assessments/api", async (original) => ({
   ...(await original<typeof import("../assessments/api")>()),
@@ -40,7 +45,8 @@ vi.mock("../questions/ConceptPicker", () => ({
     error?: string;
     onChange: (c: unknown[], p: null) => void;
   }) => (
-    <>
+    <fieldset data-concept-picker="">
+      <legend>Khái niệm trong chương trình</legend>
       {error && <p>{error}</p>}
       <button
         type="button"
@@ -63,7 +69,7 @@ vi.mock("../questions/ConceptPicker", () => ({
       >
         Chọn concept mẫu
       </button>
-    </>
+    </fieldset>
   ),
 }));
 
@@ -226,6 +232,7 @@ describe("assessment assignment panel", () => {
     await render(null);
     expect(container.textContent).toContain("Phát hành đề trước khi giao bài.");
     expect(container.querySelector('a[href="#assessment-publish"]')).not.toBeNull();
+    expect(mocks.list).not.toHaveBeenCalled();
     expect(mocks.assign).not.toHaveBeenCalled();
   });
 
@@ -341,7 +348,9 @@ describe("assessment assignment panel", () => {
     expect(container.textContent).toContain("Thời điểm đóng phải nằm trong khung giờ");
 
     const supplementary = Array.from(container.querySelectorAll("label"))
-      .find((l) => l.textContent?.includes("Bài bổ sung cho học sinh vào muộn"))!
+      .find((l) =>
+        l.textContent?.includes("Bài bổ sung (chẩn đoán tùy chọn) cho học sinh vào muộn"),
+      )!
       .querySelector("input")!;
     await click(supplementary as unknown as HTMLElement);
     expect(radio("Cả lớp").disabled).toBe(true);
@@ -351,7 +360,9 @@ describe("assessment assignment panel", () => {
     expect(mocks.assign).not.toHaveBeenCalled();
   });
 
-  it("highlights the student rows the server rejects as duplicates", async () => {
+  it("highlights duplicate recipients and keeps assignment retries stable without crypto.randomUUID", async () => {
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    const uuidV4 = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
     mocks.assign.mockRejectedValue(
       new ApiError(409, {
         code: "ASSIGNMENT_DUPLICATE_RECIPIENT",
@@ -373,6 +384,7 @@ describe("assessment assignment panel", () => {
     await submit();
     await confirm();
     const firstId = mocks.assign.mock.calls[0]![1];
+    expect(firstId).toMatch(uuidV4);
     expect(studentRow("enrollment-c")!.textContent).toContain("Học sinh đã nhận đề này.");
     expect(studentRow("enrollment-a")!.textContent).not.toContain("Học sinh đã nhận đề này.");
     expect(container.textContent).toContain("Bỏ chọn các em được đánh dấu.");
@@ -384,6 +396,7 @@ describe("assessment assignment panel", () => {
     await submit();
     await confirm();
     expect(mocks.assign.mock.calls[2]![1]).not.toBe(firstId);
+    expect(mocks.assign.mock.calls[2]![1]).toMatch(uuidV4);
   });
 
   it("maps a window error from the server to the closing time field", async () => {
@@ -419,6 +432,39 @@ describe("assessment assignment panel", () => {
     expect(mocks.classrooms).not.toHaveBeenCalled();
   });
 
+  it("lets a reviewer open the scope of a supplementary assignment without a write action", async () => {
+    permissions(["ASSESSMENT_REVIEW", "CLASSROOM_READ"]);
+    const extra: AssessmentAssignment = {
+      ...classAssignment,
+      id: "assignment-b",
+      kind: "SUPPLEMENTARY",
+      targetType: "STUDENTS",
+      conceptIds: ["concept-a"],
+    };
+    mocks.list.mockResolvedValueOnce([classAssignment, extra]);
+    mocks.diagnosticScope.mockResolvedValueOnce({
+      conceptsConfirmedAt: "2026-12-10T02:30:00Z",
+      questionCount: 2,
+      outOfScopeQuestionCount: 0,
+      uncoveredConceptIds: [],
+      concepts: [{ conceptId: "concept-a", name: "Hàm số", questionCount: 2 }],
+    });
+    await render();
+
+    expect(container.querySelector("form")).toBeNull();
+    expect(buttons("Giao bài bổ sung")).toHaveLength(0);
+    expect(buttons("Xem phạm vi kiểm tra")).toHaveLength(1);
+    expect(mocks.diagnosticScope).not.toHaveBeenCalled();
+    await click(buttons("Xem phạm vi kiểm tra")[0]);
+    expect(mocks.diagnosticScope).toHaveBeenCalledExactlyOnceWith(
+      "assessment-a",
+      "assignment-b",
+      expect.any(AbortSignal),
+    );
+    expect(container.textContent).toContain("Phạm vi đã xác nhận · 1 concept · 2 câu");
+    expect(mocks.assign).not.toHaveBeenCalled();
+  });
+
   it("hides assignments from users without review or classroom read", async () => {
     permissions(["ASSESSMENT_READ", "CLASSROOM_READ"]);
     await render();
@@ -452,5 +498,37 @@ describe("assessment assignment panel", () => {
       conceptIds: ["concept-a"],
       conceptsConfirmed: true,
     });
+  });
+
+  it("explains the optional diagnostic and puts an uncovered-scope error in the concept picker", async () => {
+    const message =
+      "Đề đã chọn không có câu hỏi nào thuộc các concept đã xác nhận. Hãy chọn đề khác hoặc điều chỉnh phạm vi.";
+    mocks.list.mockResolvedValueOnce([classAssignment]);
+    mocks.assign.mockRejectedValueOnce(
+      new ApiError(422, {
+        code: "ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED",
+        detail: message,
+        errors: [{ field: "/conceptIds", code: "ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED", message }],
+      }),
+    );
+    await render();
+    expect(container.textContent).toContain(
+      "Bài bổ sung (chẩn đoán tùy chọn) cho học sinh vào muộn",
+    );
+    expect(container.textContent).toContain("Học sinh vẫn nhận bài chung.");
+    await click(buttons("Giao bài bổ sung")[0]);
+    await click(buttons("Chọn concept mẫu")[0]);
+    const confirmScope = Array.from(container.querySelectorAll("label"))
+      .find((label) => label.textContent?.includes("Tôi xác nhận lớp đã dạy"))!
+      .querySelector("input")!;
+    await click(confirmScope);
+    const picker = container.querySelector("[data-concept-picker]")!;
+    expect(picker.textContent).not.toContain(message);
+    expect(container.textContent).not.toContain("Chưa có câu hỏi");
+    await submit();
+    await confirm();
+    expect(picker.textContent).toContain(message);
+    expect(container.querySelector("dialog")).toBeNull();
+    expect(mocks.diagnosticScope).not.toHaveBeenCalled();
   });
 });

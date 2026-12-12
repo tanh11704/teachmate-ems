@@ -28,7 +28,7 @@ opensAt >= policy.opensAt (nếu có), closesAt <= policy.closesAt (nếu có), 
 
 SUPPLEMENTARY chỉ dùng STUDENTS/GROUP. conceptIds có 1–100 UUID không trùng, tất cả phải resolve qua ConceptLabels.visible; conceptsConfirmed phải true. Server ghi concepts_confirmed_by từ tenant.accountId và concepts_confirmed_at từ Clock. Concept không tồn tại/không nhìn thấy trả 422 ASSIGNMENT_CONCEPT_NOT_FOUND với pointer từng phần tử; thiếu xác nhận/phạm vi trả ASSIGNMENT_CONCEPTS_REQUIRED tại /conceptIds; target CLASSROOM trả ASSIGNMENT_TARGET_INVALID tại /targetType.
 
-Server không suy ra đã dạy từ nội dung đề/kết quả, không bắt concept từng câu thuộc scope đã xác nhận. Không thêm outOfScopeConceptCount vì port publication hiện tại chỉ có item reference, không có concept snapshot. TM-59 không đọc, tạo hoặc yêu cầu Diagnostic; Diagnostic tùy chọn/baseline/maturity thuộc TM-138.
+Giáo viên xác nhận nội dung lớp đã dạy. TM-138 bổ sung kiểm tra độ phủ trên bản phát hành và API đọc phạm vi xác nhận.
 
 ## Port cho TM-60/61
 
@@ -40,7 +40,7 @@ Restore/rejoin khôi phục quyền với những assignment đã nhận trướ
 
 Mỗi lần tạo ghi một outbox assessment.assigned v1, aggregateId = assessmentId, tenantId = workspace. Payload: assignmentId, assessmentId, publicationId, classroomId, kind, targetType, recipientCount, opensAt, closesAt, assignedBy, assignedAt; conceptIds chỉ cho SUPPLEMENTARY. Không có studentId/enrollmentId/tên/email. Consumer khử trùng eventId, lấy người nhận qua API/port đã kiểm tra quyền.
 
-Ngoài phạm vi: nhóm lâu dài/CRUD nhóm/chọn lại nhóm lần trước (FR-CLS-03 là story classroom riêng), chuyển revision, revoke, reset/retake, student list TM-60, attempt TM-61 và Diagnostic TM-138. Migration forward-only; chạy kiểm tra tương thích, CI và review trước khi merge PR vào develop.
+Ngoài phạm vi: nhóm lâu dài/CRUD nhóm/chọn lại nhóm lần trước (FR-CLS-03 là story classroom riêng), chuyển revision, revoke, reset/retake, student list TM-60 và attempt TM-61. Phần chẩn đoán tùy chọn được mô tả ở mục TM-138 bên dưới. Migration forward-only; chạy kiểm tra tương thích, CI và review trước khi merge PR vào develop.
 
 
 ## Lỗi đối tượng và hiệu năng truy vấn
@@ -61,3 +61,49 @@ Request có targetType/kind ngoài enum được từ chối ngay khi đọc JSO
 ## Giao diện teacher-web
 
 Panel "Giao bài" (`apps/teacher-web/src/features/assignments`) nằm ngay dưới panel phát hành ở `/assessments`. Chưa có bản phát hành thì panel chỉ nhắc phát hành trước. Form chọn lớp ACTIVE, đối tượng (Cả lớp / Nhóm có tên / Từng học sinh), danh sách học sinh ACTIVE lấy qua API roster, khung giờ điền sẵn theo bản phát hành (hiển thị Asia/Ho_Chi_Minh, gửi ISO UTC). UUID assignment do client tạo, giữ nguyên khi thử lại cùng dữ liệu và đổi khi sửa form. Lỗi 409/422 có pointer `/enrollmentIds/i` được đánh dấu trên đúng dòng học sinh. Assignment CLASSROOM có `lateJoinerEnrollmentIds` hiện cảnh báo và nút "Giao bài bổ sung": nút chỉ điền sẵn form (STUDENTS, SUPPLEMENTARY), giáo viên vẫn phải chọn concept, tick xác nhận và bấm xác nhận giao. Người chỉ có quyền xem (REVIEWER) thấy danh sách, không thấy form.
+
+## TM-138 Diagnostic tùy chọn cho học sinh vào muộn
+
+Tham gia lớp không tạo assignment hay sự kiện `assessment.assigned`. Học sinh mới và học sinh
+vào muộn vẫn có thể xem và bắt đầu bài `STANDARD` được giao hợp lệ. Trạng thái nghiệp vụ NEW
+biểu thị chưa có bằng chứng. Điều kiện tham gia lớp và làm bài chung dựa trên quyền, enrollment,
+người nhận và thời gian mở bài.
+
+API 0.70.0 kiểm tra độ phủ cho mọi lần giao mới có `kind=SUPPLEMENTARY`, với mọi loại đề.
+Mỗi câu được đối chiếu theo phiên bản ghim trong publication. Nếu không câu nào thuộc concept
+đã xác nhận, API trả 422 `ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED` tại `/conceptIds` với thông điệp
+“Đề đã chọn không có câu hỏi nào thuộc các concept đã xác nhận. Hãy chọn đề khác hoặc điều chỉnh phạm vi.”
+Lỗi xảy ra trước khi ghi assignment, người nhận, concept hoặc outbox. Phủ một phần và có câu
+ngoài phạm vi vẫn được giao với 201. Gửi lại đúng payload của assignment đã chấp nhận trả 200
+theo quy tắc replay hiện hành.
+
+`GET /assessments/{assessmentId}/assignments/{assignmentId}/diagnostic-scope` cần membership
+đang hoạt động, quyền `ASSESSMENT_MANAGE` hoặc `ASSESSMENT_REVIEW`, và `CLASSROOM_READ` tại lớp.
+`STANDARD`, assignment sai assessment và assignment khác workspace đều trả 404
+`ASSIGNMENT_NOT_FOUND` với người gọi có quyền đọc trong workspace của request.
+
+Response trả người và thời điểm xác nhận theo UTC, số người nhận, tổng số câu trong publication,
+số câu không gắn với bất kỳ concept đã xác nhận nào và số câu cho từng concept. Một câu gắn
+nhiều concept được tính một lần cho mỗi concept khớp. `concepts` và `uncoveredConceptIds` giữ thứ tự
+giáo viên đã xác nhận. Concept mất quyền hiển thị vẫn có ID và số câu, với các nhãn trả `null`.
+Response chỉ công bố số lượng người nhận. Dữ liệu sử dụng các bảng assignment và snapshot hiện có.
+
+Teacher-web tải phạm vi khi người dùng mở “Xem phạm vi kiểm tra” trên một lần giao bổ sung.
+Concept chưa có câu hỏi có chip cảnh báo, số câu ngoài phạm vi hiện khi lớn hơn 0. Có thể mở
+trực tiếp một lần giao bổ sung bằng `/assessments?assessmentId=<id>&diagnosticScope=<assignmentId>`.
+Liên kết vẫn dùng quyền và workspace hiện hành của người xem.
+
+### Chờ triển khai
+
+**TM-138b: Baseline theo phạm vi và gợi ý ôn tập sau Diagnostic** phụ thuộc TM-66 (nộp bài),
+TM-67 (chấm điểm) và TM-76 (mô hình dữ liệu). Việc gán maturity chờ quyết định D13.
+
+- Với từng concept đã xác nhận, hiển thị số câu đúng trên tổng số câu đã chấm thuộc concept đó,
+  ví dụ “3/4 câu đúng”. Luôn hiển thị cỡ mẫu. Câu ngoài phạm vi không được tính. Concept có 0 câu
+  hiện “Chưa có dữ liệu”. Không dùng tỷ lệ phần trăm, điểm tổng hợp, cỡ mẫu tối thiểu hay trạng thái
+  maturity khi D13 chưa chốt.
+- Gắn nhãn “Nên ôn lại” cho concept có ít nhất một câu sai hoặc bỏ trống. Giữ thứ tự giáo viên xác
+  nhận và kèm câu “Kết quả dựa trên một bài ngắn, chỉ mang tính tham khảo.” Khi D13 được chốt,
+  chuyển quy tắc sang cấu hình policy.
+- Điều kiện cá nhân hóa theo concept đủ bằng chứng thuộc TM-95/TM-96 và theo D13. Khi thiếu bằng
+  chứng, hệ thống dùng bài chung.

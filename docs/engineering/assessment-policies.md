@@ -87,7 +87,7 @@ Kiểm thử: `AssessmentPolicyTests` kiểm tra timing/limit/reconnect/feedback
 | Trộn câu/đáp án | Bật/Bật | Tắt/Tắt | Bật/Bật | Bật/Bật | Bật/Bật |
 | Reconnect grace (giây) | 120 | 300 | 120 | 120 | 120 |
 
-Nhãn loại: Quiz, Bài tập, Khảo sát đầu vào, Thi thử, Luyện tập theo giờ. “Điểm + đáp án” trong bảng PO dùng mức `SCORE_AND_CORRECTNESS` sẵn có của TM-57; TM-54 không thêm cơ chế trả đáp án học sinh.
+Nhãn loại: Quiz, Bài tập, Kiểm tra chẩn đoán, Thi thử, Luyện tập theo giờ. “Điểm + đáp án” trong bảng PO dùng mức `SCORE_AND_CORRECTNESS` sẵn có của TM-57; TM-54 không thêm cơ chế trả đáp án học sinh.
 
 `opensAt`/`closesAt` để trống trong preset để giáo viên nhập lịch thực tế, theo kế hoạch ban đầu; không tự đặt lịch ngày/giờ chưa được duyệt. Bắt buộc giờ đóng sau giờ mở ở UI, domain và database. Không giới hạn thời lượng không bỏ giới hạn cửa sổ mở đề. Reconnect grace chỉ kiểm soát quyền kết nối lại, **không dừng đồng hồ, không tự gia hạn deadline**.
 
