@@ -8,6 +8,8 @@ final class AttemptMessages {
   static String of(AttemptError error) {
     return switch (error) {
       case ASSESSMENT_ACCESS_DENIED -> "Bạn không có quyền làm bài này.";
+      case GUARDIAN_CONSENT_REQUIRED ->
+          "Bài làm đã lưu được giữ nguyên. Cần người giám hộ xác nhận để tiếp tục; liên hệ giáo viên nếu cần hỗ trợ.";
       case ASSIGNMENT_NOT_FOUND -> "Không tìm thấy lần giao bài.";
       case ATTEMPT_NOT_FOUND -> "Không tìm thấy bài làm.";
       case ATTEMPT_WINDOW_CLOSED -> "Bài chưa mở hoặc đã đóng.";

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.72.0
+  version: 0.74.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -3876,6 +3876,7 @@ paths:
       operationId: startAttempt
       summary: Bắt đầu hoặc mở lại lượt làm bài đang diễn ra
       description: >-
+        Khi enforcement đồng ý hoạt động, GUARDIAN_CONSENT_REQUIRED (403) được trả trước khi tạo lượt làm hoặc ghi sự kiện.
         Yêu cầu membership STUDENT có ASSESSMENT_TAKE, là người nhận bài và còn ghi danh.
         Server xác định phiên bản đề và policy, khung giờ hiệu lực, hạn nộp và số lượt
         từ lần giao bài. Các giá trị do client gửi thêm bị bỏ qua.
@@ -3961,6 +3962,7 @@ paths:
       operationId: saveAttemptAnswer
       summary: Lưu câu trả lời của lượt làm bài
       description: >-
+        Khi enforcement đồng ý hoạt động, GUARDIAN_CONSENT_REQUIRED (403) giữ nguyên câu trả lời cũ, trạng thái và hạn làm bài.
         Chỉ chủ lượt làm đủ điều kiện như GET được ghi khi lượt đang IN_PROGRESS và còn trước
         deadline. Loại câu và phương án hợp lệ lấy từ snapshot. Thay toàn bộ giá trị và tăng
         version khi expectedVersion khớp. Dùng 0 nếu chưa từng ghi. Phiên bản cũ trả
@@ -3996,6 +3998,7 @@ paths:
       operationId: clearAttemptAnswer
       summary: Xóa câu trả lời của lượt làm bài
       description: >-
+        Khi enforcement đồng ý hoạt động, GUARDIAN_CONSENT_REQUIRED (403) giữ nguyên câu trả lời cũ, trạng thái và hạn làm bài.
         Chỉ chủ lượt làm đủ điều kiện như GET được xóa câu thuộc snapshot khi lượt đang
         IN_PROGRESS và còn trước deadline. Đặt giá trị về null và tăng version nếu
         expectedVersion khớp. Phiên bản cũ trả ANSWER_VERSION_CONFLICT cùng currentAnswer.
@@ -4037,6 +4040,7 @@ paths:
       operationId: setAttemptReviewOpen
       summary: Lưu chế độ xem lại của lượt làm bài
       description: >-
+        Khi enforcement đồng ý hoạt động, GUARDIAN_CONSENT_REQUIRED (403) ngăn lưu thay đổi.
         Chỉ chủ lượt làm đủ điều kiện như GET được cập nhật khi còn trước deadline.
         Gửi lại cùng giá trị cho cùng trạng thái. Thao tác không nộp bài.
       requestBody: &attemptReviewToggle
@@ -4075,6 +4079,7 @@ paths:
       operationId: setAttemptQuestionFlag
       summary: Đánh dấu hoặc bỏ đánh dấu một câu hỏi
       description: >-
+        Khi enforcement đồng ý hoạt động, GUARDIAN_CONSENT_REQUIRED (403) ngăn lưu thay đổi.
         Chỉ chủ lượt làm đủ điều kiện như GET được cập nhật khi còn trước deadline.
         Câu hỏi phải thuộc snapshot của lượt làm. Gửi lại cùng giá trị không tạo dấu trùng.
       requestBody: *attemptReviewToggle
@@ -7760,6 +7765,613 @@ paths:
             },
         },
     }
+  /consent/policies/current:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: currentConsentPolicy
+      summary: Xem chính sách xử lý dữ liệu hiện hành
+      description: Học sinh xem chính sách của mình. Phụ huynh truyền studentId và phải có quyền quản lý cùng liên kết ACTIVE. Policy là null nếu chưa xác định được chính sách có hiệu lực. CONSENT_NOT_FOUND che học sinh ngoài phạm vi.
+      parameters:
+        - name: studentId
+          in: query
+          schema: &a4
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Thành công
+          headers: &a2
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CurrentConsentPolicyResponse"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data:
+                  enforcementActive: false
+                  policy: null
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": &a1
+          $ref: "#/components/responses/Problem"
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/student:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: getStudentConsent
+      summary: Xem trạng thái đồng ý của học sinh
+      description: Chỉ học sinh xem hồ sơ của chính mình. Quyết định luôn kiểm tra dữ liệu hiện hành, kể cả khi enforcement tắt. Email evidence của phụ huynh được ẩn.
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/StudentConsentResponse"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data: &a3
+                  enforcementActive: true
+                  policy: &a5
+                    id: 11111111-1111-4111-8111-111111111111
+                    jurisdiction: ZZ-TEST
+                    version: 1
+                    effectiveFrom: 2026-12-12T09:00:00Z
+                    effectiveTo: null
+                    ageGroups: &a7
+                      - code: GUARDIAN_REQUIRED
+                        label: Nhóm cần người giám hộ xác nhận
+                        requiresGuardianConsent: true
+                    purposes: &a8
+                      - purpose: CORE_ASSESSMENT
+                        basis: CONSENT
+                        consentTtlDays: null
+                        retentionNote: Dữ liệu kiểm thử.
+                    relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+                  ageGroupCode: GUARDIAN_REQUIRED
+                  decisions:
+                    - eligible: true
+                      reason: CONSENT_VALID
+                      jurisdiction: ZZ-TEST
+                      policyId: 11111111-1111-4111-8111-111111111111
+                      policyVersion: 1
+                      purpose: CORE_ASSESSMENT
+                      effectiveFrom: 2026-12-12T09:00:00Z
+                      effectiveTo: null
+                      evaluatedAt: 2026-12-12T09:00:00Z
+                  grants:
+                    - id: 55555555-5555-4555-8555-555555555555
+                      studentId: 22222222-2222-4222-8222-222222222222
+                      guardianId: 33333333-3333-4333-8333-333333333333
+                      guardianLinkId: 44444444-4444-4444-8444-444444444444
+                      policyId: 11111111-1111-4111-8111-111111111111
+                      jurisdiction: ZZ-TEST
+                      policyVersion: 1
+                      purpose: CORE_ASSESSMENT
+                      status: ACTIVE
+                      appliesToCurrentPolicy: true
+                      grantedAt: 2026-12-12T09:00:00Z
+                      expiresAt: null
+                      withdrawnAt: null
+                      disputedAt: null
+                      guardianEmailVerifiedAt: null
+                      relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/student/age-group:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    put:
+      operationId: declareConsentAgeGroup
+      summary: Khai báo nhóm tuổi theo phiên bản chính sách
+      description: Chỉ học sinh khai cho chính mình khi enforcement hoạt động. CONSENT_POLICY_UNAVAILABLE nếu policy chưa khả dụng, đã đổi hoặc cờ tắt. VALIDATION_ERROR dùng /ageGroupCode cho nhóm không có trong policy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentAgeDeclarationRequest"
+            example:
+              policyId: 11111111-1111-4111-8111-111111111111
+              ageGroupCode: GUARDIAN_REQUIRED
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/StudentConsentResponse"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data: *a3
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/children/{studentId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: studentId
+        in: path
+        required: true
+        schema: *a4
+    get:
+      operationId: getChildConsent
+      summary: Xem hồ sơ đồng ý của học sinh đã liên kết
+      description: Yêu cầu CHILD_CONSENT_MANAGE, CHILD_PROGRESS_READ và liên kết ACTIVE. Chỉ trả bằng chứng của người giám hộ đang đăng nhập. CONSENT_NOT_FOUND che học sinh ngoài phạm vi.
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ChildConsentResponse"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data:
+                  studentId: 22222222-2222-4222-8222-222222222222
+                  studentDisplayName: Học sinh mẫu
+                  enforcementActive: true
+                  policy: *a5
+                  grants:
+                    - &a6
+                      id: 55555555-5555-4555-8555-555555555555
+                      studentId: 22222222-2222-4222-8222-222222222222
+                      guardianId: 33333333-3333-4333-8333-333333333333
+                      guardianLinkId: 44444444-4444-4444-8444-444444444444
+                      policyId: 11111111-1111-4111-8111-111111111111
+                      jurisdiction: ZZ-TEST
+                      policyVersion: 1
+                      purpose: CORE_ASSESSMENT
+                      status: ACTIVE
+                      appliesToCurrentPolicy: true
+                      grantedAt: 2026-12-12T09:00:00Z
+                      expiresAt: null
+                      withdrawnAt: null
+                      disputedAt: null
+                      guardianEmailVerifiedAt: 2026-12-12T09:00:00Z
+                      relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/children/{studentId}/grants:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: studentId
+        in: path
+        required: true
+        schema: *a4
+    post:
+      operationId: grantGuardianConsent
+      summary: Xác nhận từng mục đích xử lý dữ liệu
+      description: Yêu cầu tài khoản PARENT hiện hành, quyền CHILD_CONSENT_MANAGE và CHILD_PROGRESS_READ, email đã xác minh, liên kết ACTIVE, xác nhận quan hệ và từng mục đích được công bố. Cùng Idempotency-Key và payload trả lại cùng các ID sau khi kiểm tra lại quyền. Lỗi CONSENT_NOT_FOUND, CONSENT_POLICY_UNAVAILABLE, CONSENT_STATE_CONFLICT, IDEMPOTENCY_KEY_REUSED và VALIDATION_ERROR với /purposes hoặc /relationshipAssertion.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentGrantRequest"
+            example:
+              policyId: 11111111-1111-4111-8111-111111111111
+              purposes:
+                - CORE_ASSESSMENT
+              relationshipAssertion: true
+      responses:
+        "201":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/GuardianConsentGrant"
+              example:
+                success: true
+                code: RESOURCE_CREATED
+                message: Tạo dữ liệu thành công.
+                data:
+                  - *a6
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/grants/{consentId}/withdraw:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: consentId
+        in: path
+        required: true
+        schema: *a4
+    post:
+      operationId: withdrawGuardianConsent
+      summary: Thu hồi đồng ý đã cấp
+      description: Chỉ người giám hộ đã cấp có thể thu hồi. CONSENT_NOT_FOUND cho người ngoài phạm vi, CONSENT_STATE_CONFLICT khi hồ sơ không còn ACTIVE hoặc đã hết hạn.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentWithdrawRequest"
+            example:
+              reason: Thay đổi lựa chọn.
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/GuardianConsentGrant"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data:
+                  id: 55555555-5555-4555-8555-555555555555
+                  studentId: 22222222-2222-4222-8222-222222222222
+                  guardianId: 33333333-3333-4333-8333-333333333333
+                  guardianLinkId: 44444444-4444-4444-8444-444444444444
+                  policyId: 11111111-1111-4111-8111-111111111111
+                  jurisdiction: ZZ-TEST
+                  policyVersion: 1
+                  purpose: CORE_ASSESSMENT
+                  status: WITHDRAWN
+                  appliesToCurrentPolicy: true
+                  grantedAt: 2026-12-12T09:00:00Z
+                  expiresAt: null
+                  withdrawnAt: 2026-12-12T09:00:00Z
+                  disputedAt: null
+                  guardianEmailVerifiedAt: 2026-12-12T09:00:00Z
+                  relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/grants/{consentId}/disputes:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: consentId
+        in: path
+        required: true
+        schema: *a4
+    post:
+      operationId: disputeGuardianConsent
+      summary: Mở tranh chấp hồ sơ đồng ý
+      description: Học sinh chủ thể hoặc người giám hộ đã cấp có thể mở tranh chấp. Hồ sơ chuyển DISPUTED ngay. CONSENT_NOT_FOUND, CONSENT_STATE_CONFLICT khi lặp, hoặc VALIDATION_ERROR với /reason.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentDisputeRequest"
+            example:
+              reason: Cần nhà trường kiểm tra lại.
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/GuardianConsentGrant"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data:
+                  id: 55555555-5555-4555-8555-555555555555
+                  studentId: 22222222-2222-4222-8222-222222222222
+                  guardianId: 33333333-3333-4333-8333-333333333333
+                  guardianLinkId: 44444444-4444-4444-8444-444444444444
+                  policyId: 11111111-1111-4111-8111-111111111111
+                  jurisdiction: ZZ-TEST
+                  policyVersion: 1
+                  purpose: CORE_ASSESSMENT
+                  status: DISPUTED
+                  appliesToCurrentPolicy: true
+                  grantedAt: 2026-12-12T09:00:00Z
+                  expiresAt: null
+                  withdrawnAt: null
+                  disputedAt: 2026-12-12T09:00:00Z
+                  guardianEmailVerifiedAt: null
+                  relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/policies:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    post:
+      operationId: createConsentPolicyDraft
+      summary: Tạo bản nháp chính sách xử lý dữ liệu
+      description: Yêu cầu SYSTEM_ADMIN hiện hành với cả SYSTEM_MANAGE và CONSENT_POLICY_MANAGE. CONSENT_STATE_CONFLICT nếu cặp khu vực và phiên bản đã tồn tại.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentPolicyDraftRequest"
+            example: &a9
+              jurisdiction: ZZ-TEST
+              version: 1
+              effectiveFrom: 2026-12-12T09:00:00Z
+              effectiveTo: null
+              ageGroups: *a7
+              purposes: *a8
+      responses:
+        "201":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConsentPolicyAdminView"
+              example:
+                success: true
+                code: RESOURCE_CREATED
+                message: Tạo dữ liệu thành công.
+                data: &a10
+                  id: 11111111-1111-4111-8111-111111111111
+                  jurisdiction: ZZ-TEST
+                  version: 1
+                  effectiveFrom: 2026-12-12T09:00:00Z
+                  effectiveTo: null
+                  ageGroups: *a7
+                  purposes: *a8
+                  status: DRAFT
+                  approvalReference: null
+                  createdBy: 66666666-6666-4666-8666-666666666666
+                  publishedBy: null
+                  publishedAt: null
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/policies/{id}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: id
+        in: path
+        required: true
+        schema: *a4
+    put:
+      operationId: updateConsentPolicyDraft
+      summary: Sửa nội dung bản nháp
+      description: Yêu cầu SYSTEM_ADMIN hiện hành với cả SYSTEM_MANAGE và CONSENT_POLICY_MANAGE. Khu vực và phiên bản giữ theo bản nháp đã tạo. CONSENT_NOT_FOUND hoặc CONSENT_STATE_CONFLICT nếu hồ sơ đã công bố hoặc ngừng áp dụng.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentPolicyDraftRequest"
+            example: *a9
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConsentPolicyAdminView"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data: *a10
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+    delete:
+      operationId: deleteConsentPolicyDraft
+      summary: Xóa bản nháp
+      description: Yêu cầu SYSTEM_ADMIN hiện hành với cả SYSTEM_MANAGE và CONSENT_POLICY_MANAGE. CONSENT_NOT_FOUND hoặc CONSENT_STATE_CONFLICT nếu hồ sơ đã công bố hoặc ngừng áp dụng.
+      responses:
+        "204":
+          description: Đã xóa bản nháp
+          headers: *a2
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/policies/{id}/publish:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: id
+        in: path
+        required: true
+        schema: *a4
+    post:
+      operationId: publishConsentPolicy
+      summary: Công bố phiên bản chính sách đã duyệt
+      description: Yêu cầu SYSTEM_ADMIN hiện hành với cả SYSTEM_MANAGE và CONSENT_POLICY_MANAGE. Bắt buộc có mã văn bản PO/Legal. Phiên bản cao hơn thay thế bản PUBLISHED trước trong cùng giao dịch. CONSENT_NOT_FOUND, CONSENT_STATE_CONFLICT hoặc VALIDATION_ERROR với /approvalReference.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentPolicyPublishRequest"
+            example:
+              approvalReference: TEST-FIXTURE-ONLY
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConsentPolicyAdminView"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data:
+                  id: 11111111-1111-4111-8111-111111111111
+                  jurisdiction: ZZ-TEST
+                  version: 1
+                  effectiveFrom: 2026-12-12T09:00:00Z
+                  effectiveTo: null
+                  ageGroups: *a7
+                  purposes: *a8
+                  status: PUBLISHED
+                  approvalReference: TEST-FIXTURE-ONLY
+                  createdBy: 66666666-6666-4666-8666-666666666666
+                  publishedBy: 66666666-6666-4666-8666-666666666666
+                  publishedAt: 2026-12-12T09:00:00Z
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -7821,6 +8433,358 @@ components:
         cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    ConsentPurpose:
+      type: string
+      enum:
+        - CORE_ASSESSMENT
+        - LEARNING_ANALYTICS
+        - GUARDIAN_DISCLOSURE
+        - RESEARCH
+        - MODEL_TRAINING
+        - OPTIONAL_TELEMETRY
+    ConsentAgeGroup:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_-]{0,63}$
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        requiresGuardianConsent: &a9
+          type: boolean
+      required:
+        - code
+        - label
+        - requiresGuardianConsent
+    ConsentPurposeRule:
+      type: object
+      properties:
+        purpose: &a10
+          $ref: "#/components/schemas/ConsentPurpose"
+        basis:
+          type: string
+          enum:
+            - CONSENT
+            - INDEPENDENT_BASIS_APPROVED
+        consentTtlDays:
+          anyOf:
+            - &a1
+              type: integer
+              minimum: 1
+            - type: "null"
+        retentionNote:
+          type: string
+          maxLength: 2000
+      required:
+        - purpose
+        - basis
+        - retentionNote
+    ConsentPolicyDraftRequest:
+      type: object
+      properties:
+        jurisdiction: &a3
+          type: string
+          pattern: ^[A-Z]{2}(-[A-Z0-9]{1,12})?$
+        version: *a1
+        effectiveFrom: &a2
+          type: string
+          format: date-time
+        effectiveTo: &a4
+          anyOf:
+            - *a2
+            - type: "null"
+        ageGroups: &a5
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsentAgeGroup"
+          minItems: 1
+        purposes: &a6
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsentPurposeRule"
+          minItems: 1
+      required:
+        - jurisdiction
+        - version
+        - effectiveFrom
+        - ageGroups
+        - purposes
+    ConsentPolicyPublishRequest:
+      type: object
+      properties:
+        approvalReference:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+        - approvalReference
+    ConsentPolicyAdminView:
+      type: object
+      properties:
+        id: &a7
+          type: string
+          format: uuid
+        jurisdiction: *a3
+        version: *a1
+        effectiveFrom: *a2
+        effectiveTo: *a4
+        ageGroups: *a5
+        purposes: *a6
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - PUBLISHED
+            - RETIRED
+        approvalReference:
+          anyOf:
+            - &a8
+              type: string
+            - type: "null"
+        createdBy: *a7
+        publishedBy:
+          anyOf:
+            - *a7
+            - type: "null"
+        publishedAt:
+          anyOf:
+            - *a2
+            - type: "null"
+      required:
+        - id
+        - jurisdiction
+        - version
+        - effectiveFrom
+        - effectiveTo
+        - ageGroups
+        - purposes
+        - status
+        - approvalReference
+        - createdBy
+        - publishedBy
+        - publishedAt
+    CurrentProcessingPolicy:
+      type: object
+      properties:
+        id: *a7
+        jurisdiction: *a3
+        version: *a1
+        effectiveFrom: *a2
+        effectiveTo: *a4
+        ageGroups: *a5
+        purposes: *a6
+        relationshipAssertion: *a8
+      required:
+        - id
+        - jurisdiction
+        - version
+        - effectiveFrom
+        - effectiveTo
+        - ageGroups
+        - purposes
+        - relationshipAssertion
+    CurrentConsentPolicyResponse:
+      type: object
+      properties:
+        enforcementActive: *a9
+        policy: &a11
+          anyOf:
+            - $ref: "#/components/schemas/CurrentProcessingPolicy"
+            - type: "null"
+      required:
+        - enforcementActive
+        - policy
+    ConsentAgeDeclarationRequest:
+      type: object
+      properties:
+        policyId: *a7
+        ageGroupCode:
+          type: string
+          minLength: 1
+          maxLength: 64
+      required:
+        - policyId
+        - ageGroupCode
+    ConsentGrantRequest:
+      type: object
+      properties:
+        policyId: *a7
+        purposes:
+          type: array
+          items: *a10
+          minItems: 1
+          uniqueItems: true
+        relationshipAssertion:
+          const: true
+          type: boolean
+      required:
+        - policyId
+        - purposes
+        - relationshipAssertion
+    ConsentWithdrawRequest:
+      type: object
+      properties:
+        reason:
+          anyOf:
+            - type: string
+              maxLength: 500
+            - type: "null"
+    ConsentDisputeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+      required:
+        - reason
+    GuardianConsentGrant:
+      type: object
+      properties:
+        id: *a7
+        studentId: *a7
+        guardianId: *a7
+        guardianLinkId: *a7
+        policyId: *a7
+        jurisdiction: *a8
+        policyVersion: *a1
+        purpose: *a10
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - WITHDRAWN
+            - DISPUTED
+            - EXPIRED
+        appliesToCurrentPolicy: *a9
+        grantedAt: *a2
+        expiresAt:
+          anyOf:
+            - *a2
+            - type: "null"
+        withdrawnAt:
+          anyOf:
+            - *a2
+            - type: "null"
+        disputedAt:
+          anyOf:
+            - *a2
+            - type: "null"
+        guardianEmailVerifiedAt:
+          anyOf:
+            - *a2
+            - type: "null"
+        relationshipAssertion: *a8
+      required:
+        - id
+        - studentId
+        - guardianId
+        - guardianLinkId
+        - policyId
+        - jurisdiction
+        - policyVersion
+        - purpose
+        - status
+        - appliesToCurrentPolicy
+        - grantedAt
+        - expiresAt
+        - withdrawnAt
+        - disputedAt
+        - guardianEmailVerifiedAt
+        - relationshipAssertion
+    StudentProcessingDecision:
+      type: object
+      properties:
+        eligible: *a9
+        reason:
+          type: string
+          enum:
+            - CONSENT_VALID
+            - INDEPENDENT_BASIS
+            - NOT_REQUIRED_BY_POLICY
+            - POLICY_UNKNOWN
+            - JURISDICTION_UNKNOWN
+            - AGE_GROUP_UNKNOWN
+            - CONSENT_MISSING
+            - CONSENT_EXPIRED
+            - CONSENT_WITHDRAWN
+            - CONSENT_DISPUTED
+        jurisdiction:
+          anyOf:
+            - *a8
+            - type: "null"
+        policyId:
+          anyOf:
+            - *a7
+            - type: "null"
+        policyVersion:
+          anyOf:
+            - *a1
+            - type: "null"
+        purpose: *a10
+        effectiveFrom:
+          anyOf:
+            - *a2
+            - type: "null"
+        effectiveTo:
+          anyOf:
+            - *a2
+            - type: "null"
+        evaluatedAt: *a2
+      required:
+        - eligible
+        - reason
+        - jurisdiction
+        - policyId
+        - policyVersion
+        - purpose
+        - effectiveFrom
+        - effectiveTo
+        - evaluatedAt
+    StudentConsentResponse:
+      type: object
+      properties:
+        enforcementActive: *a9
+        policy: *a11
+        ageGroupCode:
+          anyOf:
+            - *a8
+            - type: "null"
+        decisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudentProcessingDecision"
+        grants:
+          type: array
+          items: &a12
+            $ref: "#/components/schemas/GuardianConsentGrant"
+      required:
+        - enforcementActive
+        - policy
+        - ageGroupCode
+        - decisions
+        - grants
+    ChildConsentResponse:
+      type: object
+      properties:
+        studentId: *a7
+        studentDisplayName:
+          anyOf:
+            - *a8
+            - type: "null"
+        enforcementActive: *a9
+        policy: *a11
+        grants:
+          type: array
+          items: *a12
+      required:
+        - studentId
+        - studentDisplayName
+        - enforcementActive
+        - policy
+        - grants
     NotificationItem:
       type: object
       required: [id, title, body, createdAt, readAt, emailStatus, emailAttempts]

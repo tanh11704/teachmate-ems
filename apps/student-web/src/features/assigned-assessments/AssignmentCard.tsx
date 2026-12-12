@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@teachmate/ui";
 import type { StudentAssignment } from "./api";
 import { attempts, dateTime, duration } from "./format";
@@ -36,12 +37,14 @@ export function AssignmentCard({
   pending,
   startDisabled,
   error,
+  consentRequired,
 }: {
   assignment: StudentAssignment;
   onStart?: () => void;
   pending: boolean;
   startDisabled: boolean;
   error?: string;
+  consentRequired?: boolean;
 }) {
   const details = statusDetails[assignment.status];
   const upcoming = assignment.status === "UPCOMING";
@@ -112,12 +115,19 @@ export function AssignmentCard({
         </Button>
       )}
       {error && (
-        <p
-          role="alert"
-          className="border-danger bg-danger-soft wrap-anywhere rounded-lg border p-3 text-sm"
-        >
-          {error}
-        </p>
+        <div className="space-y-2">
+          <p
+            role="alert"
+            className="border-danger bg-danger-soft wrap-anywhere rounded-lg border p-3 text-sm"
+          >
+            {error}
+          </p>
+          {consentRequired && (
+            <Link className="action-link text-brand inline-block text-sm" to="/guardians">
+              Đi tới Liên kết phụ huynh
+            </Link>
+          )}
+        </div>
       )}
     </article>
   );

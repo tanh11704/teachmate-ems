@@ -96,6 +96,7 @@ function page() {
       <Routes>
         <Route path="/attempts/:attemptId" element={<AttemptReadyPage />} />
         <Route path="/assessments" element={<h1>Danh sách bài</h1>} />
+        <Route path="/guardians" element={<h1>Liên kết phụ huynh</h1>} />
       </Routes>
     </MemoryRouter>
   );
@@ -824,4 +825,26 @@ it("blocks a direct visit without ASSESSMENT_TAKE in a student membership", () =
   renderPage();
   expect(screen.getByRole("alert").textContent).toBe("Bạn không có quyền làm bài này.");
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("shows the guardian consent required state with link to /guardians on 403 GUARDIAN_CONSENT_REQUIRED", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          code: "GUARDIAN_CONSENT_REQUIRED",
+          detail:
+            "Bài làm đã lưu được giữ nguyên. Cần người giám hộ xác nhận để tiếp tục; liên hệ giáo viên nếu cần hỗ trợ.",
+        }),
+        { status: 403, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    ),
+  );
+  renderPage();
+  await screen.findByRole("heading", { name: "Cần người giám hộ xác nhận" });
+  expect(screen.getByRole("alert").textContent).toContain("Bài làm đã lưu được giữ nguyên");
+  expect(screen.getByRole("link", { name: "Đi tới Liên kết phụ huynh" }).getAttribute("href")).toBe(
+    "/guardians",
+  );
 });

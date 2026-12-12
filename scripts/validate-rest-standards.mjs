@@ -78,6 +78,11 @@ const idempotencyExceptions = new Set([
   "POST /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/void",
   // Guardian revocation retains history; a repeated transition returns 409.
   "POST /guardian-links/{linkId}/revoke",
+  // Policy versions are unique; locked consent transitions reject repeats with 409.
+  "POST /consent/policies",
+  "POST /consent/policies/{id}/publish",
+  "POST /consent/grants/{consentId}/withdraw",
+  "POST /consent/grants/{consentId}/disputes",
   // Preview is read-only; join uses a unique student/class enrollment, without header-keyed replay.
   // CSV preview is read-only; import and acceptance deduplicate under the class lock.
   // Reissuing an expired invitation intentionally creates a new validity period.

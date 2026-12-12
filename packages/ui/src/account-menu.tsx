@@ -6,7 +6,7 @@ export function AccountMenu({ items }: { items: { label: string; select: () => v
   return (
     <details
       ref={menu}
-      className="relative min-w-0 open:w-full lg:open:w-auto"
+      className="group relative min-w-0 open:w-full lg:open:w-auto"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
       }}
@@ -27,7 +27,7 @@ export function AccountMenu({ items }: { items: { label: string; select: () => v
           ⌄
         </span>
       </summary>
-      <ul className="border-line bg-paper mt-2 min-w-0 rounded-xl border p-1.5 shadow-lg lg:absolute lg:end-0 lg:z-30 lg:w-64">
+      <ul className="border-line bg-paper mt-2 hidden min-w-0 rounded-xl border p-1.5 shadow-lg group-open:block lg:absolute lg:end-0 lg:z-30 lg:w-64">
         {items.map((item) => (
           <li key={item.label}>
             <button

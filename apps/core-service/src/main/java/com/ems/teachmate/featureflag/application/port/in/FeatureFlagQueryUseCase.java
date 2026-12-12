@@ -7,4 +7,7 @@ public interface FeatureFlagQueryUseCase {
   boolean isEnabled(String key, UUID tenantId);
 
   FlagEvaluation evaluate(String key, UUID tenantId);
+
+  /** Reads the current flag and falls back to OFF when the store is unavailable. */
+  boolean isEnabledWithoutFallback(String key, UUID tenantId);
 }

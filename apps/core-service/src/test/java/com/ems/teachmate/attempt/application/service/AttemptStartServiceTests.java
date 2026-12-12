@@ -272,6 +272,7 @@ class AttemptStartServiceTests {
         new AttemptSnapshotReader(questions, reviews),
         () -> new Random(1),
         events,
-        clock);
+        clock,
+        studentId -> true);
   }
 }

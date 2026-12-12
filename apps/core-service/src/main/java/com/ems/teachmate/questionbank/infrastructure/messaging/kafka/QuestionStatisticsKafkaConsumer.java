@@ -6,14 +6,12 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@Slf4j
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "teachmate.events.kafka.enabled", havingValue = "true")
@@ -39,12 +37,8 @@ class QuestionStatisticsKafkaConsumer {
             payload.path("isCorrect").asBoolean(),
             decimal(payload, "score"),
             decimal(payload, "maxScore"),
-            Instant.parse(payload.path("finalizedAt").asString())));
-    log.debug(
-        "Applied question statistic contribution attemptId={} questionId={} version={}",
-        payload.path("attemptId").asString(),
-        payload.path("questionId").asString(),
-        payload.path("eventVersion").asLong());
+            Instant.parse(payload.path("finalizedAt").asString()),
+            envelope.path("tenantId").isTextual() ? uuid(envelope, "tenantId") : null));
   }
 
   private static UUID uuid(JsonNode payload, String field) {

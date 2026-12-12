@@ -27,7 +27,7 @@ class AttemptExceptionHandler {
   ProblemDetail attempt(AttemptException exception, HttpServletResponse response) {
     HttpStatus status =
         switch (exception.error()) {
-          case ASSESSMENT_ACCESS_DENIED -> HttpStatus.FORBIDDEN;
+          case ASSESSMENT_ACCESS_DENIED, GUARDIAN_CONSENT_REQUIRED -> HttpStatus.FORBIDDEN;
           case ASSIGNMENT_NOT_FOUND, ATTEMPT_NOT_FOUND, ATTEMPT_ITEM_NOT_FOUND ->
               HttpStatus.NOT_FOUND;
           case ATTEMPT_WINDOW_CLOSED,

@@ -1,0 +1,40 @@
+# Đồng ý của người giám hộ (TM-185)
+
+Backend có cơ chế cấu hình policy và kiểm tra eligibility phía server. Enforcement mặc định tắt. **AC3 gốc của TM-171 và AC8 của TM-185 vẫn chưa đạt**. Fixture trong kiểm thử dùng khu vực `ZZ-TEST` và mã phê duyệt `TEST-FIXTURE-ONLY`.
+
+## Điều kiện trước khi bật ở production
+
+1. PO/Legal duyệt policy theo khu vực và phiên bản. Mỗi policy cần mã khu vực, phiên bản tăng dần, `effectiveFrom` và `effectiveTo` nếu có, mã văn bản `approvalReference`, danh sách nhóm tuổi gồm mã, nhãn tiếng Việt và yêu cầu đồng ý, cùng từng mục đích với căn cứ và thời hạn. `consentTtlDays: null` không giới hạn theo thời gian. `retentionNote` chỉ dùng để tham chiếu. Cần duyệt riêng thời hạn lưu giữ, truy cập lịch sử, xóa/ẩn danh, cách xử lý thu hồi và bằng chứng audit.
+2. PO duyệt nguồn residency đã xác minh và giao triển khai luồng ghi `consent.student_jurisdictions`. Migration để trống bảng này và API chỉ đọc. Server không suy từ locale, IP, số điện thoại, trường học hay workspace. Bật enforcement khi chưa có dữ liệu đã xác minh sẽ chặn học sinh do `JURISDICTION_UNKNOWN`.
+3. PO/Legal duyệt xác minh quan hệ và quy trình tranh chấp. Baseline kỹ thuật hiện tại yêu cầu tài khoản PARENT riêng, email đã xác minh, liên kết TM-35 ACTIVE, lời khẳng định quan hệ và lựa chọn từng mục đích. Không thu giấy tờ tùy thân. DISPUTED là trạng thái cuối đối với bản ghi và chặn người giám hộ đó cấp lại cùng mục đích cho học sinh. Nhà trường/PO xử lý tranh chấp ngoài hệ thống. Màn hình xử lý của admin cần story riêng.
+4. PO/Legal duyệt chính sách chuyển tiếp cho bài đang làm. Phương án tạm thời giữ nguyên dữ liệu đã lưu và đóng băng autosave. Backend cũng đóng băng thao tác bật/tắt chế độ xem lại và đánh dấu câu hỏi trong giai đoạn này vì chúng ghi trạng thái bài làm. Phạm vi mở rộng này cần PO/Legal xác nhận trước rollout. Giáo viên xử lý hệ quả học vụ. Mọi migration production cần dry run và bằng chứng bảo toàn dữ liệu.
+5. PO/Legal giải quyết D25/AC3. **AC8 đang chờ quyết định** về căn cứ độc lập cho enrollment tối thiểu hoặc việc từ chối join. Hành vi join và D25 giữ nguyên. Enrollment không tạo attempt, analytics hoặc mastery.
+
+`GUARDIAN_CONSENT_ENFORCEMENT` cần rule ON cấp môi trường và ít nhất một policy PUBLISHED. Khi không có cờ hoặc lần đọc cờ lỗi, cờ được coi là OFF ngay, kể cả trước đó đã đọc ON. Policy đã công bố nhưng ngoài thời gian hiệu lực không cấp eligibility. Công bố bản mới đồng thời retire bản trước và có thể tạo khoảng trống nếu ngày hiệu lực bản mới ở tương lai. Migration chỉ thêm schema/bảng consent và hai quyền RBAC. Không seed policy, cờ, residency, age declaration hay consent. Không backfill hoặc sửa dữ liệu học tập.
+
+## Hợp đồng API cho student-web và parent-web
+
+API dùng prefix cấu hình, thông thường là `/api/v1`. Gửi access token và `X-Tenant-Id` của context đang hoạt động. Response dùng `ApiResponse.data` và lỗi dùng `application/problem+json`.
+
+| Operation | Cách dùng |
+| --- | --- |
+| `GET /consent/policies/current` | Học sinh xem policy của mình. Phụ huynh gửi `?studentId={id}` cho học sinh đã liên kết. Đọc `enforcementActive` và `policy` (có thể null). |
+| `GET /consent/student` | Trả policy, nhóm tuổi của phiên bản hiện tại, quyết định theo mục đích và lịch sử grant của chính học sinh. `guardianEmailVerifiedAt` được ẩn trong phản hồi cho học sinh. UI có thể ẩn thẻ trạng thái khi `enforcementActive=false`. |
+| `PUT /consent/student/age-group` | Gửi `{ policyId, ageGroupCode }` với option từ policy hiện hành. Ghi khi enforcement hoạt động. Sau khi đổi phiên bản, học sinh khai lại theo policy mới. |
+| `GET /consent/children/{studentId}` | Trả tên học sinh, policy và lịch sử grant của người giám hộ đang đăng nhập. Học sinh ngoài phạm vi trả 404. |
+| `POST /consent/children/{studentId}/grants` | Gửi `{ policyId, purposes, relationshipAssertion: true }` cùng `Idempotency-Key`. Dùng nguyên văn `policy.relationshipAssertion` làm nhãn checkbox. Chỉ đưa các mục đích có `basis=CONSENT` vào form. Để RESEARCH, MODEL_TRAINING, OPTIONAL_TELEMETRY trong nhóm tùy chọn, mặc định bỏ chọn. Trả mảng grant, một bản ghi cho mỗi mục đích. |
+| `POST /consent/grants/{consentId}/withdraw` | Người đã cấp có thể gửi `{ reason }` hoặc bỏ trống lý do. Lặp lại sau khi thu hồi trả 409. |
+| `POST /consent/grants/{consentId}/disputes` | Người đã cấp hoặc học sinh chủ thể gửi `{ reason }` không rỗng, tối đa 500 ký tự. ID ngoài phạm vi trả 404 và tranh chấp lặp lại trả 409. |
+
+Consent trả `status`: ACTIVE, WITHDRAWN, DISPUTED hoặc EXPIRED. `appliesToCurrentPolicy` chỉ đối chiếu phiên bản policy. Quyết định eligibility còn kiểm tra mục đích, hiệu lực và quan hệ hiện hành. Giữ key khi retry cùng request. Nếu đổi nội dung, tạo key mới. Cùng key với payload khác trả `IDEMPOTENCY_KEY_REUSED`. Một thao tác cấp nhiều mục đích có tính nguyên tử. Khi đọc lại grant sau retry, ID giữ nguyên và trạng thái phản ánh hồ sơ hiện hành.
+
+Policy được tạo ở trạng thái DRAFT qua `POST /consent/policies`, được sửa qua `PUT /consent/policies/{id}` hoặc xóa qua `DELETE /consent/policies/{id}`. Dùng `POST /consent/policies/{id}/publish` với `{ approvalReference }` không rỗng, tối đa 200 ký tự. Server kiểm tra SYSTEM_ADMIN cùng hai quyền hiện hành `SYSTEM_MANAGE` và `CONSENT_POLICY_MANAGE`. Có thể tự công bố bản nháp đã tạo. Audit ghi người tạo, người công bố và mã phê duyệt. Nội dung bản PUBLISHED bất biến. Consent cấp dưới bản RETIRED không có hiệu lực dưới bản mới.
+
+## Ranh giới xử lý
+
+- Attempt start, lưu/xóa câu trả lời và thay đổi review/cờ câu hỏi kiểm tra CORE_ASSESSMENT. Khi bị chặn, response 403 có code `GUARDIAN_CONSENT_REQUIRED` với thông báo “Bài làm đã lưu được giữ nguyên. Cần người giám hộ xác nhận để tiếp tục; liên hệ giáo viên nếu cần hỗ trợ.” Học sinh vẫn đọc được bài đã lưu của mình. Bài, đáp án, deadline và trạng thái được giữ nguyên. Sau khi cấp lại consent trước deadline, học sinh có thể tiếp tục ghi. Practice, submit, scoring, feedback và learner uploads cần tích hợp cùng `ProcessingConsent` khi có handler tương ứng.
+- Consumer thống kê câu hỏi phân loại kết quả là LEARNING_ANALYTICS. Consumer xác định chủ bài từ `attemptId` trong tenant của envelope qua public port và dùng payload Kafka đã công bố. Event không đủ eligibility không ghi đóng góp. Khi enforcement hoạt động, đóng góp hợp lệ cập nhật chênh lệch của chính bản ghi và không quét lại kết quả từng học sinh trong lịch sử. Job reconciliation tạm dừng và ghi log INFO khi enforcement ON. Rebuild đọc lại cả đóng góp lưu trước khi bật enforcement hoặc thuộc consent đã bị thu hồi mà không đánh giá từng học sinh. Quy tắc chuyển tiếp cho các bản ghi này cần được duyệt trước khi bật lại rebuild trong chế độ enforcement. Aggregate và kết quả đã lưu được giữ lại.
+- TM-102/TM-168 phải gọi `StudentDataDisclosureUseCase.canDisclose` trước khi tiết lộ dữ liệu học tập và trả 404 để che resource nếu bị từ chối. Gate luôn yêu cầu quyền CHILD_PROGRESS_READ và liên kết ACTIVE. Khi enforcement OFF, quyền và liên kết hiện hành quyết định việc truy cập. Khi enforcement ON, gate kiểm tra thêm căn cứ GUARDIAN_DISCLOSURE và eligibility cho mục đích bổ sung nếu caller yêu cầu. Dùng `ProcessingEligibilityUseCase.evaluate` khi cần xem quyết định eligibility độc lập với cờ. Baseline chờ PO/Legal xác nhận là disclosure cần căn cứ riêng ngay cả khi nhóm tuổi được miễn yêu cầu đồng ý cho mục đích học tập, và nếu căn cứ disclosure là consent thì bằng chứng phải thuộc chính người giám hộ nhận dữ liệu.
+- AI-service KT/dataset thuộc MODEL_TRAINING. Giữ gate `PilotConsentError` hiện có. Follow-up cần nối eligibility MODEL_TRAINING hiện hành trước khi dùng hoặc dùng lại dữ liệu. Research/optional telemetry và các pipeline mastery/recommendation/behavioral profile mới cần mục đích rõ ràng tại thời điểm ingest và xử lý tiếp. CORE_ASSESSMENT không suy ra opt-in cho mục đích phụ.
+
+Đối chiếu [OpenAPI 0.73.0](../../contracts/openapi/openapi-skeleton.yaml), [ví dụ chạy được](../../contracts/examples/openapi-contract-cases.yaml) và [tiêu chí sản phẩm](../product/guardian-consent-ac3-follow-up.md).

@@ -51,17 +51,25 @@ export function ChildrenList({ session }: { session: LoginSession }) {
                 {child.studentDisplayName || "Chưa cập nhật tên"}
               </h2>
               <p className="text-muted mt-2">Liên kết từ {date(child.linkedAt)}</p>
-              <button
-                type="button"
-                className="action-link text-danger mt-4"
-                disabled={state.busy}
-                onClick={() => {
-                  setSelected(child.linkId);
-                  setReason("");
-                }}
-              >
-                Hủy liên kết
-              </button>
+              <div className="mt-4 flex flex-wrap items-center gap-4">
+                <Link
+                  className="action-link text-brand"
+                  to={`/children/${encodeURIComponent(child.studentId)}/consent`}
+                >
+                  Quản lý đồng ý
+                </Link>
+                <button
+                  type="button"
+                  className="action-link text-danger"
+                  disabled={state.busy}
+                  onClick={() => {
+                    setSelected(child.linkId);
+                    setReason("");
+                  }}
+                >
+                  Hủy liên kết
+                </button>
+              </div>
             </article>
           ))}
         </div>

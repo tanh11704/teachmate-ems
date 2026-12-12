@@ -7465,3 +7465,376 @@ cases:
         meta:
           timestamp: "2026-11-28T00:00:00Z"
           correlationId: contract-notification-preferences
+
+  - name: currentConsentPolicy
+    operationId: currentConsentPolicy
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/consent/presentation/controller/GuardianConsentController.java
+      symbol: currentConsentPolicy(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          enforcementActive: false
+          policy: null
+        meta:
+          timestamp: 2026-12-12T09:00:00Z
+          correlationId: guardian-consent-contract
+  - name: getStudentConsent
+    operationId: getStudentConsent
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/consent/presentation/controller/GuardianConsentController.java
+      symbol: getStudentConsent(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: &a1
+          enforcementActive: true
+          policy: &a2
+            id: 11111111-1111-4111-8111-111111111111
+            jurisdiction: ZZ-TEST
+            version: 1
+            effectiveFrom: 2026-12-12T09:00:00Z
+            effectiveTo: null
+            ageGroups: &a4
+              - code: GUARDIAN_REQUIRED
+                label: Nhóm cần người giám hộ xác nhận
+                requiresGuardianConsent: true
+            purposes: &a5
+              - purpose: CORE_ASSESSMENT
+                basis: CONSENT
+                consentTtlDays: null
+                retentionNote: Dữ liệu kiểm thử.
+            relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+          ageGroupCode: GUARDIAN_REQUIRED
+          decisions:
+            - eligible: true
+              reason: CONSENT_VALID
+              jurisdiction: ZZ-TEST
+              policyId: 11111111-1111-4111-8111-111111111111
+              policyVersion: 1
+              purpose: CORE_ASSESSMENT
+              effectiveFrom: 2026-12-12T09:00:00Z
+              effectiveTo: null
+              evaluatedAt: 2026-12-12T09:00:00Z
+          grants:
+            - id: 55555555-5555-4555-8555-555555555555
+              studentId: 22222222-2222-4222-8222-222222222222
+              guardianId: 33333333-3333-4333-8333-333333333333
+              guardianLinkId: 44444444-4444-4444-8444-444444444444
+              policyId: 11111111-1111-4111-8111-111111111111
+              jurisdiction: ZZ-TEST
+              policyVersion: 1
+              purpose: CORE_ASSESSMENT
+              status: ACTIVE
+              appliesToCurrentPolicy: true
+              grantedAt: 2026-12-12T09:00:00Z
+              expiresAt: null
+              withdrawnAt: null
+              disputedAt: null
+              guardianEmailVerifiedAt: null
+              relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+        meta:
+          timestamp: 2026-12-12T09:00:00Z
+          correlationId: guardian-consent-contract
+  - name: declareConsentAgeGroup
+    operationId: declareConsentAgeGroup
+    implementation: &a10
+      path: apps/core-service/src/main/java/com/ems/teachmate/consent/presentation/controller/GuardianConsentController.java
+      symbol: declareConsentAgeGroup(
+    request:
+      mediaType: application/json
+      body:
+        policyId: 11111111-1111-4111-8111-111111111111
+        ageGroupCode: GUARDIAN_REQUIRED
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *a1
+        meta:
+          timestamp: 2026-12-12T09:00:00Z
+          correlationId: guardian-consent-contract
+  - name: getChildConsent
+    operationId: getChildConsent
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/consent/presentation/controller/GuardianConsentController.java
+      symbol: getChildConsent(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          studentId: 22222222-2222-4222-8222-222222222222
+          studentDisplayName: Học sinh mẫu
+          enforcementActive: true
+          policy: *a2
+          grants:
+            - &a3
+              id: 55555555-5555-4555-8555-555555555555
+              studentId: 22222222-2222-4222-8222-222222222222
+              guardianId: 33333333-3333-4333-8333-333333333333
+              guardianLinkId: 44444444-4444-4444-8444-444444444444
+              policyId: 11111111-1111-4111-8111-111111111111
+              jurisdiction: ZZ-TEST
+              policyVersion: 1
+              purpose: CORE_ASSESSMENT
+              status: ACTIVE
+              appliesToCurrentPolicy: true
+              grantedAt: 2026-12-12T09:00:00Z
+              expiresAt: null
+              withdrawnAt: null
+              disputedAt: null
+              guardianEmailVerifiedAt: 2026-12-12T09:00:00Z
+              relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+        meta:
+          timestamp: 2026-12-12T09:00:00Z
+          correlationId: guardian-consent-contract
+  - name: grantGuardianConsent
+    operationId: grantGuardianConsent
+    implementation: &a9
+      path: apps/core-service/src/main/java/com/ems/teachmate/consent/presentation/controller/GuardianConsentController.java
+      symbol: grantGuardianConsent(
+    request:
+      mediaType: application/json
+      body:
+        policyId: 11111111-1111-4111-8111-111111111111
+        purposes:
+          - CORE_ASSESSMENT
+        relationshipAssertion: true
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          - *a3
+        meta:
+          timestamp: 2026-12-12T09:00:00Z
+          correlationId: guardian-consent-contract
+  - name: withdrawGuardianConsent
+    operationId: withdrawGuardianConsent
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/consent/presentation/controller/GuardianConsentController.java
+      symbol: withdrawGuardianConsent(
+    request:
+      mediaType: application/json
+      body:
+        reason: Thay đổi lựa chọn.
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 55555555-5555-4555-8555-555555555555
+          studentId: 22222222-2222-4222-8222-222222222222
+          guardianId: 33333333-3333-4333-8333-333333333333
+          guardianLinkId: 44444444-4444-4444-8444-444444444444
+          policyId: 11111111-1111-4111-8111-111111111111
+          jurisdiction: ZZ-TEST
+          policyVersion: 1
+          purpose: CORE_ASSESSMENT
+          status: WITHDRAWN
+          appliesToCurrentPolicy: true
+          grantedAt: 2026-12-12T09:00:00Z
+          expiresAt: null
+          withdrawnAt: 2026-12-12T09:00:00Z
+          disputedAt: null
+          guardianEmailVerifiedAt: 2026-12-12T09:00:00Z
+          relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+        meta:
+          timestamp: 2026-12-12T09:00:00Z
+          correlationId: guardian-consent-contract
+  - name: disputeGuardianConsent
+    operationId: disputeGuardianConsent
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/consent/presentation/controller/GuardianConsentController.java
+      symbol: disputeGuardianConsent(
+    request:
+      mediaType: application/json
+      body:
+        reason: Cần nhà trường kiểm tra lại.
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 55555555-5555-4555-8555-555555555555
+          studentId: 22222222-2222-4222-8222-222222222222
+          guardianId: 33333333-3333-4333-8333-333333333333
+          guardianLinkId: 44444444-4444-4444-8444-444444444444
+          policyId: 11111111-1111-4111-8111-111111111111
+          jurisdiction: ZZ-TEST
+          policyVersion: 1
+          purpose: CORE_ASSESSMENT
+          status: DISPUTED
+          appliesToCurrentPolicy: true
+          grantedAt: 2026-12-12T09:00:00Z
+          expiresAt: null
+          withdrawnAt: null
+          disputedAt: 2026-12-12T09:00:00Z
+          guardianEmailVerifiedAt: null
+          relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+        meta:
+          timestamp: 2026-12-12T09:00:00Z
+          correlationId: guardian-consent-contract
+  - name: createConsentPolicyDraft
+    operationId: createConsentPolicyDraft
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/consent/presentation/controller/ConsentPolicyAdminController.java
+      symbol: createConsentPolicyDraft(
+    request:
+      mediaType: application/json
+      body: &a6
+        jurisdiction: ZZ-TEST
+        version: 1
+        effectiveFrom: 2026-12-12T09:00:00Z
+        effectiveTo: null
+        ageGroups: *a4
+        purposes: *a5
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data: &a7
+          id: 11111111-1111-4111-8111-111111111111
+          jurisdiction: ZZ-TEST
+          version: 1
+          effectiveFrom: 2026-12-12T09:00:00Z
+          effectiveTo: null
+          ageGroups: *a4
+          purposes: *a5
+          status: DRAFT
+          approvalReference: null
+          createdBy: 66666666-6666-4666-8666-666666666666
+          publishedBy: null
+          publishedAt: null
+        meta:
+          timestamp: 2026-12-12T09:00:00Z
+          correlationId: guardian-consent-contract
+  - name: updateConsentPolicyDraft
+    operationId: updateConsentPolicyDraft
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/consent/presentation/controller/ConsentPolicyAdminController.java
+      symbol: updateConsentPolicyDraft(
+    request:
+      mediaType: application/json
+      body: *a6
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *a7
+        meta:
+          timestamp: 2026-12-12T09:00:00Z
+          correlationId: guardian-consent-contract
+  - name: deleteConsentPolicyDraft
+    operationId: deleteConsentPolicyDraft
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/consent/presentation/controller/ConsentPolicyAdminController.java
+      symbol: deleteConsentPolicyDraft(
+    response:
+      status: 204
+  - name: publishConsentPolicy
+    operationId: publishConsentPolicy
+    implementation: &a8
+      path: apps/core-service/src/main/java/com/ems/teachmate/consent/presentation/controller/ConsentPolicyAdminController.java
+      symbol: publishConsentPolicy(
+    request:
+      mediaType: application/json
+      body:
+        approvalReference: TEST-FIXTURE-ONLY
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 11111111-1111-4111-8111-111111111111
+          jurisdiction: ZZ-TEST
+          version: 1
+          effectiveFrom: 2026-12-12T09:00:00Z
+          effectiveTo: null
+          ageGroups: *a4
+          purposes: *a5
+          status: PUBLISHED
+          approvalReference: TEST-FIXTURE-ONLY
+          createdBy: 66666666-6666-4666-8666-666666666666
+          publishedBy: 66666666-6666-4666-8666-666666666666
+          publishedAt: 2026-12-12T09:00:00Z
+        meta:
+          timestamp: 2026-12-12T09:00:00Z
+          correlationId: guardian-consent-contract
+  - name: publishConsentPolicy VALIDATION_ERROR
+    operationId: publishConsentPolicy
+    implementation: *a8
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/validation_error
+        title: Không thể xử lý yêu cầu đồng ý
+        status: 422
+        code: VALIDATION_ERROR
+        correlationId: guardian-consent-contract
+        detail: Vui lòng cung cấp mã phê duyệt tối đa 200 ký tự.
+        errors:
+          - field: /approvalReference
+            code: INVALID_VALUE
+            message: Vui lòng cung cấp mã phê duyệt tối đa 200 ký tự.
+  - name: grantGuardianConsent IDEMPOTENCY_KEY_REUSED
+    operationId: grantGuardianConsent
+    implementation: *a9
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/idempotency_key_reused
+        title: Không thể xử lý yêu cầu đồng ý
+        status: 409
+        code: IDEMPOTENCY_KEY_REUSED
+        correlationId: guardian-consent-contract
+        detail: Mã yêu cầu đã được dùng với dữ liệu khác.
+  - name: declareConsentAgeGroup CONSENT_POLICY_UNAVAILABLE
+    operationId: declareConsentAgeGroup
+    implementation: *a10
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/consent_policy_unavailable
+        title: Không thể xử lý yêu cầu đồng ý
+        status: 409
+        code: CONSENT_POLICY_UNAVAILABLE
+        correlationId: guardian-consent-contract
+        detail: Chính sách hiện hành chưa khả dụng hoặc đã thay đổi. Vui lòng tải lại.

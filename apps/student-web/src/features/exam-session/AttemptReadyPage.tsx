@@ -72,6 +72,9 @@ function AttemptReadyContent({
       )}
       {result.kind === "notFound" && <AttemptProblem message="Không tìm thấy bài làm." />}
       {result.kind === "denied" && <AttemptProblem message="Bạn không có quyền làm bài này." />}
+      {result.kind === "consentRequired" && (
+        <GuardianConsentRequiredCard message={result.message} />
+      )}
       {result.kind === "error" && (
         <AttemptProblem message="Không thể tải bài làm. Vui lòng thử lại." retry={retry} />
       )}
@@ -184,6 +187,46 @@ function BackLink() {
     <Link className={secondaryAction} to="/assessments">
       Quay lại danh sách bài
     </Link>
+  );
+}
+
+function GuardianConsentRequiredCard({ message }: { message: string }) {
+  return (
+    <div
+      role="alert"
+      className="border-attention bg-paper min-w-0 space-y-4 rounded-2xl border p-5 sm:p-6"
+    >
+      <div className="flex items-start gap-3">
+        <span className="bg-brand-soft text-ink grid size-10 shrink-0 place-items-center rounded-xl">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="size-5 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 3 4 6.5v5.5c0 4.6 3.4 8.2 8 9.5 4.6-1.3 8-4.9 8-9.5V6.5L12 3Z" />
+            <path d="M12 8v4m0 3.5h.01" />
+          </svg>
+        </span>
+        <div className="min-w-0 space-y-1.5">
+          <h1 className="text-ink text-xl font-bold">Cần người giám hộ xác nhận</h1>
+          <p className="text-muted text-sm leading-relaxed">
+            {message ||
+              "Cần người giám hộ xác nhận đồng ý xử lý dữ liệu trước khi tiếp tục làm bài."}
+          </p>
+        </div>
+      </div>
+      <Link
+        className="bg-brand text-ink focus-visible:outline-ink inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 enabled:hover:brightness-95 sm:w-auto"
+        to="/guardians"
+      >
+        Đi tới Liên kết phụ huynh
+      </Link>
+    </div>
   );
 }
 

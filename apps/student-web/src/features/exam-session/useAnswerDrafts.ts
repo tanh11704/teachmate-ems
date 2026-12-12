@@ -22,6 +22,7 @@ type ExamState = {
   drafts: Record<string, DraftState>;
   index: number;
   locked: boolean;
+  consentError?: string;
 };
 
 const TEXT_AUTOSAVE_DELAY = 600;
@@ -202,11 +203,18 @@ export function useAnswerDrafts(
           return;
         }
         const current = latest.current.drafts[id];
-        updateDraft(id, {
-          ...current,
-          saved,
-          version: saved.version,
-          status: current.revision === snapshot.revision ? "saved" : current.status,
+        update({
+          ...latest.current,
+          consentError: undefined,
+          drafts: {
+            ...latest.current.drafts,
+            [id]: {
+              ...current,
+              saved,
+              version: saved.version,
+              status: current.revision === snapshot.revision ? "saved" : current.status,
+            },
+          },
         });
       } catch (error: unknown) {
         queued.current.delete(id);
@@ -217,6 +225,25 @@ export function useAnswerDrafts(
           error.code === "ATTEMPT_NOT_IN_PROGRESS"
         ) {
           lock();
+          return;
+        }
+        if (
+          error instanceof ApiError &&
+          error.status === 403 &&
+          error.code === "GUARDIAN_CONSENT_REQUIRED"
+        ) {
+          const current = latest.current.drafts[id];
+          update({
+            ...latest.current,
+            consentError: error.message,
+            drafts: {
+              ...latest.current.drafts,
+              [id]:
+                current.revision === snapshot.revision
+                  ? { ...current, status: "error", error: error.message }
+                  : current,
+            },
+          });
           return;
         }
         const current = latest.current.drafts[id];

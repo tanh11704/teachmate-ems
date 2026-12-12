@@ -8,6 +8,8 @@ public interface FeatureFlagStore {
 
   Optional<FeatureFlag> findByKey(FlagKey key);
 
+  boolean readEnabled(FlagKey key, FlagEnvironment environment, UUID tenantId);
+
   void insert(FeatureFlag flag);
 
   void bumpRevision(UUID id, int expectedRevision);

@@ -10,6 +10,7 @@ type AttemptResult =
       monotonicDeadline: number;
       reconnectedAttempt?: StudentAttempt;
     }
+  | { kind: "consentRequired"; message: string }
   | { kind: "notFound" | "denied" | "error" };
 
 function readMonotonicDeadline(attempt: StudentAttempt) {
@@ -49,6 +50,14 @@ export function useAttempt(session: LoginSession, tenantId: string, attemptId: s
       },
       (error: unknown) => {
         if (signal.aborted) return;
+        if (
+          error instanceof ApiError &&
+          error.status === 403 &&
+          error.code === "GUARDIAN_CONSENT_REQUIRED"
+        ) {
+          setSettled({ request, result: { kind: "consentRequired", message: error.message } });
+          return;
+        }
         const status = error instanceof ApiError ? error.status : null;
         const kind = status === 404 ? "notFound" : status === 403 ? "denied" : "error";
         setSettled({ request, result: { kind } });
