@@ -67,6 +67,7 @@ function AttemptReadyContent({
           attempt={result.attempt}
           api={api}
           monotonicDeadline={result.monotonicDeadline}
+          reconnectedAttempt={result.reconnectedAttempt}
         />
       )}
       {result.kind === "notFound" && <AttemptProblem message="Không tìm thấy bài làm." />}
@@ -83,14 +84,17 @@ function AttemptSnapshot({
   attempt,
   api,
   monotonicDeadline,
+  reconnectedAttempt,
 }: {
   attempt: StudentAttempt;
   api: ReturnType<typeof examSessionApi>;
   monotonicDeadline: number;
+  reconnectedAttempt?: StudentAttempt;
 }) {
   const seconds = useAttemptCountdown(monotonicDeadline);
-  const workspace = useAnswerDrafts(attempt, api, seconds === 0);
+  const workspace = useAnswerDrafts(attempt, api, seconds === 0, reconnectedAttempt);
   const review = useAttemptReview(attempt, api, workspace.locked, workspace.lock);
+  const serverStatus = reconnectedAttempt?.status ?? attempt.status;
   const remaining = workspace.locked ? 0 : seconds;
   const countdown = [
     Math.floor(remaining / 3600),
@@ -124,7 +128,11 @@ function AttemptSnapshot({
               className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${workspace.locked ? "bg-danger-soft text-danger" : "bg-brand-soft text-ink"}`}
               role="status"
             >
-              {workspace.locked ? "Đã hết giờ" : "Đang làm"}
+              {workspace.locked
+                ? seconds === 0 && serverStatus !== "SUBMITTED"
+                  ? "Đã hết giờ"
+                  : "Đã khóa"
+                : "Đang làm"}
             </span>
             <span className="text-muted text-xs font-medium tabular-nums">
               {workspace.answered}/{workspace.total} câu đã trả lời

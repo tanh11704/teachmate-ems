@@ -43,7 +43,7 @@ public class AttemptReviewService implements AttemptReviews {
 
   private Attempt editable(TenantContext tenant, UUID attemptId) {
     Attempt attempt = owned.load(tenant, attemptId);
-    if (!reviews.lockInProgress(attempt) || attempt.expiredAt(clock.instant())) {
+    if (!attempts.lockInProgress(attempt) || attempt.expiredAt(clock.instant())) {
       throw new AttemptException(AttemptError.ATTEMPT_NOT_IN_PROGRESS);
     }
     return attempt;

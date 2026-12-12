@@ -67,6 +67,7 @@ public final class AttemptResponses {
       List<StudentAttemptOption> options,
       Integer shortAnswerMaxLength,
       int expectedTimeSeconds,
+      int answerVersion,
       @JsonInclude(JsonInclude.Include.ALWAYS) StudentAttemptAnswer answer) {
 
     private static StudentAttemptItem from(ItemView item) {
@@ -81,6 +82,7 @@ public final class AttemptResponses {
               .toList(),
           question.shortAnswerMaxLength(),
           question.expectedTimeSeconds(),
+          item.answer() == null ? 0 : item.answer().version(),
           item.answer() == null || item.answer().answer() == null
               ? null
               : StudentAttemptAnswer.from(item.answer()));

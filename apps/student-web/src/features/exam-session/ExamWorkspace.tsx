@@ -152,6 +152,21 @@ function ExamWorkspaceContent({ items, workspace, review }: ExamWorkspaceProps) 
                 </p>
               )}
               {state.status === "dirty" && <p className="text-muted text-sm">Bản nháp chưa lưu</p>}
+              {state.status === "conflict" && (
+                <p className="border-attention bg-app text-ink flex min-w-0 items-start gap-2 rounded-lg border px-3 py-2 text-sm">
+                  <AlertIcon />
+                  <span className="wrap-anywhere min-w-0">
+                    <strong className="block">Xung đột</strong>
+                    Câu này vừa được lưu từ một tab hoặc thiết bị khác. Đã tải bản mới nhất. Vui
+                    lòng kiểm tra và nhập lại nếu cần.
+                  </span>
+                </p>
+              )}
+              {state.status === "restored" && (
+                <p className="text-muted text-sm">
+                  Thay đổi khi mất kết nối chưa được lưu. Đã tải lại câu trả lời từ máy chủ.
+                </p>
+              )}
               {state.status === "error" && (
                 <div className="bg-danger-soft flex flex-wrap items-center justify-between gap-1 rounded-lg px-3 py-2">
                   <div className="text-ink flex min-w-0 items-start gap-2 text-sm">

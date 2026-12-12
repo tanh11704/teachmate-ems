@@ -21,5 +21,7 @@ public interface AttemptStore {
 
   Optional<Attempt> findOwned(UUID studentId, UUID attemptId);
 
+  boolean lockInProgress(Attempt attempt);
+
   List<AttemptItem> items(Attempt attempt);
 }

@@ -4,12 +4,17 @@ import type { LoginSession } from "@teachmate/auth";
 import { examSessionApi, type StudentAttempt } from "./api";
 
 type AttemptResult =
-  | { kind: "ready"; attempt: StudentAttempt; monotonicDeadline: number }
+  | {
+      kind: "ready";
+      attempt: StudentAttempt;
+      monotonicDeadline: number;
+      reconnectedAttempt?: StudentAttempt;
+    }
   | { kind: "notFound" | "denied" | "error" };
 
 function readMonotonicDeadline(attempt: StudentAttempt) {
   const remaining =
-    attempt.status === "EXPIRED"
+    attempt.status !== "IN_PROGRESS"
       ? 0
       : Date.parse(attempt.deadline) - Date.parse(attempt.serverTime);
   return Number.isFinite(remaining) ? performance.now() + Math.max(0, remaining) : null;
@@ -30,6 +35,7 @@ export function useAttempt(session: LoginSession, tenantId: string, attemptId: s
     const { signal } = controller;
     let ready = false;
     let clockRequest: AbortController | undefined;
+    let readingReconnect = false;
     void load(request.attemptId, signal).then(
       (attempt) => {
         if (signal.aborted) return;
@@ -49,26 +55,43 @@ export function useAttempt(session: LoginSession, tenantId: string, attemptId: s
       },
     );
 
-    function syncClock() {
-      if (!ready || document.visibilityState !== "visible") return;
+    function syncClock(event: Event) {
+      const reconnecting = event.type === "online";
+      if (!ready || (!reconnecting && (readingReconnect || document.visibilityState !== "visible")))
+        return;
       clockRequest?.abort();
       const next = new AbortController();
       clockRequest = next;
-      void load(request.attemptId, next.signal).then(
-        (attempt) => {
-          if (next.signal.aborted) return;
-          const monotonicDeadline = readMonotonicDeadline(attempt);
-          if (monotonicDeadline === null) return;
-          setSettled((current) =>
-            current?.request === request && current.result.kind === "ready"
-              ? { request, result: { ...current.result, monotonicDeadline } }
-              : current,
-          );
-        },
-        () => {
-          /* Keep the current estimate until the next successful sync. */
-        },
-      );
+      readingReconnect = reconnecting;
+      const syncSignal = AbortSignal.any([next.signal, AbortSignal.timeout(10_000)]);
+      void load(request.attemptId, syncSignal)
+        .then(
+          (attempt) => {
+            if (syncSignal.aborted) return;
+            const monotonicDeadline = readMonotonicDeadline(attempt);
+            if (monotonicDeadline === null) return;
+            setSettled((current) =>
+              current?.request === request && current.result.kind === "ready"
+                ? {
+                    request,
+                    result: {
+                      ...current.result,
+                      monotonicDeadline,
+                      reconnectedAttempt: reconnecting
+                        ? attempt
+                        : current.result.reconnectedAttempt,
+                    },
+                  }
+                : current,
+            );
+          },
+          () => {
+            /* Keep the current estimate until the next successful sync. */
+          },
+        )
+        .finally(() => {
+          if (clockRequest === next) readingReconnect = false;
+        });
     }
 
     document.addEventListener("visibilitychange", syncClock);

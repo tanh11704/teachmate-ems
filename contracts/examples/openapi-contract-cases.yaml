@@ -7148,7 +7148,7 @@ cases:
       symbol: '@PutMapping("/{attemptId}/answers/{questionId}")'
     request:
       mediaType: application/json
-      body: { selectedKey: B }
+      body: { expectedVersion: 0, selectedKey: B }
     response:
       status: 200
       mediaType: application/json
@@ -7166,6 +7166,51 @@ cases:
         meta:
           timestamp: "2026-12-04T09:31:00Z"
           correlationId: tm62-contract
+
+  - name: saveAttemptAnswer stale version
+    operationId: saveAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PutMapping("/{attemptId}/answers/{questionId}")'
+    request:
+      mediaType: application/json
+      body: { expectedVersion: 1, selectedKey: B }
+    response:
+      status: 409
+      mediaType: application/problem+json
+      forbiddenProperties:
+        "#/currentAnswer/answer": [correct, correctAnswer, points, explanation]
+      body:
+        type: https://teachmate.example/problems/answer_version_conflict
+        title: Không thể xử lý yêu cầu bài làm
+        status: 409
+        code: ANSWER_VERSION_CONFLICT
+        detail: Câu trả lời đã thay đổi. Vui lòng kiểm tra bản mới nhất.
+        correlationId: tm64-contract
+        currentAnswer:
+          version: 3
+          answer: { selectedKey: C }
+          savedAt: "2026-12-04T09:32:00Z"
+
+  - name: clearAttemptAnswer stale version after another tab cleared
+    operationId: clearAttemptAnswer
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@DeleteMapping("/{attemptId}/answers/{questionId}")'
+    response:
+      status: 409
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/answer_version_conflict
+        title: Không thể xử lý yêu cầu bài làm
+        status: 409
+        code: ANSWER_VERSION_CONFLICT
+        detail: Câu trả lời đã thay đổi. Vui lòng kiểm tra bản mới nhất.
+        correlationId: tm64-contract
+        currentAnswer:
+          version: 3
+          answer: null
+          savedAt: "2026-12-04T09:32:00Z"
 
   - name: clearAttemptAnswer success
     operationId: clearAttemptAnswer

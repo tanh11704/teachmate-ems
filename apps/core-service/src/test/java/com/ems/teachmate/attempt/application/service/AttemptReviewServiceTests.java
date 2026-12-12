@@ -35,7 +35,7 @@ class AttemptReviewServiceTests {
   void checksTheServerDeadlineAfterTakingTheLockAndBeforeWriting() {
     Instant now = Instant.parse("2026-12-11T01:00:00Z");
     when(owned.load(tenant, attemptId)).thenReturn(attempt);
-    when(reviews.lockInProgress(attempt)).thenReturn(true);
+    when(attempts.lockInProgress(attempt)).thenReturn(true);
     when(clock.instant()).thenReturn(now);
     when(attempt.expiredAt(now)).thenReturn(true);
 
@@ -43,9 +43,9 @@ class AttemptReviewServiceTests {
         .isInstanceOfSatisfying(
             AttemptException.class,
             failure -> assertThat(failure.error()).isEqualTo(AttemptError.ATTEMPT_NOT_IN_PROGRESS));
-    InOrder order = inOrder(owned, reviews, clock, attempt);
+    InOrder order = inOrder(owned, attempts, clock, attempt);
     order.verify(owned).load(tenant, attemptId);
-    order.verify(reviews).lockInProgress(attempt);
+    order.verify(attempts).lockInProgress(attempt);
     order.verify(clock).instant();
     order.verify(attempt).expiredAt(now);
     verify(reviews, never()).setOpen(any(), anyBoolean());
@@ -57,7 +57,7 @@ class AttemptReviewServiceTests {
     AttemptItem item = mock(AttemptItem.class);
     when(item.questionId()).thenReturn(questionId);
     when(owned.load(tenant, attemptId)).thenReturn(attempt);
-    when(reviews.lockInProgress(attempt)).thenReturn(true);
+    when(attempts.lockInProgress(attempt)).thenReturn(true);
     when(clock.instant()).thenReturn(Instant.parse("2026-12-11T01:00:00Z"));
     when(attempts.items(attempt)).thenReturn(List.of(item));
     AttemptReview result = new AttemptReview(false, List.of(questionId));

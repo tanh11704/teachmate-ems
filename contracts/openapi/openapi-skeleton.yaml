@@ -3962,8 +3962,10 @@ paths:
       summary: Lưu câu trả lời của lượt làm bài
       description: >-
         Chỉ chủ lượt làm đủ điều kiện như GET được ghi khi lượt đang IN_PROGRESS và còn trước
-        deadline. Loại câu và phương án hợp lệ lấy từ snapshot. Ghi đè toàn bộ câu trả lời và
-        tăng version sau mỗi lần ghi. Kiểm tra expectedVersion thuộc TM-64.
+        deadline. Loại câu và phương án hợp lệ lấy từ snapshot. Thay toàn bộ giá trị và tăng
+        version khi expectedVersion khớp. Dùng 0 nếu chưa từng ghi. Phiên bản cũ trả
+        ANSWER_VERSION_CONFLICT cùng currentAnswer. Lượt không còn nhận câu trả lời trả
+        ATTEMPT_NOT_IN_PROGRESS trước khi đối chiếu phiên bản.
       requestBody:
         required: true
         content:
@@ -3995,8 +3997,16 @@ paths:
       summary: Xóa câu trả lời của lượt làm bài
       description: >-
         Chỉ chủ lượt làm đủ điều kiện như GET được xóa câu thuộc snapshot khi lượt đang
-        IN_PROGRESS và còn trước deadline. Đặt giá trị về null và tăng version sau mỗi lần xóa.
-        Response trả questionId, version và updatedAt. Kiểm tra expectedVersion thuộc TM-64.
+        IN_PROGRESS và còn trước deadline. Đặt giá trị về null và tăng version nếu
+        expectedVersion khớp. Phiên bản cũ trả ANSWER_VERSION_CONFLICT cùng currentAnswer.
+        Lượt không còn nhận câu trả lời trả ATTEMPT_NOT_IN_PROGRESS trước khi đối chiếu phiên bản.
+      parameters:
+        - name: expectedVersion
+          in: query
+          required: true
+          description: Phiên bản hiện hành của câu, hoặc 0 nếu chưa từng ghi.
+          schema: { type: integer, minimum: 0, maximum: 2147483647 }
+          example: 2
       responses:
         "200":
           description: Metadata của lần xóa
@@ -12522,6 +12532,16 @@ components:
           type: integer
           minimum: 1
           description: Seconds before retrying a rate-limited request.
+        currentAnswer:
+          $ref: "#/components/schemas/CurrentAttemptAnswer"
+      if:
+        properties:
+          code: { const: ANSWER_VERSION_CONFLICT }
+        required: [code]
+      then:
+        required: [currentAnswer]
+        properties:
+          currentAnswer: {}
     FieldError:
       type: object
       additionalProperties: false
@@ -12715,6 +12735,10 @@ components:
           items: { $ref: "#/components/schemas/StudentAttemptOption" }
         shortAnswerMaxLength: { type: [integer, "null"] }
         expectedTimeSeconds: { type: integer }
+        answerVersion:
+          type: integer
+          minimum: 0
+          description: Phiên bản hiện hành, kể cả khi câu đã xóa. 0 nếu chưa từng ghi.
         answer:
           description: Câu trả lời đã lưu của học sinh. Null nếu chưa trả lời hoặc đã xóa.
           oneOf:
@@ -12731,6 +12755,7 @@ components:
       type: object
       additionalProperties: false
       description: Gửi đúng một trường ứng với loại câu trong snapshot.
+      required: [expectedVersion]
       oneOf: &attemptAnswerValueRequired
         - required: [selectedKey]
           properties: { selectedKey: {} }
@@ -12739,6 +12764,11 @@ components:
         - required: [text]
           properties: { text: {} }
       properties:
+        expectedVersion:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: Phiên bản hiện hành của câu, hoặc 0 nếu chưa từng ghi.
         selectedKey: { type: string, maxLength: 8 }
         statements:
           type: object
@@ -12776,6 +12806,32 @@ components:
         questionId: { type: string, format: uuid }
         version: { type: integer, minimum: 1 }
         updatedAt: { type: string, format: date-time }
+    CurrentAttemptAnswer:
+      type: object
+      additionalProperties: false
+      required: [version, answer, savedAt]
+      description: Bản trên máy chủ khi kỳ vọng phiên bản không khớp.
+      properties:
+        version:
+          type: integer
+          minimum: 0
+          description: 0 nếu chưa từng ghi.
+        savedAt: { type: [string, "null"], format: date-time }
+        answer:
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties: false
+              oneOf: *attemptAnswerValueRequired
+              properties:
+                selectedKey: { type: string, maxLength: 8 }
+                statements:
+                  type: object
+                  minProperties: 1
+                  maxProperties: 4
+                  propertyNames: { maxLength: 8 }
+                  additionalProperties: { type: boolean }
+                text: { type: string, maxLength: 32 }
     StudentAssignment:
       type: object
       additionalProperties: false

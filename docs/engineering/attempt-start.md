@@ -1,4 +1,4 @@
-# Bắt đầu lượt làm bài và ghi câu trả lời (TM-61, TM-62)
+# Bắt đầu lượt làm bài và ghi câu trả lời (TM-61, TM-62, TM-64)
 
 ## Đồng hồ, đánh dấu và xem lại (TM-63)
 
@@ -104,14 +104,20 @@ lưu chuyển trạng thái. Lỗi dùng `application/problem+json` cùng correl
   gồm `attemptId`, `studentId`, `assessmentId`, `startedAt` và metadata liên kết
   `assignmentId`, `publicationId`, `policyVersion`, `attemptNumber`, `deadline`.
 
-## Câu trả lời (TM-62)
+## Câu trả lời có phiên bản (TM-62, TM-64)
 
-`PUT /api/v1/attempts/{attemptId}/answers/{questionId}` lưu hoặc ghi đè toàn bộ giá trị.
-`DELETE` cùng đường dẫn xóa giá trị. Hai thao tác dùng cùng trình kiểm tra chính chủ,
-quyền và eligibility với GET. Attempt phải đang `IN_PROGRESS` và thời điểm kiểm tra
-trên server phải nhỏ hơn deadline. Server xác định loại câu và phương án từ snapshot của
-attempt. Khóa ngoại của `attempt.attempt_answers` kiểm tra lại bộ workspace, attempt
+`PUT /api/v1/attempts/{attemptId}/answers/{questionId}` lưu toàn bộ giá trị cùng
+`expectedVersion` trong JSON. `DELETE` cùng đường dẫn nhận `expectedVersion` trong
+query string. Hai thao tác dùng cùng kiểm tra chính chủ, quyền và eligibility với GET.
+Server giữ khóa dòng lượt làm, kiểm tra `IN_PROGRESS` và deadline, rồi chỉ ghi nếu
+phiên bản khớp. Câu chưa từng ghi dùng 0. Server xác định loại câu và phương án
+từ snapshot. Khóa ngoại của `attempt.attempt_answers` bảo vệ bộ workspace, attempt
 và question.
+
+Hợp đồng OpenAPI 0.68.0 yêu cầu phiên bản trên cả hai thao tác ghi. Khi triển khai,
+cập nhật core-service và Student Web cùng đợt. Tab mở từ trước khi cập nhật cần tải
+lại để nhận client mới và đọc phiên bản hiện hành trước khi lưu. Câu trả lời đã lưu
+và bản ghi đã xóa giữ nguyên phiên bản trong cơ sở dữ liệu.
 
 | Loại trong snapshot | Body PUT và quy tắc |
 | --- | --- |
@@ -124,7 +130,8 @@ PUT và DELETE trả 200 với `data` gồm `questionId`, `version` và `updated
 PUT còn trả đúng một trường giá trị như bảng trên. Mỗi lần ghi tăng version của câu đó
 từ 1. DELETE lưu tombstone với giá trị SQL NULL và vẫn tăng version. GET và POST
 khi resume trả giá trị đã lưu trong `items[].answer`, hoặc `null` nếu chưa có giá trị
-hay đã xóa. Các response loại trừ đáp án đúng, điểm và kết quả chấm.
+hay đã xóa. `items[].answerVersion` luôn mang phiên bản hiện hành, gồm cả phiên bản
+của câu đã xóa. Các response loại trừ đáp án đúng, điểm và kết quả chấm.
 
 | HTTP | Mã và tình huống |
 | --- | --- |
@@ -132,6 +139,8 @@ hay đã xóa. Các response loại trừ đáp án đúng, điểm và kết qu
 | 403 / 404 | `ASSESSMENT_ACCESS_DENIED` hoặc `ATTEMPT_NOT_FOUND` theo quy tắc GET. |
 | 404 | `ATTEMPT_ITEM_NOT_FOUND` khi câu không thuộc snapshot của attempt. |
 | 409 | `ATTEMPT_NOT_IN_PROGRESS` khi đã tới hạn hoặc lượt làm không còn nhận câu trả lời. Không ghi dữ liệu. |
+| 409 | `ANSWER_VERSION_CONFLICT` khi hai phiên bản khác nhau. `currentAnswer` chứa `version`, `answer` và `savedAt`. |
+| 422 | `ANSWER_INVALID` với `/expectedVersion` khi thiếu phiên bản hoặc phiên bản không phải số nguyên không âm hợp lệ. |
 | 422 | `ANSWER_INVALID` kèm `errors[0].field` là `/selectedKey`, `/statements` hoặc `/text`. Chuỗi rỗng và map rỗng bị từ chối. Dùng DELETE để xóa. |
 | 422 | `ANSWER_TYPE_UNSUPPORTED` khi gửi PUT hoặc DELETE cho câu tự luận. |
 
@@ -146,14 +155,16 @@ hay đã xóa. Các response loại trừ đáp án đúng, điểm và kết qu
   thuộc TM-62. Chuyển bài hết lượt từ tab OPEN sang DONE
   ở mức truy vấn cần một ticket follow-up với read model hoặc truy vấn cross-schema
   được duyệt, vì catalog assessment và dữ liệu attempt thuộc hai module.
-- Portal lưu trắc nghiệm và đúng/sai ngay khi chọn. Trả lời ngắn lưu khi blur,
-  nhấn Enter hoặc chuyển câu còn bản nháp. Khi có lần ghi đang gửi, các lần ghi tiếp
-  theo của cùng câu chạy theo thứ tự thao tác. Học sinh vẫn chuyển câu và trả lời
-  câu khác trong lúc lưu. Khi ghi lỗi, portal giữ bản nháp trong bộ nhớ và hiển thị
-  nút thử lại. Khi nhận `ATTEMPT_NOT_IN_PROGRESS`, portal khóa các ô nhập. Đếm câu đúng/sai
-  đã trả lời khi đủ tất cả ý. Hiển thị tự luận chỉ đọc và loại khỏi mẫu số.
-- TM-62 áp dụng ghi sau cùng thắng. TM-64 bổ sung `expectedVersion`, 409 khi ghi
-  với version cũ và cơ chế autosave. TM-66 bổ sung nộp bài và trạng thái SUBMITTED.
+- Portal lưu trắc nghiệm và đúng/sai ngay khi chọn. Trả lời ngắn tự lưu sau 600 ms
+  ngừng nhập hoặc lưu ngay khi rời ô, nhấn Enter hay chuyển câu. Mỗi câu có tối đa
+  một lần ghi đang gửi. Lần ghi tiếp theo dùng bản nháp mới nhất và phiên bản máy
+  chủ vừa xác nhận. Lỗi thông thường hiển thị nút thử lại. Khi có xung đột, portal
+  thay câu bằng bản máy chủ, cảnh báo và hủy lần ghi đang chờ của câu. Khi kết nối
+  lại, portal đọc bản máy chủ và không tự gửi lại lượt ghi đã lỗi kết nối.
+  Khi nhận `ATTEMPT_NOT_IN_PROGRESS`, portal khóa ô nhập và dừng hàng đợi. Đếm câu
+  đúng/sai đã trả lời khi đủ tất cả ý. Hiển thị tự luận chỉ đọc và loại khỏi mẫu số.
+- TM-66 bổ sung nộp bài và trạng thái SUBMITTED. Giao dịch nộp phải khóa cùng dòng
+  lượt làm trước khi chụp câu trả lời cho biên nhận.
   TM-67 chấm theo quy tắc của snapshot. Các lượt EXPIRED vẫn tính vào số lượt đã sử dụng.
 - Portal dùng ô giữ chỗ cho ảnh trong đề và hiển thị văn bản của liên kết. PO tạo ticket
   tiếp theo cho endpoint đọc ảnh học sinh. Quyền đọc cần kiểm tra đúng workspace,

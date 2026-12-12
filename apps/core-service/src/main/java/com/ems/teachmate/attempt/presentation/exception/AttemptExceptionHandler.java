@@ -1,9 +1,14 @@
 package com.ems.teachmate.attempt.presentation.exception;
 
+import com.ems.teachmate.attempt.domain.exception.AnswerVersionConflict;
 import com.ems.teachmate.attempt.domain.exception.AttemptException;
+import com.ems.teachmate.attempt.domain.model.AnswerValue;
+import com.ems.teachmate.attempt.domain.model.AttemptAnswer;
 import com.ems.teachmate.attempt.presentation.controller.AttemptController;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,14 +33,26 @@ class AttemptExceptionHandler {
           case ATTEMPT_WINDOW_CLOSED,
               ATTEMPT_LIMIT_EXCEEDED,
               ATTEMPT_CONFLICT,
+              ANSWER_VERSION_CONFLICT,
               ATTEMPT_NOT_IN_PROGRESS ->
               HttpStatus.CONFLICT;
           case ANSWER_INVALID, ANSWER_TYPE_UNSUPPORTED, REVIEW_INVALID ->
               HttpStatus.UNPROCESSABLE_CONTENT;
           case ATTEMPT_SNAPSHOT_UNAVAILABLE -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
-    String message = AttemptMessages.of(exception.error());
+    String message =
+        "/expectedVersion".equals(exception.field())
+            ? "Vui lòng cung cấp phiên bản câu trả lời là số nguyên không âm."
+            : AttemptMessages.of(exception.error());
     ProblemDetail detail = problem(status, exception.error().name(), message, response);
+    if (exception instanceof AnswerVersionConflict conflict) {
+      AttemptAnswer current = conflict.current();
+      detail.setProperty(
+          "currentAnswer",
+          current == null
+              ? new CurrentAnswer(0, null, null)
+              : new CurrentAnswer(current.version(), current.answer(), current.updatedAt()));
+    }
     if (exception.field() != null) {
       detail.setProperty(
           "errors",
@@ -43,6 +60,9 @@ class AttemptExceptionHandler {
     }
     return detail;
   }
+
+  @JsonInclude(JsonInclude.Include.ALWAYS)
+  private record CurrentAnswer(int version, AnswerValue answer, Instant savedAt) {}
 
   @ExceptionHandler({
     HttpMessageNotReadableException.class,
