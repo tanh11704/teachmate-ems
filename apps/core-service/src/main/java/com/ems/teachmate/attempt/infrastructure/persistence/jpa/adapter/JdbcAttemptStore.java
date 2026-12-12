@@ -83,11 +83,13 @@ public class JdbcAttemptStore implements AttemptStore {
         INSERT INTO attempt.attempts (
           id, workspace_id, assignment_id, assessment_id, publication_id, policy_version,
           items_version, student_id, attempt_number, max_attempts, status, started_at, deadline,
-          window_opens_at, window_closes_at, duration_seconds, shuffle_questions, shuffle_answers
+          window_opens_at, window_closes_at, duration_seconds, shuffle_questions, shuffle_answers,
+          accommodation_revision_id, extra_time_seconds
         ) VALUES (
           :id, :workspace, :assignment, :assessment, :publication, :policyVersion,
           :itemsVersion, :student, :number, :max, :status, :startedAt, :deadline,
-          :opensAt, :closesAt, :duration, :shuffleQuestions, :shuffleAnswers
+          :opensAt, :closesAt, :duration, :shuffleQuestions, :shuffleAnswers,
+          :accommodationRevisionId, :extraTimeSeconds
         )
         """,
         new MapSqlParameterSource(owner(a))
@@ -105,7 +107,9 @@ public class JdbcAttemptStore implements AttemptStore {
             .addValue("closesAt", a.windowClosesAt().atOffset(ZoneOffset.UTC))
             .addValue("duration", a.durationSeconds())
             .addValue("shuffleQuestions", a.shuffleQuestions())
-            .addValue("shuffleAnswers", a.shuffleAnswers()));
+            .addValue("shuffleAnswers", a.shuffleAnswers())
+            .addValue("accommodationRevisionId", a.accommodationRevisionId())
+            .addValue("extraTimeSeconds", a.extraTimeSeconds()));
   }
 
   @Override
@@ -239,7 +243,9 @@ public class JdbcAttemptStore implements AttemptStore {
         instant(rs, "window_closes_at"),
         rs.getInt("duration_seconds"),
         rs.getBoolean("shuffle_questions"),
-        rs.getBoolean("shuffle_answers"));
+        rs.getBoolean("shuffle_answers"),
+        rs.getObject("accommodation_revision_id", UUID.class),
+        rs.getInt("extra_time_seconds"));
   }
 
   private Instant instant(ResultSet rs, String column) throws SQLException {

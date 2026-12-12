@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.76.0
+  version: 0.77.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -19,7 +19,7 @@ paths:
       description: >-
         Yêu cầu tài khoản hoạt động và membership STUDENT đang hoạt động có ASSESSMENT_READ trong tenant của request. Bài phải có người nhận tường minh là tài khoản hiện tại và enrollment hiện hành trong lớp thuộc workspace nguồn do server xác định.
         OPEN sắp theo hạn chót tăng dần, UPCOMING theo giờ mở tăng dần, DONE theo hạn chót giảm dần. Các bài cùng mốc được sắp theo assignmentId tăng dần.
-        Trả trang rỗng khi không có bài phù hợp. Bài có lượt đang làm còn hạn ở trạng thái OPEN với resumable và startable bằng true, kể cả khi attemptsRemaining bằng 0. Dùng startAttempt để bắt đầu hoặc tiếp tục bài làm.
+        Trả trang rỗng khi không có bài phù hợp. Bài có lượt đang làm còn hạn ở trạng thái OPEN với resumable và startable bằng true, kể cả khi attemptsRemaining bằng 0 hoặc đã qua giờ đóng bài. Dùng startAttempt để bắt đầu hoặc tiếp tục bài làm.
       parameters:
         - name: status
           in: query
@@ -3879,8 +3879,10 @@ paths:
         Khi enforcement đồng ý hoạt động, GUARDIAN_CONSENT_REQUIRED (403) được trả trước khi tạo lượt làm hoặc ghi sự kiện.
         Yêu cầu membership STUDENT có ASSESSMENT_TAKE, là người nhận bài và còn ghi danh.
         Server xác định phiên bản đề và policy, khung giờ hiệu lực, hạn nộp và số lượt
-        từ lần giao bài. Các giá trị do client gửi thêm bị bỏ qua.
-        Trả 200 với cùng attemptId nếu chủ lượt làm đã có lượt còn hạn.
+        từ lần giao bài. Khi tạo lượt, server chụp cấu hình thêm giờ của người nhận
+        và cộng số giây thêm vào hạn cơ sở. Các giá trị do client gửi thêm bị bỏ qua.
+        Trả 200 với cùng attemptId nếu chủ lượt làm đã có lượt còn hạn, kể cả sau giờ đóng bài.
+        Giờ đóng bài vẫn chặn việc tạo lượt mới.
         Trả 409 ATTEMPT_WINDOW_CLOSED, ATTEMPT_LIMIT_EXCEEDED hoặc ATTEMPT_CONFLICT khi không thể bắt đầu.
       requestBody:
         required: true
@@ -5358,6 +5360,63 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /assessments/{assessmentId}/assignments/{assignmentId}/recipients/{studentId}/accommodation:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: assignmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: studentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getAssignmentAccommodation
+      summary: Đọc cấu hình thêm giờ của một học sinh
+      description: >-
+        Yêu cầu giáo viên có membership đang hoạt động, ASSESSMENT_MANAGE và quyền quản lý lớp.
+        Chỉ đọc được dữ liệu của học sinh đã nhận bài và còn ghi danh trong lớp thuộc workspace.
+        Khi chưa cấu hình, trả 0 giây và metadata cấu hình là null.
+      responses: &assignmentAccommodationResponses
+        "200":
+          description: Cấu hình hiện hành
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: "#/components/schemas/AssignmentAccommodation" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: configureAssignmentAccommodation
+      summary: Cấp hoặc thu hồi thời gian thêm cho một học sinh
+      description: >-
+        Cùng điều kiện truy cập với thao tác đọc. Cấu hình áp dụng cho các lượt bắt đầu sau khi lưu.
+        Gửi 0 giây để thu hồi. Lý do là bắt buộc. Máy chủ ghi người cấu hình và thời điểm.
+        Cùng người cấu hình, số giây và lý do đã cắt khoảng trắng trùng phiên bản hiện hành thì trả lại phiên bản đó.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfigureAssignmentAccommodationRequest" }
+      responses: *assignmentAccommodationResponses
   /assessments/{assessmentId}/assignments/{assignmentId}:
     parameters: &assignmentPathParameters
       - $ref: "#/components/parameters/CorrelationId"
@@ -13933,6 +13992,38 @@ components:
         attemptId: { type: string, format: uuid }
         status: { type: string, const: SUBMITTED }
         submittedAt: { type: string, format: date-time }
+    ConfigureAssignmentAccommodationRequest:
+      type: object
+      additionalProperties: false
+      required: [extraTimeSeconds, reason]
+      properties:
+        extraTimeSeconds:
+          type: integer
+          minimum: 0
+          description: Tối đa bằng thời lượng của bản phát hành, hoặc 86400 giây khi thời lượng bằng 0.
+        reason:
+          type: string
+          minLength: 1
+          pattern: '\S'
+    AssignmentAccommodation:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          accommodationId,
+          previousExtraTimeSeconds,
+          extraTimeSeconds,
+          reason,
+          configuredBy,
+          configuredAt,
+        ]
+      properties:
+        accommodationId: { type: [string, "null"], format: uuid }
+        previousExtraTimeSeconds: { type: integer, minimum: 0 }
+        extraTimeSeconds: { type: integer, minimum: 0 }
+        reason: { type: [string, "null"] }
+        configuredBy: { type: [string, "null"], format: uuid }
+        configuredAt: { type: [string, "null"], format: date-time }
     StudentAttempt:
       type: object
       additionalProperties: false
@@ -13959,7 +14050,13 @@ components:
         submittedAt:
           { type: string, format: date-time, description: Có khi trạng thái là SUBMITTED. }
         startedAt: { type: string, format: date-time }
-        deadline: { type: string, format: date-time }
+        deadline:
+          type: string
+          format: date-time
+          description: Hạn nộp cá nhân do máy chủ xác định và lưu lúc bắt đầu.
+        deadlineExtendedBeyondClose:
+          type: boolean
+          description: True nếu hạn nộp cá nhân vượt giờ đóng hiệu lực của bài.
         serverTime: { type: string, format: date-time }
         durationSeconds: { type: integer, minimum: 0, maximum: 604800 }
         title: { type: string }
@@ -14143,7 +14240,7 @@ components:
           description: MISSED là bài đã đến hạn đóng mà học sinh chưa dùng lượt nào.
         startable:
           type: boolean
-          description: True khi bài đang mở và còn lượt mới hoặc có thể tiếp tục lượt đang làm. Server kiểm tra lại quyền và trạng thái khi gọi startAttempt.
+          description: True khi có thể bắt đầu lượt mới hoặc tiếp tục lượt còn hạn, kể cả sau giờ đóng bài. Server kiểm tra lại quyền và trạng thái khi gọi startAttempt.
         resumable:
           type: boolean
           description: True nếu có lượt IN_PROGRESS của học sinh còn hạn tại thời điểm truy vấn. Lượt này đã tính vào attemptsUsed. Gọi startAttempt với assignmentId để lấy lại cùng attemptId.

@@ -55,10 +55,21 @@ public class StudentAssignmentService implements StudentAssignments {
     Map<UUID, CurrentClassroom> current = currentClassrooms(studentId);
     if (current.isEmpty()) return new StudentAssignmentPage(List.of(), page, size, 0, 0, false);
 
+    List<UUID> resumableAfterClose =
+        bucket == Bucket.UPCOMING
+            ? List.of()
+            : attempts.resumableAfterClose(
+                studentId,
+                current.values().stream()
+                    .map(classroom -> classroom.key().workspaceId())
+                    .distinct()
+                    .toList(),
+                now);
     Slice slice =
         catalog.page(
             studentId,
             current.values().stream().map(CurrentClassroom::key).toList(),
+            resumableAfterClose,
             bucket,
             now,
             page,

@@ -93,11 +93,15 @@ abstract class AttemptApiFixture {
 
   Scenario scenario(int maxAttempts, int duration, long opens, long closes, boolean supplementary)
       throws Exception {
-    return scenario(maxAttempts, duration, opens, closes, supplementary, false);
+    return scenario(maxAttempts, duration, opens, closes, supplementary, false, null);
   }
 
   Scenario mixedQuestionScenario() throws Exception {
-    return scenario(1, 0, -10, 600, false, true);
+    return scenario(1, 0, -10, 600, false, true, null);
+  }
+
+  Scenario scenarioWithPeer(Actor peer) throws Exception {
+    return scenario(2, 1200, -60, 300, false, false, peer);
   }
 
   private Scenario scenario(
@@ -106,7 +110,8 @@ abstract class AttemptApiFixture {
       long opens,
       long closes,
       boolean supplementary,
-      boolean mixedQuestions)
+      boolean mixedQuestions,
+      Actor peer)
       throws Exception {
     Actor teacher = member("TEACHER");
     Actor student = member("STUDENT");
@@ -128,6 +133,14 @@ abstract class AttemptApiFixture {
                 200)
             .path("id")
             .asString();
+    if (peer != null) {
+      data(
+          call(
+              peer,
+              post("/api/v1/classrooms/join"),
+              Map.of("classroomId", classroomId, "code", classroom.path("joinCode").asString())),
+          200);
+    }
     UUID assessmentId = UUID.randomUUID();
     UUID publicationId = UUID.randomUUID();
     String concept =

@@ -7065,6 +7065,55 @@ cases:
         detail: Không tìm thấy lần giao bài.
         correlationId: tm60-hidden
 
+  - name: Đọc cấu hình thêm giờ của học sinh
+    operationId: getAssignmentAccommodation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentAccommodationController.java
+      symbol: getAccommodation(
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          accommodationId: null
+          previousExtraTimeSeconds: 0
+          extraTimeSeconds: 0
+          reason: null
+          configuredBy: null
+          configuredAt: null
+        meta:
+          timestamp: "2026-12-04T09:30:00Z"
+          correlationId: tm147-default
+
+  - name: Cấp thêm giờ theo học sinh
+    operationId: configureAssignmentAccommodation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/AssessmentAccommodationController.java
+      symbol: configureAccommodation(
+    request:
+      mediaType: application/json
+      body: { extraTimeSeconds: 600, reason: Cần thêm thời gian hoàn thành bài. }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          accommodationId: 88888888-8888-4888-8888-888888888888
+          previousExtraTimeSeconds: 0
+          extraTimeSeconds: 600
+          reason: Cần thêm thời gian hoàn thành bài.
+          configuredBy: 99999999-9999-4999-8999-999999999999
+          configuredAt: "2026-12-04T09:30:00Z"
+        meta:
+          timestamp: "2026-12-04T09:30:00Z"
+          correlationId: tm147-configure
+
   - name: startAttempt created
     operationId: startAttempt
     implementation:
@@ -7077,7 +7126,18 @@ cases:
       status: 201
       mediaType: application/json
       forbiddenProperties:
-        "#/data": [workspaceId, assessmentId, publicationId, policyVersion, points, totalPoints]
+        "#/data":
+          [
+            workspaceId,
+            assessmentId,
+            publicationId,
+            policyVersion,
+            points,
+            totalPoints,
+            reason,
+            configuredBy,
+            accommodationId,
+          ]
         "#/data/items/0": [points, correctAnswer, shortAnswer, scoringRule, explanation]
         "#/data/items/0/options/0": [correct, points]
       body:
@@ -7091,7 +7151,8 @@ cases:
           maxAttempts: 1
           status: IN_PROGRESS
           startedAt: "2026-12-04T09:30:00Z"
-          deadline: "2026-12-04T10:00:00Z"
+          deadline: "2026-12-04T10:10:00Z"
+          deadlineExtendedBeyondClose: true
           serverTime: "2026-12-04T09:30:00Z"
           durationSeconds: 7200
           title: Ôn tập phân số
