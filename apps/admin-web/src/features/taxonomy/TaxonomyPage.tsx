@@ -45,7 +45,9 @@ const STEP_INDEX: Record<Step, number> = { edit: 0, review: 1, publish: 2, done:
 
 /** Steps only move forward through review, so nothing is published without being seen first. */
 function Workflow({ session, tenantId }: { session: LoginSession; tenantId: string }) {
-  const [step, setStep] = useState<Step>("edit");
+  const [step, setStep] = useState<Step>(() =>
+    new URLSearchParams(window.location.search).get("step") === "review" ? "review" : "edit",
+  );
   const [reviewNotice, setReviewNotice] = useState("");
   const [publishedVersion, setPublishedVersion] = useState(0);
   const stepper = useRef<HTMLOListElement>(null);

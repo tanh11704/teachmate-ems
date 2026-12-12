@@ -38,7 +38,9 @@ export type ChangeType =
   | "REORDERED"
   | "HIDDEN"
   | "RESTORED"
-  | "REMOVED";
+  | "REMOVED"
+  | "PREREQUISITE_ADDED"
+  | "PREREQUISITE_REMOVED";
 export type DraftChange = {
   subjectId: string;
   subjectName: string;
@@ -49,6 +51,8 @@ export type DraftChange = {
   nameAfter: string | null;
   parentNameBefore: string | null;
   parentNameAfter: string | null;
+  relatedNodeId?: string | null;
+  relatedName?: string | null;
 };
 export type DraftChanges = { baseVersion: number; items: DraftChange[] };
 export type Release = {

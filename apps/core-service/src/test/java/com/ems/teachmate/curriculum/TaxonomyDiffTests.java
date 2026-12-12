@@ -7,6 +7,7 @@ import com.ems.teachmate.curriculum.domain.model.TaxonomyChange;
 import com.ems.teachmate.curriculum.domain.model.TaxonomyChangeType;
 import com.ems.teachmate.curriculum.domain.model.TaxonomyDiff;
 import com.ems.teachmate.curriculum.domain.model.TaxonomyNodeStatus;
+import com.ems.teachmate.curriculum.domain.model.TaxonomyPrerequisite;
 import com.ems.teachmate.curriculum.domain.model.TaxonomyReleaseNode;
 import java.util.List;
 import java.util.UUID;
@@ -20,7 +21,10 @@ class TaxonomyDiffTests {
   private final TaxonomyReleaseNode subject = fixture(id, CurriculumNodeType.SUBJECT, "Subject");
 
   @ParameterizedTest
-  @EnumSource(TaxonomyChangeType.class)
+  @EnumSource(
+      value = TaxonomyChangeType.class,
+      mode = EnumSource.Mode.EXCLUDE,
+      names = {"PREREQUISITE_ADDED", "PREREQUISITE_REMOVED"})
   void detectsEachChange(TaxonomyChangeType type) {
     TaxonomyReleaseNode before = node("Before", null, null, 0, type == TaxonomyChangeType.RESTORED);
     TaxonomyReleaseNode after =
@@ -120,6 +124,31 @@ class TaxonomyDiffTests {
     assertThat(TaxonomyDiff.compare(List.of(subject), List.of(subject, a, b, c)))
         .extracting(TaxonomyChange::nameAfter)
         .containsExactly("an toàn", "Đại số", "Ôn tập");
+  }
+
+  @Test
+  void comparesDirectedEdgesByEndpointIdsAndUsesNamesFromTheCorrespondingSnapshot() {
+    TaxonomyReleaseNode first = fixture(id, CurriculumNodeType.CONCEPT, "Đạo hàm");
+    TaxonomyReleaseNode second = fixture(id, CurriculumNodeType.CONCEPT, "Cực trị");
+    TaxonomyPrerequisite oldEdge = new TaxonomyPrerequisite(first.nodeId(), second.nodeId());
+    TaxonomyPrerequisite reversed = new TaxonomyPrerequisite(second.nodeId(), first.nodeId());
+    List<TaxonomyReleaseNode> nodes = List.of(subject, first, second);
+
+    assertThat(TaxonomyDiff.compare(nodes, nodes, List.of(oldEdge), List.of(oldEdge))).isEmpty();
+    List<TaxonomyChange> changes =
+        TaxonomyDiff.compare(nodes, nodes, List.of(oldEdge), List.of(reversed));
+    assertThat(changes)
+        .extracting(TaxonomyChange::change)
+        .containsExactlyInAnyOrder(
+            TaxonomyChangeType.PREREQUISITE_ADDED, TaxonomyChangeType.PREREQUISITE_REMOVED);
+    assertThat(changes)
+        .filteredOn(change -> change.change() == TaxonomyChangeType.PREREQUISITE_REMOVED)
+        .singleElement()
+        .satisfies(
+            change -> {
+              assertThat(change.nameBefore()).isEqualTo("Cực trị");
+              assertThat(change.relatedName()).isEqualTo("Đạo hàm");
+            });
   }
 
   private TaxonomyReleaseNode fixture(UUID subjectId, CurriculumNodeType type, String name) {

@@ -5,6 +5,7 @@ import com.ems.teachmate.curriculum.application.query.ConceptLink;
 import com.ems.teachmate.curriculum.application.query.ConceptPrerequisiteChainView;
 import com.ems.teachmate.curriculum.domain.exception.CurriculumAccessDeniedException;
 import com.ems.teachmate.curriculum.domain.model.ConceptPrerequisite;
+import com.ems.teachmate.curriculum.domain.model.TaxonomyPrerequisite;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.sql.Timestamp;
 import java.util.List;
@@ -62,6 +63,20 @@ class JdbcConceptPrerequisiteStore implements ConceptPrerequisiteStore {
                     row.getObject("topic_id", UUID.class),
                     row.getString("lesson_name")),
                 row.getInt("depth")));
+  }
+
+  @Override
+  public List<TaxonomyPrerequisite> findBySubject(TenantContext tenant, UUID subjectId) {
+    return jdbc.query(
+        """
+        SELECT prerequisite_id, concept_id FROM curriculum.concept_prerequisites
+        WHERE workspace_id = :workspace AND subject_id = :subject
+        """,
+        scope(tenant, subjectId),
+        (row, index) ->
+            new TaxonomyPrerequisite(
+                row.getObject("prerequisite_id", UUID.class),
+                row.getObject("concept_id", UUID.class)));
   }
 
   @Override

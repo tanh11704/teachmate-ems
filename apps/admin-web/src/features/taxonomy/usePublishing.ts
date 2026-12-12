@@ -28,6 +28,7 @@ export function usePublishing(
   const pending = useRef(false);
   const changes = useLatest(api, reviewing ? "" : undefined, revision, readChanges);
   const history = useLatest(api, "", revision, readHistory);
+  const changesStatus = changes.error instanceof ApiError ? changes.error.status : undefined;
 
   async function publish(note: string, expectedVersion: number): Promise<PublishOutcome | null> {
     if (pending.current) return null;
@@ -61,6 +62,7 @@ export function usePublishing(
     loadingChanges: changes.loading,
     changesError:
       changes.error === undefined ? "" : messageOf(changes.error, "Không tải được các thay đổi."),
+    canRetryChanges: changesStatus !== 401 && changesStatus !== 403,
     history: history.data,
     loadingHistory: history.loading && !history.data,
     historyError:

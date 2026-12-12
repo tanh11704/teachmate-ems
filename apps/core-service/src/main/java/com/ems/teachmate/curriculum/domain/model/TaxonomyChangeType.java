@@ -8,5 +8,7 @@ public enum TaxonomyChangeType {
   REORDERED,
   HIDDEN,
   RESTORED,
-  REMOVED
+  REMOVED,
+  PREREQUISITE_ADDED,
+  PREREQUISITE_REMOVED
 }

@@ -56,6 +56,17 @@ export type PlatformSubject = {
   version: number;
 };
 
+export type PlatformConceptLink = { id: string; name: string };
+
+export type PlatformConcept = {
+  id: string;
+  name: string;
+  description: string | null;
+  sortOrder: number;
+  prerequisites?: PlatformConceptLink[];
+  dependents?: PlatformConceptLink[];
+};
+
 export type PlatformTree = {
   version: number;
   subject: PlatformSubject;
@@ -67,7 +78,7 @@ export type PlatformTree = {
       id: string;
       name: string;
       sortOrder: number;
-      concepts: { id: string; name: string; description: string | null; sortOrder: number }[];
+      concepts: PlatformConcept[];
     }[];
   }[];
 };

@@ -136,17 +136,18 @@ Một bộ chương trình chuẩn dùng chung cho mọi workspace, không chép
 | --- | --- |
 | `curriculum.taxonomy_releases` | `version` tăng dần, duy nhất; ghi chú 1–500 ký tự sau trim, người và thời điểm phát hành |
 | `curriculum.taxonomy_release_nodes` | Bản chụp toàn bộ node của môn `ACTIVE` (gồm concept `ARCHIVED`), `parent_id` giữ như bản nháp; không FK tới bảng nháp để sống qua việc xóa node |
-| Bất biến | Trigger từ chối cả `UPDATE` và `DELETE` trên hai bảng phiên bản |
-| Phát hành | Kiểm quyền và ghi chú → advisory lock `taxonomy-publish` → khóa mọi môn nền tảng theo id (thứ tự môn → node) → so `expectedVersion` → dựng node nháp → diff → ghi phiên bản và node trong một transaction |
+| `curriculum.taxonomy_release_prerequisites` | Bản chụp cạnh tiên quyết của môn `ACTIVE`. Hai đầu liên kết tới node trong cùng bản phát hành. Bản phát hành từ trước TM-204 có danh sách cạnh rỗng vì lúc đó chưa lưu cạnh |
+| Bất biến | Trigger từ chối cả `UPDATE` và `DELETE` trên ba bảng phiên bản |
+| Phát hành | Kiểm quyền và ghi chú → advisory lock `taxonomy-publish` → khóa mọi môn nền tảng theo id (thứ tự môn → node) → so `expectedVersion` → lấy node và cạnh nháp → diff → ghi phiên bản, node và cạnh trong một transaction. Thay đổi riêng cạnh vẫn phát hành được |
 | Quyền phát hành | Phải đồng thời ở workspace nền tảng **và** có `CONTENT_PUBLISH`; `CONTENT_PUBLISH` ở workspace khác bị 403 |
-| Đọc của giáo viên | `CONTENT_READ` trong workspace của mình; chỉ đọc bảng phiên bản, bỏ concept `ARCHIVED` |
+| Đọc của giáo viên | `CONTENT_READ` trong workspace của mình. API chỉ đọc bảng phiên bản, bỏ concept `ARCHIVED` và cạnh có đầu mút bị ẩn |
 
 `POST /platform/releases` không dùng `Idempotency-Key`: `expectedVersion` là compare-and-set nên gửi lại sau khi thành công nhận `409 CURRICULUM_TAXONOMY_RELEASE_STALE`, không tạo phiên bản trùng. UI admin coi trường hợp phiên bản mới nhất do chính mình phát hành với đúng ghi chú là thành công.
 
 | Endpoint (`/curriculum/platform`) | Quyền | Ghi chú |
 | --- | --- | --- |
 | `GET /subjects`, `GET /subjects/{id}/tree` | `CONTENT_READ` | Phiên bản mới nhất; rỗng hoặc 404 trước lần phát hành đầu |
-| `GET /draft/changes` | Publisher | `baseVersion` và thay đổi `ADDED`, `RENAMED`, `DESCRIPTION_CHANGED`, `MOVED`, `REORDERED`, `HIDDEN`, `RESTORED`, `REMOVED`, sắp theo tên môn, cấp, tên |
+| `GET /draft/changes` | Publisher | `baseVersion` và thay đổi `ADDED`, `RENAMED`, `DESCRIPTION_CHANGED`, `MOVED`, `REORDERED`, `HIDDEN`, `RESTORED`, `REMOVED`, `PREREQUISITE_ADDED`, `PREREQUISITE_REMOVED`, sắp theo tên môn, cấp, tên |
 | `GET /releases?page&size` | Publisher | Mới nhất trước |
 | `POST /releases` | Publisher | `{note, expectedVersion}`; 422 `CURRICULUM_TAXONOMY_NOTE_INVALID` / `…_EXPECTED_VERSION_INVALID`, 409 `…_NO_CHANGES` / `…_RELEASE_STALE` |
 
@@ -163,8 +164,8 @@ Seed không phát hành. Giáo viên chỉ thấy nội dung sau khi admin phát
 
 ### UI
 
-- **admin-web `/curriculum`**: ba bước *Soạn nội dung → Kiểm tra thay đổi → Phát hành*. Soạn: chọn/thêm môn, thêm, đổi tên tại chỗ (Enter/Esc), lên/xuống, ẩn/hiện, xóa có xác nhận. Kiểm tra: tóm tắt và câu tiếng Việt nhóm theo môn. Phát hành: ghi chú bắt buộc và hộp xác nhận. Có lịch sử phát hành. Tài khoản thiếu workspace nền tảng thấy hướng dẫn xin quyền.
-- **teacher-web**: tab *Chương trình chuẩn* chỉ đọc cạnh *Chương trình của tôi*; chọn môn, cây gập mở, “Phiên bản N”, tìm bài/khái niệm không phân biệt dấu.
+- **admin-web `/curriculum`**: ba bước *Soạn nội dung → Kiểm tra thay đổi → Phát hành*. Soạn: chọn/thêm môn, thêm, đổi tên tại chỗ (Enter/Esc), lên/xuống, ẩn/hiện, xóa có xác nhận. Kiểm tra: tóm tắt và câu tiếng Việt nhóm theo môn, gồm các quan hệ tiên quyết thêm hoặc bỏ. Phát hành: ghi chú bắt buộc và hộp xác nhận. Có lịch sử phát hành. Tài khoản thiếu workspace nền tảng thấy hướng dẫn xin quyền.
+- **teacher-web**: tab *Chương trình chuẩn* chỉ đọc cạnh *Chương trình của tôi*; chọn môn, cây gập mở, “Phiên bản N”, tìm bài/khái niệm không phân biệt dấu. Mở *Tiên quyết* để xem *Cần học trước* và *Mở khóa* của khái niệm trong bản phát hành đang xem.
 
 ## Quan hệ tiên quyết (TM-43)
 
@@ -178,7 +179,7 @@ Cạnh "A là tiên quyết của B" lưu ở `curriculum.concept_prerequisites`
 - **Lịch sử:** mỗi lần thêm/xóa ghi `PREREQUISITE_ADDED` / `PREREQUISITE_REMOVED` trên concept B, `related_node_id` / `related_name` giữ id và tên A.
 - **API** (`/api/v1/curriculum`): `GET /concepts/{id}/prerequisites` (trực tiếp hai chiều), `GET /concepts/{id}/prerequisite-chain?direction=UPSTREAM|DOWNSTREAM&depth=1..10` (`CONTENT_READ`); `POST /concepts/{id}/prerequisites`, `DELETE /concepts/{id}/prerequisites/{prerequisiteId}` (`CONTENT_AUTHOR`, trả 204).
 - **UI:** nút *Tiên quyết* trên dòng concept ở teacher-web (cây môn) và admin-web (bản nháp taxonomy). Panel *Cần học trước* / *Mở khóa*, picker nhóm theo bài, bấm tên để chuyển concept.
-- **Chưa làm:** tiên quyết khác môn; đưa cạnh vào bản phát hành taxonomy nền tảng; giáo viên dùng concept nền tảng làm tiên quyết.
+- **Chưa làm:** tiên quyết khác môn; giáo viên dùng concept nền tảng làm tiên quyết.
 
 ## Quy ước cho module dùng curriculum
 
