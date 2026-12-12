@@ -15,6 +15,7 @@ dependencies = [
 
 [project.scripts]
 kt-baselines = "teachmate_ai.kt.cli:main"
+irt-calibrate = "teachmate_ai.irt.cli:main"
 
 [build-system]
 requires = ["hatchling==1.30.0"]
