@@ -75,6 +75,11 @@ jobs:
       - name: Test deploy config refresh
         run: bash infrastructure/observability/tests/deploy-config-refresh.sh
 
+      - name: Test container release scripts
+        run: |
+          shellcheck infrastructure/docker/*release*.sh scripts/test-container-release.sh
+          bash scripts/test-container-release.sh
+
   frontend:
     name: Frontend quality
     runs-on: ubuntu-latest
