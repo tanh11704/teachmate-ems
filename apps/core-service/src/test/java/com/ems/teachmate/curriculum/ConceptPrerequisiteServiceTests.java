@@ -52,6 +52,7 @@ class ConceptPrerequisiteServiceTests {
     when(rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), "CONTENT_AUTHOR"))
         .thenReturn(true);
     when(subjects.findForUpdateByConcept(tenant, b.id())).thenReturn(Optional.of(subject));
+    when(subjects.findForUpdateByConcept(tenant, a.id())).thenReturn(Optional.of(subject));
     when(concepts.findById(tenant, a.id())).thenReturn(Optional.of(a));
     when(concepts.findById(tenant, b.id())).thenReturn(Optional.of(b));
   }
@@ -69,18 +70,26 @@ class ConceptPrerequisiteServiceTests {
   void addsAfterLockingAndRecordsExactlyOneChangeOnB() {
     service.add(tenant, b.id(), a.id());
     InOrder order = inOrder(subjects, concepts, edges, changes);
+    order.verify(edges).lockGraph(tenant);
     order.verify(subjects).findForUpdateByConcept(tenant, b.id());
     order.verify(concepts).findById(tenant, b.id());
+    order.verify(subjects).findForUpdateByConcept(tenant, a.id());
     order.verify(concepts).findById(tenant, a.id());
-    order.verify(edges).exists(tenant, subject.id(), a.id(), b.id());
-    order.verify(edges).countPrerequisites(tenant, subject.id(), b.id());
-    order.verify(edges).leadsTo(tenant, subject.id(), b.id(), a.id());
+    order.verify(edges).exists(tenant, a.id(), b.id());
+    order.verify(edges).countPrerequisites(tenant, b.id());
+    order.verify(edges).leadsTo(tenant, b.id(), a.id());
     order
         .verify(edges)
         .add(
             tenant,
             new ConceptPrerequisite(
-                tenant.tenantId(), subject.id(), a.id(), b.id(), tenant.accountId(), NOW));
+                tenant.tenantId(),
+                subject.id(),
+                subject.id(),
+                a.id(),
+                b.id(),
+                tenant.accountId(),
+                NOW));
     assertLog(CurriculumChangeAction.PREREQUISITE_ADDED);
   }
 
@@ -107,11 +116,10 @@ class ConceptPrerequisiteServiceTests {
               assertThat(e.errorCode()).isEqualTo(CurriculumErrorCode.PREREQUISITE_SELF);
               assertThat(e.field()).isEqualTo("/prerequisiteId");
             });
-    verifyNoInteractions(edges, changes);
+    verifyNoInteractions(subjects, concepts, edges, changes);
   }
 
-  @Test
-  void rejectsOtherSubject() {
+  private Subject crossSubjectPrerequisite(boolean archived) {
     Subject other = Subject.create(tenant.tenantId(), "Lý", "11", null, tenant.accountId(), NOW);
     Topic otherLesson =
         Topic.createLesson(
@@ -120,24 +128,84 @@ class ConceptPrerequisiteServiceTests {
             0,
             tenant.accountId(),
             NOW);
-    when(concepts.findById(tenant, a.id()))
-        .thenReturn(
-            Optional.of(Concept.create(otherLesson, "A", null, 0, tenant.accountId(), NOW)));
-    assertThatThrownBy(() -> act(true))
-        .isInstanceOfSatisfying(
-            InvalidCurriculumDataException.class,
-            e ->
-                assertThat(e.errorCode())
-                    .isEqualTo(CurriculumErrorCode.PREREQUISITE_OTHER_SUBJECT));
-    verifyNoInteractions(edges, changes);
+    Concept cross =
+        new Concept(
+            a.id(),
+            a.workspaceId(),
+            other.id(),
+            otherLesson.id(),
+            a.name(),
+            a.description(),
+            a.sortOrder(),
+            a.status(),
+            a.createdBy(),
+            a.createdAt(),
+            a.updatedAt());
+    when(concepts.findById(tenant, a.id())).thenReturn(Optional.of(cross));
+    when(subjects.findForUpdateByConcept(tenant, a.id()))
+        .thenReturn(Optional.of(archived ? other.archive(NOW) : other));
+    return other;
+  }
+
+  @Test
+  void addsAcrossSubjectsLockingGraphThenBothSubjects() {
+    Subject other = crossSubjectPrerequisite(false);
+    act(true);
+    InOrder order = inOrder(edges, subjects, concepts);
+    order.verify(edges).lockGraph(tenant);
+    order.verify(subjects).findForUpdateByConcept(tenant, b.id());
+    order.verify(subjects).findForUpdateByConcept(tenant, a.id());
+    order.verify(concepts).findById(tenant, a.id());
+    verify(edges)
+        .add(
+            tenant,
+            new ConceptPrerequisite(
+                tenant.tenantId(),
+                subject.id(),
+                other.id(),
+                a.id(),
+                b.id(),
+                tenant.accountId(),
+                NOW));
+    assertLog(CurriculumChangeAction.PREREQUISITE_ADDED);
+  }
+
+  @Test
+  void rejectsArchivedPrerequisiteSubject() {
+    crossSubjectPrerequisite(true);
+    conflict(CurriculumErrorCode.PREREQUISITE_SUBJECT_ARCHIVED);
+  }
+
+  @Test
+  void rejectsCycleThroughTwoSubjects() {
+    crossSubjectPrerequisite(false);
+    when(edges.leadsTo(tenant, b.id(), a.id())).thenReturn(true);
+    conflict(CurriculumErrorCode.PREREQUISITE_CYCLE);
+  }
+
+  @Test
+  void removesWhenPrerequisiteSubjectIsArchived() {
+    crossSubjectPrerequisite(true);
+    when(edges.exists(tenant, a.id(), b.id())).thenReturn(true);
+    act(false);
+    InOrder order = inOrder(edges, subjects);
+    order.verify(edges).lockGraph(tenant);
+    order.verify(subjects).findForUpdateByConcept(tenant, b.id());
+    verify(subjects, never()).findForUpdateByConcept(tenant, a.id());
+    verify(edges).remove(tenant, a.id(), b.id());
+    assertLog(CurriculumChangeAction.PREREQUISITE_REMOVED);
   }
 
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
   void hidesMissingOrCrossWorkspaceConcepts(boolean missingA) {
-    when(concepts.findById(tenant, missingA ? a.id() : b.id())).thenReturn(Optional.empty());
+    if (missingA)
+      when(subjects.findForUpdateByConcept(tenant, a.id())).thenReturn(Optional.empty());
+    else when(concepts.findById(tenant, b.id())).thenReturn(Optional.empty());
     assertThatThrownBy(() -> act(true)).isInstanceOf(CurriculumNotFoundException.class);
-    verifyNoInteractions(edges, changes);
+    verify(edges).lockGraph(tenant);
+    verify(edges, never()).add(any(), any());
+    verifyNoInteractions(changes);
   }
 
   @ParameterizedTest
@@ -146,7 +214,8 @@ class ConceptPrerequisiteServiceTests {
     when(concepts.findById(tenant, archiveA ? a.id() : b.id()))
         .thenReturn(Optional.of((archiveA ? a : b).archive(NOW)));
     conflict(CurriculumErrorCode.PREREQUISITE_CONCEPT_ARCHIVED);
-    verifyNoInteractions(edges);
+    verify(edges).lockGraph(tenant);
+    verify(edges, never()).add(any(), any());
   }
 
   @ParameterizedTest
@@ -158,28 +227,29 @@ class ConceptPrerequisiteServiceTests {
         .isInstanceOfSatisfying(
             CurriculumConflictException.class,
             e -> assertThat(e.errorCode()).isEqualTo(CurriculumErrorCode.SUBJECT_ARCHIVED));
-    verifyNoInteractions(concepts, edges, changes);
+    verify(edges).lockGraph(tenant);
+    verifyNoInteractions(concepts, changes);
   }
 
   @Test
   void rejectsDuplicate() {
-    when(edges.exists(tenant, subject.id(), a.id(), b.id())).thenReturn(true);
+    when(edges.exists(tenant, a.id(), b.id())).thenReturn(true);
     conflict(CurriculumErrorCode.PREREQUISITE_DUPLICATE);
-    verify(edges, never()).countPrerequisites(any(), any(), any());
+    verify(edges, never()).countPrerequisites(any(), any());
   }
 
   @Test
   void rejectsTwentyExistingPrerequisites() {
-    when(edges.countPrerequisites(tenant, subject.id(), b.id())).thenReturn(20);
+    when(edges.countPrerequisites(tenant, b.id())).thenReturn(20);
     conflict(CurriculumErrorCode.PREREQUISITE_LIMIT);
-    verify(edges, never()).leadsTo(any(), any(), any(), any());
+    verify(edges, never()).leadsTo(any(), any(), any());
   }
 
   @Test
   void rejectsAPathBackToThePrerequisite() {
     // The persistence test covers a real three-edge path; this test verifies its use by the
     // service.
-    when(edges.leadsTo(tenant, subject.id(), b.id(), a.id())).thenReturn(true);
+    when(edges.leadsTo(tenant, b.id(), a.id())).thenReturn(true);
     conflict(CurriculumErrorCode.PREREQUISITE_CYCLE);
   }
 
@@ -187,16 +257,16 @@ class ConceptPrerequisiteServiceTests {
   void removesEvenWhenBothConceptsAreArchivedAndRecordsThePrerequisite() {
     when(concepts.findById(tenant, a.id())).thenReturn(Optional.of(a.archive(NOW)));
     when(concepts.findById(tenant, b.id())).thenReturn(Optional.of(b.archive(NOW)));
-    when(edges.exists(tenant, subject.id(), a.id(), b.id())).thenReturn(true);
+    when(edges.exists(tenant, a.id(), b.id())).thenReturn(true);
     act(false);
-    verify(edges).remove(tenant, subject.id(), a.id(), b.id());
+    verify(edges).remove(tenant, a.id(), b.id());
     assertLog(CurriculumChangeAction.PREREQUISITE_REMOVED);
   }
 
   @Test
   void missingRelationshipReturnsNotFoundWithoutMutation() {
     assertThatThrownBy(() -> act(false)).isInstanceOf(CurriculumNotFoundException.class);
-    verify(edges, never()).remove(any(), any(), any(), any());
+    verify(edges, never()).remove(any(), any(), any());
     verifyNoInteractions(changes);
   }
 
@@ -233,9 +303,9 @@ class ConceptPrerequisiteServiceTests {
     service.direct(tenant, b.id());
     service.chain(tenant, b.id(), "UPSTREAM", null);
     service.chain(tenant, b.id(), "DOWNSTREAM", "10");
-    verify(edges, times(2)).chain(tenant, subject.id(), b.id(), true, 1);
-    verify(edges).chain(tenant, subject.id(), b.id(), false, 1);
-    verify(edges).chain(tenant, subject.id(), b.id(), false, 10);
+    verify(edges, times(2)).chain(tenant, b.id(), true, 1);
+    verify(edges).chain(tenant, b.id(), false, 1);
+    verify(edges).chain(tenant, b.id(), false, 10);
     verifyNoInteractions(rbac, subjects);
   }
 

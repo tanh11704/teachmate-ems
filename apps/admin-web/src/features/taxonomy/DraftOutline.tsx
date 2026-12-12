@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence } from "framer-motion";
 import { ConfirmDialog } from "@teachmate/ui";
-import type { DraftTree } from "./api";
+import type { DraftConcept, DraftTree } from "./api";
 import { InlineName } from "./InlineName";
 import { ConceptPrerequisites } from "./ConceptPrerequisites";
 import { LEVEL_LABEL, type DraftCurriculum, type DraftLevel } from "./useDraftCurriculum";
@@ -29,7 +29,12 @@ export function DraftOutline({ tree, draft }: { tree: DraftTree; draft: DraftCur
   );
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<Target | null>(null);
-  const [prerequisites, setPrerequisites] = useState<{ id: string; name: string } | null>(null);
+  const [prerequisites, setPrerequisites] = useState<{
+    id: string;
+    name: string;
+    subjectId: string;
+    status?: DraftConcept["status"];
+  } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef("");
   // Moving re-inserts the row, so focus is put back on its button once the new order arrives.
@@ -99,7 +104,14 @@ export function DraftOutline({ tree, draft }: { tree: DraftTree; draft: DraftCur
               id={`prerequisites-${id}`}
               label={`Tiên quyết “${name}”`}
               disabled={draft.busy}
-              onClick={() => setPrerequisites({ id, name })}
+              onClick={() =>
+                setPrerequisites({
+                  id,
+                  name,
+                  subjectId: tree.subject.id,
+                  status: archived ? "ARCHIVED" : "ACTIVE",
+                })
+              }
             >
               Tiên quyết
             </RowButton>
@@ -276,7 +288,7 @@ export function DraftOutline({ tree, draft }: { tree: DraftTree; draft: DraftCur
             target={prerequisites}
             lessons={tree.chapters.flatMap((c) => c.lessons)}
             canAuthor={tree.subject.status === "ACTIVE"}
-            onNavigate={setPrerequisites}
+            onNavigate={(link) => setPrerequisites({ ...link, subjectId: tree.subject.id })}
             onClose={() => setPrerequisites(null)}
           />
         )}

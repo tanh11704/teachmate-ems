@@ -136,6 +136,27 @@ class TaxonomyPrerequisiteReleaseApiTests extends CurriculumApiTestSupport {
         .hasMessageContaining("Published taxonomy is immutable");
   }
 
+  @Test
+  void keepsCrossSubjectEdgesInDraftWhenPublishing() throws Exception {
+    String otherSubject = createSubject(admin, "Vật lí");
+    String chapter = createTopic(admin, otherSubject, null, "Động học");
+    String lesson = createTopic(admin, otherSubject, chapter, "Vận tốc");
+    String externalPrerequisite = concept(lesson, "Chuyển động");
+    add(externalPrerequisite);
+    add(prerequisite);
+
+    UUID firstRelease = publish(0);
+    assertThat(snapshotPrerequisiteIds(firstRelease))
+        .containsExactly(UUID.fromString(prerequisite));
+    assertLink(links(tree(), dependent, "prerequisites"), prerequisite, "Đạo hàm");
+
+    assertThat(
+            send("POST", API + "/subjects/" + otherSubject + "/archive", null, admin, null)
+                .statusCode())
+        .isEqualTo(200);
+    assertThat(snapshotPrerequisiteIds(publish(1))).containsExactly(UUID.fromString(prerequisite));
+  }
+
   private String concept(String lesson, String name) throws Exception {
     HttpResponse<String> response =
         send(

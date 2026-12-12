@@ -9,6 +9,7 @@ import java.util.UUID;
 public record ConceptPrerequisite(
     UUID workspaceId,
     UUID subjectId,
+    UUID prerequisiteSubjectId,
     UUID prerequisiteId,
     UUID conceptId,
     UUID createdBy,
@@ -16,6 +17,7 @@ public record ConceptPrerequisite(
   public ConceptPrerequisite {
     Objects.requireNonNull(workspaceId);
     Objects.requireNonNull(subjectId);
+    Objects.requireNonNull(prerequisiteSubjectId);
     Objects.requireNonNull(prerequisiteId);
     Objects.requireNonNull(conceptId);
     Objects.requireNonNull(createdBy);

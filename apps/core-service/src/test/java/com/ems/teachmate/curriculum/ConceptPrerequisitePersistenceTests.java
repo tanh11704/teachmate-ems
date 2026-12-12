@@ -20,6 +20,8 @@ import java.sql.Timestamp;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,32 +56,31 @@ class ConceptPrerequisitePersistenceTests extends CurriculumPersistenceTestSuppo
 
   private ConceptPrerequisite edge(Concept from, Concept to) {
     return new ConceptPrerequisite(
-        tenant.tenantId(), from.subjectId(), from.id(), to.id(), tenant.accountId(), NOW);
+        tenant.tenantId(),
+        to.subjectId(),
+        from.subjectId(),
+        from.id(),
+        to.id(),
+        tenant.accountId(),
+        NOW);
   }
 
   @Test
-  void addsCountsAndRemovesOnlyWithinWorkspaceAndSubject() {
+  void addsCountsAndRemovesOnlyWithinWorkspace() {
     edges.add(tenant, edge(a, b));
     TenantContext other = newTeacherWorkspace();
-    Subject otherSubject =
-        subjects.create(
-            tenant, Subject.create(tenant.tenantId(), "Lý", "11", null, tenant.accountId(), NOW));
-    assertThat(edges.exists(tenant, a.subjectId(), a.id(), b.id())).isTrue();
-    assertThat(edges.countPrerequisites(tenant, a.subjectId(), b.id())).isEqualTo(1);
-    assertThat(edges.exists(other, a.subjectId(), a.id(), b.id())).isFalse();
-    assertThat(edges.exists(tenant, otherSubject.id(), a.id(), b.id())).isFalse();
-    assertThat(edges.countPrerequisites(other, a.subjectId(), b.id())).isZero();
-    assertThat(edges.countPrerequisites(tenant, otherSubject.id(), b.id())).isZero();
-    assertThat(edges.leadsTo(other, a.subjectId(), a.id(), b.id())).isFalse();
-    assertThat(edges.leadsTo(tenant, otherSubject.id(), a.id(), b.id())).isFalse();
+    assertThat(edges.exists(tenant, a.id(), b.id())).isTrue();
+    assertThat(edges.countPrerequisites(tenant, b.id())).isEqualTo(1);
+    assertThat(edges.exists(other, a.id(), b.id())).isFalse();
+    assertThat(edges.countPrerequisites(other, b.id())).isZero();
+    assertThat(edges.leadsTo(other, a.id(), b.id())).isFalse();
     assertThatThrownBy(() -> edges.add(other, edge(b, a)))
         .isInstanceOf(CurriculumAccessDeniedException.class);
-    edges.remove(other, a.subjectId(), a.id(), b.id());
-    edges.remove(tenant, otherSubject.id(), a.id(), b.id());
-    assertThat(edges.exists(tenant, a.subjectId(), a.id(), b.id())).isTrue();
-    edges.remove(tenant, a.subjectId(), a.id(), b.id());
-    assertThat(edges.exists(tenant, a.subjectId(), a.id(), b.id())).isFalse();
-    assertThat(edges.countPrerequisites(tenant, a.subjectId(), b.id())).isZero();
+    edges.remove(other, a.id(), b.id());
+    assertThat(edges.exists(tenant, a.id(), b.id())).isTrue();
+    edges.remove(tenant, a.id(), b.id());
+    assertThat(edges.exists(tenant, a.id(), b.id())).isFalse();
+    assertThat(edges.countPrerequisites(tenant, b.id())).isZero();
   }
 
   @Test
@@ -87,49 +88,114 @@ class ConceptPrerequisitePersistenceTests extends CurriculumPersistenceTestSuppo
     edges.add(tenant, edge(a, b));
     edges.add(tenant, edge(b, c));
     edges.add(tenant, edge(c, d));
-    assertThat(edges.leadsTo(tenant, a.subjectId(), a.id(), d.id())).isTrue();
-    assertThat(edges.leadsTo(tenant, a.subjectId(), d.id(), a.id())).isFalse();
+    assertThat(edges.leadsTo(tenant, a.id(), d.id())).isTrue();
+    assertThat(edges.leadsTo(tenant, d.id(), a.id())).isFalse();
     jdbc.update("SET LOCAL statement_timeout = '3s'");
     jdbc.update(
         """
         INSERT INTO curriculum.concept_prerequisites
-        (workspace_id, subject_id, prerequisite_id, concept_id, created_by, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        (workspace_id, subject_id, prerequisite_subject_id, prerequisite_id, concept_id, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
         tenant.tenantId(),
         a.subjectId(),
+        c.subjectId(),
         c.id(),
         a.id(),
         tenant.accountId(),
         Timestamp.from(NOW));
-    assertThat(edges.leadsTo(tenant, a.subjectId(), c.id(), b.id())).isTrue();
-    assertThat(edges.leadsTo(tenant, a.subjectId(), a.id(), UUID.randomUUID())).isFalse();
-    assertThat(edges.chain(tenant, a.subjectId(), a.id(), false, 10))
+    assertThat(edges.leadsTo(tenant, c.id(), b.id())).isTrue();
+    assertThat(edges.leadsTo(tenant, a.id(), UUID.randomUUID())).isFalse();
+    assertThat(edges.chain(tenant, a.id(), false, 10))
         .extracting(item -> item.concept().id(), item -> item.depth())
         .containsExactly(tuple(b.id(), 1), tuple(c.id(), 2), tuple(d.id(), 3));
   }
 
-  @Test
-  void databaseRejectsAnEdgeWithTheWrongSubject() {
-    Subject otherSubject =
+  private Concept otherConcept(TenantContext scope, String name) {
+    Subject subject =
         subjects.create(
-            tenant, Subject.create(tenant.tenantId(), "Lý", "11", null, tenant.accountId(), NOW));
+            scope, Subject.create(scope.tenantId(), name, "10", null, scope.accountId(), NOW));
+    Topic chapter =
+        topics.create(scope, Topic.createChapter(subject, "Chương", 0, scope.accountId(), NOW));
+    Topic lesson =
+        topics.create(scope, Topic.createLesson(chapter, "Bài", 0, scope.accountId(), NOW));
+    return concepts.create(scope, Concept.create(lesson, name, null, 0, scope.accountId(), NOW));
+  }
+
+  @Test
+  void acceptsCrossSubjectEdge() {
+    Concept other = otherConcept(tenant, "Lý");
+    edges.add(tenant, edge(a, other));
+    assertThat(edges.exists(tenant, a.id(), other.id())).isTrue();
+    assertThat(edges.chain(tenant, other.id(), true, 1))
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.concept().id()).isEqualTo(a.id());
+              assertThat(item.concept().subjectId()).isEqualTo(a.subjectId());
+              assertThat(item.concept().subjectName()).isEqualTo("Toán");
+              assertThat(item.concept().subjectGradeLevel()).isEqualTo("11");
+              assertThat(item.concept().subjectStatus()).isEqualTo("ACTIVE");
+            });
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void databaseRejectsMismatchedPrerequisiteSubjectOrWorkspace(boolean foreignWorkspace) {
+    Concept other = otherConcept(foreignWorkspace ? newTeacherWorkspace() : tenant, "Lý");
     assertThatThrownBy(
             () ->
                 jdbc.update(
                     """
         INSERT INTO curriculum.concept_prerequisites
-        (workspace_id, subject_id, prerequisite_id, concept_id, created_by, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        (workspace_id, subject_id, prerequisite_subject_id, prerequisite_id, concept_id, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
                     tenant.tenantId(),
-                    otherSubject.id(),
-                    a.id(),
+                    b.subjectId(),
+                    other.subjectId(),
+                    foreignWorkspace ? other.id() : a.id(),
                     b.id(),
                     tenant.accountId(),
                     Timestamp.from(NOW)))
         .isInstanceOf(DataIntegrityViolationException.class)
         .hasStackTraceContaining("fk_concept_prerequisites_prerequisite");
+  }
+
+  @Test
+  void chainAndLeadsToCrossSubjectsTerminateAndReturnShortestDepth() {
+    Concept other = otherConcept(tenant, "Lý");
+    edges.add(tenant, edge(a, other));
+    edges.add(tenant, edge(other, c));
+    edges.add(tenant, edge(a, c));
+    edges.add(tenant, edge(c, d));
+    jdbc.update("SET LOCAL statement_timeout = '3s'");
+    // Bypass service cycle detection to verify defensive query termination.
+    edges.add(tenant, edge(c, a));
+    assertThat(edges.leadsTo(tenant, a.id(), d.id())).isTrue();
+    assertThat(edges.leadsTo(tenant, a.id(), UUID.randomUUID())).isFalse();
+    assertThat(edges.chain(tenant, a.id(), false, 10))
+        .extracting(item -> item.concept().id(), item -> item.depth())
+        .containsExactlyInAnyOrder(tuple(other.id(), 1), tuple(c.id(), 1), tuple(d.id(), 2));
+    assertThat(edges.chain(tenant, c.id(), true, 10))
+        .extracting(item -> item.concept().id(), item -> item.depth())
+        .containsExactlyInAnyOrder(tuple(a.id(), 1), tuple(other.id(), 1));
+    subjects.save(tenant, subjects.findById(tenant, other.subjectId()).orElseThrow().archive(NOW));
+    assertThat(edges.chain(tenant, c.id(), true, 10))
+        .filteredOn(item -> item.concept().id().equals(other.id()))
+        .singleElement()
+        .satisfies(item -> assertThat(item.concept().subjectStatus()).isEqualTo("ARCHIVED"));
+  }
+
+  @Test
+  void referencedCrossSubjectConceptCannotBeDeleted() {
+    Concept other = otherConcept(tenant, "Lý");
+    edges.add(tenant, edge(a, other));
+    assertThatThrownBy(() -> concepts.delete(tenant, a))
+        .isInstanceOfSatisfying(
+            CurriculumConflictException.class,
+            exception ->
+                assertThat(exception.errorCode()).isEqualTo(CurriculumErrorCode.CONCEPT_IN_USE));
   }
 
   @Test
@@ -144,9 +210,16 @@ class ConceptPrerequisitePersistenceTests extends CurriculumPersistenceTestSuppo
 
   @Test
   void workspaceDeletionCascadesThroughConceptsAndEdges() {
-    edges.add(tenant, edge(a, b));
+    Concept other = otherConcept(tenant, "Lý");
+    edges.add(tenant, edge(a, other));
     jdbc.update("DELETE FROM organization.workspaces WHERE id = ?", tenant.tenantId());
-    assertThat(edges.countPrerequisites(tenant, a.subjectId(), b.id())).isZero();
+    assertThat(edges.countPrerequisites(tenant, other.id())).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM curriculum.concept_prerequisites WHERE workspace_id = ?",
+                Integer.class,
+                tenant.tenantId()))
+        .isZero();
     assertThat(
             jdbc.queryForObject(
                 "SELECT count(*) FROM curriculum.concepts WHERE workspace_id = ?",

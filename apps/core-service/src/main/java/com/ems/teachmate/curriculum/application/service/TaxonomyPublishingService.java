@@ -78,6 +78,7 @@ public class TaxonomyPublishingService implements TaxonomyPublishingUseCase {
     TaxonomyRelease validated =
         new TaxonomyRelease(id, 1, note, tenant.accountId(), clock.instant());
     releases.lockPublishing();
+    prerequisites.lockGraph(tenant);
     List<Subject> activeSubjects =
         subjects.findAll(tenant, null, null, null).stream()
             .map(Subject::id)
@@ -172,7 +173,7 @@ public class TaxonomyPublishingService implements TaxonomyPublishingUseCase {
                 TaxonomyNodeStatus.valueOf(concept.status().name()),
                 concept.sortOrder()));
       }
-      edges.addAll(prerequisites.findBySubject(tenant, subject.id()));
+      edges.addAll(prerequisites.findSameSubjectEdges(tenant, subject.id()));
     }
     return new DraftSnapshot(nodes, edges);
   }

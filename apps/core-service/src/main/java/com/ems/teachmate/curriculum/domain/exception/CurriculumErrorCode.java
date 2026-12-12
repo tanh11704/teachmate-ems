@@ -26,7 +26,7 @@ public enum CurriculumErrorCode {
       "Chiều truy vấn phải là UPSTREAM hoặc DOWNSTREAM, độ sâu từ 1 đến 10."),
   PREREQUISITE_REQUIRED("Vui lòng chọn kiến thức tiên quyết."),
   PREREQUISITE_SELF("Kiến thức không thể là tiên quyết của chính nó."),
-  PREREQUISITE_OTHER_SUBJECT("Hai kiến thức phải thuộc cùng môn học."),
+  PREREQUISITE_SUBJECT_ARCHIVED("Không thể nối với kiến thức thuộc môn học đã lưu trữ."),
   PREREQUISITE_CYCLE("Quan hệ tiên quyết sẽ tạo thành vòng lặp."),
   PREREQUISITE_DUPLICATE("Quan hệ tiên quyết đã tồn tại."),
   PREREQUISITE_LIMIT("Mỗi kiến thức chỉ có tối đa 20 tiên quyết trực tiếp."),
