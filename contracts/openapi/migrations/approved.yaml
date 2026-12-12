@@ -1,8 +1,8 @@
 version: 1
 migrations:
   - id: TM-64
-    fromVersion: 0.67.0
-    toVersion: 0.68.0
+    fromVersion: 0.70.0
+    toVersion: 0.72.0
     decision: "TM-64 human decision D03 requires expectedVersion on every answer PUT and DELETE."
     plan: docs/engineering/attempt-start.md
     changes:
