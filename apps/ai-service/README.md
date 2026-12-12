@@ -1,7 +1,10 @@
-# TeachMate AI | Baseline knowledge tracing
+# TeachMate AI
 
 CLI nghiên cứu chạy trên CPU để huấn luyện BKT, DKT và SAKT. Xem
 [giao thức thực nghiệm](../../docs/research/kt-baselines.md) để chuẩn bị snapshot, tạo split và đọc registry.
+
+CLI `irt-calibrate` hiệu chỉnh câu hỏi theo bậc trên CPU và lưu kết quả vào MLflow.
+Xem [giao thức hiệu chỉnh IRT](../../docs/research/irt-calibration.md) để chạy smoke test và đọc chẩn đoán.
 
 ## Cài đặt
 

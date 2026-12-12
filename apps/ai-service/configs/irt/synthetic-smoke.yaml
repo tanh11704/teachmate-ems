@@ -1,0 +1,42 @@
+# Các ngưỡng chỉ để kiểm tra pipeline synthetic, không phải quyết định D14.
+experiment_name: irt-synthetic-smoke
+seed: 7
+dataset:
+  path: .research/irt-synthetic/interactions.parquet
+  manifest_path: .research/irt-synthetic/interactions.manifest.json
+registry:
+  tracking_uri: sqlite:///.research/mlflow.db
+  registered_model_prefix: irt
+prior:
+  difficulty: 0.0
+  pseudo_correct: 0.5
+  pseudo_incorrect: 0.5
+estimation:
+  quadrature_points: 41
+  max_iterations: 500
+  tolerance: 0.0001
+  bootstrap_replicates: 8
+gates:
+  policy_version: synthetic-smoke-v1
+  simple_stats:
+    min_responses: 10
+  one_pl:
+    min_responses: 60
+    min_correct: 5
+    min_incorrect: 5
+    max_abs_difficulty: 4.0
+    max_difficulty_sd: 1.0
+    max_rmsd: 0.2
+    min_converged_fraction: 0.75
+  two_pl:
+    min_responses: 300
+    min_correct: 15
+    min_incorrect: 15
+    max_abs_difficulty: 4.0
+    max_difficulty_sd: 1.0
+    max_rmsd: 0.2
+    min_converged_fraction: 0.75
+    min_discrimination: 0.1
+    max_discrimination: 6.0
+    max_discrimination_sd: 2.0
+    min_bic_improvement: 1.0
