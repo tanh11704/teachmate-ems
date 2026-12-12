@@ -31,6 +31,19 @@ QUALITY = {
 }
 
 
+@dataclass(frozen=True)
+class StageGate:
+    reasons: tuple[str, ...]
+    observed: dict[str, float | None] | None = None
+
+    def payload(self) -> dict:
+        return {
+            "status": "FAILED" if self.reasons else "PASSED",
+            "reasons": list(self.reasons) if self.reasons else ["CRITERIA_MET"],
+            "observed": self.observed,
+        }
+
+
 @dataclass
 class ItemResult:
     question_id: str
@@ -46,6 +59,17 @@ class ItemResult:
     rmsd: float | None = None
     bootstrap_converged_fraction: float | None = None
     reasons: list[str] = field(default_factory=list)
+    stage_gates: dict[Stage, StageGate] = field(default_factory=dict)
+
+    @property
+    def passes_irt_gate(self) -> bool:
+        return self.stage in (Stage.ONE_PL, Stage.TWO_PL)
+
+    def record_gate(
+        self, stage: Stage, reasons: list[str], observed: dict[str, float | None] | None = None
+    ) -> None:
+        self.reasons = reasons
+        self.stage_gates[stage] = StageGate(tuple(reasons), observed)
 
     def payload(self) -> dict:
         return {
@@ -55,6 +79,7 @@ class ItemResult:
             "qualityStatus": QUALITY[self.stage],
             "sampleSize": self.sample_size,
             "correctCount": self.correct_count,
+            "incorrectCount": self.sample_size - self.correct_count,
             "difficulty": self.difficulty,
             "discrimination": self.discrimination,
             "standardErrors": self.standard_errors,
@@ -63,6 +88,8 @@ class ItemResult:
             "rmsd": self.rmsd,
             "bootstrapConvergedFraction": self.bootstrap_converged_fraction,
             "reasons": self.reasons,
+            "irtGateStatus": "PASSED" if self.passes_irt_gate else "FAILED",
+            "stageGates": {stage: gate.payload() for stage, gate in self.stage_gates.items()},
         }
 
 
@@ -127,14 +154,14 @@ def _diagnostics(data: ResponseData, fit_result: Fit, free: NDArray[np.bool_]) -
     }
 
 
-def _promote(
+def _apply_model_gate(
     item: ItemResult, stage: Stage, model: Fit, uncertainty: Uncertainty, i: int, gate: OnePlGate
 ) -> None:
     a, b, rmsd = model.a[i], model.b[i], model.rmsd[i]
     difficulty_sd, discrimination_sd = uncertainty.sd[i]
     fraction = uncertainty.converged_fraction[i]
     reasons = []
-    if fraction < gate.min_converged_fraction:
+    if not math.isfinite(fraction) or fraction < gate.min_converged_fraction:
         reasons.append("NOT_CONVERGED")
     valid_slope = math.isfinite(a) and a > 0
     if isinstance(gate, TwoPlGate):
@@ -152,7 +179,19 @@ def _promote(
         or (isinstance(gate, TwoPlGate) and discrimination_sd > gate.max_discrimination_sd)
     ):
         reasons.append("UNSTABLE_DISCRIMINATION")
-    item.reasons = reasons
+    observed = {
+        "difficulty": b,
+        "discrimination": a,
+        "difficultySd": difficulty_sd,
+        "discriminationSd": discrimination_sd,
+        "rmsd": rmsd,
+        "bootstrapConvergedFraction": fraction,
+    }
+    item.record_gate(
+        stage,
+        reasons,
+        {name: float(value) if math.isfinite(value) else None for name, value in observed.items()},
+    )
     if reasons:
         return
 
@@ -175,13 +214,16 @@ def calibrate(data: ResponseData, config: IrtConfig) -> CalibrationReport:
         item = ItemResult(question, version, n, r, prior.difficulty)
         items.append(item)
         if n < gates.simple_stats.min_responses:
-            item.reasons = ["LOW_SAMPLE"]
+            item.record_gate(Stage.SIMPLE_STATS, ["LOW_SAMPLE"])
             continue
+        item.record_gate(Stage.SIMPLE_STATS, [])
         item.stage = Stage.SIMPLE_STATS
         item.difficulty = math.log(n - r + prior.pseudo_incorrect) - math.log(r + prior.pseudo_correct)
         item.interval95 = {"correctRate": _wilson(r, n)}
-        item.reasons = _sample_reasons(item, gates.one_pl)
-        if not item.reasons:
+        reasons = _sample_reasons(item, gates.one_pl)
+        if reasons:
+            item.record_gate(Stage.ONE_PL, reasons)
+        else:
             candidates.append(i)
 
     models: dict[Stage, dict] = {}
@@ -191,7 +233,7 @@ def calibrate(data: ResponseData, config: IrtConfig) -> CalibrationReport:
     eligible = np.array(candidates, dtype=np.intp)
     connected = _largest_component(data.subset(eligible))
     for index in np.setdiff1d(eligible, eligible[connected], assume_unique=True):
-        items[index].reasons = ["DISCONNECTED"]
+        items[index].record_gate(Stage.ONE_PL, ["DISCONNECTED"])
     selected = eligible[connected]
     comparable = data.subset(selected)
     fixed = np.zeros(len(selected), dtype=bool)
@@ -201,16 +243,19 @@ def calibrate(data: ResponseData, config: IrtConfig) -> CalibrationReport:
     models[Stage.ONE_PL] = _diagnostics(comparable, one, fixed)
     if not one.converged:
         for index in selected:
-            items[index].reasons = ["NOT_CONVERGED"]
+            items[index].record_gate(Stage.ONE_PL, ["NOT_CONVERGED"])
         return report
     one_uncertainty = bootstrap(comparable, fixed, config, one_seed, one)
     free = fixed.copy()
     for i, index in enumerate(selected):
         item = items[index]
-        _promote(item, Stage.ONE_PL, one, one_uncertainty, i, gates.one_pl)
+        _apply_model_gate(item, Stage.ONE_PL, one, one_uncertainty, i, gates.one_pl)
         if item.stage == Stage.ONE_PL:
-            item.reasons = _sample_reasons(item, gates.two_pl)
-            free[i] = not item.reasons
+            reasons = _sample_reasons(item, gates.two_pl)
+            if reasons:
+                item.record_gate(Stage.TWO_PL, reasons)
+            else:
+                free[i] = True
     if not free.any():
         return report
 
@@ -224,10 +269,10 @@ def calibrate(data: ResponseData, config: IrtConfig) -> CalibrationReport:
         reason = "NO_BIC_IMPROVEMENT"
     if reason:
         for index in selected[free]:
-            items[index].reasons = [reason]
+            items[index].record_gate(Stage.TWO_PL, [reason])
         return report
 
     two_uncertainty = bootstrap(comparable, free, config, two_seed, two)
     for i in np.flatnonzero(free):
-        _promote(items[selected[i]], Stage.TWO_PL, two, two_uncertainty, i, gates.two_pl)
+        _apply_model_gate(items[selected[i]], Stage.TWO_PL, two, two_uncertainty, i, gates.two_pl)
     return report
