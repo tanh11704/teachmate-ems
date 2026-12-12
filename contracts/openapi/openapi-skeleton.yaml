@@ -483,7 +483,12 @@ paths:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/AuthorizationRedirect" }
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AuthorizationRedirect" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }

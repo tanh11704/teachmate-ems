@@ -1,5 +1,6 @@
 package com.ems.teachmate.identity;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
@@ -31,7 +32,7 @@ class GoogleAccountTakeoverTests extends AuthHttpTestSupport {
     String token = mail.awaitVerificationToken(email);
     String subject = "test-subject-" + UUID.randomUUID();
     HttpResponse<String> response = google(email, subject, "LEARNING");
-    assertThat(response.statusCode()).isEqualTo(200);
+    assertMatches("loginWithGoogle", 200, response);
     assertThat(
             data(response).path("user").path("memberships").get(0).path("roles").get(0).asString())
         .isEqualTo("STUDENT");
@@ -59,7 +60,7 @@ class GoogleAccountTakeoverTests extends AuthHttpTestSupport {
     jdbc.update("UPDATE identity.accounts SET email_verified_at=NULL WHERE email=?", email);
     String subject = "legacy-subject-" + UUID.randomUUID();
     HttpResponse<String> blocked = google(email, subject, "LEARNING");
-    assertThat(blocked.statusCode()).isEqualTo(422);
+    assertMatches("loginWithGoogle", 422, blocked);
     assertThat(json.readTree(blocked.body()).path("code").asString())
         .isEqualTo("EMAIL_VERIFICATION_REQUIRED");
     assertThat(

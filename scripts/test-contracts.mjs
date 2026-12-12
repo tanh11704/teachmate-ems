@@ -4,14 +4,15 @@ import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import YAML from "yaml";
 import { checkOpenApiCompatibility } from "./openapi-compatibility.mjs";
+import { checkRestCoverage, httpMethods, springRoutes } from "./rest-operation-coverage.mjs";
 
 const openapiPath = "contracts/openapi/openapi-skeleton.yaml";
 const restCasesPath = "contracts/examples/openapi-contract-cases.yaml";
+const restExemptionsPath = "contracts/examples/openapi-example-exemptions.yaml";
 const asyncapiPath = "contracts/asyncapi/domain-events.yaml";
 const eventSchemasPath = "contracts/schemas/events/payload-schemas.yaml";
 const eventCasesPath = "contracts/examples/domain-event-contract-cases.yaml";
 const javaRoot = "apps/core-service/src/main/java";
-const methods = new Set(["get", "post", "put", "patch", "delete"]);
 const failures = [];
 const fail = (message) => failures.push(message);
 const readYaml = (path) => YAML.parse(fs.readFileSync(path, "utf8"));
@@ -60,6 +61,7 @@ const substitute = (value) => {
     );
   if (value === "{{VALID_PASSWORD}}") return crypto.randomUUID();
   if (value === "{{ACCESS_TOKEN}}") return `contract.${crypto.randomUUID()}.token`;
+  if (value === "{{AUTHORIZATION_CODE}}") return crypto.randomUUID();
   return value;
 };
 
@@ -87,7 +89,12 @@ const validate = (schema, value, label, document = api, rejectedProperty = null)
 const operations = new Map();
 for (const [path, pathItem] of Object.entries(api.paths ?? {})) {
   for (const [method, operation] of Object.entries(pathItem)) {
-    if (methods.has(method)) operations.set(operation.operationId, { path, method, operation });
+    if (!httpMethods.has(method)) continue;
+    if (!operation.operationId || operations.has(operation.operationId)) {
+      fail(`Missing or duplicate operationId: ${method.toUpperCase()} ${path}`);
+      continue;
+    }
+    operations.set(operation.operationId, { path, method, operation });
   }
 }
 
@@ -165,8 +172,17 @@ const javaFiles = (directory) =>
     return entry.isDirectory() ? javaFiles(path) : path.endsWith(".java") ? [path] : [];
   });
 const implementedEventTypes = new Set();
+const implementedRoutes = new Map();
 for (const path of javaFiles(javaRoot)) {
   const source = fs.readFileSync(path, "utf8");
+  try {
+    for (const route of springRoutes(source)) {
+      if (implementedRoutes.has(route)) fail(`Duplicate REST route: ${route} (${path})`);
+      implementedRoutes.set(route, path);
+    }
+  } catch (error) {
+    fail(`Cannot inventory REST routes in ${path}: ${error.message}`);
+  }
   for (const match of source.matchAll(
     /new DomainEventEnvelope\(\s*[^,]+,\s*"([a-z][a-z0-9.-]+)"/gs,
   ))
@@ -181,7 +197,25 @@ for (const eventType of Object.keys(eventCases.events ?? {})) {
     fail(`Event contract case has no producer: ${eventType}`);
 }
 
-const baselineRef = process.argv[2] === "--baseline-ref" ? process.argv[3] : null;
+const exemptions = readYaml(restExemptionsPath);
+if (!exemptions || typeof exemptions !== "object" || Array.isArray(exemptions)) {
+  throw new Error("Expected a map of HTTP method and path to exemption reason");
+}
+const inventory = checkRestCoverage(
+  implementedRoutes,
+  operations,
+  restCases.cases,
+  exemptions,
+  fail,
+);
+const args = process.argv.slice(2);
+if (args.includes("--inventory")) console.table(inventory);
+console.log(
+  `REST operation coverage: ${inventory.filter(({ examples }) => examples > 0).length}/${inventory.length} implemented routes with examples, ${inventory.filter(({ exemption }) => exemption).length} exempt.`,
+);
+
+const baselineIndex = args.indexOf("--baseline-ref");
+const baselineRef = baselineIndex === -1 ? null : args[baselineIndex + 1];
 if (baselineRef) {
   try {
     const oldApi = YAML.parse(

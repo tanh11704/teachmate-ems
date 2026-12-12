@@ -52,8 +52,7 @@ format:
 
 check:
 	pnpm format:check
-	pnpm validate:events
-	pnpm validate:openapi
+	pnpm validate:contracts
 	pnpm lint:web
 	pnpm typecheck:web
 	pnpm test:web

@@ -1,5 +1,6 @@
 package com.ems.teachmate.classroom;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.*;
 
 import com.ems.teachmate.TestcontainersConfiguration;
@@ -128,7 +129,9 @@ class RosterImportTests {
             + ",Trùng\r\nbad-email,Sai\r\nunknown@example.test,Không\r\n"
             + second.email()
             + ",=cmd()";
-    JsonNode preview = data(preview(path, teacher, csv));
+    HttpResponse<String> previewResponse = preview(path, teacher, csv);
+    assertMatches("previewClassroomRosterImport", 200, previewResponse);
+    JsonNode preview = data(previewResponse);
     assertThat(preview.path("summary").path("create").asInt()).isEqualTo(2);
     assertThat(preview.path("rows").get(2).path("reasonCode").asString())
         .isEqualTo("DUPLICATE_IN_FILE");
@@ -141,7 +144,9 @@ class RosterImportTests {
     assertThat(preview.path("rows").get(0).path("maskedEmail").asString())
         .doesNotContain(first.email());
     assertThat(count("invitations", classId)).isZero();
-    JsonNode report = data(commit(path, teacher, first.email(), second.email()));
+    HttpResponse<String> commitResponse = commit(path, teacher, first.email(), second.email());
+    assertMatches("importClassroomRoster", 200, commitResponse);
+    JsonNode report = data(commitResponse);
     assertThat(report.path("created").asInt()).isEqualTo(2);
     assertThat(count("enrollments", classId)).isZero();
     assertThat(
@@ -163,14 +168,13 @@ class RosterImportTests {
                 ((java.sql.Timestamp) stored.get("created_at")).toInstant(),
                 ((java.sql.Timestamp) stored.get("expires_at")).toInstant()))
         .isEqualTo(Duration.ofHours(168));
-    assertThat(
-            data(get(
-                    "/api/v1/classrooms/my-invitations",
-                    first.session().token(),
-                    first.session().tenantId()))
-                .path("totalItems")
-                .asInt())
-        .isEqualTo(1);
+    HttpResponse<String> invitations =
+        get(
+            "/api/v1/classrooms/my-invitations",
+            first.session().token(),
+            first.session().tenantId());
+    assertMatches("listMyClassroomInvitations", 200, invitations);
+    assertThat(data(invitations).path("totalItems").asInt()).isEqualTo(1);
     assertThat(
             post(
                     acceptPath(invitationId),
@@ -207,7 +211,9 @@ class RosterImportTests {
                 throw new java.util.concurrent.CompletionException(e);
               }
             });
-    JsonNode enrollment = data(one.get());
+    HttpResponse<String> accepted = one.get();
+    assertMatches("acceptClassroomInvitation", 200, accepted);
+    JsonNode enrollment = data(accepted);
     assertThat(data(two.get()).path("id")).isEqualTo(enrollment.path("id"));
     assertThat(count("enrollments", classId)).isEqualTo(1);
     assertThat(

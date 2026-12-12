@@ -408,7 +408,7 @@ cases:
         data:
           accessToken: "{{ACCESS_TOKEN}}"
           expiresAt: "2026-09-25T02:00:00Z"
-          user:
+          user: &contractAuthUser
             id: 11111111-1111-4111-8111-111111111111
             email: teacher@example.test
             avatarUrl: /profile-defaults/account-avatar.svg
@@ -7646,6 +7646,220 @@ cases:
         meta:
           timestamp: "2026-11-28T00:00:00Z"
           correlationId: contract-notification-preferences
+
+  - name: getCurrentUser
+    operationId: getCurrentUser
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/AuthController.java
+      symbol: '@GetMapping("/me")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *contractAuthUser
+        meta: *meta
+
+  - name: updateCurrentAccountAvatar
+    operationId: updateCurrentAccountAvatar
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/AuthController.java
+      symbol: '@PutMapping("/me/avatar")'
+    request:
+      mediaType: application/json
+      body: { mediaId: null }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *contractAuthUser
+        meta: *meta
+
+  - name: createAuthorizationCode
+    operationId: createAuthorizationCode
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/AuthController.java
+      symbol: '@PostMapping("/authorization-codes")'
+    request:
+      mediaType: application/json
+      body: { portal: EDUCATOR, redirectUri: https://teacher.example.test/auth/callback }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          { redirectUrl: "https://teacher.example.test/auth/callback?code=example-handoff-code" }
+        meta: *meta
+
+  - name: exchangeAuthorizationCode
+    operationId: exchangeAuthorizationCode
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/AuthController.java
+      symbol: '@PostMapping("/token")'
+    request:
+      mediaType: application/json
+      body:
+        { code: "{{AUTHORIZATION_CODE}}", redirectUri: https://teacher.example.test/auth/callback }
+    response:
+      status: 200
+      mediaType: application/json
+      body: *authSession
+
+  - name: refreshSession
+    operationId: refreshSession
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/AuthController.java
+      symbol: '@PostMapping("/refresh")'
+    response:
+      status: 200
+      mediaType: application/json
+      body: *authSession
+
+  - name: logout
+    operationId: logout
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/identity/presentation/controller/AuthController.java
+      symbol: '@PostMapping("/logout")'
+    response:
+      status: 204
+
+  - name: listOrganizationInvitations
+    operationId: listOrganizationInvitations
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/organization/presentation/controller/InvitationController.java
+      symbol: '@GetMapping("/organizations/current/invitations")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: [*invitation]
+        meta: *meta
+
+  - name: revokeOrganizationInvitation
+    operationId: revokeOrganizationInvitation
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/organization/presentation/controller/InvitationController.java
+      symbol: '@DeleteMapping("/organizations/current/invitations/{invitationId}")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 55555555-5555-4555-8555-555555555555
+          workspaceId: 44444444-4444-4444-8444-444444444444
+          email: invited-teacher@example.test
+          role: TEACHER
+          status: REVOKED
+          expiresAt: "2026-10-02T01:45:00Z"
+          createdAt: "2026-09-25T01:45:00Z"
+        meta: *meta
+
+  - name: uploadProfileImage
+    operationId: uploadProfileImage
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/media/presentation/controller/ProfileMediaController.java
+      symbol: '@PostMapping(value = "/profile-images"'
+    request:
+      mediaType: multipart/form-data
+      body: { purpose: ACCOUNT_AVATAR, file: "{{PNG_BINARY}}" }
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          id: 77777777-7777-4777-8777-777777777777
+          purpose: ACCOUNT_AVATAR
+          url: /api/v1/media/77777777-7777-4777-8777-777777777777/content
+        meta: *meta
+
+  - name: getProfileImageContent
+    operationId: getProfileImageContent
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/media/presentation/controller/ProfileMediaController.java
+      symbol: '@GetMapping("/{mediaId}/content")'
+    response:
+      status: 200
+      mediaType: image/png
+      body: "{{PNG_BINARY}}"
+
+  - name: deleteProfileImage
+    operationId: deleteProfileImage
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/media/presentation/controller/ProfileMediaController.java
+      symbol: '@DeleteMapping("/{mediaId}")'
+    response:
+      status: 204
+
+  - name: createClassroomLegacy
+    operationId: createClassroomLegacy
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/classroom/presentation/controller/ClassroomController.java
+      symbol: '@PostMapping("/{classroomId}")'
+    request:
+      mediaType: application/json
+      body: { name: Toán 12A1, subject: Toán học }
+    response:
+      status: 201
+      mediaType: application/json
+      body: *classroomResponse
+
+  - name: downloadImportSource
+    operationId: downloadImportSource
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: '@GetMapping("/{importId}/source")'
+    response:
+      status: 200
+      mediaType: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+      body: "{{DOCX_BINARY}}"
+
+  - name: getQuestionImportMedia
+    operationId: getQuestionImportMedia
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: '@GetMapping("/{importId}/media/{sha256}")'
+    response:
+      status: 200
+      mediaType: image/png
+      body: "{{PNG_BINARY}}"
+
+  - name: verifyImportedQuestion
+    operationId: verifyImportedQuestion
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionImportController.java
+      symbol: '@PostMapping("/{importId}/candidates/{candidateIndex}/verification")'
+    request:
+      mediaType: application/json
+      body:
+        question: *questionInput
+        verifiedFields: [content, type, options, mediaFormula, answer, taxonomy]
+        allowDuplicate: false
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data: *question
+        meta: *questionMeta
 
   - name: setNotificationPreference
     operationId: setNotificationPreference
