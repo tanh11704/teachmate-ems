@@ -9,7 +9,8 @@ import java.util.Map;
 import tools.jackson.databind.JsonNode;
 
 // Read JSON types directly so Jackson cannot coerce strings or numbers into booleans.
-public record SaveAnswerRequest(JsonNode selectedKey, JsonNode statements, JsonNode text) {
+public record SaveAnswerRequest(
+    JsonNode expectedVersion, JsonNode selectedKey, JsonNode statements, JsonNode text) {
 
   @JsonAnySetter
   void rejectUnknownField(String name, JsonNode value) {
@@ -18,7 +19,20 @@ public record SaveAnswerRequest(JsonNode selectedKey, JsonNode statements, JsonN
 
   AnswerCommand command() {
     return new AnswerCommand(
-        string(selectedKey, 8, "/selectedKey"), booleanMap(statements), string(text, 32, "/text"));
+        expectedVersion != null && expectedVersion.isIntegralNumber()
+            ? parseVersion(expectedVersion.asString())
+            : null,
+        string(selectedKey, 8, "/selectedKey"),
+        booleanMap(statements),
+        string(text, 32, "/text"));
+  }
+
+  static Integer parseVersion(String value) {
+    try {
+      return value == null ? null : Integer.valueOf(value);
+    } catch (NumberFormatException invalid) {
+      return null;
+    }
   }
 
   private static String string(JsonNode value, int maxLength, String field) {

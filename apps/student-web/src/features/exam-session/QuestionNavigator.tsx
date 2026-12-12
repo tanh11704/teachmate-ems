@@ -1,7 +1,7 @@
 import { Button } from "@teachmate/ui";
 import { ClipboardIcon } from "../assigned-assessments/icons";
 import type { StudentAttemptItem } from "./api";
-import { FlagIcon } from "./icons";
+import { AlertIcon, FlagIcon } from "./icons";
 import { ReviewSaveIcon } from "./ReviewSaveFeedback";
 import { questionStatus, type AnswerWorkspace } from "./useAnswerDrafts";
 import type { ReviewWorkspace } from "./useAttemptReview";
@@ -37,6 +37,7 @@ export function QuestionNavigator({
           const current = workspace.index === index;
           const flagged = review.flaggedQuestionIds.includes(item.questionId);
           const appearance = {
+            "xung đột": "border-attention bg-app",
             "chưa lưu": "border-danger bg-danger-soft",
             "đã trả lời": "border-brand bg-brand-soft",
             "đang làm": "border-attention bg-app",
@@ -72,6 +73,11 @@ export function QuestionNavigator({
                     className="bg-attention absolute right-1 top-1 size-1.5 rounded-full"
                   />
                 )}
+                {status === "xung đột" && (
+                  <span className="absolute right-1 top-0 origin-top-right scale-75">
+                    <AlertIcon />
+                  </span>
+                )}
               </Button>
             </li>
           );
@@ -90,6 +96,11 @@ export function QuestionNavigator({
         <span className="flex items-center gap-1.5">
           <span className="bg-danger size-2.5 rounded-full" /> Chưa lưu
         </span>
+        {Object.values(workspace.drafts).some((draft) => draft.status === "conflict") && (
+          <span className="flex items-center gap-1.5">
+            <AlertIcon /> Có xung đột
+          </span>
+        )}
         <span className="flex items-center gap-1.5">
           <FlagIcon /> Đã đánh dấu
         </span>

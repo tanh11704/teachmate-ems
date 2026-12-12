@@ -59,8 +59,11 @@ public class AttemptController {
   StudentAttemptAnswer clearAnswer(
       @RequestAttribute("tenantContext") TenantContext tenant,
       @PathVariable UUID attemptId,
-      @PathVariable UUID questionId) {
-    return StudentAttemptAnswer.from(answers.clear(tenant, attemptId, questionId));
+      @PathVariable UUID questionId,
+      @RequestParam(value = "expectedVersion", required = false) String expectedVersion) {
+    return StudentAttemptAnswer.from(
+        answers.clear(
+            tenant, attemptId, questionId, SaveAnswerRequest.parseVersion(expectedVersion)));
   }
 
   @PutMapping("/{attemptId}/reviews/current")

@@ -1,4 +1,4 @@
-import { requestApi } from "@teachmate/api-client";
+import { ApiError, requestApi } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
 
 export type AttemptAnswerReceipt = {
@@ -7,11 +7,39 @@ export type AttemptAnswerReceipt = {
   updatedAt: string;
 };
 
-export type StudentAttemptAnswer = AttemptAnswerReceipt &
-  ({ selectedKey: string } | { statements: Record<string, boolean> } | { text: string });
-
-export type SaveAnswerRequest =
+export type AnswerValue =
   { selectedKey: string } | { statements: Record<string, boolean> } | { text: string };
+
+export type StudentAttemptAnswer = AttemptAnswerReceipt & AnswerValue;
+export type SaveAnswerRequest = AnswerValue & { expectedVersion: number };
+
+export function readAnswerConflict(error: unknown) {
+  if (
+    !(error instanceof ApiError) ||
+    error.status !== 409 ||
+    error.code !== "ANSWER_VERSION_CONFLICT"
+  ) {
+    return;
+  }
+  const current = error.problem.currentAnswer;
+  if (
+    !current ||
+    typeof current !== "object" ||
+    !("version" in current) ||
+    typeof current.version !== "number" ||
+    !Number.isSafeInteger(current.version) ||
+    current.version < 0 ||
+    !("answer" in current) ||
+    !("savedAt" in current)
+  ) {
+    return;
+  }
+  return {
+    version: current.version,
+    answer: current.answer,
+    savedAt: typeof current.savedAt === "string" ? current.savedAt : null,
+  };
+}
 
 export type StudentAttemptItem = {
   position: number;
@@ -21,6 +49,7 @@ export type StudentAttemptItem = {
   options: { itemKey: string; content: string }[];
   shortAnswerMaxLength?: number | null;
   expectedTimeSeconds: number;
+  answerVersion?: number;
   answer?: StudentAttemptAnswer | null;
 };
 
@@ -29,7 +58,7 @@ export type StudentAttempt = {
   assignmentId: string;
   attemptNumber: number;
   maxAttempts: number;
-  status: "IN_PROGRESS" | "EXPIRED";
+  status: "IN_PROGRESS" | "EXPIRED" | "SUBMITTED";
   startedAt: string;
   deadline: string;
   serverTime: string;
@@ -78,12 +107,18 @@ export function examSessionApi(session: LoginSession, tenantId: string) {
         method: "PUT",
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(10_000),
       }),
-    clearAnswer: (attemptId: string, questionId: string) =>
-      requestApi<AttemptAnswerReceipt>(baseUrl, answerPath(attemptId, questionId), {
-        method: "DELETE",
-        headers,
-      }),
+    clearAnswer: (attemptId: string, questionId: string, expectedVersion: number) =>
+      requestApi<AttemptAnswerReceipt>(
+        baseUrl,
+        `${answerPath(attemptId, questionId)}?expectedVersion=${expectedVersion}`,
+        {
+          method: "DELETE",
+          headers,
+          signal: AbortSignal.timeout(10_000),
+        },
+      ),
   };
 }
 

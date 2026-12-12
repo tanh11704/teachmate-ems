@@ -187,7 +187,8 @@ it("sends authenticated PUT, PUT and DELETE for selecting, changing and clearing
       {
         method: "PUT",
         headers: { ...headers, "Content-Type": "application/json" },
-        body: '{"selectedKey":"B"}',
+        body: '{"selectedKey":"B","expectedVersion":0}',
+        signal: expect.any(AbortSignal),
       },
     ],
     [
@@ -195,12 +196,174 @@ it("sends authenticated PUT, PUT and DELETE for selecting, changing and clearing
       {
         method: "PUT",
         headers: { ...headers, "Content-Type": "application/json" },
-        body: '{"selectedKey":"C"}',
+        body: '{"selectedKey":"C","expectedVersion":1}',
+        signal: expect.any(AbortSignal),
       },
     ],
-    [url, { method: "DELETE", headers }],
+    [`${url}?expectedVersion=2`, { method: "DELETE", headers, signal: expect.any(AbortSignal) }],
   ]);
   expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+});
+
+it("loads the canonical answer on reconnect and uses its version for the next edit", async () => {
+  const restored: StudentAttempt = {
+    ...attempt,
+    items: attempt.items.map((item) =>
+      item.questionId === "q1"
+        ? {
+            ...item,
+            answerVersion: 3,
+            answer: {
+              questionId: "q1",
+              selectedKey: "C",
+              version: 3,
+              updatedAt: attempt.serverTime,
+            },
+          }
+        : item,
+    ),
+  };
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(response(200))
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(response(200, restored))
+    .mockResolvedValueOnce(
+      response(200, {
+        questionId: "q1",
+        selectedKey: "A",
+        version: 4,
+        updatedAt: attempt.serverTime,
+      }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Câu 2, chưa trả lời" }));
+  fireEvent.click(screen.getByRole("radio", { name: /phương án B/ }));
+  await screen.findByText("Chưa lưu được câu trả lời");
+  await act(async () => fireEvent(window, new Event("online")));
+  expect(screen.getByRole("radio", { name: /phương án C/, checked: true })).toBeTruthy();
+  expect(screen.getByText("Xung đột")).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(3);
+  fireEvent.click(screen.getByRole("radio", { name: /phương án A/ }));
+  await screen.findByText(/Đã lưu lúc/);
+  expect(fetch.mock.calls[3][1]?.body).toBe('{"selectedKey":"A","expectedVersion":3}');
+});
+
+it("uses the version of a cleared answer after reloading the page", async () => {
+  const cleared: StudentAttempt = {
+    ...attempt,
+    items: attempt.items.map((item) =>
+      item.questionId === "q1" ? { ...item, answerVersion: 3, answer: null } : item,
+    ),
+  };
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(response(200, cleared))
+    .mockResolvedValueOnce(
+      response(200, {
+        questionId: "q1",
+        selectedKey: "A",
+        version: 4,
+        updatedAt: attempt.serverTime,
+      }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Câu 2, chưa trả lời" }));
+  fireEvent.click(screen.getByRole("radio", { name: /phương án A/ }));
+  await screen.findByText(/Đã lưu lúc/);
+  expect(fetch.mock.calls[1][1]?.body).toBe('{"selectedKey":"A","expectedVersion":3}');
+});
+
+it("recovers a write committed before the connection dropped even if its response fails later", async () => {
+  let rejectWrite!: (reason: Error) => void;
+  const write = new Promise<Response>((_, reject) => {
+    rejectWrite = reject;
+  });
+  const stored: StudentAttempt = {
+    ...attempt,
+    items: attempt.items.map((item) =>
+      item.questionId === "q1"
+        ? {
+            ...item,
+            answerVersion: 1,
+            answer: {
+              questionId: "q1",
+              selectedKey: "B",
+              version: 1,
+              updatedAt: attempt.serverTime,
+            },
+          }
+        : item,
+    ),
+  };
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(response(200))
+    .mockReturnValueOnce(write)
+    .mockResolvedValueOnce(response(200, stored));
+  vi.stubGlobal("fetch", fetch);
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Câu 2, chưa trả lời" }));
+  fireEvent.click(screen.getByRole("radio", { name: /phương án B/ }));
+  expect(screen.getByText("Đang lưu…")).toBeTruthy();
+  await act(async () => fireEvent(window, new Event("online")));
+  await act(async () => rejectWrite(new Error("response lost")));
+  expect(screen.getByRole("radio", { name: /phương án B/, checked: true })).toBeTruthy();
+  expect(screen.getByText(/Đã lưu lúc/)).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it("keeps the newer server answer when an older save response arrives after reconnect", async () => {
+  let finishWrite!: (result: Response) => void;
+  const write = new Promise<Response>((resolve) => {
+    finishWrite = resolve;
+  });
+  const stored: StudentAttempt = {
+    ...attempt,
+    items: attempt.items.map((item) =>
+      item.questionId === "q1"
+        ? {
+            ...item,
+            answerVersion: 2,
+            answer: {
+              questionId: "q1",
+              selectedKey: "C",
+              version: 2,
+              updatedAt: attempt.serverTime,
+            },
+          }
+        : item,
+    ),
+  };
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(response(200))
+    .mockReturnValueOnce(write)
+    .mockResolvedValueOnce(response(200, stored));
+  vi.stubGlobal("fetch", fetch);
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Câu 2, chưa trả lời" }));
+  fireEvent.click(screen.getByRole("radio", { name: /phương án B/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /phương án A/ }));
+
+  await act(async () => fireEvent(window, new Event("online")));
+  await act(async () =>
+    finishWrite(
+      response(200, {
+        questionId: "q1",
+        selectedKey: "B",
+        version: 1,
+        updatedAt: attempt.serverTime,
+      }),
+    ),
+  );
+
+  expect(screen.getByRole("radio", { name: /phương án C/, checked: true })).toBeTruthy();
+  expect(screen.getByText("Xung đột")).toBeTruthy();
+  expect(screen.queryByText(/Đã lưu lúc/)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(3);
 });
 
 it("keeps the workspace mounted after a token refresh and uses the new credentials on save", async () => {
@@ -624,7 +787,7 @@ it("locks answers when a background review write is rejected at the deadline", a
   vi.stubGlobal("fetch", fetch);
   renderPage();
   fireEvent.click(await screen.findByRole("button", { name: "Câu 2 chưa trả lời" }));
-  await screen.findByText("Đã hết giờ", { exact: true });
+  await screen.findByText("Đã khóa", { exact: true });
   expect(screen.getByRole("radio", { name: /phương án B/ }).matches(":disabled")).toBe(true);
   expect(screen.queryByRole("button", { name: "Thử lại lưu chế độ xem lại" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Xem lại bài làm" }));

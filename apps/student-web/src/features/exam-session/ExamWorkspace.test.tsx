@@ -63,22 +63,28 @@ const attempt: StudentAttempt = {
   ],
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 function apiFixture() {
-  let version = 0;
   return {
-    saveAnswer: vi.fn<ExamAnswerApi["saveAnswer"]>(async (_attempt, questionId, body) => ({
-      ...body,
-      questionId,
-      updatedAt: time,
-      version: ++version,
-    })),
-    clearAnswer: vi.fn<ExamAnswerApi["clearAnswer"]>(async (_attempt, questionId) => ({
-      questionId,
-      updatedAt: time,
-      version: ++version,
-    })),
+    saveAnswer: vi.fn<ExamAnswerApi["saveAnswer"]>(
+      async (_attempt, questionId, { expectedVersion, ...answer }) => ({
+        ...answer,
+        questionId,
+        updatedAt: time,
+        version: expectedVersion + 1,
+      }),
+    ),
+    clearAnswer: vi.fn<ExamAnswerApi["clearAnswer"]>(
+      async (_attempt, questionId, expectedVersion) => ({
+        questionId,
+        updatedAt: time,
+        version: expectedVersion + 1,
+      }),
+    ),
   };
 }
 
@@ -116,7 +122,10 @@ it("flushes a short draft once on blur and navigation and focuses the new headin
     fireEvent.blur(textInput());
     next();
   });
-  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short", { text: "1," });
+  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short", {
+    text: "1,",
+    expectedVersion: 0,
+  });
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Câu 2 trên 4" }));
   previous();
   expect(textInput().value).toBe("1,");
@@ -128,18 +137,24 @@ it("saves on navigation without blur, Enter saves once, and removing text never 
   renderWorkspace(api);
   fireEvent.change(textInput(), { target: { value: "-" } });
   next();
-  expect(api.saveAnswer).toHaveBeenNthCalledWith(1, "a1", "short", { text: "-" });
+  expect(api.saveAnswer).toHaveBeenNthCalledWith(1, "a1", "short", {
+    text: "-",
+    expectedVersion: 0,
+  });
   previous();
   fireEvent.change(textInput(), { target: { value: "-1,5" } });
   await act(async () => {
     fireEvent.keyDown(textInput(), { key: "Enter" });
     fireEvent.blur(textInput());
   });
-  expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "short", { text: "-1,5" });
+  expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "short", {
+    text: "-1,5",
+    expectedVersion: 1,
+  });
   expect(api.saveAnswer).toHaveBeenCalledTimes(2);
   fireEvent.change(textInput(), { target: { value: "" } });
   fireEvent.blur(textInput());
-  expect(api.clearAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short");
+  expect(api.clearAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short", 2);
   expect(await screen.findByText("Đã lưu lúc 16:35")).toBeTruthy();
 });
 
@@ -153,7 +168,10 @@ it("sanitizes pasted text before applying the snapshot length limit", async () =
   expect(input.value).toBe("-5,2");
   expect(api.saveAnswer).not.toHaveBeenCalled();
   fireEvent.blur(input);
-  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short", { text: "-5,2" });
+  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short", {
+    text: "-5,2",
+    expectedVersion: 0,
+  });
   expect(await screen.findByText("Đã lưu lúc 16:35")).toBeTruthy();
 });
 
@@ -167,7 +185,10 @@ it("remembers partial true-false selections and counts them once all keys are se
       description: "Mệnh đề A",
     }),
   );
-  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "tf", { statements: { A: true } });
+  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "tf", {
+    statements: { A: true },
+    expectedVersion: 0,
+  });
   expect(screen.getByRole("button", { name: "Câu 2, đang làm" })).toBeTruthy();
   expect(screen.getByText("Đã trả lời 0/3")).toBeTruthy();
   next();
@@ -185,6 +206,7 @@ it("remembers partial true-false selections and counts them once all keys are se
   await screen.findByText("Đã lưu lúc 16:35");
   expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "tf", {
     statements: { A: true, C: false },
+    expectedVersion: 1,
   });
 });
 
@@ -203,7 +225,10 @@ it("keeps failed edits in memory across navigation and retries only when asked",
   expect(api.saveAnswer).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
   expect(await screen.findByText("Đã lưu lúc 16:35")).toBeTruthy();
-  expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "short", { text: "12" });
+  expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "short", {
+    text: "12",
+    expectedVersion: 0,
+  });
 });
 
 it("retries a failed clear as DELETE while keeping the draft empty", async () => {
@@ -246,7 +271,7 @@ it("clears a short answer in one click even if blur just started saving", async 
   expect(textInput().value).toBe("");
   expect(api.clearAnswer).not.toHaveBeenCalled();
   await act(async () => finish({ questionId: "short", text: "1,", version: 1, updatedAt: time }));
-  expect(api.clearAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short");
+  expect(api.clearAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short", 1);
 });
 
 it("locks all input kinds on deadline conflict and keeps navigation available", async () => {
@@ -309,15 +334,77 @@ it("serializes rapid writes to one question without blocking navigation", async 
   fireEvent.click(screen.getByRole("radio", { name: /Một nửa/ }));
   fireEvent.click(screen.getByRole("radio", { name: /Một phần tư/ }));
   expect(screen.getByRole("radio", { name: /Một phần tư/, checked: true })).toBeTruthy();
-  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "mc", { selectedKey: "B" });
+  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "mc", {
+    selectedKey: "B",
+    expectedVersion: 0,
+  });
   previous();
   expect(screen.getByText("Đánh giá các mệnh đề.")).toBeTruthy();
   await act(async () =>
     finish({ questionId: "mc", selectedKey: "B", version: 1, updatedAt: time }),
   );
-  expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "mc", { selectedKey: "C" });
+  expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "mc", {
+    selectedKey: "C",
+    expectedVersion: 1,
+  });
   next();
   expect(screen.getByRole("radio", { name: /Một phần tư/, checked: true })).toBeTruthy();
+});
+
+it("autosaves a short answer while focus remains in the input", async () => {
+  vi.useFakeTimers();
+  const api = apiFixture();
+  renderWorkspace(api);
+  const input = textInput();
+  input.focus();
+  fireEvent.change(input, { target: { value: "1" } });
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  fireEvent.change(input, { target: { value: "12" } });
+  expect(api.saveAnswer).not.toHaveBeenCalled();
+  await act(async () => vi.advanceTimersByTimeAsync(600));
+  expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith("a1", "short", {
+    text: "12",
+    expectedVersion: 0,
+  });
+  expect(document.activeElement).toBe(input);
+  expect(screen.getByText("Đã lưu lúc 16:35")).toBeTruthy();
+});
+
+it("replaces queued edits with the server value on conflict and waits for a new edit", async () => {
+  const api = apiFixture();
+  let reject!: (failure: ApiError) => void;
+  api.saveAnswer.mockImplementationOnce(
+    () =>
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+  );
+  renderWorkspace(api);
+  fireEvent.change(textInput(), { target: { value: "1" } });
+  fireEvent.keyDown(textInput(), { key: "Enter" });
+  fireEvent.change(textInput(), { target: { value: "12" } });
+  fireEvent.keyDown(textInput(), { key: "Enter" });
+  await act(async () =>
+    reject(
+      new ApiError(409, {
+        code: "ANSWER_VERSION_CONFLICT",
+        currentAnswer: { version: 3, answer: { text: "42" }, savedAt: time },
+      }),
+    ),
+  );
+  expect(textInput().value).toBe("42");
+  expect(screen.getByText("Xung đột")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Câu 1, xung đột" })).toBeTruthy();
+  expect(screen.queryByText(/Đã lưu lúc/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+  expect(api.saveAnswer).toHaveBeenCalledTimes(1);
+  fireEvent.change(textInput(), { target: { value: "43" } });
+  fireEvent.keyDown(textInput(), { key: "Enter" });
+  expect(await screen.findByText("Đã lưu lúc 16:35")).toBeTruthy();
+  expect(api.saveAnswer).toHaveBeenNthCalledWith(2, "a1", "short", {
+    text: "43",
+    expectedVersion: 3,
+  });
 });
 
 it("renders safe question and option Markdown, formulae, and image placeholders", () => {

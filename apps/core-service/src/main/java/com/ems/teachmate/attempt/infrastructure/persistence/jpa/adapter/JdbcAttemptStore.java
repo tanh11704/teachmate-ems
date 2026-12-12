@@ -148,6 +148,20 @@ public class JdbcAttemptStore implements AttemptStore {
   }
 
   @Override
+  public boolean lockInProgress(Attempt attempt) {
+    return !jdbc.queryForList(
+            """
+        SELECT id FROM attempt.attempts
+        WHERE workspace_id = :workspace AND id = :id AND student_id = :student
+          AND status = 'IN_PROGRESS'
+        FOR UPDATE
+        """,
+            owner(attempt),
+            UUID.class)
+        .isEmpty();
+  }
+
+  @Override
   public List<AttemptItem> items(Attempt attempt) {
     return jdbc.query(
         """

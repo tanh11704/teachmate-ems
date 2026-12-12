@@ -8,6 +8,7 @@ export type ApiEnvelope<T> = {
 };
 export type ApiFieldError = { field: string; code: string; message: string };
 export type ApiProblem = {
+  [extension: string]: unknown;
   type?: string;
   title?: string;
   status?: number;
@@ -19,6 +20,7 @@ export type ApiProblem = {
 };
 
 export class ApiError extends Error {
+  readonly #problem: ApiProblem;
   readonly status: number;
   readonly code: string;
   readonly correlationId?: string;
@@ -28,11 +30,16 @@ export class ApiError extends Error {
   constructor(status: number, problem: ApiProblem) {
     super(problem.detail ?? problem.title ?? "Không thể xử lý yêu cầu. Vui lòng thử lại.");
     this.name = "ApiError";
+    this.#problem = problem;
     this.status = status;
     this.code = problem.code ?? "API_ERROR";
     this.correlationId = problem.correlationId;
     this.fieldErrors = problem.errors ?? [];
     this.retryAfterSeconds = problem.retryAfterSeconds;
+  }
+
+  get problem(): ApiProblem {
+    return this.#problem;
   }
 }
 

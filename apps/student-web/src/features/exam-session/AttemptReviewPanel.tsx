@@ -75,7 +75,7 @@ export function AttemptReviewPanel({
                 </span>
                 <span className="text-muted flex min-w-0 flex-wrap items-center gap-1.5">
                   <span
-                    className={`rounded-full px-2 py-0.5 ${status === "đã trả lời" ? "bg-brand-soft text-ink" : "bg-paper"}`}
+                    className={`rounded-full px-2 py-0.5 ${status === "đã trả lời" ? "bg-brand-soft text-ink" : "bg-paper"} ${status === "xung đột" ? "border-attention text-ink border" : ""}`}
                   >
                     {status}
                   </span>
