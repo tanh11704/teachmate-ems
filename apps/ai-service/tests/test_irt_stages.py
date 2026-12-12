@@ -81,6 +81,12 @@ def test_eligibility_and_one_pl_nonconvergence(response_data, small_config, fits
     ]
     assert items[0].difficulty == 0.0 and items[0].discrimination is None
     assert items[-1].difficulty == small_config.prior.difficulty and items[-1].interval95 is None
+    assert all(item.payload()["irtGateStatus"] == "FAILED" for item in items)
+    assert items[0].payload()["stageGates"] == {
+        "SIMPLE_STATS": {"status": "PASSED", "reasons": ["CRITERIA_MET"], "observed": None},
+        "ONE_PL": {"status": "FAILED", "reasons": ["NOT_CONVERGED"], "observed": None},
+    }
+    assert Stage.ONE_PL not in items[-1].stage_gates
 
 
 @pytest.mark.parametrize(
@@ -134,4 +140,31 @@ def test_two_pl_refusal_keeps_exact_one_pl_result(
     for actual, retained in zip(result.items[:2], baseline.items[:2], strict=True):
         assert actual.stage == Stage.ONE_PL
         assert actual.reasons == [reason]
-        assert replace(actual, reasons=retained.reasons) == retained
+        assert actual.payload()["irtGateStatus"] == "PASSED"
+        assert actual.stage_gates[Stage.ONE_PL] == retained.stage_gates[Stage.ONE_PL]
+        assert actual.stage_gates[Stage.TWO_PL].payload()["reasons"] == [reason]
+        assert replace(actual, reasons=retained.reasons, stage_gates=retained.stage_gates) == retained
+
+
+def test_rejected_fit_observations_are_safe_and_keep_all_reasons(
+    response_data, small_config, fits, monkeypatch
+):
+    one, _, intervals = fits
+    monkeypatch.setattr(stages, "fit", lambda *args: replace(one, b=np.array([np.inf, 0.0]), rmsd=np.ones(2)))
+    monkeypatch.setattr(
+        stages, "bootstrap", lambda *args: replace(intervals, converged_fraction=np.array([np.nan, 1.0]))
+    )
+    report = calibrate(response_data, small_config)
+
+    item = report.items[0]
+    assert item.stage == Stage.SIMPLE_STATS
+    gate = item.payload()["stageGates"]["ONE_PL"]
+    assert gate["reasons"] == ["NOT_CONVERGED", "PARAMETER_OUT_OF_RANGE", "POOR_FIT"]
+    assert gate["observed"] == {
+        "difficulty": None,
+        "discrimination": 1.0,
+        "difficultySd": 0.1,
+        "discriminationSd": 0.1,
+        "rmsd": 1.0,
+        "bootstrapConvergedFraction": None,
+    }
