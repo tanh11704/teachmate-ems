@@ -17,10 +17,10 @@ stack: bootstrap
 	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile objects up -d --wait
 
 stack-observability: bootstrap
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile objects --profile observability up -d --wait
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile objects --profile observability --profile observability-kafka up -d --wait
 
 stack-down:
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability --profile observability-kafka down
 
 backend: bootstrap
 	node scripts/run-local.mjs backend
@@ -65,7 +65,7 @@ check-ai:
 	cd apps/ai-service && uv sync --frozen && uv run --frozen ruff check . && uv run --frozen ruff format --check . && uv run --frozen pytest -q
 
 down:
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability --profile observability-kafka down
 
 reset:
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down -v
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability --profile observability-kafka down -v

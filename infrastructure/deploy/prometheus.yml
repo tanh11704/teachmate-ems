@@ -1,5 +1,9 @@
 global:
   scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - teachmate-rules.yaml
 
 # core-service pushes its metrics to /api/v1/otlp/v1/metrics (--web.enable-otlp-receiver).
 otlp:
@@ -11,11 +15,33 @@ storage:
   tsdb:
     out_of_order_time_window: 30m
 
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
 scrape_configs:
   - job_name: prometheus
-    static_configs:
-      - targets: ["localhost:9090"]
+    file_sd_configs:
+      - files: [teachmate-targets.yaml]
+    relabel_configs:
+      - source_labels: [__tmp_core_metrics_expected]
+        regex: "(?i:true)"
+        target_label: core_metrics_expected
+        replacement: "true"
+      - source_labels: [__tmp_kafka_exporter_expected]
+        regex: "(?i:true)"
+        target_label: kafka_exporter_expected
+        replacement: "true"
   - job_name: jaeger
     metrics_path: /metrics
     static_configs:
       - targets: ["jaeger:14269"]
+  - job_name: kafka-exporter
+    static_configs:
+      - targets: ["kafka-exporter:9308"]
+    metric_relabel_configs:
+      # Only lag and membership counts are needed. Exporter filters topic and group names.
+      - source_labels: [__name__]
+        regex: kafka_consumergroup_(lag|members)
+        action: keep

@@ -127,26 +127,30 @@ Backend có health, metrics và trace/correlation ID; cấu hình vận hành đ
 
 `make dev` (qua `make setup`) và `make dev-infra` chạy Compose với `--profile cache --profile objects` để khởi động PostgreSQL, Redis và MinIO. Khi MinIO khởi động, Compose tạo volume dữ liệu nếu chưa có hoặc dùng lại volume hiện có. Với tên project Compose mặc định `teachmate`, volume này có tên `teachmate_teachmate-minio-data`.
 
-| Service                     | Profile         | Target bật                                                             | Dùng để làm gì                                                                           |
-| --------------------------- | --------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| PostgreSQL                  | Luôn bật        | `make dev`, `make dev-infra`, `make stack`, `make stack-observability` | Lưu dữ liệu nghiệp vụ                                                                    |
-| Redis                       | `cache`         | `make dev`, `make dev-infra`, `make stack`, `make stack-observability` | Lưu rate-limit counter dùng chung                                                        |
-| MinIO                       | `objects`       | `make dev`, `make dev-infra`, `make stack`, `make stack-observability` | Lưu ảnh câu hỏi và ảnh hồ sơ; bucket `teachmate-profile-media` tự tạo khi upload lần đầu |
-| Kafka                       | `events`        | `make stack`, `make stack-observability`                               | Transactional outbox                                                                     |
-| Prometheus, Grafana, Jaeger | `observability` | `make stack-observability`                                             | Metrics, dashboard và tracing                                                            |
-| ClickHouse                  | `analytics`     | Chưa có target bật                                                     | Chưa dùng ở runtime                                                                      |
-| OpenSearch                  | `search`        | Chưa có target bật                                                     | Chưa dùng ở runtime                                                                      |
+| Service                     | Profile               | Target bật                                                             | Dùng để làm gì                                                                           |
+| --------------------------- | --------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| PostgreSQL                  | Luôn bật              | `make dev`, `make dev-infra`, `make stack`, `make stack-observability` | Lưu dữ liệu nghiệp vụ                                                                    |
+| Redis                       | `cache`               | `make dev`, `make dev-infra`, `make stack`, `make stack-observability` | Lưu rate-limit counter dùng chung                                                        |
+| MinIO                       | `objects`             | `make dev`, `make dev-infra`, `make stack`, `make stack-observability` | Lưu ảnh câu hỏi và ảnh hồ sơ; bucket `teachmate-profile-media` tự tạo khi upload lần đầu |
+| Kafka                       | `events`              | `make stack`, `make stack-observability`                               | Transactional outbox                                                                     |
+| Prometheus, Grafana, Jaeger | `observability`       | `make stack-observability`                                             | Metrics, dashboard và tracing                                                            |
+| Alertmanager                | `observability`       | `make stack-observability`                                             | Xem và định tuyến cảnh báo                                                               |
+| Kafka exporter              | `observability-kafka` | `make stack-observability`                                             | Đo lag consumer group Kafka                                                              |
+| ClickHouse                  | `analytics`           | Chưa có target bật                                                     | Chưa dùng ở runtime                                                                      |
+| OpenSearch                  | `search`              | Chưa có target bật                                                     | Chưa dùng ở runtime                                                                      |
 
-| Lệnh                               | Tác dụng                                                                                                                       |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `make dev`                         | Khởi động PostgreSQL, Redis và MinIO rồi chạy backend cùng các web                                                             |
-| `make dev-infra`                   | Khởi động PostgreSQL, Redis và MinIO                                                                                           |
-| `make stack`                       | Khởi động PostgreSQL, Redis, MinIO và Kafka                                                                                    |
-| `make stack-observability`         | Khởi động stack có Kafka, MinIO và bộ observability                                                                            |
-| `make down` hoặc `make stack-down` | Dừng mọi container của project và giữ mọi volume, gồm `teachmate_teachmate-minio-data`, nên ảnh đã tải lên vẫn còn             |
-| `make reset`                       | Chạy `down -v` với cả sáu profile và **xóa toàn bộ volume dữ liệu local**, gồm MinIO, ClickHouse và OpenSearch nếu đã được tạo |
+| Lệnh                               | Tác dụng                                                                                                                    |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `make dev`                         | Khởi động PostgreSQL, Redis và MinIO rồi chạy backend cùng các web                                                          |
+| `make dev-infra`                   | Khởi động PostgreSQL, Redis và MinIO                                                                                        |
+| `make stack`                       | Khởi động PostgreSQL, Redis, MinIO và Kafka                                                                                 |
+| `make stack-observability`         | Khởi động stack có Kafka, MinIO và bộ observability                                                                         |
+| `make down` hoặc `make stack-down` | Dừng mọi container của project và giữ mọi volume, gồm `teachmate_teachmate-minio-data`, nên ảnh đã tải lên vẫn còn          |
+| `make reset`                       | Chạy `down -v` với mọi profile và **xóa toàn bộ volume dữ liệu local**, gồm MinIO, ClickHouse và OpenSearch nếu đã được tạo |
 
-**Cảnh báo:** `make reset` làm mất dữ liệu database và ảnh đã upload trong `teachmate_teachmate-minio-data`. Với project mặc định `teachmate`, lệnh cũng xóa các volume sau nếu đã được tạo: `teachmate_teachmate-postgres-data`, `teachmate_teachmate-redis-data`, `teachmate_teachmate-kafka-data`, `teachmate_teachmate-prometheus-data`, `teachmate_teachmate-grafana-data`, `teachmate_teachmate-clickhouse-data` và `teachmate_teachmate-opensearch-data`. Chỉ chạy khi không có dữ liệu cần giữ.
+Xem [hướng dẫn giám sát](docs/operations/observability.md) để bật xuất metric và trace từ backend local, mở dashboard và thử cảnh báo.
+
+**Cảnh báo:** `make reset` làm mất dữ liệu database và ảnh đã upload trong `teachmate_teachmate-minio-data`. Với project mặc định `teachmate`, lệnh cũng xóa các volume sau nếu đã được tạo: `teachmate_teachmate-postgres-data`, `teachmate_teachmate-redis-data`, `teachmate_teachmate-kafka-data`, `teachmate_teachmate-prometheus-data`, `teachmate_teachmate-grafana-data`, `teachmate_teachmate-alertmanager-data`, `teachmate_teachmate-clickhouse-data` và `teachmate_teachmate-opensearch-data`. Chỉ chạy khi không có dữ liệu cần giữ.
 
 Để chỉ xóa ảnh trong MinIO, xóa container MinIO rồi xóa riêng volume của nó (mọi ảnh đã upload sẽ mất):
 

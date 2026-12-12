@@ -11,10 +11,12 @@ Internet ─▶ Caddy :80/:443 (TLS Let's Encrypt)
                                    ├─ postgres, redis, minio          (luôn bật)
                                    ├─ kafka                           (profile events)
                                    └─ OTLP ─▶ prometheus, jaeger ◀─ grafana  (profile observability)
+                                                  └─▶ alertmanager
+   kafka ─▶ kafka-exporter ─▶ prometheus (profile observability-kafka)
 ```
 
 - Bộ file trên VPS nằm ở `/home/teachmate/deploy` (GitHub variable `DEPLOY_PATH`), là bản sao của [`infrastructure/deploy/`](../../infrastructure/deploy/) cộng thêm `.env`, `backups/` và `.release/`.
-- Chỉ cổng 22, 80 và 443 mở ra Internet. Grafana, Prometheus, Jaeger và MinIO console chỉ bind `127.0.0.1` và được truy cập qua SSH tunnel.
+- Chỉ cổng 22, 80 và 443 mở ra Internet. Grafana, Prometheus, Jaeger, Alertmanager và MinIO console chỉ bind `127.0.0.1` và được truy cập qua SSH tunnel.
 - `/actuator/prometheus` không public. Core-service đẩy metric sang Prometheus qua OTLP và đẩy trace sang Jaeger.
 - Biến `VITE_*` được build sẵn vào image frontend, lấy giá trị từ GitHub Variables. Đổi domain hoặc Google Client ID thì phải build lại image.
 
@@ -145,7 +147,7 @@ Mọi lệnh chạy dưới user `teachmate` trong `/home/teachmate/deploy`.
 | Bản đang chạy / lịch sử    | `cat .release/current`, `cat .release/history`                          |
 | Đổi biến môi trường        | sửa `.env`, rồi `docker compose up -d`                                  |
 | Grafana, Jaeger, MinIO     | `ssh -L 3000:localhost:3000 -L 16686:localhost:16686 -L 9002:localhost:9002 teachmate@<IP>` |
-| Tắt Kafka/observability    | bỏ profile khỏi `COMPOSE_PROFILES` và đặt `KAFKA_PUBLISHER_ENABLED=false`, `OTLP_*_ENABLED=false` |
+| Tắt Kafka/observability    | Xem [cách bật và tắt từng profile](observability.md#vps-demo) |
 | Dung lượng                 | `df -h /`, `docker system df`                                           |
 
 Đổi `AUTH_JWT_SECRET` sẽ làm mọi phiên đăng nhập mất hiệu lực. Đổi `POSTGRES_PASSWORD`, `REDIS_PASSWORD` hoặc `MINIO_ROOT_PASSWORD` sau khi đã có dữ liệu thì phải đổi cả trong service tương ứng, vì volume giữ mật khẩu cũ.
