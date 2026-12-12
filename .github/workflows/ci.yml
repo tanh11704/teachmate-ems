@@ -32,20 +32,48 @@ jobs:
         run: docker compose --env-file .env -f infrastructure/compose.yaml config --quiet
 
       - name: Validate all profiles
-        run: docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability config --quiet
+        run: docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability --profile observability-kafka config --quiet
+
+      - name: Validate observability rules and routing
+        run: |
+          docker run --rm --entrypoint /bin/promtool -v "$PWD:/repo:ro" prom/prometheus:v3.5.5 \
+            test rules /repo/infrastructure/observability/tests/rules.test.yaml
+          docker run --rm --entrypoint /bin/amtool -v "$PWD/infrastructure/deploy/observability:/config:ro" \
+            prom/alertmanager:v0.28.1 check-config /config/alertmanager.yaml
+
+      - name: Verify Kafka exporter connects to the broker
+        run: |
+          compose=(docker compose --project-name observability-ci --env-file .env -f infrastructure/compose.yaml
+            --profile events --profile observability --profile observability-kafka)
+          trap '"${compose[@]}" down -v' EXIT
+          "${compose[@]}" up -d --wait --wait-timeout 120 kafka kafka-exporter alertmanager prometheus
+          for attempt in {1..12}; do
+            if "${compose[@]}" exec -T prometheus wget -qO- http://kafka-exporter:9308/metrics |
+              grep -x 'kafka_brokers 1' >/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          "${compose[@]}" logs --tail 100 kafka-exporter
+          exit 1
 
       - name: Validate production stack
         working-directory: infrastructure/deploy
         run: |
           sed -e 's/=__GENERATE__$/=ci-placeholder/' -e 's/=CHANGE_ME$/=ci@example.test/' .env.example >.env
           docker compose config --quiet
+          docker compose run --rm --no-deps --entrypoint /bin/promtool prometheus \
+            check config /etc/prometheus/prometheus.yml
           docker run --rm -e APP_DOMAIN=ci.example.test -e ACME_EMAIL=ci@example.test \
             -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           rm .env
 
       - name: Lint deploy scripts
-        run: shellcheck infrastructure/deploy/scripts/*.sh
+        run: shellcheck infrastructure/deploy/scripts/*.sh infrastructure/observability/tests/deploy-config-refresh.sh
+
+      - name: Test deploy config refresh
+        run: bash infrastructure/observability/tests/deploy-config-refresh.sh
 
   frontend:
     name: Frontend quality
