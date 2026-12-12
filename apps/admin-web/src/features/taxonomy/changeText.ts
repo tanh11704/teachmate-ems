@@ -15,6 +15,8 @@ const VERB: Record<ChangeType, string> = {
   REORDERED: "Đổi thứ tự",
   HIDDEN: "Ẩn",
   RESTORED: "Hiện lại",
+  PREREQUISITE_ADDED: "Thêm",
+  PREREQUISITE_REMOVED: "Bỏ",
 };
 
 /** One plain-language sentence per change; technical ids and codes are never shown. */
@@ -38,6 +40,9 @@ export function changeSentence(item: DraftChange) {
       return `Ẩn ${node} ${name} khỏi giáo viên`;
     case "RESTORED":
       return `Hiện lại ${node} ${name} cho giáo viên`;
+    case "PREREQUISITE_ADDED":
+    case "PREREQUISITE_REMOVED":
+      return `${VERB[item.change]} quan hệ tiên quyết “${item.relatedName ?? ""}” → ${name}`;
   }
 }
 
@@ -48,7 +53,10 @@ export function changeSummary(items: DraftChange[]) {
     const key = `${item.change}:${item.nodeType}`;
     const entry = counts.get(key) ?? {
       verb: VERB[item.change],
-      node: NODE[item.nodeType],
+      node:
+        item.change === "PREREQUISITE_ADDED" || item.change === "PREREQUISITE_REMOVED"
+          ? "quan hệ tiên quyết"
+          : NODE[item.nodeType],
       count: 0,
     };
     entry.count += 1;

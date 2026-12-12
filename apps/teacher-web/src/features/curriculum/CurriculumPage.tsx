@@ -19,7 +19,9 @@ type CurriculumTab = (typeof TABS)[number][0];
 export function CurriculumPage() {
   const session = useAuthSession()?.session;
   const workspace = useActiveWorkspace()?.activeWorkspace;
-  const [tab, setTab] = useState<CurriculumTab>("mine");
+  const [tab, setTab] = useState<CurriculumTab>(() =>
+    new URLSearchParams(window.location.search).get("tab") === "standard" ? "standard" : "mine",
+  );
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   if (!session || !workspace) return null;
   const scope = `${session.user.id}:${workspace.workspaceId}`;

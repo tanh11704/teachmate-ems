@@ -72,7 +72,7 @@ function show() {
 }
 function chapterButtons() {
   return within(screen.getByRole("list", { name: "Các chương của môn Toán" }))
-    .getAllByRole("button")
+    .getAllByRole("button", { name: /Chương/ })
     .map((button) => button.getAttribute("aria-expanded"));
 }
 
@@ -129,4 +129,57 @@ it("switches subject and recovers from a failed load with one button", async () 
   await screen.findByText("Môn này chưa có chương nào.");
   expect(choose.getAttribute("aria-pressed")).toBe("true");
   expect(mocks.tree).toHaveBeenLastCalledWith("biology", expect.any(AbortSignal));
+});
+
+it("shows published prerequisites and dependents read-only in the outline and search results", async () => {
+  const firstChapter = mathTree.chapters[0];
+  const firstLesson = firstChapter.lessons[0];
+  mocks.tree.mockResolvedValue({
+    ...mathTree,
+    chapters: [
+      {
+        ...firstChapter,
+        lessons: [
+          {
+            ...firstLesson,
+            concepts: [
+              {
+                ...firstLesson.concepts[0],
+                prerequisites: [{ id: "k2", name: "Đạo hàm cấp hai" }],
+                dependents: [{ id: "k3", name: "Diện tích" }],
+              },
+            ],
+          },
+          firstChapter.lessons[1],
+        ],
+      },
+      mathTree.chapters[1],
+    ],
+  });
+  show();
+  const toggle = await screen.findByRole("button", { name: "Tiên quyết của Cực trị" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(
+    within(screen.getByRole("region", { name: "Cần học trước" })).getByText("Đạo hàm cấp hai"),
+  ).toBeTruthy();
+  expect(
+    within(screen.getByRole("region", { name: "Mở khóa" })).getByText("Diện tích"),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Thêm|Gỡ/ })).toBeNull();
+
+  fireEvent.change(screen.getByLabelText("Tìm bài học hoặc khái niệm"), {
+    target: { value: "cuc tri" },
+  });
+  const results = screen.getByRole("list", { name: "Kết quả tìm kiếm" });
+  fireEvent.click(within(results).getByRole("button", { name: "Tiên quyết của Cực trị" }));
+  expect(within(results).getByText("Đạo hàm cấp hai")).toBeTruthy();
+});
+
+it("shows empty prerequisite lists when older snapshots have no edge data", async () => {
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Tiên quyết của Cực trị" }));
+  expect(screen.getByText("Không có khái niệm cần học trước.")).toBeTruthy();
+  expect(screen.getByText("Không có khái niệm được mở khóa.")).toBeTruthy();
 });

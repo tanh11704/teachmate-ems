@@ -10,5 +10,13 @@ public record PlatformTaxonomyTreeView(int version, Summary subject, List<Chapte
 
   public record Lesson(UUID id, String name, int sortOrder, List<Concept> concepts) {}
 
-  public record Concept(UUID id, String name, String description, int sortOrder) {}
+  public record Concept(
+      UUID id,
+      String name,
+      String description,
+      int sortOrder,
+      List<ConceptLink> prerequisites,
+      List<ConceptLink> dependents) {}
+
+  public record ConceptLink(UUID id, String name) {}
 }
