@@ -136,6 +136,8 @@ teachmate:
       enabled: ${INVITATION_MAIL_ENABLED:false}
       from: ${INVITATION_MAIL_FROM:no-reply@examtwin.vn}
   events:
+    outbox:
+      metrics-delay: ${KAFKA_OUTBOX_METRICS_DELAY:PT30S}
     kafka:
       enabled: ${KAFKA_PUBLISHER_ENABLED:false}
       topic: ${KAFKA_DOMAIN_EVENT_TOPIC:teachmate.domain-events.v1}

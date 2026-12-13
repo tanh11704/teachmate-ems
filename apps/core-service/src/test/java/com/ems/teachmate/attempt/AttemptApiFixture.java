@@ -333,6 +333,46 @@ abstract class AttemptApiFixture {
     return call(student, post(PATH), Map.of("assignmentId", assignmentId));
   }
 
+  String started(Scenario scenario) throws Exception {
+    at(NOW);
+    return data(start(scenario.student(), scenario.assignmentId()), 201)
+        .path("attemptId")
+        .asString();
+  }
+
+  ResultActions submit(Actor student, String id, UUID key, Map<String, Integer> versions)
+      throws Exception {
+    return call(
+        student,
+        post(PATH + "/" + id + "/submit").header("Idempotency-Key", key),
+        Map.of("answerVersions", versions));
+  }
+
+  JsonNode envelope(ResultActions actions, int status) throws Exception {
+    MockHttpServletResponse response =
+        actions.andExpect(header().exists("X-Correlation-Id")).andReturn().getResponse();
+    assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(status);
+    return json.readTree(response.getContentAsByteArray());
+  }
+
+  int receiptCount(String id) {
+    return jdbc.queryForObject(
+        "SELECT count(*) FROM attempt.submission_receipts WHERE attempt_id=?",
+        Integer.class,
+        UUID.fromString(id));
+  }
+
+  JsonNode outbox(String id) {
+    return json.readTree(
+        jdbc.queryForObject(
+            """
+        SELECT payload::text FROM platform.domain_event_outbox
+        WHERE aggregate_id=? AND event_type='attempt.submitted'
+        """,
+            String.class,
+            UUID.fromString(id)));
+  }
+
   ResultActions read(Actor actor, String path) throws Exception {
     return mvc.perform(get(path).with(jwtFor(actor)).header("X-Tenant-Id", actor.workspaceId()));
   }

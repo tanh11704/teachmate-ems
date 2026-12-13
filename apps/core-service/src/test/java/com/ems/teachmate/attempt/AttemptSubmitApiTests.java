@@ -3,7 +3,6 @@ package com.ems.teachmate.attempt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ems.teachmate.attempt.application.port.in.SubmitAttempt;
@@ -23,7 +22,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 
@@ -211,45 +209,5 @@ class AttemptSubmitApiTests extends AttemptApiFixture {
         scenario.student().workspaceId());
     submit(scenario.student(), id, key, Map.of()).andExpect(status().isForbidden());
     assertThat(receiptCount(id)).isEqualTo(1);
-  }
-
-  private String started(Scenario scenario) throws Exception {
-    at(NOW);
-    return data(start(scenario.student(), scenario.assignmentId()), 201)
-        .path("attemptId")
-        .asString();
-  }
-
-  private ResultActions submit(Actor student, String id, UUID key, Map<String, Integer> versions)
-      throws Exception {
-    return call(
-        student,
-        post(PATH + "/" + id + "/submit").header("Idempotency-Key", key),
-        Map.of("answerVersions", versions));
-  }
-
-  private JsonNode envelope(ResultActions actions, int status) throws Exception {
-    MockHttpServletResponse response =
-        actions.andExpect(header().exists("X-Correlation-Id")).andReturn().getResponse();
-    assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(status);
-    return json.readTree(response.getContentAsByteArray());
-  }
-
-  private int receiptCount(String id) {
-    return jdbc.queryForObject(
-        "SELECT count(*) FROM attempt.submission_receipts WHERE attempt_id=?",
-        Integer.class,
-        UUID.fromString(id));
-  }
-
-  private JsonNode outbox(String id) {
-    return json.readTree(
-        jdbc.queryForObject(
-            """
-        SELECT payload::text FROM platform.domain_event_outbox
-        WHERE aggregate_id=? AND event_type='attempt.submitted'
-        """,
-            String.class,
-            UUID.fromString(id)));
   }
 }
