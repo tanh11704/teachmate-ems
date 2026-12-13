@@ -5562,10 +5562,11 @@ paths:
       summary: Phân tích câu hỏi theo bản phát hành
       description: >
         Requires active membership, LEARNER_ANALYTICS_READ and either ASSESSMENT_MANAGE or
-        ASSESSMENT_REVIEW in the selected workspace. Reports only aggregates of eligible
-        finalized responses pinned to this publication. NOT_CONNECTED returns publication
-        metadata with null statistics and coverage. Correct answers and individual responses
-        are excluded.
+        ASSESSMENT_REVIEW in the selected workspace. CONNECTED aggregates eligible finalized
+        responses from the latest score version of each submitted attempt for this publication.
+        If no responses qualify, the report has a sample size of zero. NOT_CONNECTED returns
+        publication metadata with null statistics and coverage. The report excludes correct
+        answers and individual responses.
       responses:
         "200":
           description: Thành công

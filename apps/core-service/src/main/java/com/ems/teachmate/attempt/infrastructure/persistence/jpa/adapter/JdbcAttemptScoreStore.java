@@ -22,11 +22,14 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Repository;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 @Repository
 @RequiredArgsConstructor
 class JdbcAttemptScoreStore implements AttemptScoreStore {
+  private static final TypeReference<Map<String, Boolean>> STATEMENTS = new TypeReference<>() {};
+
   private final NamedParameterJdbcTemplate jdbc;
   private final ObjectMapper json;
 
@@ -191,6 +194,51 @@ class JdbcAttemptScoreStore implements AttemptScoreStore {
                 scoringStatus(rs),
                 rs.getBigDecimal("auto_score"),
                 rs.getBigDecimal("max_score")));
+  }
+
+  @Override
+  public List<PublicationItemRow> latestItemResultsForPublication(
+      UUID workspaceId, UUID assessmentId, UUID publicationId) {
+    return jdbc.query(
+        """
+        SELECT a.id AS attempt_id, a.student_id, r.question_id, r.question_version, r.question_type,
+               CASE WHEN r.question_type = 'MULTIPLE_CHOICE' THEN r.raw_answer->>'selectedKey' END AS selected_key,
+               (CASE WHEN r.question_type = 'TRUE_FALSE' THEN r.raw_answer->'statements' END)::text AS statements,
+               r.outcome, r.score, r.max_score, s.score_version, s.scored_at
+        FROM attempt.attempts a
+        JOIN LATERAL (
+            SELECT score_version, scored_at FROM attempt.attempt_scores
+            WHERE workspace_id = a.workspace_id AND attempt_id = a.id
+            ORDER BY score_version DESC LIMIT 1
+        ) s ON TRUE
+        JOIN attempt.attempt_item_results r ON r.workspace_id = a.workspace_id
+            AND r.attempt_id = a.id AND r.score_version = s.score_version
+        WHERE a.workspace_id = :workspace AND a.assessment_id = :assessment
+            AND a.publication_id = :publication AND a.status = 'SUBMITTED'
+        ORDER BY a.id, r.position
+        """,
+        Map.of("workspace", workspaceId, "assessment", assessmentId, "publication", publicationId),
+        (rs, row) ->
+            new PublicationItemRow(
+                rs.getObject("attempt_id", UUID.class),
+                rs.getObject("student_id", UUID.class),
+                rs.getObject("question_id", UUID.class),
+                rs.getInt("question_version"),
+                QuestionType.valueOf(rs.getString("question_type")),
+                rs.getString("selected_key"),
+                readStatements(rs.getString("statements")),
+                ItemOutcome.valueOf(rs.getString("outcome")),
+                rs.getBigDecimal("score"),
+                rs.getBigDecimal("max_score"),
+                rs.getInt("score_version"),
+                instant(rs, "scored_at")));
+  }
+
+  private Map<String, Boolean> readStatements(String stored) {
+    Map<String, Boolean> statements = stored == null ? null : json.readValue(stored, STATEMENTS);
+    if (statements == null) return Map.of();
+    statements.values().removeIf(value -> value == null);
+    return statements;
   }
 
   private static ScoringStatus scoringStatus(ResultSet rs) throws SQLException {

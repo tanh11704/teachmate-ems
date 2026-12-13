@@ -34,9 +34,9 @@ class ItemAnalysisDefaultProfileApiTests extends AttemptApiFixture {
   }
 
   @Test
-  void servesPublicationMetadataWithTheDefaultProductionAdapter() throws Exception {
+  void servesConnectedEmptyReportWithTheDefaultProductionAdapter() throws Exception {
     assertThat(context.getEnvironment().getActiveProfiles()).isEmpty();
-    assertThat(results.getClass().getSimpleName()).isEqualTo("UnavailableItemResponseSource");
+    assertThat(results.getClass().getSimpleName()).isEqualTo("AttemptItemResponseSource");
     Scenario exam = scenario(1, 600, 0, 1800);
     at(NOW.plusSeconds(3600));
     String path =
@@ -48,13 +48,13 @@ class ItemAnalysisDefaultProfileApiTests extends AttemptApiFixture {
     assertThat(report.path("publicationId").asString()).isEqualTo(exam.publicationId().toString());
     assertThat(report.path("revisionNumber").asInt()).isEqualTo(1);
     assertThat(report.path("title").asString()).isEqualTo("Ôn tập phân số");
-    assertThat(report.path("dataSourceStatus").asString()).isEqualTo("NOT_CONNECTED");
-    assertThat(report.path("statistics").isNull()).isTrue();
+    assertThat(report.path("dataSourceStatus").asString()).isEqualTo("CONNECTED");
+    JsonNode statistics = report.path("statistics");
+    assertThat(statistics.path("attemptSampleSize").asInt(-1)).isZero();
+    assertThat(statistics.path("items").size()).isEqualTo(1);
+    assertThat(statistics.path("items").get(0).path("sampleSize").asInt(-1)).isZero();
+    assertThat(statistics.path("items").get(0).path("correctRate").isNull()).isTrue();
     assertThat(report.path("blueprintCoverage").isNull()).isTrue();
-    for (String field :
-        new String[] {"sampleSize", "confidence", "correctRate", "discrimination"}) {
-      assertThat(report.findValues(field)).as(field).isEmpty();
-    }
   }
 
   @Test
