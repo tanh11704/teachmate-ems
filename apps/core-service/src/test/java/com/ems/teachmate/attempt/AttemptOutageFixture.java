@@ -138,7 +138,7 @@ abstract class AttemptOutageFixture extends AttemptApiFixture {
   void assertAttemptEvents(List<OutboxRow> events, String status) {
     assertThat(events)
         .extracting(OutboxRow::type)
-        .containsExactlyInAnyOrder("attempt.started", "attempt.submitted");
+        .containsExactlyInAnyOrder("attempt.started", "attempt.submitted", "attempt.scored");
     assertThat(events).allSatisfy(event -> assertThat(event.status()).isEqualTo(status));
   }
 
