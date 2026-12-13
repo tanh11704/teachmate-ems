@@ -9,4 +9,6 @@ import java.util.UUID;
  */
 public interface AttemptOwnership {
   boolean ownsSnapshot(UUID workspaceId, UUID publicationId, UUID attemptId, UUID studentId);
+
+  boolean isSubmittedSnapshot(UUID workspaceId, UUID publicationId, UUID attemptId, UUID studentId);
 }

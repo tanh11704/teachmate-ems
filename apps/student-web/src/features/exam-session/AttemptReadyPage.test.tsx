@@ -916,6 +916,9 @@ it("shows the existing receipt when a submitted attempt is reopened", async () =
   renderPage();
   expect(await screen.findByRole("heading", { name: "Biên nhận nộp bài" })).toBeTruthy();
   expect(screen.getByText(/17:00/).tagName).toBe("TIME");
+  expect(screen.getByRole("link", { name: "Xem kết quả" }).getAttribute("href")).toBe(
+    `/attempts/${attempt.attemptId}/result`,
+  );
   expect(screen.queryByRole("button", { name: "Nộp bài" })).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(1);
 });

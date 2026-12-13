@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Classroom } from "../classrooms/api";
 import { IconAlert, IconCalendar, IconLayers, IconUsers } from "../assessments/ui/icons";
+import { AssignmentResultsPanel } from "../grading/AssignmentResultsPanel";
 import type { AssessmentAssignment } from "./api";
 import { assignmentImages, type AssignmentImage } from "./assets";
 import { supplementaryBadge, targetBadge, time } from "./assignmentLabels";
@@ -10,12 +11,14 @@ export function AssignmentList({
   assignments,
   classrooms,
   canManage,
+  canReleaseFeedback,
   initialScopeAssignmentId,
   onSupplement,
 }: {
   assignments: AssessmentAssignment[];
   classrooms: Classroom[];
   canManage: boolean;
+  canReleaseFeedback: boolean;
   initialScopeAssignmentId?: string;
   onSupplement: (assignment: AssessmentAssignment) => void;
 }) {
@@ -69,6 +72,11 @@ export function AssignmentList({
                 <span className="whitespace-nowrap">{time(assignment.closesAt)}</span>
               </span>
             </p>
+            <AssignmentResultsPanel
+              assessmentId={assignment.assessmentId}
+              assignmentId={assignment.id}
+              canManage={canReleaseFeedback}
+            />
             {assignment.kind === "SUPPLEMENTARY" && (
               <>
                 <p className="text-muted inline-flex min-w-0 items-start gap-1 text-sm">

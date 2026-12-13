@@ -93,16 +93,27 @@ abstract class AttemptApiFixture {
 
   Scenario scenario(int maxAttempts, int duration, long opens, long closes, boolean supplementary)
       throws Exception {
-    return scenario(maxAttempts, duration, opens, closes, supplementary, false, null);
+    return scenario(
+        maxAttempts, duration, opens, closes, supplementary, false, null, DEFAULT_FEEDBACK);
   }
 
   Scenario mixedQuestionScenario() throws Exception {
-    return scenario(1, 0, -10, 600, false, true, null);
+    return scenario(1, 0, -10, 600, false, true, null, DEFAULT_FEEDBACK);
   }
 
   Scenario scenarioWithPeer(Actor peer) throws Exception {
-    return scenario(2, 1200, -60, 300, false, false, peer);
+    return scenario(2, 1200, -60, 300, false, false, peer, DEFAULT_FEEDBACK);
   }
+
+  Scenario scoringScenario(String mode, String level, boolean withEssay) throws Exception {
+    return scenario(
+        1, 0, -10, 600, false, true, null, new FeedbackSettings(mode, level, withEssay));
+  }
+
+  private static final FeedbackSettings DEFAULT_FEEDBACK =
+      new FeedbackSettings("AFTER_WINDOW_CLOSE", "SCORE_AND_CORRECTNESS", true);
+
+  private record FeedbackSettings(String mode, String level, boolean withEssay) {}
 
   private Scenario scenario(
       int maxAttempts,
@@ -111,7 +122,8 @@ abstract class AttemptApiFixture {
       long closes,
       boolean supplementary,
       boolean mixedQuestions,
-      Actor peer)
+      Actor peer,
+      FeedbackSettings feedback)
       throws Exception {
     Actor teacher = member("TEACHER");
     Actor student = member("STUDENT");
@@ -157,16 +169,19 @@ abstract class AttemptApiFixture {
             null,
             concept,
             question);
-    revise(target, 0, "Ôn tập phân số", maxAttempts, duration, "SCORE_AND_CORRECTNESS", 201);
+    revise(
+        target, 0, "Ôn tập phân số", maxAttempts, duration, feedback.level(), feedback.mode(), 201);
     if (mixedQuestions) {
-      items(
-          target,
-          0,
-          question,
-          question(teacher, concept, "Mệnh đề nào đúng?", "TRUE_FALSE"),
-          question(teacher, concept, "Phân số nào nhỏ hơn?"),
-          question(teacher, concept, "Tính kết quả.", "SHORT_ANSWER"),
-          question(teacher, concept, "Giải thích cách tính.", "ESSAY"));
+      List<String> questions =
+          new java.util.ArrayList<>(
+              List.of(
+                  question,
+                  question(teacher, concept, "Mệnh đề nào đúng?", "TRUE_FALSE"),
+                  question(teacher, concept, "Phân số nào nhỏ hơn?"),
+                  question(teacher, concept, "Tính kết quả.", "SHORT_ANSWER")));
+      if (feedback.withEssay())
+        questions.add(question(teacher, concept, "Giải thích cách tính.", "ESSAY"));
+      items(target, 0, questions.toArray(String[]::new));
     } else {
       items(target, 0, question);
     }
@@ -268,6 +283,19 @@ abstract class AttemptApiFixture {
   void revise(
       Scenario s, int version, String title, int max, int duration, String feedback, int status)
       throws Exception {
+    revise(s, version, title, max, duration, feedback, "AFTER_WINDOW_CLOSE", status);
+  }
+
+  private void revise(
+      Scenario s,
+      int version,
+      String title,
+      int max,
+      int duration,
+      String feedback,
+      String mode,
+      int status)
+      throws Exception {
     data(
         call(
             s.teacher(),
@@ -290,7 +318,7 @@ abstract class AttemptApiFixture {
                     "closesAt",
                     NOW.plusSeconds(9000),
                     "feedbackReleaseMode",
-                    "AFTER_WINDOW_CLOSE",
+                    mode,
                     "feedbackDetailLevel",
                     feedback,
                     "shuffleQuestions",

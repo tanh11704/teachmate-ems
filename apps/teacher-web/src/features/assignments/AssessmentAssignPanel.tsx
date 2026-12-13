@@ -100,7 +100,7 @@ export function AssessmentAssignPanel({
           </button>
         </div>
       ) : (
-        <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="grid min-w-0 gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <div className="grid min-w-0 content-start gap-4">
             {state.success && <SuccessCallout state={state} />}
             {state.canManage ? (
@@ -118,6 +118,7 @@ export function AssessmentAssignPanel({
               assignments={state.assignments}
               classrooms={state.classrooms}
               canManage={state.canManage}
+              canReleaseFeedback={state.canReleaseFeedback}
               initialScopeAssignmentId={initialScopeAssignmentId}
               onSupplement={(assignment) => {
                 state.prefillLateJoiners(assignment);

@@ -109,12 +109,12 @@ public class JdbcAttemptAnswerStore implements AttemptAnswerStore {
     String stored = rs.getString("answer");
     return new AttemptAnswer(
         rs.getObject("question_id", UUID.class),
-        stored == null ? null : readAnswer(json.readTree(stored)),
+        stored == null ? null : readAnswer(json, json.readTree(stored)),
         rs.getInt("version"),
         rs.getObject("updated_at", OffsetDateTime.class).toInstant());
   }
 
-  private AnswerValue readAnswer(JsonNode stored) {
+  static AnswerValue readAnswer(ObjectMapper json, JsonNode stored) {
     if (stored.has("selectedKey")) return json.treeToValue(stored, ChoiceAnswer.class);
     if (stored.has("statements")) return json.treeToValue(stored, TrueFalseAnswer.class);
     return json.treeToValue(stored, ShortTextAnswer.class);

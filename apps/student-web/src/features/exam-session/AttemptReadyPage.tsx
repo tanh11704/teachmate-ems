@@ -168,7 +168,7 @@ function AttemptSnapshot({
         <AttemptIllustration />
       </header>
       {submitted ? (
-        <SubmissionReceipt submittedAt={submittedAt} />
+        <SubmissionReceipt attemptId={attempt.attemptId} submittedAt={submittedAt} />
       ) : (
         <>
           <dl className="border-line bg-paper grid min-w-0 grid-cols-2 gap-3 rounded-xl border p-4 sm:grid-cols-4">
@@ -201,17 +201,23 @@ function AttemptSnapshot({
   );
 }
 
-function SubmissionReceipt({ submittedAt }: { submittedAt?: string }) {
+function SubmissionReceipt({
+  attemptId,
+  submittedAt,
+}: {
+  attemptId: string;
+  submittedAt?: string;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
   return (
-    <section className="border-brand bg-paper flex min-w-0 items-start gap-3 rounded-xl border p-4 sm:p-5">
+    <section className="border-brand bg-paper grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-xl border p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:p-5">
       <span className="bg-brand-soft text-ink grid size-10 shrink-0 place-items-center rounded-full">
         <CheckIcon />
       </span>
       <div className="min-w-0 space-y-1">
-        <h2 ref={heading} tabIndex={-1} className="text-ink text-lg font-bold">
+        <h2 ref={heading} tabIndex={-1} className="text-ink text-lg font-bold outline-none">
           Biên nhận nộp bài
         </h2>
         {submittedAt && (
@@ -221,6 +227,12 @@ function SubmissionReceipt({ submittedAt }: { submittedAt?: string }) {
           </p>
         )}
       </div>
+      <Link
+        to={`/attempts/${encodeURIComponent(attemptId)}/result`}
+        className="tm-button bg-brand text-ink focus-visible:outline-ink col-span-full inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-center text-sm font-bold hover:brightness-95 active:brightness-90 sm:col-span-1 sm:w-auto"
+      >
+        Xem kết quả
+      </Link>
     </section>
   );
 }

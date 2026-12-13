@@ -4,11 +4,13 @@ import com.ems.teachmate.assessment.application.port.in.AttemptPolicyEnforcement
 import com.ems.teachmate.assessment.application.port.in.AttemptStartSource;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.domain.model.PolicySnapshot;
+import com.ems.teachmate.attempt.application.port.in.ScoreAttempt;
 import com.ems.teachmate.attempt.application.port.in.SubmitAttempt;
 import com.ems.teachmate.attempt.application.port.out.AttemptAnswerStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptSubmissionStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptSubmissionStore.Submission;
+import com.ems.teachmate.attempt.application.port.out.ProcessingConsent;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
 import com.ems.teachmate.attempt.domain.exception.AttemptException;
 import com.ems.teachmate.attempt.domain.model.Attempt;
@@ -40,6 +42,8 @@ public class AttemptSubmitService implements SubmitAttempt {
   private final AttemptStartSource source;
   private final AttemptPolicyEnforcement enforcement;
   private final DomainEventPublisher events;
+  private final ScoreAttempt scoring;
+  private final ProcessingConsent processingConsent;
 
   @Override
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -67,6 +71,7 @@ public class AttemptSubmitService implements SubmitAttempt {
       if (!previous.payloadHash().equals(payloadHash)) throw new IdempotencyException(true);
       return previous.receipt();
     }
+    processingConsent.requireAllowed(tenant.accountId());
     requireOnTime(attempt, receivedAt);
     Map<UUID, Integer> savedVersions =
         answers.findAll(attempt).stream()
@@ -83,6 +88,7 @@ public class AttemptSubmitService implements SubmitAttempt {
       throw new AttemptException(AttemptError.ATTEMPT_NOT_IN_PROGRESS);
     }
     submissions.insert(attempt, new Submission(key, payloadHash, receipt));
+    scoring.score(tenant, attempt, submittedAt);
     events.publish(
         new DomainEventEnvelope(
             UUID.randomUUID(),

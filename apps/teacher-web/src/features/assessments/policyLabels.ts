@@ -15,7 +15,7 @@ export const releaseModeLabels: Record<AssessmentPolicy["feedbackReleaseMode"], 
 export const detailLevelLabels: Record<AssessmentPolicy["feedbackDetailLevel"], string> = {
   SCORE_ONLY: "Chỉ điểm",
   SCORE_AND_CORRECTNESS: "Điểm và đúng/sai từng câu",
-  FULL_EXPLANATION: "Điểm, đúng/sai và giải thích",
+  FULL_EXPLANATION: "Điểm, đúng/sai và đáp án đúng",
 };
 
 export const availabilityLabels: Record<PolicyPreview["availabilityStatus"], string> = {

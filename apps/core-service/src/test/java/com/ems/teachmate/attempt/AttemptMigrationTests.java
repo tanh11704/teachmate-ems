@@ -2,6 +2,7 @@ package com.ems.teachmate.attempt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import java.util.Map;
@@ -118,6 +119,42 @@ class AttemptMigrationTests extends AttemptApiFixture {
                 Integer.class,
                 attempt))
         .isEqualTo(1);
+  }
+
+  @Test
+  void scoreAndReleaseRowsAreAppendOnly() throws Exception {
+    assertThat(flyway.info().applied())
+        .anySatisfy(
+            migration -> assertThat(migration.getVersion().getVersion()).isEqualTo("202612130004"));
+    assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
+    Scenario s = scoringScenario("MANUAL_RELEASE", "SCORE_ONLY", false);
+    at(NOW);
+    UUID id =
+        UUID.fromString(
+            data(start(s.student(), s.assignmentId()), 201).path("attemptId").asString());
+    data(
+        call(
+            s.student(),
+            post(PATH + "/" + id + "/submit").header("Idempotency-Key", UUID.randomUUID()),
+            Map.of("answerVersions", Map.of())),
+        200);
+    data(
+        call(
+            s.teacher(),
+            post(s.assessmentPath() + "/assignments/" + s.assignmentId() + "/feedback-release"),
+            Map.of()),
+        201);
+
+    assertImmutable(
+        "UPDATE attempt.attempt_scores SET auto_score=auto_score WHERE attempt_id=?", id);
+    assertImmutable("DELETE FROM attempt.attempt_scores WHERE attempt_id=?", id);
+    assertImmutable("UPDATE attempt.attempt_item_results SET score=score WHERE attempt_id=?", id);
+    assertImmutable("DELETE FROM attempt.attempt_item_results WHERE attempt_id=?", id);
+    assertImmutable(
+        "UPDATE attempt.feedback_releases SET released_at=released_at WHERE assignment_id=?",
+        s.assignmentId());
+    assertImmutable(
+        "DELETE FROM attempt.feedback_releases WHERE assignment_id=?", s.assignmentId());
   }
 
   private void assertImmutable(String sql, UUID attemptId) {

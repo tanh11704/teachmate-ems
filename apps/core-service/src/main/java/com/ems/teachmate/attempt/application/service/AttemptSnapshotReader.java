@@ -98,7 +98,7 @@ class AttemptSnapshotReader {
         submittedAt);
   }
 
-  private AttemptQuestionContent reorder(AttemptItem item, AttemptQuestionContent question) {
+  AttemptQuestionContent reorder(AttemptItem item, AttemptQuestionContent question) {
     Map<String, Option> byKey =
         question.answerItems().stream()
             .collect(Collectors.toMap(Option::itemKey, Function.identity()));

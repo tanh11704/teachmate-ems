@@ -70,6 +70,8 @@ Soạn danh sách câu thủ công: [Assessment composition](assessment-composit
 2. TM-65 / TM-66 / TM-67: tải đúng snapshot đã lưu; lấy thời điểm mất kết nối, `receivedAt`, trạng thái nộp/chấm/công bố từ server rồi gọi gate tương ứng.
 3. Khi dựng đề, áp dụng cờ shuffle và lưu thứ tự vào snapshot bài làm; reconnect giữ nguyên thứ tự.
 
+[Quy tắc chấm và API kết quả TM-67](attempt-scoring.md) mô tả điểm, biên nhận, lọc phản hồi và công bố thủ công.
+
 [Phát hành và bàn giao TM-58](assessment-publication.md) quy định blocker, revision, quyền và khóa dùng chung với TM-61 để thực thi AC8.
 
 Kiểm thử: `AssessmentPolicyTests` kiểm tra timing/limit/reconnect/feedback/preview/authorization/race tạo đề bằng Clock cố định; `AssessmentPolicyApiTests` chạy HTTP + PostgreSQL thật, kiểm tra 201/200/409, tạo đồng thời cùng ID (gồm test giữ transaction tạo đề mở bằng latch để request cạnh tranh chắc chắn chờ khóa rồi đi nhánh thua cuộc), phân trang, version, immutability, validation, tenant, REVIEWER, học sinh và revocation. Contract examples và Vitest kiểm tra payload, timezone và lỗi field.
@@ -112,7 +114,7 @@ Kế hoạch chuyển đổi:
 
 ## Chính sách lặp câu hỏi (TM-140)
 
-Cấu hình lặp được mở rộng trong snapshot TM-57, API cấu hình/xem trước và form **Lặp lại câu hỏi** trên teacher-web. Selector và persistence có application port nội bộ; chưa có luồng sinh đề TM-56 hoặc attempt nộp/chấm TM-66/TM-67 gọi các port này trong production. Phạm vi nghiệm thu TM-140 đã được người dùng duyệt gồm cấu hình policy, domain selector, port nội bộ, persistence và UI form; AC2/AC3 được nghiệm thu bằng test domain/port/API/migration, không chờ TM-56.
+Cấu hình lặp được mở rộng trong snapshot TM-57, API cấu hình/xem trước và form **Lặp lại câu hỏi** trên teacher-web. Selector và persistence có application port nội bộ. [TM-67](attempt-scoring.md) ghi exposure và outcome khi nộp và chấm bài. Phạm vi nghiệm thu TM-140 đã được người dùng duyệt gồm cấu hình policy, domain selector, port nội bộ, persistence và UI form. AC2/AC3 được nghiệm thu bằng test domain, port, API và migration.
 
 Các quyết định trực tiếp của người dùng khi tiếp tục TM-140 thay thế các giả định tương ứng trong kế hoạch ban đầu:
 

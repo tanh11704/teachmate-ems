@@ -24,6 +24,12 @@ public interface QuestionSnapshotUseCase {
 
   QuestionGradingKey gradingKey(TenantContext tenant, UUID assessmentId, UUID questionId);
 
+  /**
+   * Internal only. The caller controls whether the result can be projected into learner feedback.
+   */
+  QuestionGradingKey gradingKeyForAttempt(
+      TenantContext tenant, UUID publicationId, UUID attemptId, UUID questionId);
+
   void recordAttempt(TenantContext tenant, UUID assessmentId, UUID attemptId, UUID questionId);
 
   QuestionUsagePage usageForAssessment(
