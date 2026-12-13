@@ -5,6 +5,7 @@ import com.ems.teachmate.platform.presentation.IdempotentCreate;
 import com.ems.teachmate.questionbank.application.command.QuestionHandoverCommand;
 import com.ems.teachmate.questionbank.application.command.SaveQuestionCommand;
 import com.ems.teachmate.questionbank.application.command.TransitionQuestionCommand;
+import com.ems.teachmate.questionbank.application.port.in.GetQuestionUsageStatistics;
 import com.ems.teachmate.questionbank.application.port.in.QuestionMetadataUseCase;
 import com.ems.teachmate.questionbank.application.port.in.QuestionSnapshotUseCase;
 import com.ems.teachmate.questionbank.application.query.QuestionAuditView;
@@ -59,6 +60,7 @@ public class QuestionMetadataController {
   private final IdempotentCreate idempotency;
   private final QuestionMetadataUseCase questions;
   private final QuestionSnapshotUseCase snapshots;
+  private final GetQuestionUsageStatistics usageStatistics;
   private final QuestionRevisionViewMapper revisionMapper;
 
   @GetMapping
@@ -128,6 +130,15 @@ public class QuestionMetadataController {
     return revisionMapper.toView(
         snapshots.revision(tenant, questionId, version),
         snapshots.revisionConcepts(tenant, questionId, version));
+  }
+
+  @GetMapping("/{questionId}/versions/{version}/usage-statistics")
+  @PreAuthorize("@tenantAuthorization.hasPermission(authentication, #tenant, 'CONTENT_READ')")
+  GetQuestionUsageStatistics.Statistics usageStatistics(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID questionId,
+      @PathVariable @Min(1) int version) {
+    return usageStatistics.get(tenant, questionId, version);
   }
 
   @PostMapping

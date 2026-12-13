@@ -70,6 +70,34 @@ Repository luôn lọc đồng thời `question_id` và `workspace_id`. Vì vậ
 - `version` starts at 1 and advances on each successful update. Update requests must send `expectedVersion`; after taking a tenant-scoped row lock the service rejects a stale version with `409 Conflict`. This prevents two tabs from silently overwriting one another. Failed or stale updates neither increment the version nor append audit. The metadata PATCH retains the existing full-form replacement semantics; an omitted visibility keeps its previous value.
 - `GET /questions/{questionId}/audit` requires `CONTENT_READ` and the same visibility checks as details. History is newest first and includes actor, action, source fields, source version, page, visibility, question version, and UTC timestamp. Audit writes and question saves share one transaction. Existing questions receive one baseline record at migration; historical edits are not reconstructed. The audit remains metadata-only; TM-48 additionally stores full immutable content and grading revisions.
 
+### Thống kê sử dụng theo phiên bản (TM-51)
+
+`GET /questions/{questionId}/versions/{version}/usage-statistics` yêu cầu `CONTENT_READ` hiệu lực
+và áp dụng kiểm tra quyền xem câu hỏi hiện tại và phiên bản lịch sử như API xem phiên bản. Giáo
+viên thấy số đếm trong chi tiết câu hỏi và khi mở phiên bản cũ từ lịch sử. API chỉ trả số tổng
+hợp trong workspace hiện hành.
+Liên kết `/questions?questionId=<id>&questionVersion=<phiên-bản>` mở mục lịch sử tương ứng
+khi mục đó có trong lịch sử của câu hỏi.
+
+- `usageCount` đếm bản phát hành đề khác nhau từ các tham chiếu được ghim trong giao dịch phát
+  hành. PostgreSQL áp dụng khóa duy nhất theo workspace, ID bản phát hành và câu hỏi. Mỗi tham
+  chiếu giữ đúng một phiên bản bất biến. Các tham chiếu cũ có sẵn được tính.
+- `exposureCount` đếm bài làm có sự kiện mở phiên bản đó. TM-69 phát `question.opened`, TM-70
+  xác thực người gửi và quyền sở hữu bài làm, rồi gọi `QuestionUsageRecorder.recordOpened` với
+  workspace của đề và phiên bản từ snapshot. Một sự kiện đến trễ vẫn có thể ghi nhận lần mở
+  đầu tiên. Mở lại, gửi lại cùng sự kiện, tải snapshot và xem trước đề không làm tăng số đếm.
+- `answeredCount` đếm bài nộp đã chốt có đáp án cho phiên bản đó. TM-66 gọi
+  `QuestionUsageRecorder.recordAnswered` trong cùng giao dịch nộp, với thời điểm server ghi nhận
+  và tập phiên bản có đáp án trong snapshot nộp bài. TM-66 sở hữu việc kiểm tra và chuyển
+  trạng thái `SUBMITTED` trước khi gọi cổng. Lưu hoặc xóa đáp án nháp không cộng lượt.
+
+Hai cổng nội bộ xác minh workspace, bài làm và phiên bản qua snapshot bất biến của Attempt.
+Migration `V202612130002` tạo hai bảng có khóa duy nhất theo workspace, bài làm và câu hỏi
+trong snapshot. Bảng lượt mở còn có khóa duy nhất theo workspace và event ID. Các bản ghi
+trùng giữ nguyên thời điểm đã lưu. Lịch sử hiển thị và trả lời trước khi tích hợp cổng không
+được suy ra từ snapshot hoặc đáp án nháp. Cờ USED/UNUSED và lịch sử repetition tiếp tục sử dụng
+nguồn dữ liệu riêng. TM-69, TM-70 và TM-66 chịu trách nhiệm nghiệm thu luồng sự kiện và nộp bài thực tế.
+
 ## Giao diện
 
 ### Bản nháp gói câu hỏi nền tảng (TM-153)

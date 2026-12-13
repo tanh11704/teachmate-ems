@@ -19,6 +19,14 @@ function Icon({ children, className = "size-5" }: { children: ReactNode; classNa
 
 type IconProps = { className?: string };
 
+export function ChartIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 4v16h16M9 15v-3m4 3V9m4 6V6" />
+    </Icon>
+  );
+}
+
 export function SparklesIcon(props: IconProps) {
   return (
     <Icon {...props}>

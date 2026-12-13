@@ -8,6 +8,8 @@ import com.ems.teachmate.questionbank.domain.model.Question;
 import java.util.*;
 
 public interface QuestionRevisionStore {
+  long countPublications(UUID workspaceId, UUID questionId, int version);
+
   boolean hasAttemptHistory(UUID workspaceId, UUID questionId);
 
   boolean hasPublications(UUID workspaceId, UUID questionId);
