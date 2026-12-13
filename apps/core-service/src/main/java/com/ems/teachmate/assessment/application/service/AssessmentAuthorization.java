@@ -25,6 +25,10 @@ public class AssessmentAuthorization {
     requireAny(tenant, List.of("ASSESSMENT_MANAGE"));
   }
 
+  public void requireAnalyticsRead(TenantContext tenant) {
+    requireAny(tenant, List.of("LEARNER_ANALYTICS_READ"));
+  }
+
   public void requireAssignmentRead(TenantContext tenant) {
     requireConfigurationRead(tenant);
     requireAny(tenant, List.of("CLASSROOM_READ"));

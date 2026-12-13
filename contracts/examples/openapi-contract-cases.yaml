@@ -4899,6 +4899,94 @@ cases:
           timestamp: 2026-11-16T01:00:00Z
           correlationId: contract-publication
 
+  - name: getAssessmentItemAnalysis source not connected
+    operationId: getAssessmentItemAnalysis
+    implementation: &tm144_item_analysis
+      path: apps/core-service/src/main/java/com/ems/teachmate/assessment/presentation/controller/ItemAnalysisController.java
+      symbol: '@GetMapping("/publications/{publicationId}/item-analysis")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          assessmentId: 11111111-1111-4111-8111-111111111111
+          publicationId: 22222222-2222-4222-8222-222222222222
+          revisionNumber: 1
+          title: Kiểm tra Đại số
+          dataSourceStatus: NOT_CONNECTED
+          statistics: null
+          blueprintCoverage: null
+        meta:
+          timestamp: 2026-11-16T01:00:00Z
+          correlationId: contract-item-analysis-unavailable
+
+  - name: getAssessmentItemAnalysis connected report
+    operationId: getAssessmentItemAnalysis
+    implementation: *tm144_item_analysis
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          assessmentId: 11111111-1111-4111-8111-111111111111
+          publicationId: 22222222-2222-4222-8222-222222222222
+          revisionNumber: 2
+          title: Kiểm tra Đại số
+          dataSourceStatus: CONNECTED
+          statistics:
+            attemptSampleSize: 36
+            items:
+              - question:
+                  questionId: 33333333-3333-4333-8333-333333333333
+                  questionVersion: 2
+                  kind: MULTIPLE_CHOICE
+                  content: Nghiệm của phương trình 2x + 4 = 10 là bao nhiêu?
+                  options: [{ optionId: A, content: "3" }, { optionId: B, content: "5" }]
+                sampleSize: 36
+                discriminationSampleSize: 36
+                correctRate: 0.75
+                discrimination: 0.42
+                confidence: SUFFICIENT_SAMPLE
+                flags: []
+                distribution:
+                  choices:
+                    - { option: { optionId: A, content: "3" }, count: 27 }
+                    - { option: { optionId: B, content: "5" }, count: 8 }
+                  statements: []
+                  omittedCount: 1
+                  unknownCount: 0
+              - question:
+                  questionId: 55555555-5555-4555-8555-555555555555
+                  questionVersion: 3
+                  kind: SHORT_ANSWER
+                  content: Tìm nghiệm của phương trình x − 3 = 4.
+                  options: []
+                sampleSize: 36
+                discriminationSampleSize: 36
+                correctRate: 0.75
+                discrimination: 0.42
+                confidence: SUFFICIENT_SAMPLE
+                flags: []
+                distribution: null
+          blueprintCoverage:
+            blueprintVersion: 1
+            cells:
+              - position: 1
+                conceptId: 44444444-4444-4444-8444-444444444444
+                conceptLabel: Phương trình bậc nhất
+                cognitiveLevel: THONG_HIEU
+                requestedCount: 2
+                publishedCount: 2
+        meta:
+          timestamp: 2026-11-16T01:00:00Z
+          correlationId: contract-item-analysis-connected
+
   - name: create subscription plan
     operationId: createSubscriptionPlan
     implementation: &tm105_5

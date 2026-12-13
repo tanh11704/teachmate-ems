@@ -9,6 +9,7 @@ import com.ems.teachmate.assessment.presentation.controller.AssessmentBlueprintC
 import com.ems.teachmate.assessment.presentation.controller.AssessmentItemsController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPublicationController;
+import com.ems.teachmate.assessment.presentation.controller.ItemAnalysisController;
 import com.ems.teachmate.assessment.presentation.controller.StudentAssignmentController;
 import com.ems.teachmate.attempt.presentation.controller.AssignmentRegradeController;
 import com.ems.teachmate.attempt.presentation.controller.AssignmentResultController;
@@ -30,6 +31,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
       AssessmentItemsController.class,
       AssessmentBlueprintController.class,
       AssessmentPublicationController.class,
+      ItemAnalysisController.class,
       AssessmentAssignmentController.class,
       AssessmentAccommodationController.class,
       StudentAssignmentController.class,
