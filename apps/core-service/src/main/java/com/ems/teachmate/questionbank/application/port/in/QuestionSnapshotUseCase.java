@@ -22,6 +22,9 @@ public interface QuestionSnapshotUseCase {
   AttemptQuestionContent contentForAttempt(
       TenantContext tenant, UUID assessmentId, UUID attemptId, UUID questionId);
 
+  List<AttemptQuestionContent> contentForItemAnalysis(
+      TenantContext tenant, UUID publicationId, List<UUID> questionIds);
+
   QuestionGradingKey gradingKey(TenantContext tenant, UUID assessmentId, UUID questionId);
 
   /**

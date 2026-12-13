@@ -43,6 +43,10 @@ public class AssessmentPublicationAccessVerifier implements AssessmentAccessVeri
           case SCOPE_READ, GRADING_KEY ->
               permissions.has(tenant, "ASSESSMENT_MANAGE")
                   || permissions.has(tenant, "ASSESSMENT_REVIEW");
+          case CONTENT_FOR_ITEM_ANALYSIS ->
+              (permissions.has(tenant, "ASSESSMENT_MANAGE")
+                      || permissions.has(tenant, "ASSESSMENT_REVIEW"))
+                  && permissions.has(tenant, "LEARNER_ANALYTICS_READ");
           default -> false;
         };
     if (!allowed || publications.find(tenant, assessmentId).isEmpty())

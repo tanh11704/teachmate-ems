@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.82.0
+  version: 0.83.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -5533,6 +5533,55 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /assessments/{assessmentId}/publications/{publicationId}/item-analysis:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema: *a1
+      - name: publicationId
+        in: path
+        required: true
+        schema: *a1
+    get:
+      operationId: getAssessmentItemAnalysis
+      summary: Phân tích câu hỏi theo bản phát hành
+      description: >
+        Requires active membership, LEARNER_ANALYTICS_READ and either ASSESSMENT_MANAGE or
+        ASSESSMENT_REVIEW in the selected workspace. Reports only aggregates of eligible
+        finalized responses pinned to this publication. NOT_CONNECTED returns publication
+        metadata with null statistics and coverage. Correct answers and individual responses
+        are excluded.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentItemAnalysis"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /assessments/{assessmentId}/assignments/{assignmentId}/recipients/{studentId}/accommodation:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -10795,6 +10844,142 @@ components:
         publishedAt: &a3
           type: string
           format: date-time
+    AssessmentItemAnalysis:
+      type: object
+      required:
+        [
+          assessmentId,
+          publicationId,
+          revisionNumber,
+          title,
+          dataSourceStatus,
+          statistics,
+          blueprintCoverage,
+        ]
+      properties:
+        assessmentId: { type: string, format: uuid }
+        publicationId: { type: string, format: uuid }
+        revisionNumber: { type: integer, minimum: 1 }
+        title: { type: string }
+        dataSourceStatus: { type: string, enum: [CONNECTED, NOT_CONNECTED] }
+        statistics:
+          type: [object, "null"]
+          required: [attemptSampleSize, items]
+          properties:
+            attemptSampleSize: { type: integer, minimum: 0 }
+            items:
+              type: array
+              description: Items in publication order, before per-attempt shuffling.
+              items: { $ref: "#/components/schemas/AssessmentItemAnalysisEntry" }
+        blueprintCoverage:
+          type: [object, "null"]
+          description: Coverage of the immutable blueprint generation attached to the publication, if any.
+          required: [blueprintVersion, cells]
+          properties:
+            blueprintVersion: { type: integer, minimum: 1 }
+            cells:
+              type: array
+              items:
+                type: object
+                required:
+                  [
+                    position,
+                    conceptId,
+                    conceptLabel,
+                    cognitiveLevel,
+                    requestedCount,
+                    publishedCount,
+                  ]
+                properties:
+                  position: { type: integer, minimum: 1 }
+                  conceptId: { type: string, format: uuid }
+                  conceptLabel: { type: [string, "null"] }
+                  cognitiveLevel:
+                    { type: string, enum: [NHAN_BIET, THONG_HIEU, VAN_DUNG, VAN_DUNG_CAO] }
+                  requestedCount: { type: integer, minimum: 1 }
+                  publishedCount: { type: integer, minimum: 0 }
+    AssessmentItemAnalysisEntry:
+      type: object
+      required:
+        [
+          question,
+          sampleSize,
+          discriminationSampleSize,
+          correctRate,
+          discrimination,
+          confidence,
+          flags,
+          distribution,
+        ]
+      properties:
+        question:
+          type: object
+          required: [questionId, questionVersion, content, kind, options]
+          properties:
+            questionId: { type: string, format: uuid }
+            questionVersion: { type: integer, minimum: 1 }
+            content: { type: string }
+            kind: { type: string, enum: [MULTIPLE_CHOICE, TRUE_FALSE, SHORT_ANSWER, ESSAY] }
+            options:
+              type: array
+              items: { $ref: "#/components/schemas/AssessmentItemAnalysisOption" }
+        sampleSize: { type: integer, minimum: 0 }
+        discriminationSampleSize: { type: integer, minimum: 0 }
+        correctRate:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+          description: Share of fully correct eligible responses; null below the sample gate.
+        discrimination:
+          type: [number, "null"]
+          minimum: -1
+          maximum: 1
+          description: Pearson correlation of item points with remaining exam points on complete eligible attempts.
+        confidence: { type: string, enum: [INSUFFICIENT_DATA, LIMITED, SUFFICIENT_SAMPLE] }
+        flags:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              [
+                SMALL_SAMPLE,
+                EXTREME_SCORES,
+                NO_REST_ITEMS,
+                SMALL_DISCRIMINATION_SAMPLE,
+                NO_SCORE_VARIATION,
+              ]
+        distribution:
+          type: [object, "null"]
+          description: Descriptive choice or statement counts; null for items without predefined choices.
+          required: [choices, statements, omittedCount, unknownCount]
+          properties:
+            choices:
+              type: array
+              items:
+                type: object
+                required: [option, count]
+                properties:
+                  option: { $ref: "#/components/schemas/AssessmentItemAnalysisOption" }
+                  count: { type: integer, minimum: 0 }
+            statements:
+              type: array
+              items:
+                type: object
+                required: [option, trueCount, falseCount, omittedCount]
+                properties:
+                  option: { $ref: "#/components/schemas/AssessmentItemAnalysisOption" }
+                  trueCount: { type: integer, minimum: 0 }
+                  falseCount: { type: integer, minimum: 0 }
+                  omittedCount: { type: integer, minimum: 0 }
+            omittedCount: { type: [integer, "null"], minimum: 0 }
+            unknownCount: { type: [integer, "null"], minimum: 0 }
+    AssessmentItemAnalysisOption:
+      type: object
+      required: [optionId, content]
+      properties:
+        optionId: { type: string }
+        content: { type: string }
     AssessmentPublication:
       type: object
       required:
