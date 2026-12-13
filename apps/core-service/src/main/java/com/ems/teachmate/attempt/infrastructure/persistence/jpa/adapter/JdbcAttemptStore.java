@@ -201,6 +201,20 @@ public class JdbcAttemptStore implements AttemptStore {
   }
 
   @Override
+  public Optional<Attempt> findSubmitted(UUID workspaceId, UUID attemptId) {
+    return jdbc
+        .query(
+            """
+        SELECT * FROM attempt.attempts
+        WHERE workspace_id = :workspace AND id = :id AND status = 'SUBMITTED'
+        """,
+            Map.of("workspace", workspaceId, "id", attemptId),
+            this::mapAttempt)
+        .stream()
+        .findFirst();
+  }
+
+  @Override
   public boolean lockInProgress(Attempt attempt) {
     return !jdbc.queryForList(
             """

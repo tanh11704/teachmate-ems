@@ -1,5 +1,6 @@
 package com.ems.teachmate.assessment.infrastructure.persistence.jpa.adapter;
 
+import com.ems.teachmate.assessment.application.port.in.AttemptStartSource.AssignmentEvidenceContext;
 import com.ems.teachmate.assessment.application.port.out.AssessmentAssignmentStore;
 import com.ems.teachmate.assessment.domain.exception.*;
 import com.ems.teachmate.assessment.domain.model.*;
@@ -30,6 +31,13 @@ public class JpaAssessmentAssignmentStore implements AssessmentAssignmentStore {
   @Override
   public Optional<AssessmentAssignment> find(TenantContext t, UUID id) {
     return assignments.findByWorkspaceIdAndId(t.tenantId(), id).map(this::domain);
+  }
+
+  @Override
+  public Optional<AssignmentEvidenceContext> evidenceContext(UUID workspaceId, UUID id) {
+    return assignments
+        .findByWorkspaceIdAndId(workspaceId, id)
+        .map(a -> new AssignmentEvidenceContext(a.getClassroomId(), a.getKind().name()));
   }
 
   @Override

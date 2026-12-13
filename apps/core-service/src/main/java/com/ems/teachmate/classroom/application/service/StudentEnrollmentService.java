@@ -91,6 +91,13 @@ public class StudentEnrollmentService implements StudentEnrollmentUseCase {
     return store.currentStudentOfEnrollment(tenant, classroomId, enrollmentId);
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<UUID> studentOfEnrollment(
+      TenantContext tenant, UUID classroomId, UUID enrollmentId) {
+    return store.studentOfEnrollment(tenant, classroomId, enrollmentId);
+  }
+
   private void requireStudent(TenantContext tenant) {
     if (!students.canJoinClassroom(tenant))
       throw new EnrollmentRejectedException(EnrollmentRejection.STUDENT_REQUIRED);

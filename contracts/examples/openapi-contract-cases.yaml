@@ -7674,6 +7674,70 @@ cases:
           timestamp: "2026-12-04T10:00:00Z"
           correlationId: tm67-contract
 
+  - name: getStudentTwin success
+    operationId: getStudentTwin
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/analytics/presentation/controller/StudentTwinController.java
+      symbol: '@GetMapping("/student-twin")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          student:
+            accountId: 55555555-5555-4555-8555-555555555555
+            displayName: Học sinh minh họa
+          classroomId: 11111111-1111-4111-8111-111111111111
+          enrollmentId: 33333333-3333-4333-8333-333333333333
+          policy: { version: d13-unconfigured, configured: false }
+          asOf: "2026-12-13T09:01:00Z"
+          concepts:
+            - conceptId: 66666666-6666-4666-8666-666666666666
+              name: Phân số
+              subjectName: Toán
+              maturity: INSUFFICIENT_DATA
+              masteryEstimate: null
+              attemptCount: 1
+              validItemCount: 2
+              lastObservedAt: "2026-12-13T09:00:00Z"
+              sources: [QUIZ]
+              history:
+                - asOf: "2026-12-13T09:01:00Z"
+                  maturity: INSUFFICIENT_DATA
+                  policyVersion: d13-unconfigured
+                  attemptCount: 1
+              evidence:
+                - attemptId: 22222222-2222-4222-8222-222222222222
+                  assignmentId: 44444444-4444-4444-8444-444444444444
+                  sourceType: QUIZ
+                  assignmentKind: STANDARD
+                  observedAt: "2026-12-13T09:00:00Z"
+                  itemCount: 2
+                  answeredCount: 1
+                  unansweredCount: 1
+                  pendingReviewCount: 0
+                  earnedScore: 0.5
+                  maxScore: 2
+                  quality: VALID
+                  policyVersion: d13-unconfigured
+            - conceptId: 77777777-7777-4777-8777-777777777777
+              name: Số thập phân
+              subjectName: Toán
+              maturity: NEW
+              masteryEstimate: null
+              attemptCount: 0
+              validItemCount: 0
+              lastObservedAt: null
+              sources: []
+              history: []
+              evidence: []
+        meta:
+          timestamp: "2026-12-13T09:05:00Z"
+          correlationId: tm76-contract
+
   - name: listAssignmentResults success
     operationId: listAssignmentResults
     implementation:

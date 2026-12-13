@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.ems.teachmate.assessment.application.port.in.AssignmentEligibility;
+import com.ems.teachmate.assessment.application.port.in.AttemptStartSource.AssignmentEvidenceContext;
 import com.ems.teachmate.assessment.application.port.out.*;
 import com.ems.teachmate.assessment.application.service.AssignmentEligibilityService;
 import com.ems.teachmate.assessment.domain.model.*;
@@ -60,6 +61,11 @@ class AssignmentEligibilityTests {
   }
 
   static class StubStore implements AssessmentAssignmentStore {
+    @Override
+    public Optional<AssignmentEvidenceContext> evidenceContext(UUID workspaceId, UUID id) {
+      return Optional.empty();
+    }
+
     AssessmentAssignment assignment;
 
     public Optional<AssessmentAssignment> findRecipient(UUID student, UUID id) {
