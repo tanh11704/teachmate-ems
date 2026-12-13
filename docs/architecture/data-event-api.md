@@ -76,6 +76,7 @@ Quy ước REST API, response lỗi và versioning được định nghĩa trong
 - `/api/v1/integrity` - Risk signals, evidence, teacher review and resolution
 - `/api/v1/incidents` - Pause/resume, extension, retake, invalidation and audit
 - `/api/v1/analytics` - Student/class analytics, exam replay
+- `GET /api/v1/classrooms/{classroomId}/enrollments/{enrollmentId}/student-twin` — hồ sơ tiến triển theo concept của một học sinh trong lớp, gồm lịch sử bằng chứng và phiên bản policy.
 - `/api/v1/interventions` - Teacher action plan and outcome tracking
 - `/api/v1/ai/student-state` - BAKT inference/state
 - `/api/v1/ai/irt` - Ability/item parameter operations

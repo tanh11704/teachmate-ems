@@ -44,6 +44,12 @@ class JpaEnrollmentLifecycleStore implements EnrollmentLifecycleStore {
   private final JpaEnrollmentPeriods periods;
 
   @Override
+  public Optional<UUID> studentOfEnrollment(
+      TenantContext tenant, UUID classroomId, UUID enrollmentId) {
+    return enrollments.studentOfEnrollment(tenant.tenantId(), classroomId, enrollmentId);
+  }
+
+  @Override
   public Optional<UUID> currentStudentOfEnrollment(
       TenantContext tenant, UUID classroomId, UUID enrollmentId) {
     return enrollments.currentStudentOfEnrollment(tenant.tenantId(), classroomId, enrollmentId);

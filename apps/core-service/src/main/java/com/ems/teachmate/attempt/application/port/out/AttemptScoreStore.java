@@ -37,6 +37,9 @@ public interface AttemptScoreStore {
       BigDecimal maxScore,
       int scoreVersion,
       Instant scoredAt) {}
+  List<ScoredRef> scoredAfter(ScoredRef after, int limit);
+
+  record ScoredRef(UUID workspaceId, UUID attemptId, int scoreVersion, Instant scoredAt) {}
 
   record SubmittedAttemptRow(
       UUID attemptId,

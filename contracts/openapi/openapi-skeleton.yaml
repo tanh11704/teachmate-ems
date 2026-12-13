@@ -5202,6 +5202,48 @@ paths:
         lock the class. Code rotation preserves expiry, including stopped
         admission. Set joinCodeExpiresAt to null to reopen admission; capacity
         remains enforced.
+  /classrooms/{classroomId}/enrollments/{enrollmentId}/student-twin:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: enrollmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getStudentTwin
+      summary: Đọc hồ sơ tiến triển của học sinh trong lớp
+      description: >-
+        Yêu cầu LEARNER_ANALYTICS_READ và quyền đọc lớp. Hỗ trợ cả lượt ghi danh đã kết thúc.
+        Lớp ngoài phạm vi đọc, lớp của tenant khác hoặc ghi danh ngoài lớp trả 404.
+        NEW biểu thị chưa có bằng chứng hợp lệ. masteryEstimate là null khi chưa đủ dữ liệu.
+        policy.configured là false khi chưa thiết lập ngưỡng D13.
+      responses:
+        "200":
+          description: Hồ sơ theo concept, gồm lịch sử trạng thái và bằng chứng
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentTwin" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /classrooms/{classroomId}/enrollments/{enrollmentId}/remove:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -14879,6 +14921,123 @@ components:
         mode: { $ref: "#/components/schemas/AttemptFeedbackReleaseMode" }
         releasedAt: { type: [string, "null"], format: date-time }
         releasedBy: { type: [string, "null"], format: uuid }
+    StudentTwin:
+      type: object
+      additionalProperties: false
+      required: [student, classroomId, enrollmentId, policy, asOf, concepts]
+      properties:
+        student:
+          type: object
+          additionalProperties: false
+          required: [accountId, displayName]
+          properties:
+            accountId: { type: string, format: uuid }
+            displayName: { type: [string, "null"] }
+        classroomId: { type: string, format: uuid }
+        enrollmentId: { type: string, format: uuid }
+        policy:
+          type: object
+          additionalProperties: false
+          required: [version, configured]
+          properties:
+            version: { type: string, minLength: 1 }
+            configured: { type: boolean }
+        asOf:
+          type: [string, "null"]
+          format: date-time
+          description: Lần ghi trạng thái gần nhất của hồ sơ.
+        concepts:
+          type: array
+          items: { $ref: "#/components/schemas/StudentTwinConcept" }
+    StudentTwinConcept:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          conceptId,
+          name,
+          subjectName,
+          maturity,
+          masteryEstimate,
+          attemptCount,
+          validItemCount,
+          lastObservedAt,
+          sources,
+          history,
+          evidence,
+        ]
+      properties:
+        conceptId: { type: string, format: uuid }
+        name: { type: string }
+        subjectName: { type: string }
+        maturity: { $ref: "#/components/schemas/StudentTwinMaturity" }
+        masteryEstimate: { type: [number, "null"], minimum: 0, maximum: 1 }
+        attemptCount: { type: integer, minimum: 0 }
+        validItemCount: { type: integer, minimum: 0 }
+        lastObservedAt: { type: [string, "null"], format: date-time }
+        sources:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/StudentTwinEvidenceSource" }
+        history:
+          type: array
+          description: Phiên bản mới nhất trước.
+          items: { $ref: "#/components/schemas/StudentTwinStatePoint" }
+        evidence:
+          type: array
+          description: Thời điểm nộp mới nhất trước. Giữ các phiên bản điểm đã ghi nhận.
+          items: { $ref: "#/components/schemas/StudentTwinEvidence" }
+    StudentTwinEvidence:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          attemptId,
+          assignmentId,
+          sourceType,
+          assignmentKind,
+          observedAt,
+          itemCount,
+          answeredCount,
+          unansweredCount,
+          pendingReviewCount,
+          earnedScore,
+          maxScore,
+          quality,
+          policyVersion,
+        ]
+      properties:
+        attemptId: { type: string, format: uuid }
+        assignmentId: { type: string, format: uuid }
+        sourceType: { $ref: "#/components/schemas/StudentTwinEvidenceSource" }
+        assignmentKind: { type: string, enum: [STANDARD, SUPPLEMENTARY] }
+        observedAt: { type: string, format: date-time }
+        itemCount: { type: integer, minimum: 1 }
+        answeredCount: { type: integer, minimum: 0 }
+        unansweredCount: { type: integer, minimum: 0 }
+        pendingReviewCount: { type: integer, minimum: 0 }
+        earnedScore: { type: number, minimum: 0 }
+        maxScore: { type: number, exclusiveMinimum: 0 }
+        quality: { $ref: "#/components/schemas/StudentTwinEvidenceQuality" }
+        policyVersion: { type: string, minLength: 1 }
+    StudentTwinStatePoint:
+      type: object
+      additionalProperties: false
+      required: [asOf, maturity, policyVersion, attemptCount]
+      properties:
+        asOf: { type: string, format: date-time }
+        maturity: { $ref: "#/components/schemas/StudentTwinMaturity" }
+        policyVersion: { type: string, minLength: 1 }
+        attemptCount: { type: integer, minimum: 0 }
+    StudentTwinMaturity:
+      type: string
+      enum: [NEW, INSUFFICIENT_DATA, EMERGING, ESTABLISHED]
+    StudentTwinEvidenceSource:
+      type: string
+      enum: [QUIZ, HOMEWORK, MOCK, DIAGNOSTIC, DRILL]
+    StudentTwinEvidenceQuality:
+      type: string
+      enum: [VALID, PENDING_MANUAL_REVIEW]
     AssignmentResults:
       type: object
       additionalProperties: false

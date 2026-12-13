@@ -30,7 +30,8 @@ public class AssessmentPublicationAccessVerifier implements AssessmentAccessVeri
         && attempts.ownsSnapshot(tenant.tenantId(), assessmentId, attemptId, tenant.accountId())) {
       return;
     }
-    if (permission == AssessmentSnapshotPermission.GRADING_KEY
+    if ((permission == AssessmentSnapshotPermission.GRADING_KEY
+            || permission == AssessmentSnapshotPermission.EVIDENCE_FOR_ATTEMPT)
         && attemptId != null
         && attempts.isSubmittedSnapshot(
             tenant.tenantId(), assessmentId, attemptId, tenant.accountId())) {

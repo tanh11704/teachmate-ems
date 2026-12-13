@@ -23,6 +23,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 
 ## Engineering
 
+- [Hồ sơ tiến triển học sinh — TM-76](engineering/student-twin.md)
 - [Student and parent onboarding](engineering/student-parent-onboarding.md) — ACCOUNT contexts, legacy reclassification and guardian-consent design boundaries and rollout blockers (TM-171).
 - [Đồng ý của người giám hộ](engineering/guardian-consent.md) — API TM-185, ranh giới xử lý và điều kiện rollout.
 - [Role-based access control](engineering/role-based-access-control.md)

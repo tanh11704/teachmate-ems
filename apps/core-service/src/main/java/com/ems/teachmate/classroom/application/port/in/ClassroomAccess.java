@@ -11,6 +11,9 @@ public interface ClassroomAccess {
 
   ClassroomAccessLevel requireReadable(TenantContext tenant, UUID classroomId);
 
+  /** Classroom gate for Student Twin. The caller must separately authorize analytics. */
+  void requireAnalyticsReadable(TenantContext tenant, UUID classroomId);
+
   void requireWorkspaceReadable(TenantContext tenant, UUID classroomId);
 
   /** Internal tenant-scoped lookup; callers must authorize their operation before invoking. */
