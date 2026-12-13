@@ -1,15 +1,18 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { Link, useInRouterContext } from "react-router-dom";
+import type { LoginSession } from "@teachmate/auth";
 import { Button } from "@teachmate/ui";
 import { TimerIcon } from "../assigned-assessments/icons";
 import { AnswerInput } from "./AnswerInput";
 import { AttemptReviewPanel } from "./AttemptReviewPanel";
 import { QUESTION_LABELS } from "./answers";
-import type { StudentAttemptItem } from "./api";
+import type { StudentAttempt } from "./api";
 import { AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, FlagIcon } from "./icons";
 import { QuestionContent } from "./QuestionContent";
 import { QuestionNavigator } from "./QuestionNavigator";
 import { ReviewModeError, ReviewSaveError, ReviewSaveIcon } from "./ReviewSaveFeedback";
+import type { CbtTelemetryRecorder } from "./telemetry/recorder";
+import { useAttemptTelemetry } from "./telemetry/useAttemptTelemetry";
 import type { AnswerWorkspace } from "./useAnswerDrafts";
 import type { ReviewWorkspace } from "./useAttemptReview";
 
@@ -21,17 +24,45 @@ const saveTime = new Intl.DateTimeFormat("vi-VN", {
   minute: "2-digit",
 });
 
-type ExamWorkspaceProps = {
-  items: StudentAttemptItem[];
+type WorkspaceContentProps = {
+  items: StudentAttempt["items"];
   workspace: AnswerWorkspace;
   review: ReviewWorkspace;
 };
 
-export function ExamWorkspace(props: ExamWorkspaceProps) {
+type ExamWorkspaceProps = Omit<WorkspaceContentProps, "items"> & {
+  attempt: StudentAttempt;
+  session: LoginSession;
+  tenantId: string;
+  submissionOpen?: boolean;
+  telemetryEnabled?: boolean;
+};
+
+export function ExamWorkspace({
+  attempt,
+  session,
+  tenantId,
+  workspace,
+  review,
+  submissionOpen = false,
+  // TM-70 will supply current analytics eligibility from the server.
+  telemetryEnabled = false,
+}: ExamWorkspaceProps) {
   const inRouter = useInRouterContext();
+  const telemetry = useAttemptTelemetry(session, tenantId, attempt, { enabled: telemetryEnabled });
+  const questionId = workspace.current?.questionId;
+  const questionVisible = !review.open && !submissionOpen;
+  const locked = workspace.locked;
+
+  useLayoutEffect(() => {
+    if (!questionId || locked) return;
+    if (questionVisible) telemetry.openQuestion(questionId);
+    else telemetry.leaveQuestion(questionId);
+  }, [locked, questionId, questionVisible, telemetry, telemetryEnabled]);
+
   return (
     <div className="min-w-0 space-y-4">
-      {props.workspace.locked && (
+      {workspace.locked && (
         <p
           className="border-attention bg-app text-ink sticky top-0 z-10 flex items-start gap-2 rounded-lg border px-4 py-3 text-sm font-semibold"
           role="alert"
@@ -39,14 +70,14 @@ export function ExamWorkspace(props: ExamWorkspaceProps) {
           <AlertIcon /> Bài làm đã hết giờ hoặc không còn nhận câu trả lời.
         </p>
       )}
-      {!props.workspace.locked && props.workspace.consentError && (
+      {!workspace.locked && workspace.consentError && (
         <div
           className="border-attention bg-paper text-ink sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm"
           role="alert"
         >
           <span className="flex min-w-0 flex-1 items-start gap-2 font-semibold">
             <AlertIcon />
-            <span className="min-w-0 break-words">{props.workspace.consentError}</span>
+            <span className="min-w-0 break-words">{workspace.consentError}</span>
           </span>
           {inRouter ? (
             <Link className="action-link text-brand shrink-0 font-semibold" to="/guardians">
@@ -59,12 +90,22 @@ export function ExamWorkspace(props: ExamWorkspaceProps) {
           )}
         </div>
       )}
-      <ExamWorkspaceContent {...props} />
+      <ExamWorkspaceContent
+        items={attempt.items}
+        workspace={workspace}
+        review={review}
+        telemetry={telemetry}
+      />
     </div>
   );
 }
 
-function ExamWorkspaceContent({ items, workspace, review }: ExamWorkspaceProps) {
+function ExamWorkspaceContent({
+  items,
+  workspace,
+  review,
+  telemetry,
+}: WorkspaceContentProps & { telemetry: CbtTelemetryRecorder }) {
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const previousIndex = useRef(workspace.index);
@@ -135,7 +176,12 @@ function ExamWorkspaceContent({ items, workspace, review }: ExamWorkspaceProps) 
           <div className="text-ink min-w-0 text-base leading-7">
             <QuestionContent content={current.content} />
           </div>
-          <AnswerInput key={current.questionId} item={current} workspace={workspace} />
+          <AnswerInput
+            key={current.questionId}
+            item={current}
+            workspace={workspace}
+            recordAnswer={telemetry.answer}
+          />
         </div>
         <footer className="border-line space-y-3 border-t pt-3">
           <div>
@@ -146,7 +192,14 @@ function ExamWorkspaceContent({ items, workspace, review }: ExamWorkspaceProps) 
               className={`${pageAction} hover:border-brand enabled:hover:bg-brand-soft aria-disabled:opacity-60 ${flagged ? "border-brand bg-brand-soft" : "border-line"}`}
               disabled={locked}
               onClick={() => {
-                void review.setFlag(current.questionId, !flagged);
+                void review.setFlag(current.questionId, !flagged).then((saved) => {
+                  if (saved) {
+                    telemetry.toggleFlag(
+                      current.questionId,
+                      saved.flaggedQuestionIds.includes(current.questionId),
+                    );
+                  }
+                });
               }}
             >
               <ReviewSaveIcon pending={flagFeedback?.status === "pending"}>

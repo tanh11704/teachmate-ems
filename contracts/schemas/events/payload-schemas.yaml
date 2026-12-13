@@ -1,4 +1,4 @@
-version: 12
+version: 13
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
@@ -54,16 +54,24 @@ schemas:
     properties: { attemptId: *id, questionId: *id, value: {}, elapsed: *number }
   answer.changed:
     required: [from, to, elapsed, remainingTime]
-    properties: { from: {}, to: {}, elapsed: *number, remainingTime: *number }
+    properties:
+      {
+        from: {},
+        to: {},
+        elapsed: *number,
+        remainingTime: *number,
+        attemptId: *id,
+        questionId: *id,
+      }
   question.flagged:
     required: [questionId, elapsed]
-    properties: { questionId: *id, elapsed: *number }
+    properties: { questionId: *id, elapsed: *number, attemptId: *id, flagged: { type: boolean } }
   question.revisited:
     required: [questionId, revisitCount]
-    properties: { questionId: *id, revisitCount: *integer }
+    properties: { questionId: *id, revisitCount: *integer, attemptId: *id, elapsed: *number }
   question.skipped:
     required: [questionId, elapsed]
-    properties: { questionId: *id, elapsed: *number }
+    properties: { questionId: *id, elapsed: *number, attemptId: *id }
   attempt.autosaved:
     required: [attemptId, answerVersion]
     properties: { attemptId: *id, answerVersion: *integer }

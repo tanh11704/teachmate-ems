@@ -26,12 +26,12 @@ Quy tắc version, compatibility và schema payload được thực thi bởi `c
 ## Event Catalog
 - `assessment.published` (Assessment) -> assessmentId, target, policy, version; consumers: Analytics, Notification
 - `attempt.started` (Attempt) -> attemptId, studentId, assessmentId, startedAt; consumers: Analytics, Audit
-- `question.opened` (CBT) -> attemptId, questionId, index, timestamp; consumers: Telemetry, Feature Pipeline
-- `answer.selected` (CBT) -> attemptId, questionId, option/value, elapsed; consumers: Telemetry
-- `answer.changed` (CBT) -> from, to, elapsed, remainingTime; consumers: Telemetry, Behavior Features
-- `question.flagged` (CBT) -> questionId, elapsed; consumers: Telemetry
-- `question.revisited` (CBT) -> questionId, revisitCount; consumers: Telemetry
-- `question.skipped` (CBT) -> questionId, elapsed; consumers: Telemetry
+- `question.opened` (CBT) -> attemptId, questionId, index (position trong snapshot), timestamp (UTC); consumers: Telemetry, Feature Pipeline
+- `answer.selected` (CBT) -> attemptId, questionId, value, elapsed (ms); consumers: Telemetry
+- `answer.changed` (CBT) -> from, to, elapsed (ms), remainingTime (giây), tùy chọn attemptId và questionId; consumers: Telemetry, Behavior Features
+- `question.flagged` (CBT) -> questionId, elapsed (ms), tùy chọn attemptId và flagged; consumers: Telemetry
+- `question.revisited` (CBT) -> questionId, revisitCount, tùy chọn attemptId và elapsed (ms); consumers: Telemetry
+- `question.skipped` (CBT) -> questionId, elapsed (ms), tùy chọn attemptId; consumers: Telemetry
 - `attempt.autosaved` (Attempt) -> attemptId, answerVersion; consumers: Audit
 - `attempt.submitted` (Attempt) -> attemptId, idempotencyKey, submittedAt; consumers: Scoring, Analytics
 - `attempt.scored` (Assessment) -> score, itemResults; consumers: Student Twin, Reporting

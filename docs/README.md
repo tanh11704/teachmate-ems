@@ -50,6 +50,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Bắt đầu và đọc lượt làm bài (TM-61)](engineering/attempt-start.md)
 - [Chấm tự động và xem kết quả bài làm (TM-67)](engineering/attempt-scoring.md)
 - [Phản hồi câu hỏi và chấm lại (TM-143)](engineering/attempt-regrade.md)
+- [Ghi telemetry hành vi CBT (TM-69)](engineering/cbt-telemetry.md)
 - [Curriculum knowledge graph](engineering/curriculum-knowledge-graph.md)
 
 ## Process
