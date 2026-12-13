@@ -1,4 +1,4 @@
-version: 12
+version: 13
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
