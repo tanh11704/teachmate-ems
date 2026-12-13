@@ -14,6 +14,8 @@ public interface AttemptScoreStore {
 
   boolean insertIfAbsent(Attempt attempt, AttemptScore score);
 
+  void insertNextVersion(Attempt attempt, AttemptScore score);
+
   List<SubmittedAttemptRow> submittedForAssignment(UUID workspaceId, UUID assignmentId);
 
   record SubmittedAttemptRow(

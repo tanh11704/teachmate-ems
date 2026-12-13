@@ -8,7 +8,17 @@ public record GradingKey(
     String correctChoiceKey,
     Map<String, Boolean> statementTruth,
     String shortAnswer,
-    String gradingGuide) {
+    String gradingGuide,
+    int version) {
+  public GradingKey(
+      QuestionType type,
+      String correctChoiceKey,
+      Map<String, Boolean> statementTruth,
+      String shortAnswer,
+      String gradingGuide) {
+    this(type, correctChoiceKey, statementTruth, shortAnswer, gradingGuide, 0);
+  }
+
   public GradingKey {
     statementTruth = Map.copyOf(statementTruth);
   }

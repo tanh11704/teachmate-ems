@@ -1,6 +1,7 @@
 package com.ems.teachmate.attempt.presentation.controller;
 
 import com.ems.teachmate.assessment.domain.model.AssessmentType;
+import com.ems.teachmate.attempt.application.port.in.AssignmentRegrades;
 import com.ems.teachmate.attempt.application.port.in.AssignmentResults;
 import com.ems.teachmate.attempt.application.port.in.AttemptResults;
 import com.ems.teachmate.attempt.application.port.in.SubmitAttempt.Receipt;
@@ -38,7 +39,8 @@ public final class AttemptResponses {
       ScoringStatus scoringStatus,
       AttemptResults.Feedback feedback,
       @JsonInclude(JsonInclude.Include.NON_NULL) AttemptResults.Score score,
-      @JsonInclude(JsonInclude.Include.NON_NULL) List<StudentItemResult> items) {
+      @JsonInclude(JsonInclude.Include.NON_NULL) List<StudentItemResult> items,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Instant regradedAt) {
     static StudentAttemptResult from(AttemptResults.StudentResult result) {
       return new StudentAttemptResult(
           result.attemptId(),
@@ -52,7 +54,8 @@ public final class AttemptResponses {
           result.score(),
           result.items() == null
               ? null
-              : result.items().stream().map(StudentItemResult::from).toList());
+              : result.items().stream().map(StudentItemResult::from).toList(),
+          result.regradedAt());
     }
   }
 
@@ -88,6 +91,30 @@ public final class AttemptResponses {
       return answer == null
           ? null
           : new ScoringAnswer(answer.choiceKey(), answer.statements(), answer.text());
+    }
+  }
+
+  public record RegradePreview(
+      UUID questionId,
+      int fromVersion,
+      int toVersion,
+      ScoringAnswer oldKey,
+      ScoringAnswer newKey,
+      int affectedCount,
+      int changedCount,
+      int unchangedCount,
+      List<AssignmentRegrades.PreviewRow> attempts) {
+    static RegradePreview from(AssignmentRegrades.Preview preview) {
+      return new RegradePreview(
+          preview.questionId(),
+          preview.fromVersion(),
+          preview.toVersion(),
+          ScoringAnswer.from(preview.oldKey()),
+          ScoringAnswer.from(preview.newKey()),
+          preview.affectedCount(),
+          preview.changedCount(),
+          preview.unchangedCount(),
+          preview.attempts());
     }
   }
 
@@ -139,7 +166,9 @@ public final class AttemptResponses {
       BigDecimal score,
       BigDecimal maxScore,
       ScoringAnswer correctAnswer,
-      String gradingGuide) {
+      String gradingGuide,
+      int scoreVersion,
+      int keyVersion) {
     static GraderItemResult from(AssignmentResults.GraderItem item) {
       return new GraderItemResult(
           item.position(),
@@ -152,7 +181,9 @@ public final class AttemptResponses {
           item.score(),
           item.maxScore(),
           ScoringAnswer.from(item.correctAnswer()),
-          item.gradingGuide());
+          item.gradingGuide(),
+          item.scoreVersion(),
+          item.keyVersion());
     }
   }
 

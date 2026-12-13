@@ -178,6 +178,29 @@ public class JdbcAttemptStore implements AttemptStore {
   }
 
   @Override
+  public List<Attempt> forAssignment(UUID workspaceId, UUID assignmentId, boolean lock) {
+    String query =
+        """
+        SELECT * FROM attempt.attempts
+        WHERE workspace_id = :workspace AND assignment_id = :assignment
+        """;
+    return jdbc.query(
+        query + (lock ? " ORDER BY id FOR UPDATE" : " AND status = 'SUBMITTED' ORDER BY id"),
+        Map.of("workspace", workspaceId, "assignment", assignmentId),
+        this::mapAttempt);
+  }
+
+  @Override
+  public void lockPublication(UUID workspaceId, UUID publicationId, boolean exclusive) {
+    // Shared for submission, exclusive for correction. Covers attempts created during a regrade.
+    String function = exclusive ? "pg_advisory_xact_lock" : "pg_advisory_xact_lock_shared";
+    jdbc.query(
+        "SELECT " + function + "(hashtextextended(:publication, 143))",
+        Map.of("publication", workspaceId + ":" + publicationId),
+        rs -> {});
+  }
+
+  @Override
   public boolean lockInProgress(Attempt attempt) {
     return !jdbc.queryForList(
             """

@@ -12,6 +12,7 @@ import com.ems.teachmate.questionbank.application.service.QuestionSnapshotServic
 import com.ems.teachmate.questionbank.domain.exception.*;
 import com.ems.teachmate.questionbank.domain.model.*;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -27,10 +28,66 @@ class QuestionSnapshotTests {
   private final AssessmentAuthorizationFixture assessmentAccess =
       new AssessmentAuthorizationFixture();
   private final QuestionSnapshotService service =
-      new QuestionSnapshotService(questions, revisions, rbac, assessmentAccess);
+      new QuestionSnapshotService(questions, revisions, rbac, assessmentAccess, Clock.systemUTC());
   private final TenantContext tenant =
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test");
   private final UUID id = UUID.randomUUID();
+
+  @Test
+  void correctionRequiresManageAndVisibleTargetAndOnlyRecordedKeysAreReadable() {
+    UUID publication = UUID.randomUUID();
+    Reference reviewer = context(publication, Set.of(AssessmentSnapshotPermission.GRADING_KEY));
+    assertThatThrownBy(() -> service.correctionCandidate(reviewer.tenant(), publication, id, 2))
+        .isInstanceOf(QuestionAccessDeniedException.class);
+    verifyNoInteractions(revisions);
+
+    Reference manager = context(publication, Set.of(AssessmentSnapshotPermission.CORRECT_KEY));
+    Question pinned = question(QuestionLifecycle.READY);
+    Question privateTarget =
+        new Question(
+            id,
+            tenant.tenantId(),
+            UUID.randomUUID(),
+            "Sửa nội dung",
+            QuestionType.ESSAY,
+            List.of(),
+            null,
+            null,
+            "Hướng dẫn mới",
+            "Ngữ văn",
+            60,
+            CognitiveLevel.VAN_DUNG,
+            QuestionLifecycle.READY,
+            QuestionVisibility.PRIVATE,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            2,
+            List.of(),
+            List.of(),
+            Instant.now(),
+            Instant.now());
+    when(rbac.hasEffectivePermission(tenant.accountId(), tenant.tenantId(), "CONTENT_READ"))
+        .thenReturn(true);
+    when(revisions.published(tenant.tenantId(), publication, id)).thenReturn(Optional.of(pinned));
+    when(questions.findById(tenant.tenantId(), id)).thenReturn(Optional.of(pinned));
+    when(revisions.find(tenant.tenantId(), id, 2)).thenReturn(Optional.of(privateTarget));
+    assertThatThrownBy(() -> service.correctionCandidate(manager.tenant(), publication, id, 2))
+        .isInstanceOf(QuestionNotFoundException.class);
+    assertThatThrownBy(
+            () -> service.recordCorrection(manager.tenant(), publication, id, 2, "Lý do"))
+        .isInstanceOf(QuestionNotFoundException.class);
+    verify(revisions, never())
+        .recordCorrection(any(), any(), any(), anyInt(), anyInt(), any(), any(), any(), any());
+
+    assertThat(service.gradingKeyAt(reviewer.tenant(), publication, null, id, 1).version())
+        .isEqualTo(1);
+    assertThatThrownBy(() -> service.gradingKeyAt(reviewer.tenant(), publication, null, id, 2))
+        .isInstanceOf(QuestionNotFoundException.class);
+  }
 
   private Question question(QuestionLifecycle state) {
     return question(state, "Hướng dẫn");

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.81.0
+  version: 0.82.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -95,8 +95,9 @@ paths:
       summary: listNotifications
       description: >-
         Requires current STUDENT membership and OWN_PROGRESS_READ. The account-owned inbox includes
-        visible assignment notices across source workspaces and the caller's moderation notices.
-        Assignment email is opt-in and defaults off. Enabling affects future assignments only.
+        visible assignment and result notices across source workspaces and the caller's moderation notices.
+        RESULT notices are in-app only. Assignment email is opt-in and defaults off.
+        Enabling assignment email affects future assignments only.
       parameters:
         - name: page
           in: query
@@ -138,7 +139,7 @@ paths:
       summary: getNotification
       description: >-
         Requires current STUDENT membership and OWN_PROGRESS_READ. The caller must own the notice.
-        Assignment notices also require current assignment eligibility in the source workspace.
+        Assignment and result notices also require current assignment eligibility in the source workspace.
       responses:
         "200":
           description: Thành công
@@ -173,7 +174,7 @@ paths:
       summary: readNotification
       description: >-
         Requires current STUDENT membership and OWN_PROGRESS_READ. The caller must own the notice.
-        Assignment notices also require current assignment eligibility in the source workspace.
+        Assignment and result notices also require current assignment eligibility in the source workspace.
         Repeated requests preserve the initial read time.
       responses:
         "200":
@@ -4045,6 +4046,88 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}/questions/{questionId}/feedback:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+      - $ref: "#/components/parameters/QuestionId"
+    post:
+      operationId: submitAttemptQuestionFeedback
+      summary: Báo lỗi câu hỏi trong bài đã nộp
+      description: >-
+        Chỉ chủ bài đã nộp chứa câu hỏi và có đồng ý xử lý dữ liệu của người giám hộ.
+        Có thể gửi trước khi công bố kết quả. Nội dung được bỏ khoảng trắng ở hai đầu.
+        Gửi lại cùng loại và nội dung trả 200, gửi khác trả 409 QUESTION_FEEDBACK_ALREADY_SUBMITTED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionFeedbackRequest" }
+      responses:
+        "201":
+          description: Phản hồi mới
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionFeedback" }
+        "200":
+          description: Phản hồi đã ghi nhận
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionFeedback" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}/question-feedback:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+    get:
+      operationId: listAttemptQuestionFeedback
+      summary: Xem phản hồi đã gửi cho lượt làm bài
+      description: >-
+        Chỉ chủ lượt làm có quyền làm bài và còn đáp ứng điều kiện của lần giao bài.
+      responses:
+        "200":
+          description: Danh sách phản hồi của học sinh
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionFeedbackList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /attempts/{attemptId}/answers/{questionId}:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -5648,7 +5731,7 @@ paths:
       summary: Đọc kết quả chi tiết để chấm hoặc rà soát
       description: >-
         Yêu cầu ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW cùng CLASSROOM_READ và quyền đọc lớp.
-        Đáp án theo phiên bản đã ghim và hướng dẫn chấm được cấp theo quyền giáo viên.
+        Đáp án theo phiên bản khóa dùng để chấm; nội dung câu hỏi giữ phiên bản đã ghim.
         Lượt làm ngoài phạm vi lần giao bài, ngoài workspace hoặc chưa nộp trả 404.
       responses:
         "200":
@@ -5705,6 +5788,182 @@ paths:
                   - type: object
                     properties:
                       data: { $ref: "#/components/schemas/FeedbackRelease" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/question-feedback:
+    parameters: *assignmentPathParameters
+    get:
+      operationId: listAssignmentQuestionFeedback
+      summary: Xem phản hồi câu hỏi theo lần giao bài
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW và quyền đọc lớp của lần giao bài.
+      responses:
+        "200":
+          description: Danh sách phản hồi của lần giao bài
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionFeedbackList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/question-feedback/{feedbackId}/dismissal:
+    parameters: *assignmentPathParameters
+    post:
+      operationId: dismissAssignmentQuestionFeedback
+      summary: Bỏ qua phản hồi câu hỏi
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE và quyền đọc lớp. Phản hồi đã đóng trả 409 QUESTION_FEEDBACK_CLOSED.
+      parameters:
+        - name: feedbackId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionFeedbackDismissalRequest" }
+      responses:
+        "200":
+          description: Phản hồi đã được bỏ qua
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionFeedback" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/regrade-previews:
+    parameters: *assignmentPathParameters
+    post:
+      operationId: previewAssignmentRegrade
+      summary: Xem trước kết quả chấm lại
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE, quyền đọc lớp và quyền đọc phiên bản câu hỏi đích.
+        Chỉ xem trước các bài đã nộp và có điểm thuộc lần giao bài. Đáp án cũ là đáp án ghim trong đề.
+        Phiên bản không tồn tại trả 422 REGRADE_VERSION_INVALID khi giáo viên có quyền đọc câu hỏi.
+        Phiên bản không được phép đọc trả 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegradePreviewRequest" }
+      responses:
+        "200":
+          description: Đáp án ghim, đáp án sửa và điểm dự kiến
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/RegradePreview" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/regrades:
+    parameters: *assignmentPathParameters
+    post:
+      operationId: regradeAssignment
+      summary: Chấm lại hàng loạt theo lần giao bài
+      description: >-
+        Yêu cầu cùng quyền với xem trước và lý do từ 1 đến 500 ký tự sau khi bỏ khoảng trắng ở hai đầu.
+        Gửi lại cùng lần giao bài, câu hỏi và phiên bản đích trả biên nhận cũ.
+        Bài nộp mới ở mọi lần giao cùng đề dùng bản sửa đáp án mới nhất.
+        Bài đã nộp ở lần giao khác cần giáo viên phụ trách lần giao đó chấm lại.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegradeRequest" }
+      responses:
+        "201":
+          description: Đã ghi nhận đợt chấm lại
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/RegradeReceipt" }
+        "200":
+          description: Biên nhận đợt chấm lại đã có
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/RegradeReceipt" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    get:
+      operationId: listAssignmentRegrades
+      summary: Xem lịch sử chấm lại của lần giao bài
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW và quyền đọc lớp của lần giao bài.
+      responses:
+        "200":
+          description: Các đợt chấm lại và các phiên bản điểm được ghi thêm
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/RegradeHistory" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -9240,7 +9499,7 @@ components:
       required: [id, title, body, createdAt, readAt, emailStatus, emailAttempts]
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [ASSIGNMENT, MODERATION] }
+        kind: { type: string, enum: [ASSIGNMENT, MODERATION, RESULT] }
         title: { type: string }
         body: { type: string }
         createdAt: { type: string, format: date-time }
@@ -14269,6 +14528,10 @@ components:
         submittedAt: { type: string, format: date-time }
         scoringStatus: { $ref: "#/components/schemas/AttemptScoringStatus" }
         feedback: { $ref: "#/components/schemas/AttemptFeedbackGate" }
+        regradedAt:
+          type: string
+          format: date-time
+          description: Thời điểm ghi phiên bản điểm mới nhất khi điểm đã được công bố và phiên bản lớn hơn 1.
         score:
           type: object
           additionalProperties: false
@@ -14483,6 +14746,8 @@ components:
         position: { type: integer, minimum: 1 }
         questionId: { type: string, format: uuid }
         questionVersion: { type: integer, minimum: 1 }
+        keyVersion: { type: integer, minimum: 1 }
+        scoreVersion: { type: integer, minimum: 1 }
         type: { $ref: "#/components/schemas/QuestionType" }
         rawAnswer:
           anyOf:
@@ -14497,6 +14762,190 @@ components:
             - { $ref: "#/components/schemas/AttemptScoringAnswer" }
             - { type: "null" }
         gradingGuide: { type: [string, "null"] }
+    QuestionFeedbackCategory:
+      type: string
+      enum: [WRONG_ANSWER_KEY, UNCLEAR_CONTENT, CONTENT_ERROR, OTHER]
+    QuestionFeedbackRequest:
+      type: object
+      required: [category, comment]
+      properties:
+        category: { $ref: "#/components/schemas/QuestionFeedbackCategory" }
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Giới hạn ký tự áp dụng sau khi bỏ khoảng trắng ở hai đầu.
+    QuestionFeedbackDismissalRequest:
+      type: object
+      properties:
+        note:
+          type: [string, "null"]
+          maxLength: 500
+          description: Ghi chú nội bộ tùy chọn, giới hạn ký tự áp dụng sau khi bỏ khoảng trắng ở hai đầu.
+    QuestionFeedback:
+      type: object
+      additionalProperties: false
+      required: [feedbackId, attemptId, questionId, position, category, comment, status, createdAt]
+      properties:
+        feedbackId: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        questionId: { type: string, format: uuid }
+        position: { type: integer, minimum: 1 }
+        student:
+          description: Có thông tin người gửi khi giáo viên đọc phản hồi.
+          anyOf:
+            - $ref: "#/components/schemas/RegradeStudent"
+            - type: "null"
+        category: { $ref: "#/components/schemas/QuestionFeedbackCategory" }
+        comment: { type: string, minLength: 1, maxLength: 1000 }
+        status: { type: string, enum: [OPEN, RESOLVED, DISMISSED] }
+        createdAt: { type: string, format: date-time }
+        closedAt: { type: [string, "null"], format: date-time }
+        closeNote: { type: [string, "null"], maxLength: 500 }
+        regradeId: { type: [string, "null"], format: uuid }
+    QuestionFeedbackList:
+      type: object
+      additionalProperties: false
+      required: [feedback]
+      properties:
+        feedback:
+          type: array
+          items: { $ref: "#/components/schemas/QuestionFeedback" }
+    RegradePreviewRequest:
+      type: object
+      required: [questionId, correctedVersion]
+      properties:
+        questionId: { type: string, format: uuid }
+        correctedVersion: { type: integer, minimum: 1 }
+    RegradeRequest:
+      allOf:
+        - $ref: "#/components/schemas/RegradePreviewRequest"
+        - type: object
+          required: [reason]
+          properties:
+            reason:
+              type: string
+              minLength: 1
+              maxLength: 500
+              description: Giới hạn ký tự áp dụng sau khi bỏ khoảng trắng ở hai đầu.
+    RegradeStudent:
+      type: object
+      additionalProperties: false
+      required: [accountId, displayName]
+      properties:
+        accountId: { type: string, format: uuid }
+        displayName: { type: [string, "null"] }
+    RegradePreview:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          questionId,
+          fromVersion,
+          toVersion,
+          oldKey,
+          newKey,
+          affectedCount,
+          changedCount,
+          unchangedCount,
+          attempts,
+        ]
+      properties:
+        questionId: { type: string, format: uuid }
+        fromVersion: { type: integer, minimum: 1 }
+        toVersion: { type: integer, minimum: 2 }
+        oldKey: { $ref: "#/components/schemas/AttemptScoringAnswer" }
+        newKey: { $ref: "#/components/schemas/AttemptScoringAnswer" }
+        affectedCount: { type: integer, minimum: 0 }
+        changedCount: { type: integer, minimum: 0 }
+        unchangedCount: { type: integer, minimum: 0 }
+        attempts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [attemptId, student, oldScore, newScore, oldStatus, newStatus, changed]
+            properties:
+              attemptId: { type: string, format: uuid }
+              student: { $ref: "#/components/schemas/RegradeStudent" }
+              oldScore: { type: number, minimum: 0 }
+              newScore: { type: number, minimum: 0 }
+              oldStatus: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
+              newStatus: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
+              changed: { type: boolean }
+    RegradeReceipt:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          regradeId,
+          assignmentId,
+          publicationId,
+          questionId,
+          fromVersion,
+          toVersion,
+          reason,
+          actorId,
+          createdAt,
+          affectedCount,
+          changedCount,
+          unchangedCount,
+        ]
+      properties:
+        regradeId: { type: string, format: uuid }
+        assignmentId: { type: string, format: uuid }
+        publicationId: { type: string, format: uuid }
+        questionId: { type: string, format: uuid }
+        fromVersion: { type: integer, minimum: 1 }
+        toVersion: { type: integer, minimum: 2 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        actorId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        affectedCount: { type: integer, minimum: 0 }
+        changedCount: { type: integer, minimum: 0 }
+        unchangedCount: { type: integer, minimum: 0 }
+    RegradeHistory:
+      type: object
+      additionalProperties: false
+      required: [regrades]
+      properties:
+        regrades:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [receipt, actorDisplayName, changes]
+            properties:
+              receipt: { $ref: "#/components/schemas/RegradeReceipt" }
+              actorDisplayName: { type: [string, "null"] }
+              changes:
+                type: array
+                items: { $ref: "#/components/schemas/RegradeChange" }
+    RegradeChange:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          regradeId,
+          attemptId,
+          studentId,
+          previousScoreVersion,
+          scoreVersion,
+          oldScore,
+          newScore,
+          oldStatus,
+          newStatus,
+        ]
+      properties:
+        regradeId: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        previousScoreVersion: { type: integer, minimum: 1 }
+        scoreVersion: { type: integer, minimum: 2 }
+        oldScore: { type: number, minimum: 0 }
+        newScore: { type: number, minimum: 0 }
+        oldStatus: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
+        newStatus: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
     StudentAttemptReceipt:
       type: object
       additionalProperties: false

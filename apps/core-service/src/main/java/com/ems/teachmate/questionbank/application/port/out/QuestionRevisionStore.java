@@ -5,6 +5,7 @@ import com.ems.teachmate.questionbank.application.query.QuestionRevisionConcept;
 import com.ems.teachmate.questionbank.application.query.QuestionUsagePage;
 import com.ems.teachmate.questionbank.application.query.QuestionVersionRef;
 import com.ems.teachmate.questionbank.domain.model.Question;
+import java.time.Instant;
 import java.util.*;
 
 public interface QuestionRevisionStore {
@@ -29,6 +30,20 @@ public interface QuestionRevisionStore {
   Optional<Question> find(UUID workspaceId, UUID questionId, int version);
 
   Optional<Question> published(UUID workspaceId, UUID assessmentId, UUID questionId);
+
+  void recordCorrection(
+      UUID workspaceId,
+      UUID publicationId,
+      UUID questionId,
+      int fromVersion,
+      int toVersion,
+      String reason,
+      UUID actorId,
+      Instant correctedAt,
+      String correlationId);
+
+  Optional<Question> correction(
+      UUID workspaceId, UUID publicationId, UUID questionId, Integer version);
 
   void pin(UUID workspaceId, UUID assessmentId, UUID questionId, int version);
 

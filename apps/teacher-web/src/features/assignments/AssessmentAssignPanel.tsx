@@ -32,10 +32,12 @@ export function AssessmentAssignPanel({
   assessment,
   publication,
   initialScopeAssignmentId,
+  initialResultsAssignmentId,
 }: {
   assessment: Assessment;
   publication: AssessmentPublicationSummary | null;
   initialScopeAssignmentId?: string;
+  initialResultsAssignmentId?: string;
 }) {
   const state = useAssessmentAssignments(assessment, publication);
   const titleId = useId();
@@ -120,6 +122,7 @@ export function AssessmentAssignPanel({
               canManage={state.canManage}
               canReleaseFeedback={state.canReleaseFeedback}
               initialScopeAssignmentId={initialScopeAssignmentId}
+              initialResultsAssignmentId={initialResultsAssignmentId}
               onSupplement={(assignment) => {
                 state.prefillLateJoiners(assignment);
                 document

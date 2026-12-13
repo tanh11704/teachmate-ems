@@ -26,12 +26,26 @@ class QuestionbankGradingKeys implements AttemptGradingKeys {
   @Override
   public GradingKey forSubmittedAttempt(
       TenantContext tenant, Attempt attempt, UUID questionId, int questionVersion) {
+    GradingKey key = forAttempt(tenant, attempt, questionId, null);
+    if (key.version() < questionVersion)
+      throw new AttemptException(AttemptError.ATTEMPT_SNAPSHOT_UNAVAILABLE);
+    return key;
+  }
+
+  @Override
+  public GradingKey forSubmittedAttemptAt(
+      TenantContext tenant, Attempt attempt, UUID questionId, int keyVersion) {
+    return forAttempt(tenant, attempt, questionId, keyVersion);
+  }
+
+  private GradingKey forAttempt(
+      TenantContext tenant, Attempt attempt, UUID questionId, Integer keyVersion) {
     TenantContext scope =
         new TenantContext(attempt.workspaceId(), tenant.accountId(), tenant.correlationId());
     try {
       return map(
-          questions.gradingKeyForAttempt(scope, attempt.publicationId(), attempt.id(), questionId),
-          questionVersion);
+          questions.gradingKeyAt(
+              scope, attempt.publicationId(), attempt.id(), questionId, keyVersion));
     } catch (QuestionAccessDeniedException | QuestionNotFoundException failure) {
       throw new AttemptException(AttemptError.ATTEMPT_SNAPSHOT_UNAVAILABLE, failure);
     }
@@ -39,17 +53,24 @@ class QuestionbankGradingKeys implements AttemptGradingKeys {
 
   @Override
   public GradingKey forReviewer(
-      TenantContext tenant, UUID publicationId, UUID questionId, int questionVersion) {
+      TenantContext tenant, UUID publicationId, UUID questionId, int keyVersion) {
     try {
-      return map(questions.gradingKey(tenant, publicationId, questionId), questionVersion);
+      return map(questions.gradingKeyAt(tenant, publicationId, null, questionId, keyVersion));
     } catch (QuestionAccessDeniedException | QuestionNotFoundException failure) {
       throw new AttemptException(AttemptError.ATTEMPT_SNAPSHOT_UNAVAILABLE, failure);
     }
   }
 
-  private GradingKey map(QuestionGradingKey key, int version) {
-    if (key.version() != version)
-      throw new AttemptException(AttemptError.ATTEMPT_SNAPSHOT_UNAVAILABLE);
+  @Override
+  public GradingKey pinnedForReviewer(TenantContext tenant, UUID publicationId, UUID questionId) {
+    try {
+      return map(questions.gradingKey(tenant, publicationId, questionId));
+    } catch (QuestionAccessDeniedException | QuestionNotFoundException failure) {
+      throw new AttemptException(AttemptError.ATTEMPT_SNAPSHOT_UNAVAILABLE, failure);
+    }
+  }
+
+  static GradingKey map(QuestionGradingKey key) {
     String choice =
         key.type() == QuestionType.MULTIPLE_CHOICE
             ? key.answerItems().stream()
@@ -63,6 +84,7 @@ class QuestionbankGradingKeys implements AttemptGradingKeys {
             ? key.answerItems().stream()
                 .collect(Collectors.toMap(AnswerItem::itemKey, AnswerItem::correct))
             : Map.of();
-    return new GradingKey(key.type(), choice, statements, key.shortAnswer(), key.gradingGuide());
+    return new GradingKey(
+        key.type(), choice, statements, key.shortAnswer(), key.gradingGuide(), key.version());
   }
 }

@@ -1,4 +1,26 @@
-import type { AssignmentAttemptSummary, ItemOutcome, ResultAnswer } from "./api";
+import type {
+  AssignmentAttemptSummary,
+  ItemOutcome,
+  QuestionFeedbackCategory,
+  QuestionFeedbackStatus,
+  ResultAnswer,
+} from "./api";
+
+export const feedbackCategoryLabels: Record<QuestionFeedbackCategory, string> = {
+  WRONG_ANSWER_KEY: "Đáp án có thể sai",
+  UNCLEAR_CONTENT: "Đề không rõ ràng",
+  CONTENT_ERROR: "Lỗi nội dung/chính tả",
+  OTHER: "Khác",
+};
+
+export const feedbackStatusBadges: Record<
+  QuestionFeedbackStatus,
+  { label: string; classes: string }
+> = {
+  OPEN: { label: "Đang mở", classes: "border-attention/45 bg-attention/20 text-ink" },
+  RESOLVED: { label: "Đã xử lý", classes: "border-success/30 bg-success/15 text-ink" },
+  DISMISSED: { label: "Đã bỏ qua", classes: "border-line bg-app text-muted" },
+};
 
 export const outcome = {
   CORRECT: { label: "Đúng", classes: "border-success/30 bg-success/15 text-ink" },

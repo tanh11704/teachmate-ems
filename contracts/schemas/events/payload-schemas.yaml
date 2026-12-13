@@ -1,4 +1,4 @@
-version: 11
+version: 12
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
@@ -135,7 +135,17 @@ schemas:
   attempt.regraded:
     required: [attemptId, oldScore, newScore, reason, actorId]
     properties:
-      { attemptId: *id, oldScore: *number, newScore: *number, reason: *text, actorId: *id }
+      attemptId: *id
+      oldScore: *number
+      newScore: *number
+      reason: *text
+      actorId: *id
+      regradeId: *id
+      questionId: *id
+      assignmentId: *id
+      previousScoreVersion: { type: integer, minimum: 1 }
+      scoreVersion: { type: integer, minimum: 2 }
+      status: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
   intervention.created:
     required: [studentId, insightIds, actions, dueDate]
     properties:

@@ -13,6 +13,7 @@ export function AssignmentList({
   canManage,
   canReleaseFeedback,
   initialScopeAssignmentId,
+  initialResultsAssignmentId,
   onSupplement,
 }: {
   assignments: AssessmentAssignment[];
@@ -20,6 +21,7 @@ export function AssignmentList({
   canManage: boolean;
   canReleaseFeedback: boolean;
   initialScopeAssignmentId?: string;
+  initialResultsAssignmentId?: string;
   onSupplement: (assignment: AssessmentAssignment) => void;
 }) {
   if (assignments.length === 0)
@@ -76,6 +78,7 @@ export function AssignmentList({
               assessmentId={assignment.assessmentId}
               assignmentId={assignment.id}
               canManage={canReleaseFeedback}
+              initiallyExpanded={assignment.id === initialResultsAssignmentId}
             />
             {assignment.kind === "SUPPLEMENTARY" && (
               <>

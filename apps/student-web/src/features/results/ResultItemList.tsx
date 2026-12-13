@@ -1,8 +1,24 @@
+import { Button } from "@teachmate/ui";
 import { QUESTION_LABELS } from "../exam-session/answers";
 import { QuestionContent } from "../exam-session/QuestionContent";
-import type { ItemOutcome, ResultAnswer, StudentItemResult } from "./api";
+import type {
+  ItemOutcome,
+  QuestionFeedbackStatus,
+  ResultAnswer,
+  StudentItemResult,
+  StudentQuestionFeedback,
+} from "./api";
 import { formatPoints } from "./format";
-import { CheckIcon, ClockIcon, XIcon } from "./icons";
+import { AlertIcon, CheckIcon, ClockIcon, XIcon } from "./icons";
+
+const feedbackStatusBadge: Record<QuestionFeedbackStatus, { text: string; tone: string }> = {
+  OPEN: { text: "Đã gửi phản hồi · Đang xem xét", tone: "bg-attention/25 text-ink" },
+  RESOLVED: { text: "Đã gửi phản hồi · Đã xử lý", tone: "bg-success/15 text-ink" },
+  DISMISSED: { text: "Đã gửi phản hồi · Đã đóng", tone: "bg-app text-muted" },
+};
+
+const reportButtonClass =
+  "border-line bg-paper text-ink hover:border-brand hover:bg-brand-soft active:brightness-95 focus-visible:outline-ink inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-center text-sm font-semibold lg:w-auto";
 
 const outcomeStyle = {
   CORRECT: { label: "Đúng", tone: "bg-success/15 text-ink", Icon: CheckIcon },
@@ -19,9 +35,13 @@ const outcomeStyle = {
 export function ResultItemList({
   items,
   showCorrectAnswer,
+  feedbackByQuestion = {},
+  onReport,
 }: {
   items: StudentItemResult[];
   showCorrectAnswer: boolean;
+  feedbackByQuestion?: Record<string, StudentQuestionFeedback>;
+  onReport?: (item: StudentItemResult) => void;
 }) {
   return (
     <section aria-labelledby="item-results-heading" className="min-w-0 space-y-3">
@@ -35,7 +55,13 @@ export function ResultItemList({
       ) : (
         <ol className="grid min-w-0 gap-3">
           {items.map((item) => (
-            <ResultItem key={item.questionId} item={item} showCorrectAnswer={showCorrectAnswer} />
+            <ResultItem
+              key={item.questionId}
+              item={item}
+              showCorrectAnswer={showCorrectAnswer}
+              submittedFeedback={feedbackByQuestion[item.questionId]}
+              onReport={onReport}
+            />
           ))}
         </ol>
       )}
@@ -46,12 +72,17 @@ export function ResultItemList({
 function ResultItem({
   item,
   showCorrectAnswer,
+  submittedFeedback,
+  onReport,
 }: {
   item: StudentItemResult;
   showCorrectAnswer: boolean;
+  submittedFeedback?: StudentQuestionFeedback;
+  onReport?: (item: StudentItemResult) => void;
 }) {
   const style = outcomeStyle[item.outcome];
   const Icon = "Icon" in style ? style.Icon : null;
+  const feedbackBadge = submittedFeedback ? feedbackStatusBadge[submittedFeedback.status] : null;
   return (
     <li className="border-line bg-paper grid min-w-0 gap-4 rounded-xl border p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0 space-y-3">
@@ -91,6 +122,24 @@ function ResultItem({
         <span className="text-muted text-sm font-semibold tabular-nums">
           {formatPoints(item.score)} / {formatPoints(item.maxScore)} điểm
         </span>
+        {feedbackBadge ? (
+          <span
+            className={`wrap-anywhere inline-flex max-w-full items-center rounded-full px-2.5 py-1 text-xs font-semibold ${feedbackBadge.tone}`}
+          >
+            {feedbackBadge.text}
+          </span>
+        ) : (
+          onReport && (
+            <Button
+              type="button"
+              aria-label={`Báo lỗi câu hỏi ${item.position}`}
+              className={reportButtonClass}
+              onClick={() => onReport(item)}
+            >
+              <AlertIcon /> Báo lỗi câu hỏi
+            </Button>
+          )
+        )}
       </div>
     </li>
   );

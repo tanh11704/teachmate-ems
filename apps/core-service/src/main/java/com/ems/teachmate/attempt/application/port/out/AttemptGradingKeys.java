@@ -9,6 +9,10 @@ public interface AttemptGradingKeys {
   GradingKey forSubmittedAttempt(
       TenantContext tenant, Attempt attempt, UUID questionId, int questionVersion);
 
-  GradingKey forReviewer(
-      TenantContext tenant, UUID publicationId, UUID questionId, int questionVersion);
+  GradingKey forSubmittedAttemptAt(
+      TenantContext tenant, Attempt attempt, UUID questionId, int keyVersion);
+
+  GradingKey forReviewer(TenantContext tenant, UUID publicationId, UUID questionId, int keyVersion);
+
+  GradingKey pinnedForReviewer(TenantContext tenant, UUID publicationId, UUID questionId);
 }

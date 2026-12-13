@@ -5,4 +5,5 @@ import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record StartAttemptRequest(@NotNull UUID assignmentId) {}
+public record StartAttemptRequest(
+    @NotNull(message = "Vui lòng cung cấp lần giao bài.") UUID assignmentId) {}

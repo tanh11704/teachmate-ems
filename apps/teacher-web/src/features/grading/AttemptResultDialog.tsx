@@ -99,6 +99,11 @@ function GraderItem({ item }: { item: GraderItemResult }) {
     <li className="border-line grid min-w-0 gap-2 rounded-lg border p-3">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <h3 className="text-ink mr-auto font-bold">Câu {item.position}</h3>
+        {item.keyVersion !== undefined && item.keyVersion > item.questionVersion && (
+          <span className={`${badgeClass} border-brand/25 bg-brand-soft text-ink`}>
+            Đáp án v{item.keyVersion}
+          </span>
+        )}
         <span className={`${badgeClass} ${classes}`}>{label}</span>
         <span className="text-muted text-sm tabular-nums">
           {item.score === null ? "—" : points(item.score)} / {points(item.maxScore)} điểm

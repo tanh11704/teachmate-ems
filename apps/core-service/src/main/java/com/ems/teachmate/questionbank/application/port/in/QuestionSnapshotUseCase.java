@@ -30,6 +30,16 @@ public interface QuestionSnapshotUseCase {
   QuestionGradingKey gradingKeyForAttempt(
       TenantContext tenant, UUID publicationId, UUID attemptId, UUID questionId);
 
+  QuestionGradingKey correctionCandidate(
+      TenantContext tenant, UUID publicationId, UUID questionId, int toVersion);
+
+  QuestionGradingKey recordCorrection(
+      TenantContext tenant, UUID publicationId, UUID questionId, int toVersion, String reason);
+
+  /** Internal key lookup. A null version selects the latest recorded correction or the pin. */
+  QuestionGradingKey gradingKeyAt(
+      TenantContext tenant, UUID publicationId, UUID attemptId, UUID questionId, Integer version);
+
   void recordAttempt(TenantContext tenant, UUID assessmentId, UUID attemptId, UUID questionId);
 
   QuestionUsagePage usageForAssessment(

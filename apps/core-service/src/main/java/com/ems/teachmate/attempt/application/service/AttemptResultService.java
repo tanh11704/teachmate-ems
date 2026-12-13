@@ -1,21 +1,15 @@
 package com.ems.teachmate.attempt.application.service;
 
-import com.ems.teachmate.assessment.application.port.in.AttemptPolicyEnforcement;
 import com.ems.teachmate.assessment.application.port.in.AttemptStartSource;
 import com.ems.teachmate.assessment.application.port.in.AttemptStartSource.PublicationDetails;
-import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyError;
-import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackDetailLevel;
 import com.ems.teachmate.assessment.domain.model.AssessmentPolicy.FeedbackReleaseMode;
-import com.ems.teachmate.assessment.domain.model.FeedbackFacts;
 import com.ems.teachmate.assessment.domain.model.PolicySnapshot;
 import com.ems.teachmate.attempt.application.port.in.AttemptResults;
 import com.ems.teachmate.attempt.application.port.out.AttemptGradingKeys;
 import com.ems.teachmate.attempt.application.port.out.AttemptScoreStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptSubmissionStore;
-import com.ems.teachmate.attempt.application.port.out.FeedbackReleaseStore;
-import com.ems.teachmate.attempt.application.port.out.FeedbackReleaseStore.Release;
 import com.ems.teachmate.attempt.application.query.ResultAnswer;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
 import com.ems.teachmate.attempt.domain.exception.AttemptException;
@@ -46,8 +40,7 @@ class AttemptResultService implements AttemptResults {
   private final AttemptScoreStore scores;
   private final AttemptSubmissionStore submissions;
   private final AttemptStartSource source;
-  private final AttemptPolicyEnforcement enforcement;
-  private final FeedbackReleaseStore releases;
+  private final AttemptFeedbackGate feedbackGate;
   private final AttemptSnapshotReader snapshots;
   private final AttemptGradingKeys keys;
 
@@ -60,32 +53,13 @@ class AttemptResultService implements AttemptResults {
     Instant submittedAt =
         submissions.find(attempt).orElseThrow(this::snapshotUnavailable).receipt().submittedAt();
     AttemptScore score = scores.latest(attempt.workspaceId(), attemptId).orElse(null);
-    PolicySnapshot policy =
-        source
-            .policyVersion(attempt.workspaceId(), attempt.assessmentId(), attempt.policyVersion())
-            .orElseThrow(this::snapshotUnavailable)
-            .withWindow(attempt.windowOpensAt(), attempt.windowClosesAt());
+    PolicySnapshot policy = feedbackGate.policy(attempt);
     PublicationDetails publication =
         source
             .publicationDetails(attempt.workspaceId(), attempt.publicationId())
             .orElseThrow(this::snapshotUnavailable);
     FeedbackReleaseMode mode = policy.policy().feedbackReleaseMode();
-    Instant releasedAt =
-        mode == FeedbackReleaseMode.MANUAL_RELEASE
-            ? releases
-                .find(attempt.workspaceId(), attempt.assignmentId())
-                .map(Release::releasedAt)
-                .orElse(null)
-            : null;
-    FeedbackDetailLevel level = null;
-    try {
-      level =
-          enforcement.feedback(
-              policy,
-              new FeedbackFacts(submittedAt, score == null ? null : score.gradedAt(), releasedAt));
-    } catch (AssessmentPolicyException failure) {
-      if (failure.error() != AssessmentPolicyError.FEEDBACK_NOT_AVAILABLE) throw failure;
-    }
+    FeedbackDetailLevel level = feedbackGate.availableLevel(attempt, policy, submittedAt, score);
     ScoringStatus status = score == null ? null : score.status();
     if (level == null) {
       LockedReason reason =
@@ -101,6 +75,7 @@ class AttemptResultService implements AttemptResults {
           submittedAt,
           status,
           new Feedback(false, mode, null, reason),
+          null,
           null,
           null);
     }
@@ -119,7 +94,8 @@ class AttemptResultService implements AttemptResults {
         status,
         new Feedback(true, mode, level, null),
         new Score(score.autoScore(), score.maxScore()),
-        items);
+        items,
+        score.scoreVersion() > 1 ? score.scoredAt() : null);
   }
 
   private List<StudentItem> items(
@@ -147,8 +123,8 @@ class AttemptResultService implements AttemptResults {
     ResultAnswer correct =
         includeKey && result.type() != QuestionType.ESSAY
             ? ResultAnswer.from(
-                keys.forSubmittedAttempt(
-                        tenant, attempt, result.questionId(), result.questionVersion())
+                keys.forSubmittedAttemptAt(
+                        tenant, attempt, result.questionId(), result.keyVersion())
                     .correctAnswer())
             : null;
     return new StudentItem(

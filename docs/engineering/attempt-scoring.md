@@ -53,3 +53,7 @@ Backend ghi exposure theo workspace của đề tại thời điểm nộp đã 
 - `AttemptResultServiceTests` kiểm tra thời điểm công bố, mức chi tiết và biên nhận lịch sử. `AttemptScoringApiTests` kiểm tra ghi điểm, replay, lịch sử, dữ liệu được phép ở từng mức công bố, quyền xem, công bố thủ công và audit.
 - `AttemptMigrationTests` kiểm tra Flyway và tính bất biến của ba bảng mới. `AttemptConsentApiTests` kiểm tra việc chặn nộp và chấm khi consent bị rút. `AttemptSubmitApiTests`, các bộ test policy và lặp câu hỏi tiếp tục kiểm tra hành vi nền.
 - OpenAPI và event contract cases kiểm tra các response mẫu và payload outbox.
+
+## Chấm lại (TM-143)
+
+Xem [phản hồi câu hỏi và chấm lại](attempt-regrade.md) để biết cách sửa đáp án, ghi phiên bản điểm và thông báo kết quả.

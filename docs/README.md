@@ -48,6 +48,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Bài được giao cho học sinh (TM-60)](engineering/student-assignments.md)
 - [Bắt đầu và đọc lượt làm bài (TM-61)](engineering/attempt-start.md)
 - [Chấm tự động và xem kết quả bài làm (TM-67)](engineering/attempt-scoring.md)
+- [Phản hồi câu hỏi và chấm lại (TM-143)](engineering/attempt-regrade.md)
 - [Curriculum knowledge graph](engineering/curriculum-knowledge-graph.md)
 
 ## Process

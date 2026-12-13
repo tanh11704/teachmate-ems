@@ -71,7 +71,7 @@ class JdbcAttemptScoreStore implements AttemptScoreStore {
     return jdbc.query(
         """
         SELECT position, question_id, question_version, question_type, raw_answer,
-               normalized_answer, outcome, score, max_score
+               normalized_answer, outcome, score, max_score, COALESCE(key_version, question_version) AS key_version
         FROM attempt.attempt_item_results
         WHERE workspace_id = :workspace AND attempt_id = :attempt AND score_version = :version
         ORDER BY position
@@ -88,12 +88,22 @@ class JdbcAttemptScoreStore implements AttemptScoreStore {
               rs.getString("normalized_answer"),
               ItemOutcome.valueOf(rs.getString("outcome")),
               rs.getBigDecimal("score"),
-              rs.getBigDecimal("max_score"));
+              rs.getBigDecimal("max_score"),
+              rs.getInt("key_version"));
         });
   }
 
   @Override
   public boolean insertIfAbsent(Attempt attempt, AttemptScore score) {
+    return insert(attempt, score, true);
+  }
+
+  @Override
+  public void insertNextVersion(Attempt attempt, AttemptScore score) {
+    insert(attempt, score, false);
+  }
+
+  private boolean insert(Attempt attempt, AttemptScore score, boolean ignoreDuplicate) {
     Map<String, Object> version =
         Map.of(
             "workspace",
@@ -108,8 +118,10 @@ class JdbcAttemptScoreStore implements AttemptScoreStore {
         INSERT INTO attempt.attempt_scores (
             workspace_id, attempt_id, score_version, ruleset, status, auto_score, max_score, scored_at, graded_at
         ) VALUES (:workspace, :attempt, :version, :ruleset, :status, :autoScore, :maxScore, :scoredAt, :gradedAt)
-        ON CONFLICT (workspace_id, attempt_id, score_version) DO NOTHING
-        """,
+        """
+                + (ignoreDuplicate
+                    ? "ON CONFLICT (workspace_id, attempt_id, score_version) DO NOTHING"
+                    : ""),
             new MapSqlParameterSource(version)
                 .addValue("ruleset", score.ruleset())
                 .addValue("status", score.status().name())
@@ -127,6 +139,9 @@ class JdbcAttemptScoreStore implements AttemptScoreStore {
                     new MapSqlParameterSource(version)
                         .addValue("question", item.questionId())
                         .addValue("questionVersion", item.questionVersion())
+                        .addValue(
+                            "keyVersion",
+                            item.keyVersion() == item.questionVersion() ? null : item.keyVersion())
                         .addValue("position", item.position())
                         .addValue("type", item.type().name())
                         .addValue(
@@ -142,9 +157,9 @@ class JdbcAttemptScoreStore implements AttemptScoreStore {
     jdbc.batchUpdate(
         """
         INSERT INTO attempt.attempt_item_results (
-            workspace_id, attempt_id, score_version, question_id, question_version, position,
+            workspace_id, attempt_id, score_version, question_id, question_version, key_version, position,
             question_type, raw_answer, normalized_answer, outcome, score, max_score
-        ) VALUES (:workspace, :attempt, :version, :question, :questionVersion, :position,
+        ) VALUES (:workspace, :attempt, :version, :question, :questionVersion, :keyVersion, :position,
             :type, CAST(:raw AS jsonb), :normalized, :outcome, :score, :max)
         """,
         batch);

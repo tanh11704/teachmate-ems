@@ -61,5 +61,7 @@ public interface AssignmentResults {
       BigDecimal score,
       BigDecimal maxScore,
       ResultAnswer correctAnswer,
-      String gradingGuide) {}
+      String gradingGuide,
+      int scoreVersion,
+      int keyVersion) {}
 }

@@ -7695,6 +7695,304 @@ cases:
           timestamp: "2026-12-04T10:00:00Z"
           correlationId: tm67-contract
 
+  - name: submitAttemptQuestionFeedback created
+    operationId: submitAttemptQuestionFeedback
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PostMapping("/{attemptId}/questions/{questionId}/feedback")'
+    request:
+      mediaType: application/json
+      body:
+        category: WRONG_ANSWER_KEY
+        comment: Em nghĩ đáp án đúng là C.
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          feedbackId: 44444444-4444-4444-8444-444444444444
+          attemptId: 22222222-2222-4222-8222-222222222222
+          questionId: 77777777-7777-4777-8777-777777777777
+          position: 3
+          category: WRONG_ANSWER_KEY
+          comment: Em nghĩ đáp án đúng là C.
+          status: OPEN
+          createdAt: "2026-12-13T07:30:00Z"
+        meta:
+          timestamp: "2026-12-13T08:00:00Z"
+          correlationId: tm143-contract
+
+  - name: submitAttemptQuestionFeedback replay
+    operationId: submitAttemptQuestionFeedback
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@PostMapping("/{attemptId}/questions/{questionId}/feedback")'
+    request:
+      mediaType: application/json
+      body:
+        category: WRONG_ANSWER_KEY
+        comment: Em nghĩ đáp án đúng là C.
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          feedbackId: 44444444-4444-4444-8444-444444444444
+          attemptId: 22222222-2222-4222-8222-222222222222
+          questionId: 77777777-7777-4777-8777-777777777777
+          position: 3
+          category: WRONG_ANSWER_KEY
+          comment: Em nghĩ đáp án đúng là C.
+          status: OPEN
+          createdAt: "2026-12-13T07:30:00Z"
+        meta:
+          timestamp: "2026-12-13T08:00:00Z"
+          correlationId: tm143-contract
+
+  - name: listAttemptQuestionFeedback success
+    operationId: listAttemptQuestionFeedback
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AttemptController.java
+      symbol: '@GetMapping("/{attemptId}/question-feedback")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          feedback:
+            - feedbackId: 44444444-4444-4444-8444-444444444444
+              attemptId: 22222222-2222-4222-8222-222222222222
+              questionId: 77777777-7777-4777-8777-777777777777
+              position: 3
+              category: WRONG_ANSWER_KEY
+              comment: Em nghĩ đáp án đúng là C.
+              status: OPEN
+              createdAt: "2026-12-13T07:30:00Z"
+        meta:
+          timestamp: "2026-12-13T08:00:00Z"
+          correlationId: tm143-contract
+
+  - name: listAssignmentQuestionFeedback success
+    operationId: listAssignmentQuestionFeedback
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AssignmentRegradeController.java
+      symbol: '@GetMapping("/question-feedback")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          feedback:
+            - feedbackId: 44444444-4444-4444-8444-444444444444
+              attemptId: 22222222-2222-4222-8222-222222222222
+              questionId: 77777777-7777-4777-8777-777777777777
+              position: 3
+              category: WRONG_ANSWER_KEY
+              comment: Em nghĩ đáp án đúng là C.
+              status: OPEN
+              createdAt: "2026-12-13T07:30:00Z"
+              student:
+                { accountId: 33333333-3333-4333-8333-333333333333, displayName: Học sinh minh họa }
+        meta:
+          timestamp: "2026-12-13T08:00:00Z"
+          correlationId: tm143-contract
+
+  - name: dismissAssignmentQuestionFeedback success
+    operationId: dismissAssignmentQuestionFeedback
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AssignmentRegradeController.java
+      symbol: '@PostMapping("/question-feedback/{feedbackId}/dismissal")'
+    request:
+      mediaType: application/json
+      body:
+        note: Đã đối chiếu với đề.
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          feedbackId: 44444444-4444-4444-8444-444444444444
+          attemptId: 22222222-2222-4222-8222-222222222222
+          questionId: 77777777-7777-4777-8777-777777777777
+          position: 3
+          category: WRONG_ANSWER_KEY
+          comment: Em nghĩ đáp án đúng là C.
+          status: DISMISSED
+          createdAt: "2026-12-13T07:30:00Z"
+          student:
+            { accountId: 33333333-3333-4333-8333-333333333333, displayName: Học sinh minh họa }
+          closedAt: "2026-12-13T08:00:00Z"
+          closeNote: Đã đối chiếu với đề.
+        meta:
+          timestamp: "2026-12-13T08:00:00Z"
+          correlationId: tm143-contract
+
+  - name: previewAssignmentRegrade success
+    operationId: previewAssignmentRegrade
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AssignmentRegradeController.java
+      symbol: '@PostMapping("/regrade-previews")'
+    request:
+      mediaType: application/json
+      body:
+        questionId: 77777777-7777-4777-8777-777777777777
+        correctedVersion: 3
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          questionId: 77777777-7777-4777-8777-777777777777
+          fromVersion: 2
+          toVersion: 3
+          oldKey: { choiceKey: A }
+          newKey: { choiceKey: C }
+          affectedCount: 1
+          changedCount: 1
+          unchangedCount: 0
+          attempts:
+            - attemptId: 22222222-2222-4222-8222-222222222222
+              student:
+                { accountId: 33333333-3333-4333-8333-333333333333, displayName: Học sinh minh họa }
+              oldScore: 0
+              newScore: 2
+              oldStatus: GRADED
+              newStatus: GRADED
+              changed: true
+        meta:
+          timestamp: "2026-12-13T08:00:00Z"
+          correlationId: tm143-contract
+
+  - name: regradeAssignment created
+    operationId: regradeAssignment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AssignmentRegradeController.java
+      symbol: '@PostMapping("/regrades")'
+    request:
+      mediaType: application/json
+      body:
+        questionId: 77777777-7777-4777-8777-777777777777
+        correctedVersion: 3
+        reason: Sửa đáp án theo đề đã phát hành.
+    response:
+      status: 201
+      mediaType: application/json
+      body:
+        success: true
+        code: RESOURCE_CREATED
+        message: Tạo dữ liệu thành công.
+        data:
+          regradeId: 66666666-6666-4666-8666-666666666666
+          assignmentId: 11111111-1111-4111-8111-111111111111
+          publicationId: 99999999-9999-4999-8999-999999999999
+          questionId: 77777777-7777-4777-8777-777777777777
+          fromVersion: 2
+          toVersion: 3
+          reason: Sửa đáp án theo đề đã phát hành.
+          actorId: 55555555-5555-4555-8555-555555555555
+          createdAt: "2026-12-13T08:00:00Z"
+          affectedCount: 1
+          changedCount: 1
+          unchangedCount: 0
+        meta:
+          timestamp: "2026-12-13T08:00:00Z"
+          correlationId: tm143-contract
+
+  - name: regradeAssignment replay
+    operationId: regradeAssignment
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AssignmentRegradeController.java
+      symbol: '@PostMapping("/regrades")'
+    request:
+      mediaType: application/json
+      body:
+        questionId: 77777777-7777-4777-8777-777777777777
+        correctedVersion: 3
+        reason: Sửa đáp án theo đề đã phát hành.
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          regradeId: 66666666-6666-4666-8666-666666666666
+          assignmentId: 11111111-1111-4111-8111-111111111111
+          publicationId: 99999999-9999-4999-8999-999999999999
+          questionId: 77777777-7777-4777-8777-777777777777
+          fromVersion: 2
+          toVersion: 3
+          reason: Sửa đáp án theo đề đã phát hành.
+          actorId: 55555555-5555-4555-8555-555555555555
+          createdAt: "2026-12-13T08:00:00Z"
+          affectedCount: 1
+          changedCount: 1
+          unchangedCount: 0
+        meta:
+          timestamp: "2026-12-13T08:00:00Z"
+          correlationId: tm143-contract
+
+  - name: listAssignmentRegrades success
+    operationId: listAssignmentRegrades
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/attempt/presentation/controller/AssignmentRegradeController.java
+      symbol: '@GetMapping("/regrades")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          regrades:
+            - receipt:
+                regradeId: 66666666-6666-4666-8666-666666666666
+                assignmentId: 11111111-1111-4111-8111-111111111111
+                publicationId: 99999999-9999-4999-8999-999999999999
+                questionId: 77777777-7777-4777-8777-777777777777
+                fromVersion: 2
+                toVersion: 3
+                reason: Sửa đáp án theo đề đã phát hành.
+                actorId: 55555555-5555-4555-8555-555555555555
+                createdAt: "2026-12-13T08:00:00Z"
+                affectedCount: 1
+                changedCount: 1
+                unchangedCount: 0
+              actorDisplayName: Giáo viên minh họa
+              changes:
+                - regradeId: 66666666-6666-4666-8666-666666666666
+                  attemptId: 22222222-2222-4222-8222-222222222222
+                  studentId: 33333333-3333-4333-8333-333333333333
+                  previousScoreVersion: 1
+                  scoreVersion: 2
+                  oldScore: 0
+                  newScore: 2
+                  oldStatus: GRADED
+                  newStatus: GRADED
+        meta:
+          timestamp: "2026-12-13T08:00:00Z"
+          correlationId: tm143-contract
+
   - name: submitAttempt durable receipt
     operationId: submitAttempt
     implementation:
@@ -7753,6 +8051,35 @@ cases:
         data: { items: [], page: 0, size: 20, hasNext: false }
         meta:
           timestamp: "2026-11-27T00:00:00Z"
+          correlationId: notification-contract
+
+  - name: listNotifications visible result notice
+    operationId: listNotifications
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/notification/presentation/NotificationController.java
+      symbol: "@GetMapping"
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          items:
+            - id: 11111111-1111-4111-8111-111111111111
+              kind: RESULT
+              title: Điểm bài làm đã được cập nhật
+              body: Giáo viên đã chấm lại một câu hỏi trong bài làm của bạn. Mở trang kết quả để xem điểm mới.
+              createdAt: "2026-12-13T08:00:00Z"
+              readAt: null
+              emailStatus: SKIPPED
+              emailAttempts: 0
+          page: 0
+          size: 20
+          hasNext: false
+        meta:
+          timestamp: "2026-12-13T08:00:00Z"
           correlationId: notification-contract
 
   - name: getNotification success

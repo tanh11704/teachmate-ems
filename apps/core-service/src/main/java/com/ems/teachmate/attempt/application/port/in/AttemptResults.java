@@ -26,7 +26,8 @@ public interface AttemptResults {
       ScoringStatus scoringStatus,
       Feedback feedback,
       Score score,
-      List<StudentItem> items) {}
+      List<StudentItem> items,
+      Instant regradedAt) {}
 
   record Feedback(
       boolean available,
