@@ -281,11 +281,33 @@ export function getQuestionRevision(
   workspaceId: string,
   questionId: string,
   version: number,
+  signal?: AbortSignal,
 ): Promise<QuestionRevision> {
   return requestApi<QuestionRevision>(
     baseUrl,
     `/api/v1/questions/${questionId}/versions/${version}`,
-    { headers: headers(session, workspaceId) },
+    { headers: headers(session, workspaceId), signal },
+  );
+}
+
+export type QuestionUsageStatistics = {
+  usageCount: number;
+  exposureCount: number;
+  answeredCount: number;
+};
+
+export function getQuestionUsageStatistics(
+  baseUrl: string,
+  session: LoginSession,
+  workspaceId: string,
+  questionId: string,
+  version: number,
+  signal: AbortSignal,
+): Promise<QuestionUsageStatistics> {
+  return requestApi<QuestionUsageStatistics>(
+    baseUrl,
+    `/api/v1/questions/${encodeURIComponent(questionId)}/versions/${version}/usage-statistics`,
+    { headers: headers(session, workspaceId), signal, cache: "no-store" },
   );
 }
 

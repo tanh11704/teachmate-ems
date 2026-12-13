@@ -8,6 +8,8 @@ public interface JpaQuestionPublicationRepository
     extends JpaRepository<QuestionPublicationEntity, QuestionPublicationEntity.Key> {
   boolean existsByWorkspaceIdAndQuestionId(UUID workspaceId, UUID questionId);
 
+  long countByWorkspaceIdAndQuestionIdAndVersion(UUID workspaceId, UUID questionId, int version);
+
   // PostgreSQL atomic insert preserves idempotency under concurrent retries.
   @Modifying
   @Query(

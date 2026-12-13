@@ -34,6 +34,12 @@ class JpaQuestionRevisionStore implements QuestionRevisionStore {
   private final QuestionSnapshotCodec snapshots;
 
   @Override
+  public long countPublications(UUID workspaceId, UUID questionId, int version) {
+    // The immutable pin stores the publication ID in the assessment_id key column.
+    return publications.countByWorkspaceIdAndQuestionIdAndVersion(workspaceId, questionId, version);
+  }
+
+  @Override
   public boolean hasAttemptHistory(UUID workspaceId, UUID questionId) {
     return usages.existsByWorkspaceIdAndQuestionId(workspaceId, questionId)
         || usages.hasLegacyAttemptHistory(workspaceId, questionId);

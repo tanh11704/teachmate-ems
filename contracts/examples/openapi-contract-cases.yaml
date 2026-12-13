@@ -3321,6 +3321,24 @@ cases:
               source: WORKSPACE
         meta: *questionMeta
 
+  - name: read question version usage statistics
+    operationId: getQuestionUsageStatistics
+    implementation:
+      path: apps/core-service/src/main/java/com/ems/teachmate/questionbank/presentation/controller/QuestionMetadataController.java
+      symbol: '@GetMapping("/{questionId}/versions/{version}/usage-statistics")'
+    response:
+      status: 200
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          usageCount: 2
+          exposureCount: 31
+          answeredCount: 27
+        meta: *questionMeta
+
   - name: delete an unpublished question and its revisions
     operationId: deleteQuestion
     implementation:
