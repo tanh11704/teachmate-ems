@@ -123,7 +123,7 @@ class ConceptPrerequisiteConcurrencyTests extends CurriculumPersistenceTestSuppo
                         status -> {
                           started.complete(
                               jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                          service.add(tenant, b.id(), a.id());
+                          service.add(tenant, b.id(), a.id(), null);
                         });
                     return "OK";
                   } catch (CurriculumConflictException exception) {
@@ -181,7 +181,7 @@ class ConceptPrerequisiteConcurrencyTests extends CurriculumPersistenceTestSuppo
     if (!start.await(10, TimeUnit.SECONDS))
       throw new TimeoutException("Concurrent start timed out");
     try {
-      service.add(tenant, concept, prerequisite);
+      service.add(tenant, concept, prerequisite, null);
       return "OK";
     } catch (CurriculumConflictException exception) {
       return exception.errorCode().name();

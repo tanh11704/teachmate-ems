@@ -20,6 +20,7 @@ export type DraftConcept = {
 export type DraftLesson = { id: string; name: string; sortOrder: number; concepts: DraftConcept[] };
 export type DraftChapter = { id: string; name: string; sortOrder: number; lessons: DraftLesson[] };
 export type DraftTree = { subject: DraftSubject; chapters: DraftChapter[] };
+export type PrerequisiteSource = "WORKSPACE" | "PLATFORM";
 export type ConceptLink = {
   id: string;
   name: string;
@@ -30,6 +31,7 @@ export type ConceptLink = {
   subjectName?: string;
   subjectGradeLevel?: string;
   subjectStatus?: DraftSubject["status"];
+  source?: PrerequisiteSource;
 };
 export type ConceptPrerequisites = { prerequisites: ConceptLink[]; dependents: ConceptLink[] };
 

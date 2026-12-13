@@ -45,7 +45,7 @@ export function sortSubjectsByGradeAndName<T extends { gradeLevel: string; name:
   });
 }
 
-function toErrorState(error: unknown, fallback: string) {
+export function toCandidateErrorState(error: unknown, fallback: string) {
   const status = error instanceof ApiError ? error.status : 0;
   const message =
     status === 401
@@ -147,13 +147,19 @@ export function useSubjectCandidates(
   const currentSubjects = subjectsResult?.query === subjectsQuery ? subjectsResult : null;
   const subjectsProblem =
     currentSubjects && "error" in currentSubjects
-      ? toErrorState(currentSubjects.error, "Không thể tải danh sách môn học. Vui lòng thử lại.")
+      ? toCandidateErrorState(
+          currentSubjects.error,
+          "Không thể tải danh sách môn học. Vui lòng thử lại.",
+        )
       : null;
 
   const currentTree = treeResult?.query === treeQuery ? treeResult : null;
   const lessonsProblem =
     currentTree && "error" in currentTree
-      ? toErrorState(currentTree.error, "Không thể tải danh sách kiến thức. Vui lòng thử lại.")
+      ? toCandidateErrorState(
+          currentTree.error,
+          "Không thể tải danh sách kiến thức. Vui lòng thử lại.",
+        )
       : null;
 
   return {

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { waitFor } from "@testing-library/react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -11,7 +12,10 @@ const mocks = vi.hoisted(() => ({
   listSubjects: vi.fn(),
   createSubject: vi.fn(),
   restoreSubject: vi.fn(),
+  getTree: vi.fn(),
+  getPrerequisites: vi.fn(),
   listPlatformSubjects: vi.fn(),
+  getPlatformTree: vi.fn(),
   session: null as LoginSession | null,
 }));
 vi.mock("@teachmate/auth/react", async (original) => ({
@@ -27,7 +31,10 @@ vi.mock("./api", async (original) => ({
     listSubjects: mocks.listSubjects,
     createSubject: mocks.createSubject,
     restoreSubject: mocks.restoreSubject,
+    getTree: mocks.getTree,
+    getPrerequisites: mocks.getPrerequisites,
     listPlatformSubjects: mocks.listPlatformSubjects,
+    getPlatformTree: mocks.getPlatformTree,
   }),
 }));
 
@@ -308,4 +315,120 @@ it("does not offer restore to readers or for active subjects", async () => {
   root = createRoot(container);
   await render();
   expect(button("Khôi phục")).toBeUndefined();
+});
+
+it("opens the standard curriculum tab at the linked platform concept and closes dialogs", async () => {
+  signIn(["CONTENT_READ", "CONTENT_AUTHOR"]);
+  mocks.getTree.mockResolvedValue({
+    subject,
+    chapters: [
+      {
+        id: "chap-1",
+        name: "Chương 1",
+        sortOrder: 0,
+        lessons: [
+          {
+            id: "lesson-1",
+            name: "Bài 1",
+            sortOrder: 0,
+            concepts: [
+              {
+                id: "concept-1",
+                subjectId: subject.id,
+                lessonId: "lesson-1",
+                name: "Ứng dụng đạo hàm",
+                description: null,
+                sortOrder: 0,
+                status: "ACTIVE",
+                createdAt: "",
+                updatedAt: "",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  mocks.getPrerequisites.mockResolvedValue({
+    prerequisites: [
+      {
+        id: "plat-c2",
+        name: "Đạo hàm",
+        status: "ACTIVE",
+        lessonId: "plat-lesson-2",
+        lessonName: "Bài Đạo hàm",
+        subjectId: "plat-math",
+        subjectName: "Toán chuẩn",
+        subjectGradeLevel: "Lớp 11",
+        subjectStatus: "ACTIVE",
+        source: "PLATFORM",
+      },
+    ],
+    dependents: [],
+  });
+  mocks.listPlatformSubjects.mockResolvedValue([
+    { id: "plat-bio", name: "Sinh học chuẩn", gradeLevel: "Lớp 10", framework: null, version: 2 },
+    { id: "plat-math", name: "Toán chuẩn", gradeLevel: "Lớp 11", framework: null, version: 2 },
+  ]);
+  mocks.getPlatformTree.mockResolvedValue({
+    version: 2,
+    subject: {
+      id: "plat-math",
+      name: "Toán chuẩn",
+      gradeLevel: "Lớp 11",
+      framework: null,
+      version: 2,
+    },
+    chapters: [
+      {
+        id: "plat-chap-1",
+        name: "Chương Giới hạn",
+        sortOrder: 0,
+        lessons: [],
+      },
+      {
+        id: "plat-chap-2",
+        name: "Chương Đạo hàm",
+        sortOrder: 1,
+        lessons: [
+          {
+            id: "plat-lesson-2",
+            name: "Bài Đạo hàm",
+            sortOrder: 0,
+            concepts: [{ id: "plat-c2", name: "Đạo hàm", description: null, sortOrder: 0 }],
+          },
+        ],
+      },
+    ],
+  });
+
+  await render();
+  await act(async () => button("Soạn chương trình").click());
+  const prereqButton = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Tiên quyết “Ứng dụng đạo hàm”"]',
+  )!;
+  expect(prereqButton).toBeTruthy();
+  await act(async () => prereqButton.click());
+  const platformLink = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+    (item) => item.textContent === "Đạo hàm",
+  )!;
+  expect(platformLink).toBeTruthy();
+
+  await act(async () => platformLink.click());
+  await waitFor(() => {
+    expect(container.querySelector("dialog")).toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Tiên quyết của Đạo hàm");
+  });
+
+  const standardTab = container.querySelector<HTMLButtonElement>("#curriculum-tab-standard")!;
+  expect(standardTab.getAttribute("aria-selected")).toBe("true");
+  expect(window.location.search).toContain("tab=standard");
+  expect(window.location.search).toContain("subject=plat-math");
+  expect(window.location.search).toContain("concept=plat-c2");
+  expect(container.querySelector("#platform-chapter-plat-chap-2")?.hasAttribute("hidden")).toBe(
+    false,
+  );
+  expect(container.querySelector("#platform-chapter-plat-chap-1")?.hasAttribute("hidden")).toBe(
+    true,
+  );
 });

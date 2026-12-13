@@ -13,6 +13,7 @@ import com.ems.teachmate.curriculum.domain.exception.CurriculumConflictException
 import com.ems.teachmate.curriculum.domain.exception.CurriculumErrorCode;
 import com.ems.teachmate.curriculum.domain.model.Concept;
 import com.ems.teachmate.curriculum.domain.model.ConceptPrerequisite;
+import com.ems.teachmate.curriculum.domain.model.PlatformWorkspace;
 import com.ems.teachmate.curriculum.domain.model.Subject;
 import com.ems.teachmate.curriculum.domain.model.Topic;
 import com.ems.teachmate.tenancy.domain.TenantContext;
@@ -81,6 +82,99 @@ class ConceptPrerequisitePersistenceTests extends CurriculumPersistenceTestSuppo
     edges.remove(tenant, a.id(), b.id());
     assertThat(edges.exists(tenant, a.id(), b.id())).isFalse();
     assertThat(edges.countPrerequisites(tenant, b.id())).isZero();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "platformWorkspace",
+        "wrongWorkspace",
+        "wrongSubject",
+        "unknownPlatformId",
+        "duplicate"
+      })
+  void enforcesPlatformPrerequisiteConstraintsOnInsert(String violation) {
+    TenantContext platform =
+        new TenantContext(PlatformWorkspace.ID, PlatformWorkspace.SYSTEM_ACCOUNT_ID, "test");
+    Concept prerequisite = otherConcept(platform, "Toán chuẩn");
+    Concept otherSubjectConcept = otherConcept(tenant, "Vật lí");
+    UUID workspaceId = tenant.tenantId();
+    UUID subjectId = b.subjectId();
+    UUID conceptId = b.id();
+    UUID prerequisiteId = prerequisite.id();
+    String constraint;
+    switch (violation) {
+      case "platformWorkspace" -> {
+        Concept dependent = otherConcept(platform, "Toán chuẩn khác");
+        workspaceId = PlatformWorkspace.ID;
+        subjectId = dependent.subjectId();
+        conceptId = dependent.id();
+        constraint = "chk_platform_prerequisites_teacher_workspace";
+      }
+      case "wrongWorkspace" -> {
+        workspaceId = newTeacherWorkspace().tenantId();
+        constraint = "fk_platform_prerequisites_dependent";
+      }
+      case "wrongSubject" -> {
+        subjectId = otherSubjectConcept.subjectId();
+        constraint = "fk_platform_prerequisites_dependent";
+      }
+      case "unknownPlatformId" -> {
+        prerequisiteId = UUID.randomUUID();
+        constraint = "fk_platform_prerequisites_platform_concept";
+      }
+      case "duplicate" -> {
+        insertPlatformEdge(workspaceId, subjectId, conceptId, prerequisiteId);
+        constraint = "pk_concept_platform_prerequisites";
+      }
+      default -> throw new AssertionError(violation);
+    }
+    UUID invalidWorkspace = workspaceId;
+    UUID invalidSubject = subjectId;
+    UUID invalidConcept = conceptId;
+    UUID invalidPrerequisite = prerequisiteId;
+    assertThatThrownBy(
+            () ->
+                insertPlatformEdge(
+                    invalidWorkspace, invalidSubject, invalidConcept, invalidPrerequisite))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining(constraint);
+  }
+
+  @Test
+  void platformLinksAreScopedToAuthorWorkspaceAndCascadeOnItsDeletion() {
+    TenantContext platform =
+        new TenantContext(PlatformWorkspace.ID, PlatformWorkspace.SYSTEM_ACCOUNT_ID, "test");
+    TenantContext other = newTeacherWorkspace();
+    Concept prerequisite = otherConcept(platform, "Toán chuẩn");
+    insertPlatformEdge(tenant.tenantId(), b.subjectId(), b.id(), prerequisite.id());
+
+    assertThat(edges.countPrerequisites(tenant, b.id())).isEqualTo(1);
+    assertThat(edges.countPrerequisites(other, b.id())).isZero();
+
+    jdbc.update("DELETE FROM organization.workspaces WHERE id = ?", tenant.tenantId());
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM curriculum.concept_platform_prerequisites WHERE workspace_id = ?",
+                Integer.class,
+                tenant.tenantId()))
+        .isZero();
+  }
+
+  private void insertPlatformEdge(
+      UUID workspaceId, UUID subjectId, UUID conceptId, UUID prerequisiteId) {
+    jdbc.update(
+        """
+        INSERT INTO curriculum.concept_platform_prerequisites
+          (workspace_id, subject_id, concept_id, platform_concept_id, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        workspaceId,
+        subjectId,
+        conceptId,
+        prerequisiteId,
+        tenant.accountId(),
+        Timestamp.from(NOW));
   }
 
   @Test
