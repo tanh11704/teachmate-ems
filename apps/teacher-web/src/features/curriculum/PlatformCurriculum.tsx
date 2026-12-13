@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { LoginSession } from "@teachmate/auth";
 import { Button } from "@teachmate/ui";
 import type { PlatformConcept, PlatformConceptLink, PlatformSubject, PlatformTree } from "./api";
@@ -8,14 +8,16 @@ import { usePlatformCurriculum, type PlatformProblem } from "./usePlatformCurric
 export function PlatformCurriculum({
   session,
   tenantId,
+  focus,
   onCreateOwn,
 }: {
   session: LoginSession;
   tenantId: string;
+  focus?: { subjectId: string; conceptId: string };
   onCreateOwn: () => void;
 }) {
   const [entry] = useState(() => new URLSearchParams(window.location.search));
-  const [chosenId, setChosenId] = useState(entry.get("subject") ?? "");
+  const [chosenId, setChosenId] = useState(focus?.subjectId || entry.get("subject") || "");
   const state = usePlatformCurriculum(session, tenantId, chosenId);
   const { subjects, selected, tree } = state;
   return (
@@ -63,7 +65,7 @@ export function PlatformCurriculum({
             </p>
           ) : (
             <SubjectOutline
-              initialConceptId={entry.get("concept")}
+              initialConceptId={focus?.conceptId ?? entry.get("concept")}
               key={`${tree.subject.id}:${tree.version}`}
               tree={tree}
             />
@@ -228,7 +230,7 @@ function SubjectOutline({
                             <ul className="mt-2 grid gap-2">
                               {lesson.concepts.map((concept) => (
                                 <li
-                                  className="border-line min-w-0 rounded-lg border p-3"
+                                  className={`border-line min-w-0 rounded-lg border p-3 ${concept.id === initialConceptId ? "border-brand bg-brand-soft/40" : ""}`}
                                   key={concept.id}
                                 >
                                   <PublishedConcept
@@ -266,8 +268,15 @@ function PublishedConcept({
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const panelId = useId();
+  const containerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!initiallyOpen) return;
+    const button = containerRef.current?.querySelector<HTMLButtonElement>("[data-concept-id]");
+    button?.focus();
+    containerRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [initiallyOpen]);
   return (
-    <>
+    <div ref={containerRef}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="wrap-anywhere min-w-0 grow basis-40">
           <p className="font-semibold">{concept.name}</p>
@@ -278,6 +287,7 @@ function PublishedConcept({
           aria-controls={panelId}
           aria-expanded={open}
           aria-label={`Tiên quyết của ${concept.name}`}
+          autoFocus={initiallyOpen}
           className={`${secondaryButton} active:bg-brand-soft inline-flex cursor-pointer items-center gap-2 text-sm`}
           data-concept-id={concept.id}
           onClick={() => setOpen(!open)}
@@ -305,7 +315,7 @@ function PublishedConcept({
           </div>
         )}
       </div>
-    </>
+    </div>
   );
 }
 

@@ -4,6 +4,7 @@ import { Dialog } from "@teachmate/ui";
 import { useIsPresent } from "framer-motion";
 import type { Concept, ConceptLink, SubjectStatus } from "./api";
 import { useConceptPrerequisites } from "./useConceptPrerequisites";
+import { usePlatformCandidates } from "./usePlatformCandidates";
 import {
   formatSubjectLabel,
   useSubjectCandidates,
@@ -18,7 +19,7 @@ export type PrerequisiteTarget = {
   subjectStatus?: SubjectStatus;
 };
 
-type PickerMode = "SAME_SUBJECT" | "OTHER_SUBJECT";
+type PickerMode = "SAME_SUBJECT" | "OTHER_SUBJECT" | "PLATFORM";
 
 export function ConceptPrerequisites({
   session,
@@ -28,6 +29,7 @@ export function ConceptPrerequisites({
   lessonsSubjectId,
   canAuthor,
   onNavigate,
+  onOpenPlatform,
   onClose,
 }: {
   session: LoginSession;
@@ -37,12 +39,14 @@ export function ConceptPrerequisites({
   lessonsSubjectId?: string;
   canAuthor: boolean;
   onNavigate: (target: ConceptLink) => void;
+  onOpenPlatform?: (target: ConceptLink) => void;
   onClose: () => void;
 }) {
   const present = useIsPresent();
   const state = useConceptPrerequisites(session, tenantId, target.id, present);
   const [mode, setMode] = useState<PickerMode>("SAME_SUBJECT");
   const [selectedSubjectId, setSelectedSubjectId] = useState("");
+  const [selectedPlatformSubjectId, setSelectedPlatformSubjectId] = useState("");
   const [selected, setSelected] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -73,8 +77,24 @@ export function ConceptPrerequisites({
     present && canAdd && mode === "OTHER_SUBJECT",
     present ? treeSubjectId : null,
   );
+  const platformCandidatesState = usePlatformCandidates(
+    session,
+    tenantId,
+    present && canAdd && mode === "PLATFORM",
+    present && canAdd && mode === "PLATFORM" ? selectedPlatformSubjectId || null : null,
+  );
 
-  const activeLessons = treeSubjectId ? candidatesState.lessons : lessons;
+  const activeTreeState = mode === "PLATFORM" ? platformCandidatesState : candidatesState;
+  const activeLessons: {
+    id: string;
+    name: string;
+    concepts: { id: string; name: string; lessonId: string; status: Concept["status"] }[];
+  }[] =
+    mode === "PLATFORM"
+      ? platformCandidatesState.lessons
+      : treeSubjectId
+        ? candidatesState.lessons
+        : lessons;
   const candidates = activeLessons
     .flatMap((lesson) => lesson.concepts)
     .filter(
@@ -86,12 +106,92 @@ export function ConceptPrerequisites({
   const disabled = !present || state.busy || state.loading;
   const showConceptPicker =
     mode === "SAME_SUBJECT" ||
-    Boolean(
-      selectedSubjectId &&
-      !candidatesState.loadingSubjects &&
-      !candidatesState.subjectsError &&
-      candidatesState.subjects.length > 0,
+    (mode === "OTHER_SUBJECT" &&
+      Boolean(
+        selectedSubjectId &&
+        !candidatesState.loadingSubjects &&
+        !candidatesState.subjectsError &&
+        candidatesState.subjects.length > 0,
+      )) ||
+    (mode === "PLATFORM" &&
+      Boolean(
+        selectedPlatformSubjectId &&
+        !platformCandidatesState.loadingSubjects &&
+        !platformCandidatesState.subjectsError &&
+        platformCandidatesState.subjects.length > 0,
+      ));
+
+  function selectMode(nextMode: PickerMode) {
+    setMode(nextMode);
+    setSelectedSubjectId("");
+    setSelectedPlatformSubjectId("");
+    setSelected("");
+  }
+
+  function renderSubjectPicker(options: {
+    selectId: string;
+    label: string;
+    emptyMessage: string;
+    selectedId: string;
+    onSelect: (value: string) => void;
+    subjects: { id: string; name: string; gradeLevel: string }[];
+    loadingSubjects: boolean;
+    subjectsError: string;
+    canRetrySubjects: boolean;
+    retrySubjects: () => void;
+  }) {
+    return (
+      <div className="mt-3 min-w-0">
+        {options.loadingSubjects && (
+          <p className="text-muted text-sm" role="status">
+            Đang tải môn học…
+          </p>
+        )}
+        {options.subjectsError && (
+          <div role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
+            <p>{options.subjectsError}</p>
+            {options.canRetrySubjects && (
+              <button
+                type="button"
+                className={`${button} mt-2`}
+                disabled={!present || state.busy}
+                onClick={options.retrySubjects}
+              >
+                Thử lại
+              </button>
+            )}
+          </div>
+        )}
+        {!options.loadingSubjects && !options.subjectsError && !options.subjects.length && (
+          <p className="text-muted text-sm">{options.emptyMessage}</p>
+        )}
+        {!options.loadingSubjects && !options.subjectsError && options.subjects.length > 0 && (
+          <div className="min-w-0">
+            <label className="block text-sm font-semibold" htmlFor={options.selectId}>
+              {options.label}
+            </label>
+            <select
+              id={options.selectId}
+              className={selectClass}
+              value={options.selectedId}
+              disabled={disabled}
+              onChange={(event) => {
+                options.onSelect(event.target.value);
+                setSelected("");
+              }}
+            >
+              <option value="">Chọn môn học…</option>
+              {options.subjects.map((subject) => (
+                <option key={subject.id} value={subject.id}>
+                  {formatSubjectLabel(subject.name, subject.gradeLevel)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
     );
+  }
 
   function links(title: string, items: ConceptLink[], removable: boolean) {
     return (
@@ -101,58 +201,81 @@ export function ConceptPrerequisites({
           <p className="text-muted mt-1 text-sm">Chưa có quan hệ.</p>
         ) : (
           <ul className="divide-line mt-1 divide-y">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-              >
-                <div className="min-w-0 flex-1 basis-48">
-                  <button
-                    type="button"
-                    className="text-brand action-link focus-visible:outline-brand cursor-pointer text-left font-medium underline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    disabled={disabled}
-                    onClick={() => onNavigate(item)}
-                  >
-                    {item.name}
-                  </button>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="text-muted text-sm">{item.lessonName}</span>
-                    {item.subjectId && item.subjectId !== target.subjectId && item.subjectName && (
-                      <span className="border-line bg-app text-ink rounded-full border px-2 py-0.5 font-medium">
-                        Môn khác:{" "}
-                        {formatSubjectLabel(item.subjectName, item.subjectGradeLevel ?? "")}
-                      </span>
+            {items.map((item) => {
+              const isPlatform = item.source === "PLATFORM";
+              const isPlatformArchived = isPlatform && item.status === "ARCHIVED";
+              return (
+                <li
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                >
+                  <div className="min-w-0 flex-1 basis-48">
+                    {isPlatformArchived ? (
+                      <span className="font-medium">{item.name}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-brand action-link focus-visible:outline-brand cursor-pointer text-left font-medium underline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={disabled}
+                        onClick={() => (isPlatform ? onOpenPlatform?.(item) : onNavigate(item))}
+                      >
+                        {item.name}
+                      </button>
                     )}
-                    {item.subjectStatus === "ARCHIVED" && (
-                      <span className="bg-danger-soft text-danger rounded-full px-2 py-0.5 font-medium">
-                        đã lưu trữ
-                      </span>
-                    )}
-                    {item.status === "ARCHIVED" && (
-                      <span className="bg-app text-muted rounded-full px-2 py-0.5 font-medium">
-                        đã ẩn
-                      </span>
-                    )}
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="text-muted text-sm">{item.lessonName}</span>
+                      {isPlatform ? (
+                        <>
+                          <span className="bg-brand-soft text-brand rounded-full px-2 py-0.5 font-medium">
+                            Chương trình chuẩn
+                          </span>
+                          {item.subjectName && (
+                            <span className="text-muted text-sm">
+                              {formatSubjectLabel(item.subjectName, item.subjectGradeLevel ?? "")}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        item.subjectId &&
+                        item.subjectId !== target.subjectId &&
+                        item.subjectName && (
+                          <span className="border-line bg-app text-ink rounded-full border px-2 py-0.5 font-medium">
+                            Môn khác:{" "}
+                            {formatSubjectLabel(item.subjectName, item.subjectGradeLevel ?? "")}
+                          </span>
+                        )
+                      )}
+                      {!isPlatform && item.subjectStatus === "ARCHIVED" && (
+                        <span className="bg-danger-soft text-danger rounded-full px-2 py-0.5 font-medium">
+                          đã lưu trữ
+                        </span>
+                      )}
+                      {item.status === "ARCHIVED" && (
+                        <span className="bg-app text-muted rounded-full px-2 py-0.5 font-medium">
+                          {isPlatform ? "đã ẩn ở chương trình chuẩn" : "đã ẩn"}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-                {removable && canEdit && (
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    className={`${button} shrink-0`}
-                    aria-label={`Xóa tiên quyết ${item.name}`}
-                    onClick={() => {
-                      setNotice("");
-                      void state.remove(item.id).then((saved) => {
-                        if (saved) setNotice("Đã xóa tiên quyết.");
-                      });
-                    }}
-                  >
-                    Xóa
-                  </button>
-                )}
-              </li>
-            ))}
+                  {removable && canEdit && (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      className={`${button} shrink-0`}
+                      aria-label={`Xóa tiên quyết ${item.name}`}
+                      onClick={() => {
+                        setNotice("");
+                        void state.remove(item.id).then((saved) => {
+                          if (saved) setNotice("Đã xóa tiên quyết.");
+                        });
+                      }}
+                    >
+                      Xóa
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -202,18 +325,20 @@ export function ConceptPrerequisites({
                 event.preventDefault();
                 if (selected && candidates.some((c) => c.id === selected)) {
                   setNotice("");
-                  void state.add(selected).then((saved) => {
-                    if (saved) {
-                      setSelected("");
-                      setNotice("Đã thêm tiên quyết.");
-                    }
-                  });
+                  void state
+                    .add(selected, mode === "PLATFORM" ? "PLATFORM" : undefined)
+                    .then((saved) => {
+                      if (saved) {
+                        setSelected("");
+                        setNotice("Đã thêm tiên quyết.");
+                      }
+                    });
                 }
               }}
             >
               <fieldset className="min-w-0">
                 <legend className="text-sm font-semibold">Nguồn kiến thức</legend>
-                <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                   <label className={radioOption}>
                     <input
                       type="radio"
@@ -221,11 +346,7 @@ export function ConceptPrerequisites({
                       value="SAME_SUBJECT"
                       checked={mode === "SAME_SUBJECT"}
                       disabled={disabled}
-                      onChange={() => {
-                        setMode("SAME_SUBJECT");
-                        setSelectedSubjectId("");
-                        setSelected("");
-                      }}
+                      onChange={() => selectMode("SAME_SUBJECT")}
                     />
                     <span>Cùng môn</span>
                   </label>
@@ -236,98 +357,75 @@ export function ConceptPrerequisites({
                       value="OTHER_SUBJECT"
                       checked={mode === "OTHER_SUBJECT"}
                       disabled={disabled}
-                      onChange={() => {
-                        setMode("OTHER_SUBJECT");
-                        setSelected("");
-                      }}
+                      onChange={() => selectMode("OTHER_SUBJECT")}
                     />
                     <span>Tìm ở môn khác</span>
+                  </label>
+                  <label className={radioOption}>
+                    <input
+                      type="radio"
+                      name="prerequisite-source"
+                      value="PLATFORM"
+                      checked={mode === "PLATFORM"}
+                      disabled={disabled}
+                      onChange={() => selectMode("PLATFORM")}
+                    />
+                    <span>Chương trình chuẩn</span>
                   </label>
                 </div>
               </fieldset>
 
-              {mode === "OTHER_SUBJECT" && (
-                <div className="mt-3 min-w-0">
-                  {candidatesState.loadingSubjects && (
-                    <p className="text-muted text-sm" role="status">
-                      Đang tải môn học…
-                    </p>
-                  )}
-                  {candidatesState.subjectsError && (
-                    <div role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
-                      <p>{candidatesState.subjectsError}</p>
-                      {candidatesState.canRetrySubjects && (
-                        <button
-                          type="button"
-                          className={`${button} mt-2`}
-                          disabled={!present || state.busy}
-                          onClick={candidatesState.retrySubjects}
-                        >
-                          Thử lại
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {!candidatesState.loadingSubjects &&
-                    !candidatesState.subjectsError &&
-                    !candidatesState.subjects.length && (
-                      <p className="text-muted text-sm">Không có môn học khác đang hoạt động.</p>
-                    )}
-                  {!candidatesState.loadingSubjects &&
-                    !candidatesState.subjectsError &&
-                    candidatesState.subjects.length > 0 && (
-                      <div className="min-w-0">
-                        <label
-                          className="block text-sm font-semibold"
-                          htmlFor="prerequisite-subject"
-                        >
-                          Chọn môn học
-                        </label>
-                        <select
-                          id="prerequisite-subject"
-                          className={selectClass}
-                          value={selectedSubjectId}
-                          disabled={disabled}
-                          onChange={(event) => {
-                            setSelectedSubjectId(event.target.value);
-                            setSelected("");
-                          }}
-                        >
-                          <option value="">Chọn môn học…</option>
-                          {candidatesState.subjects.map((subject) => (
-                            <option key={subject.id} value={subject.id}>
-                              {formatSubjectLabel(subject.name, subject.gradeLevel)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                </div>
-              )}
+              {mode === "OTHER_SUBJECT" &&
+                renderSubjectPicker({
+                  selectId: "prerequisite-subject",
+                  label: "Chọn môn học",
+                  emptyMessage: "Không có môn học khác đang hoạt động.",
+                  selectedId: selectedSubjectId,
+                  onSelect: setSelectedSubjectId,
+                  subjects: candidatesState.subjects,
+                  loadingSubjects: candidatesState.loadingSubjects,
+                  subjectsError: candidatesState.subjectsError,
+                  canRetrySubjects: candidatesState.canRetrySubjects,
+                  retrySubjects: candidatesState.retrySubjects,
+                })}
+
+              {mode === "PLATFORM" &&
+                renderSubjectPicker({
+                  selectId: "prerequisite-platform-subject",
+                  label: "Chọn môn chương trình chuẩn",
+                  emptyMessage: "Chương trình chuẩn chưa có môn học nào được phát hành.",
+                  selectedId: selectedPlatformSubjectId,
+                  onSelect: setSelectedPlatformSubjectId,
+                  subjects: platformCandidatesState.subjects,
+                  loadingSubjects: platformCandidatesState.loadingSubjects,
+                  subjectsError: platformCandidatesState.subjectsError,
+                  canRetrySubjects: platformCandidatesState.canRetrySubjects,
+                  retrySubjects: platformCandidatesState.retrySubjects,
+                })}
 
               {showConceptPicker && (
                 <div className="mt-3 min-w-0">
-                  {candidatesState.loadingLessons && (
+                  {activeTreeState.loadingLessons && (
                     <p className="text-muted text-sm" role="status">
                       Đang tải kiến thức…
                     </p>
                   )}
-                  {candidatesState.lessonsError && (
+                  {activeTreeState.lessonsError && (
                     <div role="alert" className="bg-danger-soft text-danger rounded-md p-3 text-sm">
-                      <p>{candidatesState.lessonsError}</p>
-                      {candidatesState.canRetryLessons && (
+                      <p>{activeTreeState.lessonsError}</p>
+                      {activeTreeState.canRetryLessons && (
                         <button
                           type="button"
                           className={`${button} mt-2`}
                           disabled={!present || state.busy}
-                          onClick={candidatesState.retryLessons}
+                          onClick={activeTreeState.retryLessons}
                         >
                           Thử lại
                         </button>
                       )}
                     </div>
                   )}
-                  {!candidatesState.loadingLessons && !candidatesState.lessonsError && (
+                  {!activeTreeState.loadingLessons && !activeTreeState.lessonsError && (
                     <>
                       <label className="block text-sm font-semibold" htmlFor="prerequisite-picker">
                         Chọn kiến thức cần học trước
@@ -356,7 +454,7 @@ export function ConceptPrerequisites({
                       </select>
                       {!candidates.length && (
                         <p className="text-muted mt-2 text-sm">
-                          {mode === "OTHER_SUBJECT"
+                          {mode === "OTHER_SUBJECT" || mode === "PLATFORM"
                             ? "Môn này chưa có kiến thức có thể chọn."
                             : "Không còn kiến thức có thể chọn trong môn này."}
                         </p>
@@ -364,6 +462,12 @@ export function ConceptPrerequisites({
                     </>
                   )}
                 </div>
+              )}
+
+              {mode === "PLATFORM" && (
+                <p className="text-muted mt-2 text-sm">
+                  Kiến thức chuẩn chỉ xem được; bạn không sửa được nội dung của chúng.
+                </p>
               )}
 
               <button

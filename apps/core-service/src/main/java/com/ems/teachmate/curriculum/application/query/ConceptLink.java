@@ -11,4 +11,5 @@ public record ConceptLink(
     UUID subjectId,
     String subjectName,
     String subjectGradeLevel,
-    String subjectStatus) {}
+    String subjectStatus,
+    ConceptReferenceSource source) {}

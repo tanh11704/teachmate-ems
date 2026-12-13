@@ -10,7 +10,7 @@ import { AnimatePresence } from "framer-motion";
 import type { LoginSession } from "@teachmate/auth";
 import type { ApiFieldError } from "@teachmate/api-client";
 import { ConfirmDialog, Dialog } from "@teachmate/ui";
-import type { Concept, Subject } from "./api";
+import type { Concept, ConceptLink, Subject } from "./api";
 import { CurriculumNodeDialog } from "./CurriculumNodeDialog";
 import { LEVELS, type CurriculumNode, type ParentOption } from "./nodeLabels";
 import { useSubjectTree } from "./useSubjectTree";
@@ -27,12 +27,14 @@ export function SubjectTree({
   tenantId,
   subject,
   canAuthor,
+  onOpenPlatform,
   onClose,
 }: {
   session: LoginSession;
   tenantId: string;
   subject: Subject;
   canAuthor: boolean;
+  onOpenPlatform?: (link: ConceptLink) => void;
   onClose: () => void;
 }) {
   const state = useSubjectTree(session, tenantId, subject.id);
@@ -432,6 +434,15 @@ export function SubjectTree({
             canAuthor={editable}
             onNavigate={(link) =>
               setPrerequisites({ ...link, subjectId: link.subjectId ?? prerequisites.subjectId })
+            }
+            onOpenPlatform={
+              onOpenPlatform
+                ? (link) => {
+                    setPrerequisites(null);
+                    onClose();
+                    onOpenPlatform(link);
+                  }
+                : undefined
             }
             onClose={() => setPrerequisites(null)}
           />

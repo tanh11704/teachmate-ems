@@ -29,9 +29,14 @@ it("reads prerequisites with cancellation and writes with no response body", asy
     method: "POST",
     body: JSON.stringify({ prerequisiteId: "a" }),
   });
+  await api.addPrerequisite("b", "p1", "PLATFORM");
+  expect(write.mock.calls[1]?.[1]).toMatchObject({
+    method: "POST",
+    body: JSON.stringify({ prerequisiteId: "p1", source: "PLATFORM" }),
+  });
   await api.removePrerequisite("b", "a");
-  expect(write.mock.calls[1]?.[0]).toContain("/concepts/b/prerequisites/a");
-  expect(write.mock.calls[1]?.[1]).toMatchObject({ method: "DELETE" });
+  expect(write.mock.calls[2]?.[0]).toContain("/concepts/b/prerequisites/a");
+  expect(write.mock.calls[2]?.[1]).toMatchObject({ method: "DELETE" });
 });
 
 afterEach(() => vi.unstubAllGlobals());
