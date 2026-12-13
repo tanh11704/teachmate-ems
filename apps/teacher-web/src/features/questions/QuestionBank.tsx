@@ -6,6 +6,7 @@ import {
   useCallback,
   useId,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -56,6 +57,7 @@ import { QuestionImportReview, type ImportEditorProps } from "./QuestionImportRe
 import { QuestionTypePreview } from "./QuestionTypePreview";
 import { availableTransitions, canEditQuestion } from "./lifecycle";
 import { QuestionDeleteAction } from "./QuestionDeleteAction";
+import { QuestionUsageStatisticsPanel } from "./QuestionUsageStatisticsPanel";
 import { HandoverIcon, QuestionHandoverActions } from "./QuestionHandoverActions";
 import type { HandoverAction } from "./useQuestionHandover";
 
@@ -138,10 +140,14 @@ function filtersFromUrl(): QuestionFilters {
 
 function syncFiltersToUrl(filters: QuestionFilters) {
   const params = new URLSearchParams();
-  const importId = new URLSearchParams(window.location.search).get("importId");
+  const current = new URLSearchParams(window.location.search);
+  const importId = current.get("importId");
   if (importId) params.set("importId", importId);
-  const questionId = new URLSearchParams(window.location.search).get("questionId");
+  const questionId = current.get("questionId");
   if (questionId) params.set("questionId", questionId);
+  const questionVersion = revisionFromUrl(current);
+  if (questionId && questionVersion !== null)
+    params.set("questionVersion", String(questionVersion));
   if (filters.query) params.set("q", filters.query);
   if (filters.subject) params.set("subject", filters.subject);
   if (filters.conceptId) params.set("conceptId", filters.conceptId);
@@ -157,6 +163,12 @@ function syncFiltersToUrl(filters: QuestionFilters) {
     params.set("size", String(filters.size));
   const search = params.toString();
   window.history.replaceState(null, "", `${window.location.pathname}${search ? `?${search}` : ""}`);
+}
+
+function revisionFromUrl(params: URLSearchParams) {
+  const value = params.get("questionVersion") ?? "";
+  const version = Number(value);
+  return /^[1-9]\d*$/.test(value) && version <= 2147483647 ? version : null;
 }
 
 export function QuestionBank() {
@@ -743,6 +755,7 @@ export function QuestionBank() {
             deepLinkedId.current = null;
             const params = new URLSearchParams(window.location.search);
             params.delete("questionId");
+            params.delete("questionVersion");
             window.history.replaceState(
               null,
               "",
@@ -761,8 +774,13 @@ export function QuestionBank() {
             </p>
           )}
           <QuestionDetail
-            key={selected.id}
+            key={`${workspace.workspaceId}:${selected.id}:${selected.version}`}
             question={selected}
+            initialVersion={
+              selected.id === deepLinkedId.current
+                ? revisionFromUrl(new URLSearchParams(window.location.search))
+                : null
+            }
             canAuthor={canAuthor}
             canReview={canReview}
             canPublish={canPublish}
@@ -1082,6 +1100,7 @@ function QuestionList({
 
 function QuestionDetail({
   question,
+  initialVersion,
   canAuthor,
   canReview,
   canPublish,
@@ -1095,6 +1114,7 @@ function QuestionDetail({
   onArchived,
 }: {
   question: Question;
+  initialVersion: number | null;
   canAuthor: boolean;
   canReview: boolean;
   canPublish: boolean;
@@ -1142,18 +1162,14 @@ function QuestionDetail({
       setPendingTarget(null);
     }
   }
-  const [revision, setRevision] = useState<QuestionRevision | null>(null);
-  const [viewingVersion, setViewingVersion] = useState<number | null>(null);
-  const [revisionStatus, setRevisionStatus] = useState("");
-  const [revisionLoading, setRevisionLoading] = useState(false);
+  const [revisionSelection, selectRevision] = useState(() =>
+    initialVersion === null ? null : { version: initialVersion, fromLink: true },
+  );
   const [audit, setAudit] = useState<QuestionAuditEntry[]>([]);
   const [auditError, setAuditError] = useState("");
   const [auditLoading, setAuditLoading] = useState(true);
   useEffect(() => {
     let active = true;
-    setRevision(null);
-    setRevisionStatus("");
-    setViewingVersion(null);
     setAuditLoading(true);
     void getQuestionAudit(apiBaseUrl, session, workspace.workspaceId, question.id)
       .then((items) => {
@@ -1174,6 +1190,56 @@ function QuestionDetail({
       active = false;
     };
   }, [question.id, question.version, session, workspace.workspaceId]);
+  const viewingVersion = revisionSelection?.version ?? null;
+  const hasRevision = audit.some((entry) => entry.version === viewingVersion);
+  const revisionRequest = useMemo(
+    () =>
+      revisionSelection && hasRevision
+        ? {
+            version: revisionSelection.version,
+            session,
+            workspaceId: workspace.workspaceId,
+            questionId: question.id,
+          }
+        : null,
+    [revisionSelection, hasRevision, session, workspace.workspaceId, question.id],
+  );
+  const [revisionResult, setRevisionResult] = useState<{
+    request: NonNullable<typeof revisionRequest>;
+    revision?: QuestionRevision;
+    error?: string;
+  }>();
+  const result = revisionResult?.request === revisionRequest ? revisionResult : undefined;
+  const revision = result?.revision;
+  const revisionLoading = revisionRequest !== null && !result;
+  useEffect(() => {
+    if (!revisionRequest) return;
+    const controller = new AbortController();
+    void getQuestionRevision(
+      apiBaseUrl,
+      revisionRequest.session,
+      revisionRequest.workspaceId,
+      revisionRequest.questionId,
+      revisionRequest.version,
+      controller.signal,
+    ).then(
+      (revision) => {
+        if (!controller.signal.aborted) setRevisionResult({ request: revisionRequest, revision });
+      },
+      (reason: unknown) => {
+        if (controller.signal.aborted) return;
+        const status = reason instanceof ApiError ? reason.status : null;
+        const error =
+          status === 404
+            ? "Phiên bản này không khả dụng với bạn."
+            : status === 0
+              ? "Không thể kết nối, vui lòng thử lại."
+              : messageOf(reason);
+        setRevisionResult({ request: revisionRequest, error });
+      },
+    );
+    return () => controller.abort();
+  }, [revisionRequest]);
   return (
     <motion.aside
       key={question.id}
@@ -1246,6 +1312,14 @@ function QuestionDetail({
           workspaceId={workspace.workspaceId}
         />
       </div>
+      <QuestionUsageStatisticsPanel
+        key={`${workspace.workspaceId}:${question.id}:${question.version}`}
+        baseUrl={apiBaseUrl}
+        session={session}
+        workspaceId={workspace.workspaceId}
+        questionId={question.id}
+        version={question.version}
+      />
       <dl className="mt-7 grid gap-4 sm:grid-cols-2">
         <Metadata label="Môn học" value={question.subject} />
         <Metadata label="Trạng thái" value={lifecycleNames[question.lifecycle]} />
@@ -1261,7 +1335,10 @@ function QuestionDetail({
         />
         <Metadata label="Cỡ mẫu" value={`${question.statistics.sampleSize} lượt làm hợp lệ`} />
         <Metadata label="Chất lượng" value={qualityNames[question.quality]} />
-        <Metadata label="Mức sử dụng" value={exposureNames[question.exposure]} />
+        <Metadata
+          label="Dữ liệu chấm điểm"
+          value={question.exposure === "USED" ? "Có lượt làm hợp lệ" : "Chưa có lượt làm hợp lệ"}
+        />
         {question.statistics.correctRate !== null && (
           <Metadata
             label="Tỷ lệ trả lời đúng"
@@ -1289,6 +1366,11 @@ function QuestionDetail({
           ? "Đang tải lịch sử…"
           : auditError || (audit.length === 0 ? "Chưa có lịch sử." : "")}
       </p>
+      {revisionSelection?.fromLink && !auditLoading && !auditError && !hasRevision && (
+        <p role="alert" className="text-muted mt-3 text-sm">
+          Phiên bản này không khả dụng với bạn.
+        </p>
+      )}
       {audit.length > 0 && (
         <section className="border-line mt-7 border-t pt-5">
           <h3 className="font-bold">Lịch sử phiên bản</h3>
@@ -1300,40 +1382,13 @@ function QuestionDetail({
                   aria-pressed={viewingVersion === entry.version}
                   disabled={revisionLoading}
                   className="text-brand focus-visible:ring-brand cursor-pointer rounded underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 enabled:hover:decoration-2 enabled:active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-60"
-                  onClick={async () => {
-                    if (viewingVersion === entry.version && revision) {
-                      setViewingVersion(null);
-                      setRevision(null);
-                      setRevisionStatus("");
-                      return;
-                    }
-                    setViewingVersion(entry.version);
-                    setRevisionLoading(true);
-                    setRevision(null);
-                    setRevisionStatus("Đang tải phiên bản…");
-                    try {
-                      setRevision(
-                        await getQuestionRevision(
-                          apiBaseUrl,
-                          session,
-                          workspace.workspaceId,
-                          question.id,
-                          entry.version,
-                        ),
-                      );
-                      setRevisionStatus("");
-                    } catch (reason) {
-                      setRevisionStatus(
-                        reason instanceof ApiError && reason.status === 404
-                          ? "Phiên bản này không khả dụng với bạn."
-                          : reason instanceof ApiError && reason.status === 0
-                            ? "Không thể kết nối, vui lòng thử lại."
-                            : messageOf(reason),
-                      );
-                    } finally {
-                      setRevisionLoading(false);
-                    }
-                  }}
+                  onClick={() =>
+                    selectRevision(
+                      viewingVersion === entry.version && revision
+                        ? null
+                        : { version: entry.version, fromLink: false },
+                    )
+                  }
                 >
                   Xem v{entry.version}
                 </button>{" "}
@@ -1366,7 +1421,7 @@ function QuestionDetail({
                 </div>
                 {viewingVersion === entry.version && (
                   <div className="mt-4 space-y-2">
-                    <p role="status">{revisionStatus}</p>
+                    <p role="status">{revisionLoading ? "Đang tải phiên bản…" : result?.error}</p>
                     {revision && revision.id === question.id && (
                       <section aria-label={`Nội dung phiên bản v${revision.version}`}>
                         <h4 className="font-bold">Đang xem v{revision.version}</h4>
@@ -1385,6 +1440,17 @@ function QuestionDetail({
                         <dl>
                           <AnswerConfiguration question={revision} />
                         </dl>
+                        {revision.version !== question.version && (
+                          <QuestionUsageStatisticsPanel
+                            baseUrl={apiBaseUrl}
+                            session={session}
+                            workspaceId={workspace.workspaceId}
+                            questionId={question.id}
+                            version={revision.version}
+                            history
+                            focusOnOpen={revisionSelection?.fromLink}
+                          />
+                        )}
                       </section>
                     )}
                   </div>

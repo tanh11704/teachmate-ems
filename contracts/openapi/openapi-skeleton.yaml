@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.78.0
+  version: 0.79.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -3867,6 +3867,41 @@ paths:
                   - type: object
                     properties:
                       data: { $ref: "#/components/schemas/QuestionRevision" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /questions/{questionId}/versions/{version}/usage-statistics:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { $ref: "#/components/parameters/QuestionId" }
+      - name: version
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      operationId: getQuestionUsageStatistics
+      summary: Đọc thống kê sử dụng của một phiên bản câu hỏi
+      description: >-
+        Yêu cầu CONTENT_READ và quyền xem câu hỏi hiện tại lẫn phiên bản được yêu cầu.
+        Chỉ tổng hợp số đếm trong workspace hiện hành. Mỗi số đếm bằng 0 khi chưa có
+        bản ghi tương ứng.
+      responses:
+        "200":
+          description: Số lượt dùng, hiển thị và trả lời
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionUsageStatistics" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -12934,6 +12969,26 @@ components:
           type: [string, "null"]
           format: uuid
           description: Optional main concept; must be one of conceptIds.
+    QuestionUsageStatistics:
+      type: object
+      additionalProperties: false
+      required: [usageCount, exposureCount, answeredCount]
+      properties:
+        usageCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Số bản phát hành đề khác nhau chứa phiên bản câu hỏi.
+        exposureCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Số bài làm khác nhau đã mở phiên bản câu hỏi.
+        answeredCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Số bài làm đã nộp có câu trả lời cho phiên bản câu hỏi.
     QuestionRevision:
       type: object
       additionalProperties: false
