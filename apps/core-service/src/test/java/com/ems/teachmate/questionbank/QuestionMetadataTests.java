@@ -278,7 +278,11 @@ class QuestionMetadataTests {
     assertThat(old.path("answerItems").get(0).path("correct").asBoolean()).isTrue();
     assertThat(old.path("version").asInt()).isEqualTo(1);
     HttpResponse<String> usageStatistics =
-        send("GET", "/api/v1/questions/" + questionId + "/versions/2/usage-statistics", null, teacher);
+        send(
+            "GET",
+            "/api/v1/questions/" + questionId + "/versions/2/usage-statistics",
+            null,
+            teacher);
     assertMatches("getQuestionUsageStatistics", 200, usageStatistics);
     QuestionUsagePage usage = snapshots.usage(context, UUID.fromString(questionId), 2, 0, 1);
     assertThat(usage.totalItems()).isEqualTo(1);
