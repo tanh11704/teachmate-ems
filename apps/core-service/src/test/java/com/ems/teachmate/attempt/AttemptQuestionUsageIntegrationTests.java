@@ -40,9 +40,15 @@ class AttemptQuestionUsageIntegrationTests extends AttemptApiFixture {
     data(read(s.student(), root), 200);
     assertCounts(s, opened, 0, 0);
     String draft = root + "/answers/" + opened.questionId();
-    data(call(s.student(), put(draft), Map.of("selectedKey", "B")), 200);
+    JsonNode saved =
+        data(call(s.student(), put(draft), Map.of("selectedKey", "B", "expectedVersion", 0)), 200);
     assertCounts(s, opened, 0, 0);
-    data(call(s.student(), delete(draft), Map.of()), 200);
+    data(
+        call(
+            s.student(),
+            delete(draft).param("expectedVersion", saved.path("version").asString()),
+            Map.of()),
+        200);
     assertCounts(s, opened, 0, 0);
 
     UUID event = UUID.randomUUID();
