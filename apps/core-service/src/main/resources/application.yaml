@@ -94,12 +94,16 @@ teachmate:
   time-zone: ${SYSTEM_TIME_ZONE:Asia/Ho_Chi_Minh}
   api:
     prefix: /api/v1
+  telemetry:
+    max-batch-bytes: ${TELEMETRY_MAX_BATCH_BYTES:262144}
+    clock-skew: ${TELEMETRY_CLOCK_SKEW:PT5M}
   api-protection:
     rate-limit:
       provider: ${API_RATE_LIMIT_PROVIDER:redis}
       general-capacity: ${API_RATE_LIMIT_GENERAL_CAPACITY:240}
       auth-capacity: ${API_RATE_LIMIT_AUTH_CAPACITY:30}
       session-capacity: ${API_RATE_LIMIT_SESSION_CAPACITY:300}
+      telemetry-capacity: ${API_RATE_LIMIT_TELEMETRY_CAPACITY:60}
       window: ${API_RATE_LIMIT_WINDOW:PT1M}
     upload:
       max-bytes: ${API_UPLOAD_MAX_BYTES:15728640}

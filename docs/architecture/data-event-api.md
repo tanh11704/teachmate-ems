@@ -72,7 +72,7 @@ Quy ước REST API, response lỗi và versioning được định nghĩa trong
 - `/api/v1/question-imports` - PDF/DOCX upload, extraction, confidence, review and commit
 - `/api/v1/assessments` - Assessment authoring, publish, blueprint
 - `/api/v1/attempts` - Start/resume/save/submit/scoring
-- `/api/v1/telemetry` - Batch client events
+- [`POST /api/v1/telemetry/batch`](../engineering/telemetry-ingestion.md) tiếp nhận lô event CBT.
 - `/api/v1/integrity` - Risk signals, evidence, teacher review and resolution
 - `/api/v1/incidents` - Pause/resume, extension, retake, invalidation and audit
 - `/api/v1/analytics` - Student/class analytics, exam replay

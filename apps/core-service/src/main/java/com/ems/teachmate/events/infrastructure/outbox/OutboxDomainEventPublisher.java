@@ -2,6 +2,7 @@ package com.ems.teachmate.events.infrastructure.outbox;
 
 import com.ems.teachmate.events.DomainEventEnvelope;
 import com.ems.teachmate.events.application.port.out.DomainEventPublisher;
+import com.ems.teachmate.events.application.port.out.ExternalDomainEventPublisher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -12,7 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 @RequiredArgsConstructor
-class OutboxDomainEventPublisher implements DomainEventPublisher {
+class OutboxDomainEventPublisher implements DomainEventPublisher, ExternalDomainEventPublisher {
   private final JpaDomainEventOutboxRepository repository;
   private final ObjectMapper json;
 
@@ -22,18 +23,38 @@ class OutboxDomainEventPublisher implements DomainEventPublisher {
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public void publish(DomainEventEnvelope event) {
+    repository.save(
+        new DomainEventOutboxEntity(
+            event.eventId(),
+            topic,
+            event.tenantId().toString(),
+            event.eventType(),
+            event.tenantId(),
+            event.aggregateId(),
+            serialize(event),
+            event.occurredAt(),
+            event.correlationId()));
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public boolean publishIfAbsent(DomainEventEnvelope event) {
+    return repository.insertIfAbsent(
+            event.eventId(),
+            topic,
+            event.tenantId().toString(),
+            event.eventType(),
+            event.tenantId(),
+            event.aggregateId(),
+            serialize(event),
+            event.occurredAt(),
+            event.correlationId())
+        == 1;
+  }
+
+  private String serialize(DomainEventEnvelope event) {
     try {
-      repository.save(
-          new DomainEventOutboxEntity(
-              event.eventId(),
-              topic,
-              event.tenantId().toString(),
-              event.eventType(),
-              event.tenantId(),
-              event.aggregateId(),
-              json.writeValueAsString(event),
-              event.occurredAt(),
-              event.correlationId()));
+      return json.writeValueAsString(event);
     } catch (JacksonException exception) {
       throw new EventSerializationException(exception);
     }

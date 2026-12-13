@@ -5,6 +5,8 @@ import com.ems.teachmate.identity.infrastructure.security.token.JwtAuthoritiesCo
 import com.ems.teachmate.identity.infrastructure.security.web.VietnameseSecurityProblemWriter;
 import com.ems.teachmate.platform.security.RateLimitFilter;
 import com.ems.teachmate.platform.security.RateLimiter;
+import com.ems.teachmate.telemetry.infrastructure.config.TelemetryProperties;
+import com.ems.teachmate.telemetry.presentation.TelemetryBodyLimitFilter;
 import com.ems.teachmate.tenancy.infrastructure.web.TenantContextFilter;
 import com.ems.teachmate.tenancy.infrastructure.web.TenantProblemWriter;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
@@ -16,6 +18,7 @@ import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -36,6 +39,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -43,6 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 @EnableMethodSecurity
+@EnableConfigurationProperties(TelemetryProperties.class)
 class SecurityConfiguration {
   @Bean
   SecretKey jwtKey(@Value("${AUTH_JWT_SECRET:}") String encoded, Environment environment) {
@@ -87,6 +92,8 @@ class SecurityConfiguration {
       JwtAuthoritiesConverter authoritiesConverter,
       RateLimiter rateLimiter,
       ObjectMapper objectMapper,
+      TelemetryProperties telemetry,
+      @Value("${teachmate.api-protection.rate-limit.telemetry-capacity:60}") int telemetryCapacity,
       @Value("${teachmate.api-protection.rate-limit.general-capacity:240}") int generalCapacity,
       @Value("${teachmate.api-protection.rate-limit.auth-capacity:30}") int authCapacity,
       @Value("${teachmate.api-protection.rate-limit.session-capacity:300}") int sessionCapacity,
@@ -150,7 +157,17 @@ class SecurityConfiguration {
                 generalCapacity,
                 authCapacity,
                 sessionCapacity,
+                telemetryCapacity,
                 rateLimitWindow),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
+            new TenantContextFilter(
+                PathPatternRequestMatcher.withDefaults()
+                    .matcher(HttpMethod.POST, apiPrefix + "/telemetry/batch"),
+                tenantProblems),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
+            new TelemetryBodyLimitFilter(apiPrefix, telemetry.maxBatchBytes(), objectMapper),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
             new TenantContextFilter(apiPrefix + "/guardian-links", tenantProblems),

@@ -15,7 +15,14 @@ import tools.jackson.databind.ObjectMapper;
 class RateLimitFilterTests {
   private final RateLimitFilter filter =
       new RateLimitFilter(
-          new InMemoryRateLimiter(), new ObjectMapper(), "/api/v1", 1, 1, 2, Duration.ofMinutes(1));
+          new InMemoryRateLimiter(),
+          new ObjectMapper(),
+          "/api/v1",
+          1,
+          1,
+          2,
+          3,
+          Duration.ofMinutes(1));
 
   @AfterEach
   void clear() {
@@ -58,6 +65,35 @@ class RateLimitFilterTests {
     assertThat(request("/api/v1/auth/email-verifications/confirm", "203.0.113.21", "x"))
         .isEqualTo(200);
     assertThat(request("/api/v1/auth/register", "203.0.113.21", "x")).isEqualTo(429);
+  }
+
+  @Test
+  void telemetryUsesAnIndependentAccountQuota() throws Exception {
+    java.util.List<String> keys = new java.util.ArrayList<>();
+    RateLimiter limiter =
+        (key, capacity, window) -> {
+          keys.add(key + ":" + capacity);
+          return new RateLimiter.Decision(true, 0);
+        };
+    RateLimitFilter traced =
+        new RateLimitFilter(
+            limiter, new ObjectMapper(), "/api/v1", 1, 1, 2, 3, Duration.ofMinutes(1));
+    authenticate("student-c");
+    traced.doFilter(
+        new MockHttpServletRequest("POST", "/api/v1/telemetry/batch"),
+        new MockHttpServletResponse(),
+        (req, res) -> {});
+    traced.doFilter(
+        new MockHttpServletRequest("PUT", "/api/v1/attempts/some-id/answers/question"),
+        new MockHttpServletResponse(),
+        (req, res) -> {});
+    assertThat(keys).containsExactly("telemetry:account:student-c:3", "api:account:student-c:1");
+
+    for (int request = 0; request < 3; request++) {
+      assertThat(request("/api/v1/telemetry/batch", "203.0.113.1", "x")).isEqualTo(200);
+    }
+    assertThat(request("/api/v1/telemetry/%62atch", "203.0.113.1", "x")).isEqualTo(429);
+    assertThat(request("/api/v1/auth/me", "203.0.113.1", "x")).isEqualTo(200);
   }
 
   private void authenticate(String subject) {
