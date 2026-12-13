@@ -10,18 +10,21 @@ const action =
 
 export function AttemptSubmitPanel({
   submission,
+  confirm,
+  setConfirm,
   locked,
   progress,
   prepare,
   reload,
 }: {
   submission: ReturnType<typeof useAttemptSubmission>;
+  confirm: boolean;
+  setConfirm: (confirm: boolean) => void;
   locked: boolean;
   progress: string;
   prepare: () => Record<string, number> | null;
   reload: () => void;
 }) {
-  const [confirm, setConfirm] = useState(false);
   const [waitingForSaves, setWaitingForSaves] = useState(false);
   const { state, send } = submission;
   const pending = state.kind === "pending";

@@ -301,12 +301,14 @@ export function useAnswerDrafts(
     if (isLocked()) return;
     edit(id, draft);
     write(id);
+    return true;
   }
 
   function chooseStatement(id: string, key: string, value: boolean) {
     const draft = latest.current.drafts[id].draft;
     const statements = draft?.kind === "trueFalse" ? draft.statements : {};
-    select(id, { kind: "trueFalse", statements: { ...statements, [key]: value } });
+    const next = { ...statements, [key]: value };
+    if (select(id, { kind: "trueFalse", statements: next })) return next;
   }
 
   function changeText(id: string, text: string) {
@@ -319,6 +321,7 @@ export function useAnswerDrafts(
       id,
       setTimeout(() => saveDirty(id), TEXT_AUTOSAVE_DELAY),
     );
+    return true;
   }
 
   function clear(id: string) {
@@ -329,6 +332,7 @@ export function useAnswerDrafts(
     }
     edit(id, null);
     write(id);
+    return true;
   }
 
   function saveDirty(id: string) {

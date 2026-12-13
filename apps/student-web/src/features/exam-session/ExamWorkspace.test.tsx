@@ -97,7 +97,24 @@ function renderWorkspace(api: ExamAnswerApi, data = attempt) {
       workspace.locked,
       workspace.lock,
     );
-    return <ExamWorkspace items={data.items} workspace={workspace} review={review} />;
+    return (
+      <ExamWorkspace
+        attempt={data}
+        session={{
+          accessToken: "test-access",
+          expiresAt: "2099-01-01T00:00:00Z",
+          user: {
+            id: "test-student",
+            email: "student@example.invalid",
+            avatarUrl: "",
+            memberships: [],
+          },
+        }}
+        tenantId="test-tenant"
+        workspace={workspace}
+        review={review}
+      />
+    );
   }
   return render(<Harness />);
 }
