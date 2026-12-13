@@ -130,6 +130,19 @@ class AttemptConsentApiTests extends ConsentAttemptFixture {
             Map.of("enabled", true)),
         403,
         "GUARDIAN_CONSENT_REQUIRED");
+    problem(
+        call(
+            ongoing.student(),
+            post(attempt + "/submit").header("Idempotency-Key", UUID.randomUUID()),
+            Map.of("answerVersions", Map.of(ongoing.question(), 2))),
+        403,
+        "GUARDIAN_CONSENT_REQUIRED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM attempt.attempt_scores WHERE attempt_id=?",
+                Integer.class,
+                attemptId))
+        .isZero();
     assertThat(data(read(ongoing.student(), attempt), 200)).isEqualTo(beforeWithdraw);
     assertThat(
             jdbc.queryForObject(

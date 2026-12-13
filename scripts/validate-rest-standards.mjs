@@ -39,6 +39,8 @@ const idempotencyExceptions = new Set([
   "POST /classrooms/{classroomId}/groups/{groupId}/members",
   // Retry resumes the student's live attempt under the assignment/student lock.
   "POST /attempts",
+  // One immutable release per assignment returns the original receipt and records audit once.
+  "POST /assessments/{assessmentId}/assignments/{assignmentId}/feedback-release",
   // Platform locks use row locks and strict status transitions; replay returns 409 without another audit.
   "POST /admin/accounts/{accountId}/lock",
   "POST /admin/accounts/{accountId}/unlock",

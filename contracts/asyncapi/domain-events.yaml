@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: ExamTwin Domain Events
-  version: 0.3.0
+  version: 0.4.0
   description: Shared envelope contract for versioned domain and telemetry events.
 defaultContentType: application/json
 components:
@@ -60,6 +60,21 @@ components:
         payload:
           type: object
           additionalProperties: true
+    attempt.scored:
+      type: object
+      description: >-
+        A stored score version. Score is the sum of finalized item points and is provisional
+        while status is PENDING_MANUAL_REVIEW. Contains no answers or personal information.
+      required: [score, itemResults]
+      properties:
+        attemptId: { type: string, format: uuid }
+        score: { type: number, minimum: 0 }
+        maxScore: { type: number, minimum: 0 }
+        status: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
+        scoreVersion: { type: integer, minimum: 1 }
+        itemResults:
+          type: array
+          description: Each item reports questionId, outcome, score (null while pending), and maxScore.
     classroom.enrollment.created:
       type: object
       required:

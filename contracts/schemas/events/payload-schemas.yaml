@@ -1,4 +1,4 @@
-version: 10
+version: 11
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
@@ -73,7 +73,13 @@ schemas:
       { attemptId: *id, idempotencyKey: *id, submittedAt: { type: string, format: date-time } }
   attempt.scored:
     required: [score, itemResults]
-    properties: { score: *number, itemResults: *array }
+    properties:
+      score: *number
+      itemResults: *array
+      attemptId: *id
+      maxScore: { type: number, minimum: 0 }
+      status: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
+      scoreVersion: { type: integer, minimum: 1 }
   attempt.question-result-finalized:
     required:
       [attemptId, questionId, eventVersion, eligible, isCorrect, score, maxScore, finalizedAt]

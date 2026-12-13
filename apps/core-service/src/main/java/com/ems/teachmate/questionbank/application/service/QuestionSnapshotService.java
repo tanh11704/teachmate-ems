@@ -104,6 +104,16 @@ public class QuestionSnapshotService implements QuestionSnapshotUseCase {
     return QuestionGradingKey.from(findPublished(tenant, assessmentId, questionId));
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public QuestionGradingKey gradingKeyForAttempt(
+      TenantContext tenant, UUID publicationId, UUID attemptId, UUID questionId) {
+    if (attemptId == null) throw new QuestionAccessDeniedException();
+    assessmentAccess.verify(
+        tenant, publicationId, attemptId, AssessmentSnapshotPermission.GRADING_KEY);
+    return QuestionGradingKey.from(findPublished(tenant, publicationId, questionId));
+  }
+
   private Question findPublished(TenantContext tenant, UUID assessmentId, UUID questionId) {
     return revisions
         .published(tenant.tenantId(), assessmentId, questionId)

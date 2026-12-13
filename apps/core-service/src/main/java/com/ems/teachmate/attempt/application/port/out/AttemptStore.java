@@ -24,6 +24,8 @@ public interface AttemptStore {
 
   Optional<Attempt> findOwned(UUID studentId, UUID attemptId);
 
+  Optional<Attempt> findSubmitted(UUID workspaceId, UUID assignmentId, UUID attemptId);
+
   boolean lockInProgress(Attempt attempt);
 
   Optional<AttemptStatus> lockStatus(Attempt attempt);

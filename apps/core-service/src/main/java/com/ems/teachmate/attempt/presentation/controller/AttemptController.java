@@ -2,6 +2,7 @@ package com.ems.teachmate.attempt.presentation.controller;
 
 import com.ems.teachmate.attempt.application.port.in.AttemptAnswers;
 import com.ems.teachmate.attempt.application.port.in.AttemptQueries;
+import com.ems.teachmate.attempt.application.port.in.AttemptResults;
 import com.ems.teachmate.attempt.application.port.in.AttemptReviews;
 import com.ems.teachmate.attempt.application.port.in.StartAttempt;
 import com.ems.teachmate.attempt.application.port.in.SubmitAttempt;
@@ -9,6 +10,7 @@ import com.ems.teachmate.attempt.application.port.in.SubmitAttempt.Receipt;
 import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttempt;
 import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttemptAnswer;
 import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttemptReceipt;
+import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttemptResult;
 import com.ems.teachmate.attempt.presentation.controller.AttemptResponses.StudentAttemptReview;
 import com.ems.teachmate.attempt.presentation.exception.AttemptAccessDeniedHandler;
 import com.ems.teachmate.platform.presentation.ApiResponse;
@@ -35,6 +37,7 @@ public class AttemptController {
   private final AttemptAnswers answers;
   private final AttemptReviews reviews;
   private final SubmitAttempt submissions;
+  private final AttemptResults results;
 
   @PostMapping
   ResponseEntity<StudentAttempt> start(
@@ -49,6 +52,12 @@ public class AttemptController {
   StudentAttempt get(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID attemptId) {
     return StudentAttempt.from(queries.get(tenant, attemptId));
+  }
+
+  @GetMapping("/{attemptId}/result")
+  StudentAttemptResult getAttemptResult(
+      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID attemptId) {
+    return StudentAttemptResult.from(results.forStudent(tenant, attemptId));
   }
 
   @PostMapping(path = "/{attemptId}/submit", consumes = "application/json")

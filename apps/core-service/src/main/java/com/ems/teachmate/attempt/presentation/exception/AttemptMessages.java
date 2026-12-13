@@ -19,6 +19,8 @@ final class AttemptMessages {
       case ATTEMPT_ITEM_NOT_FOUND -> "Câu hỏi không thuộc bài làm này.";
       case ATTEMPT_NOT_IN_PROGRESS -> "Bài làm đã hết giờ hoặc không còn nhận câu trả lời.";
       case ATTEMPT_DEADLINE_PASSED -> "Đã hết thời gian nộp bài.";
+      case ATTEMPT_NOT_SUBMITTED -> "Bài làm chưa được nộp.";
+      case FEEDBACK_RELEASE_NOT_MANUAL -> "Đề này không dùng chế độ công bố thủ công.";
       case SUBMISSION_ANSWERS_CHANGED ->
           "Câu trả lời đã thay đổi. Hãy tải lại bài làm và kiểm tra trước khi nộp.";
       case SUBMISSION_INVALID -> "Vui lòng cung cấp phiên bản các câu trả lời đã lưu.";

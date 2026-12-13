@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.80.0
+  version: 0.81.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -4011,6 +4011,40 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
         "default": { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}/result:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+    get:
+      operationId: getAttemptResult
+      summary: Đọc biên nhận và kết quả của lượt làm bài
+      description: >-
+        Chỉ chủ lượt làm còn quyền ASSESSMENT_TAKE và đáp ứng điều kiện của lần giao bài.
+        Trả 409 ATTEMPT_NOT_SUBMITTED nếu chưa nộp. Biên nhận luôn hiển thị sau khi nộp.
+        Điểm và chi tiết chỉ xuất hiện khi đã chấm xong và đến thời điểm công bố theo policy.
+        FULL_EXPLANATION hiện gồm điểm + đúng/sai + đáp án đúng. Lời giải sẽ bổ sung ở story sau.
+      responses:
+        "200":
+          description: Biên nhận và kết quả theo phạm vi được phép
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttemptResult" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /attempts/{attemptId}/answers/{questionId}:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -5567,6 +5601,118 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /assessments/{assessmentId}/assignments/{assignmentId}/results:
+    parameters: *assignmentPathParameters
+    get:
+      operationId: listAssignmentResults
+      summary: Liệt kê bài nộp của lần giao bài
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW cùng CLASSROOM_READ và quyền đọc lớp.
+        Chỉ gồm lượt đã nộp trong đúng workspace và lần giao bài. finalScore là null khi chưa chấm xong.
+      responses:
+        "200":
+          description: Trạng thái công bố và danh sách bài nộp
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AssignmentResults" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/results/{attemptId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: assignmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - $ref: "#/components/parameters/AttemptId"
+    get:
+      operationId: getAssignmentAttemptResult
+      summary: Đọc kết quả chi tiết để chấm hoặc rà soát
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW cùng CLASSROOM_READ và quyền đọc lớp.
+        Đáp án theo phiên bản đã ghim và hướng dẫn chấm được cấp theo quyền giáo viên.
+        Lượt làm ngoài phạm vi lần giao bài, ngoài workspace hoặc chưa nộp trả 404.
+      responses:
+        "200":
+          description: Kết quả dành cho giáo viên
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AssignmentAttemptResult" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/feedback-release:
+    parameters: *assignmentPathParameters
+    post:
+      operationId: releaseAssignmentFeedback
+      summary: Công bố kết quả thủ công cho lần giao bài
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE cùng CLASSROOM_READ và quyền đọc lớp. Trả 409
+        FEEDBACK_RELEASE_NOT_MANUAL nếu chính sách dùng chế độ khác. Lần đầu ghi thời điểm người thực hiện
+        và audit. Gửi lại trả cùng biên nhận. Điều kiện thời điểm và chấm xong vẫn áp dụng ở API học sinh.
+      responses:
+        "201":
+          description: Đã ghi nhận công bố
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/FeedbackRelease" }
+        "200":
+          description: Biên nhận công bố đã tồn tại
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/FeedbackRelease" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /assessments/{assessmentId}/assignments/{assignmentId}/diagnostic-scope:
     parameters: *assignmentPathParameters
     get:
@@ -14061,6 +14207,296 @@ components:
           maxProperties: 200
           propertyNames: { format: uuid }
           additionalProperties: { type: integer, minimum: 1, maximum: 2147483647 }
+    AttemptFeedbackGate:
+      type: object
+      additionalProperties: false
+      required: [available, releaseMode, detailLevel, lockedReason]
+      properties:
+        available: { type: boolean }
+        releaseMode: { $ref: "#/components/schemas/AttemptFeedbackReleaseMode" }
+        detailLevel:
+          {
+            type: [string, "null"],
+            enum: [SCORE_ONLY, SCORE_AND_CORRECTNESS, FULL_EXPLANATION, null],
+          }
+        lockedReason: { type: [string, "null"], enum: [PENDING_MANUAL_REVIEW, NOT_RELEASED, null] }
+    AttemptFeedbackReleaseMode:
+      type: string
+      enum: [AFTER_WINDOW_CLOSE, AFTER_FINAL_SUBMISSION, MANUAL_RELEASE]
+    AttemptScoringStatus:
+      type: [string, "null"]
+      description: Bài nộp trước khi triển khai chấm tự động có thể có trạng thái null.
+      enum: [GRADED, PENDING_MANUAL_REVIEW, null]
+    AttemptItemOutcome:
+      type: string
+      enum: [CORRECT, PARTIALLY_CORRECT, INCORRECT, UNANSWERED, PENDING_MANUAL_REVIEW]
+    AttemptScoringAnswer:
+      description: Một trong ba dạng câu trả lời tùy loại câu hỏi.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      properties:
+        choiceKey: { type: string }
+        statements:
+          type: object
+          additionalProperties: { type: boolean }
+        text: { type: string }
+    StudentAttemptResult:
+      type: object
+      additionalProperties: false
+      description: >-
+        Khi khóa, phản hồi chỉ có thông tin lượt nộp và trạng thái. SCORE_ONLY thêm điểm.
+        SCORE_AND_CORRECTNESS thêm kết quả từng câu. FULL_EXPLANATION hiện gồm điểm + đúng/sai +
+        đáp án đúng. Lời giải sẽ bổ sung ở story sau.
+      required:
+        [
+          attemptId,
+          assignmentId,
+          title,
+          assessmentType,
+          attemptNumber,
+          submittedAt,
+          scoringStatus,
+          feedback,
+        ]
+      properties:
+        attemptId: { type: string, format: uuid }
+        assignmentId: { type: string, format: uuid }
+        title: { type: string }
+        assessmentType: { $ref: "#/components/schemas/AssessmentType" }
+        attemptNumber: { type: integer, minimum: 1 }
+        submittedAt: { type: string, format: date-time }
+        scoringStatus: { $ref: "#/components/schemas/AttemptScoringStatus" }
+        feedback: { $ref: "#/components/schemas/AttemptFeedbackGate" }
+        score:
+          type: object
+          additionalProperties: false
+          required: [total, max]
+          properties:
+            total: { type: number, minimum: 0 }
+            max: { type: number, minimum: 0 }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AttemptItemResult" }
+      allOf:
+        - if:
+            properties:
+              feedback:
+                properties:
+                  available: { const: false }
+          then:
+            additionalProperties: false
+            properties:
+              attemptId: true
+              assignmentId: true
+              title: true
+              assessmentType: true
+              attemptNumber: true
+              submittedAt: true
+              scoringStatus: true
+              feedback: true
+          else:
+            required: [score]
+            properties:
+              score: true
+        - if:
+            properties:
+              feedback:
+                properties:
+                  detailLevel: { const: SCORE_ONLY }
+          then:
+            properties:
+              items: false
+        - if:
+            properties:
+              feedback:
+                properties:
+                  detailLevel: { const: SCORE_AND_CORRECTNESS }
+          then:
+            required: [items]
+            properties:
+              items:
+                items:
+                  additionalProperties: false
+                  properties:
+                    position: true
+                    questionId: true
+                    type: true
+                    content: true
+                    options: true
+                    studentAnswer: true
+                    outcome: true
+                    score: true
+                    maxScore: true
+        - if:
+            properties:
+              feedback:
+                properties:
+                  detailLevel: { const: FULL_EXPLANATION }
+          then:
+            required: [items]
+            properties:
+              items:
+                items:
+                  if:
+                    properties:
+                      type: { const: ESSAY }
+                  then:
+                    properties:
+                      correctAnswer: false
+                  else:
+                    required: [correctAnswer]
+                    properties:
+                      correctAnswer: true
+    AttemptItemResult:
+      type: object
+      additionalProperties: false
+      required:
+        [position, questionId, type, content, options, studentAnswer, outcome, score, maxScore]
+      properties:
+        position: { type: integer, minimum: 1 }
+        questionId: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/QuestionType" }
+        content: { type: string }
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [itemKey, content]
+            properties:
+              itemKey: { type: string }
+              content: { type: string }
+        studentAnswer:
+          anyOf:
+            - { $ref: "#/components/schemas/AttemptScoringAnswer" }
+            - { type: "null" }
+        outcome: { $ref: "#/components/schemas/AttemptItemOutcome" }
+        score: { type: number, minimum: 0 }
+        maxScore: { type: number, minimum: 0 }
+        correctAnswer:
+          $ref: "#/components/schemas/AttemptScoringAnswer"
+          description: Chỉ xuất hiện ở FULL_EXPLANATION cho câu có đáp án khách quan.
+    FeedbackRelease:
+      type: object
+      additionalProperties: false
+      required: [mode, releasedAt, releasedBy]
+      properties:
+        mode: { $ref: "#/components/schemas/AttemptFeedbackReleaseMode" }
+        releasedAt: { type: [string, "null"], format: date-time }
+        releasedBy: { type: [string, "null"], format: uuid }
+    AssignmentResults:
+      type: object
+      additionalProperties: false
+      required: [release, attempts]
+      properties:
+        release: { $ref: "#/components/schemas/FeedbackRelease" }
+        attempts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              [
+                attemptId,
+                student,
+                attemptNumber,
+                submittedAt,
+                scoringStatus,
+                autoScore,
+                maxScore,
+                finalScore,
+              ]
+            properties:
+              attemptId: { type: string, format: uuid }
+              student:
+                type: object
+                additionalProperties: false
+                required: [accountId, displayName]
+                properties:
+                  accountId: { type: string, format: uuid }
+                  displayName: { type: [string, "null"] }
+              attemptNumber: { type: integer, minimum: 1 }
+              submittedAt: { type: string, format: date-time }
+              scoringStatus: { $ref: "#/components/schemas/AttemptScoringStatus" }
+              autoScore: { type: [number, "null"], minimum: 0 }
+              maxScore: { type: [number, "null"], minimum: 0 }
+              finalScore: { type: [number, "null"], minimum: 0 }
+    AssignmentAttemptResult:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          attemptId,
+          assignmentId,
+          student,
+          attemptNumber,
+          submittedAt,
+          scoringStatus,
+          autoScore,
+          maxScore,
+          finalScore,
+          scoreVersion,
+          ruleset,
+          items,
+        ]
+      properties:
+        attemptId: { type: string, format: uuid }
+        student:
+          type: object
+          additionalProperties: false
+          required: [accountId, displayName]
+          properties:
+            accountId: { type: string, format: uuid }
+            displayName: { type: [string, "null"] }
+        attemptNumber: { type: integer, minimum: 1 }
+        submittedAt: { type: string, format: date-time }
+        scoringStatus: { $ref: "#/components/schemas/AttemptScoringStatus" }
+        autoScore: { type: [number, "null"], minimum: 0 }
+        maxScore: { type: [number, "null"], minimum: 0 }
+        finalScore: { type: [number, "null"], minimum: 0 }
+        assignmentId: { type: string, format: uuid }
+        scoreVersion: { type: [integer, "null"], minimum: 1 }
+        ruleset: { type: [string, "null"] }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AssignmentGraderItemResult" }
+    AssignmentGraderItemResult:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          position,
+          questionId,
+          questionVersion,
+          type,
+          rawAnswer,
+          normalizedAnswer,
+          outcome,
+          score,
+          maxScore,
+          correctAnswer,
+          gradingGuide,
+        ]
+      properties:
+        position: { type: integer, minimum: 1 }
+        questionId: { type: string, format: uuid }
+        questionVersion: { type: integer, minimum: 1 }
+        type: { $ref: "#/components/schemas/QuestionType" }
+        rawAnswer:
+          anyOf:
+            - { $ref: "#/components/schemas/AttemptScoringAnswer" }
+            - { type: "null" }
+        normalizedAnswer: { type: [string, "null"] }
+        outcome: { $ref: "#/components/schemas/AttemptItemOutcome" }
+        score: { type: [number, "null"], minimum: 0 }
+        maxScore: { type: number, minimum: 0 }
+        correctAnswer:
+          anyOf:
+            - { $ref: "#/components/schemas/AttemptScoringAnswer" }
+            - { type: "null" }
+        gradingGuide: { type: [string, "null"] }
     StudentAttemptReceipt:
       type: object
       additionalProperties: false
