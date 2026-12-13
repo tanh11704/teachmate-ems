@@ -44,6 +44,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Soạn đề bằng chọn câu thủ công](engineering/assessment-composition.md)
 - [Sinh đề từ ma trận (TM-56)](engineering/assessment-blueprint.md)
 - [Phát hành đề (TM-58)](engineering/assessment-publication.md)
+- [Phân tích câu hỏi sau kỳ thi (TM-144)](engineering/assessment-item-analysis.md)
 - [Giao bài bất biến (TM-59)](engineering/assessment-assignment.md)
 - [Bài được giao cho học sinh (TM-60)](engineering/student-assignments.md)
 - [Bắt đầu và đọc lượt làm bài (TM-61)](engineering/attempt-start.md)

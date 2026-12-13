@@ -13,3 +13,15 @@ export function assessmentAccess(
   const canRead = canManage || hasPermission(session, "ASSESSMENT_REVIEW", workspaceId);
   return { canRead, canManage };
 }
+
+export function canReadItemAnalysis(
+  session: LoginSession | null | undefined,
+  workspaceId?: string,
+) {
+  return Boolean(
+    session &&
+    workspaceId &&
+    assessmentAccess(session, workspaceId).canRead &&
+    hasPermission(session, "LEARNER_ANALYTICS_READ", workspaceId),
+  );
+}

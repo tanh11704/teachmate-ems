@@ -45,6 +45,9 @@ public interface QuestionRevisionStore {
   Optional<Question> correction(
       UUID workspaceId, UUID publicationId, UUID questionId, Integer version);
 
+  Map<UUID, Question> publishedSnapshots(
+      UUID workspaceId, UUID publicationId, Collection<UUID> questionIds);
+
   void pin(UUID workspaceId, UUID assessmentId, UUID questionId, int version);
 
   void recordAttempt(UUID workspaceId, UUID assessmentId, UUID attemptId, UUID questionId);

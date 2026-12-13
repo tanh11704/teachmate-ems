@@ -2,6 +2,7 @@ import type { CognitiveLevel, QuestionType } from "../questions/api";
 import { requestApi } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
 import { createRequestId } from "../../shared/createRequestId";
+import { itemAnalysisPath, type ItemAnalysisReport } from "./itemAnalysis";
 
 export type AssessmentType = "QUIZ" | "HOMEWORK" | "DIAGNOSTIC" | "MOCK" | "DRILL";
 export type AssessmentStatus = "DRAFT" | "PUBLISHED";
@@ -67,6 +68,14 @@ export function assessmentApi(baseUrl: string, session: LoginSession, workspaceI
     "Content-Type": "application/json",
   };
   return {
+    itemAnalysis: (assessmentId: string, publicationId: string) =>
+      requestApi<ItemAnalysisReport>(
+        baseUrl,
+        `/api/v1${itemAnalysisPath(assessmentId, publicationId)}`,
+        {
+          headers,
+        },
+      ),
     get: (id: string) => requestApi<Assessment>(baseUrl, `/api/v1/assessments/${id}`, { headers }),
     readiness: (id: string) =>
       requestApi<PublicationReadiness>(baseUrl, `/api/v1/assessments/${id}/publication-readiness`, {

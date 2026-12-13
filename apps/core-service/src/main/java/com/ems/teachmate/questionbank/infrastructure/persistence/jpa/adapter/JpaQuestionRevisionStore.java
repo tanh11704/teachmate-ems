@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -200,6 +201,17 @@ class JpaQuestionRevisionStore implements QuestionRevisionStore {
                 questionId,
                 version);
     return versions.stream().findFirst().flatMap(v -> find(workspaceId, questionId, v));
+  }
+
+  @Override
+  public Map<UUID, Question> publishedSnapshots(
+      UUID workspaceId, UUID publicationId, Collection<UUID> questionIds) {
+    if (questionIds.isEmpty()) return Map.of();
+    return revisions.findPinned(workspaceId, publicationId, questionIds).stream()
+        .collect(
+            Collectors.toUnmodifiableMap(
+                QuestionRevisionEntity::getQuestionId,
+                revision -> snapshots.decode(revision.getSnapshot())));
   }
 
   public void pin(UUID workspaceId, UUID assessmentId, UUID questionId, int version) {

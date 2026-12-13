@@ -118,6 +118,24 @@ public class QuestionSnapshotService implements QuestionSnapshotUseCase {
 
   @Override
   @Transactional(readOnly = true)
+  public List<AttemptQuestionContent> contentForItemAnalysis(
+      TenantContext tenant, UUID publicationId, List<UUID> questionIds) {
+    assessmentAccess.verify(
+        tenant, publicationId, null, AssessmentSnapshotPermission.CONTENT_FOR_ITEM_ANALYSIS);
+    Map<UUID, Question> published =
+        revisions.publishedSnapshots(tenant.tenantId(), publicationId, questionIds);
+    return questionIds.stream()
+        .map(
+            questionId -> {
+              Question snapshot = published.get(questionId);
+              if (snapshot == null) throw new QuestionNotFoundException();
+              return AttemptQuestionContent.from(snapshot);
+            })
+        .toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public QuestionGradingKey gradingKey(TenantContext tenant, UUID assessmentId, UUID questionId) {
     assessmentAccess.verify(tenant, assessmentId, null, AssessmentSnapshotPermission.GRADING_KEY);
     return QuestionGradingKey.from(findPublished(tenant, assessmentId, questionId));
