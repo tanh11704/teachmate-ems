@@ -22,4 +22,10 @@ public interface ConceptReferenceStore {
 
   /** Returns the last published platform labels, including unselectable concepts, without locks. */
   List<ConceptReference> platformLabels(Collection<UUID> conceptIds);
+
+  /** Returns ACTIVE concepts in the latest platform release using only release snapshots. */
+  List<ConceptReference> selectablePlatformRelease(Collection<UUID> conceptIds);
+
+  /** Returns last published platform labels without consulting the platform draft. */
+  List<ConceptReference> platformReleaseLabels(Collection<UUID> conceptIds);
 }

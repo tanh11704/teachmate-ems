@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LoginSession } from "@teachmate/auth";
 import { ApiError } from "@teachmate/api-client";
-import { curriculumApi, type ConceptPrerequisites } from "./api";
+import { curriculumApi, type ConceptPrerequisites, type PrerequisiteSource } from "./api";
 
 export function useConceptPrerequisites(
   session: LoginSession,
@@ -58,14 +58,16 @@ export function useConceptPrerequisites(
           ? error.message
           : "Không thể tải tiên quyết. Vui lòng thử lại.";
   const pending = useRef(false);
-  async function mutate(prerequisiteId: string, remove: boolean) {
+  async function mutate(prerequisiteId: string, remove: boolean, source?: PrerequisiteSource) {
     if (!enabled || pending.current) return false;
     pending.current = true;
     setMutation({ query });
     try {
       await (remove
         ? api.removePrerequisite(id, prerequisiteId)
-        : api.addPrerequisite(id, prerequisiteId));
+        : source
+          ? api.addPrerequisite(id, prerequisiteId, source)
+          : api.addPrerequisite(id, prerequisiteId));
       if (active.current !== query) return false;
       setMutation(null);
       setAttempt((value) => value + 1);
@@ -84,7 +86,7 @@ export function useConceptPrerequisites(
     error: message,
     canRetry: status !== 401 && status !== 403,
     retry: () => setAttempt((value) => value + 1),
-    add: (value: string) => mutate(value, false),
+    add: (value: string, source?: PrerequisiteSource) => mutate(value, false, source),
     remove: (value: string) => mutate(value, true),
   };
 }

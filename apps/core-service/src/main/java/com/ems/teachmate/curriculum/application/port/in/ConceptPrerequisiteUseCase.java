@@ -11,7 +11,7 @@ public interface ConceptPrerequisiteUseCase {
   ConceptPrerequisiteChainView chain(
       TenantContext tenant, UUID conceptId, String direction, String depth);
 
-  void add(TenantContext tenant, UUID conceptId, UUID prerequisiteId);
+  void add(TenantContext tenant, UUID conceptId, UUID prerequisiteId, String source);
 
   void remove(TenantContext tenant, UUID conceptId, UUID prerequisiteId);
 }

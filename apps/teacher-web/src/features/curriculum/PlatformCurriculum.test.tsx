@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { LoginSession } from "@teachmate/auth";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PlatformSubject, PlatformTree } from "./api";
@@ -182,4 +182,19 @@ it("shows empty prerequisite lists when older snapshots have no edge data", asyn
   fireEvent.click(await screen.findByRole("button", { name: "Tiên quyết của Cực trị" }));
   expect(screen.getByText("Không có khái niệm cần học trước.")).toBeTruthy();
   expect(screen.getByText("Không có khái niệm được mở khóa.")).toBeTruthy();
+});
+
+it("selects the focused subject and expands and focuses the focused concept", async () => {
+  render(
+    <PlatformCurriculum
+      focus={{ subjectId: "math", conceptId: "k3" }}
+      onCreateOwn={vi.fn()}
+      session={session}
+      tenantId="workspace-1"
+    />,
+  );
+  const toggle = await screen.findByRole("button", { name: "Tiên quyết của Diện tích" });
+  expect(chapterButtons()).toEqual(["false", "true"]);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  await waitFor(() => expect(document.activeElement).toBe(toggle));
 });

@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
-import type { Concept, ConceptPrerequisites as Links, Subject, SubjectTree } from "./api";
+import type {
+  Concept,
+  ConceptPrerequisites as Links,
+  PlatformSubject,
+  PlatformTree,
+  Subject,
+  SubjectTree,
+} from "./api";
 import { ConceptPrerequisites, type PrerequisiteTarget } from "./ConceptPrerequisites";
 
 const mocks = vi.hoisted(() => ({
@@ -12,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   listSubjects: vi.fn(),
   getTree: vi.fn(),
+  listPlatformSubjects: vi.fn(),
+  getPlatformTree: vi.fn(),
 }));
 vi.mock("./api", () => ({
   curriculumApi: () => ({
@@ -20,6 +29,8 @@ vi.mock("./api", () => ({
     removePrerequisite: mocks.remove,
     listSubjects: mocks.listSubjects,
     getTree: mocks.getTree,
+    listPlatformSubjects: mocks.listPlatformSubjects,
+    getPlatformTree: mocks.getPlatformTree,
   }),
 }));
 
@@ -148,7 +159,56 @@ const math11Tree: SubjectTree = {
     },
   ],
 };
+const platformSubjects: PlatformSubject[] = [
+  {
+    id: "plat-math-11",
+    name: "Toán",
+    gradeLevel: "11",
+    framework: "GDPT 2018",
+    version: 3,
+  },
+  {
+    id: "plat-phys-10",
+    name: "Vật lí",
+    gradeLevel: "Lớp 10",
+    framework: "GDPT 2018",
+    version: 3,
+  },
+];
+const platformMathTree: PlatformTree = {
+  version: 3,
+  subject: platformSubjects[0],
+  chapters: [
+    {
+      id: "plat-chap-1",
+      name: "Chương Giới hạn và Đạo hàm",
+      sortOrder: 0,
+      lessons: [
+        {
+          id: "plat-lesson-1",
+          name: "Bài Đạo hàm",
+          sortOrder: 0,
+          concepts: [
+            {
+              id: "P1",
+              name: "Đạo hàm",
+              description: null,
+              sortOrder: 0,
+            },
+            {
+              id: "P2",
+              name: "Vi phân",
+              description: null,
+              sortOrder: 1,
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
 const navigate = vi.fn();
+const openPlatform = vi.fn();
 const defaultTarget: PrerequisiteTarget = {
   id: "B",
   name: "B",
@@ -167,6 +227,7 @@ function panel(canAuthor = true, target: PrerequisiteTarget = defaultTarget) {
       lessonsSubjectId="subject"
       canAuthor={canAuthor}
       onNavigate={navigate}
+      onOpenPlatform={openPlatform}
       onClose={vi.fn()}
     />,
   );
@@ -185,6 +246,8 @@ beforeEach(() => {
   mocks.remove.mockResolvedValue(undefined);
   mocks.listSubjects.mockResolvedValue(otherSubjects);
   mocks.getTree.mockResolvedValue(math11Tree);
+  mocks.listPlatformSubjects.mockResolvedValue(platformSubjects);
+  mocks.getPlatformTree.mockResolvedValue(platformMathTree);
 });
 afterEach(cleanup);
 
@@ -389,7 +452,128 @@ it("offers only viewing without author permission", async () => {
   panel(false);
   await screen.findByText("đã ẩn");
   expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.queryByRole("radio")).toBeNull();
   expect(screen.queryByRole("button", { name: "Xóa tiên quyết A" })).toBeNull();
+});
+
+it("supports picking and adding a prerequisite from the standard curriculum", async () => {
+  mocks.get.mockResolvedValue({
+    prerequisites: [
+      {
+        id: "P2",
+        name: "Vi phân",
+        status: "ACTIVE",
+        lessonId: "plat-lesson-1",
+        lessonName: "Bài Đạo hàm",
+        subjectId: "plat-math-11",
+        subjectName: "Toán",
+        subjectGradeLevel: "11",
+        subjectStatus: "ACTIVE",
+        source: "PLATFORM",
+      },
+    ],
+    dependents: [],
+  });
+  panel();
+  await screen.findByText("Vi phân");
+
+  fireEvent.click(screen.getByRole("radio", { name: "Chương trình chuẩn" }));
+  expect(
+    screen.getByText("Kiến thức chuẩn chỉ xem được; bạn không sửa được nội dung của chúng."),
+  ).toBeTruthy();
+  const subjectSelect = await screen.findByLabelText("Chọn môn chương trình chuẩn");
+  expect([...subjectSelect.querySelectorAll("option")].map((option) => option.textContent)).toEqual(
+    ["Chọn môn học…", "Vật lí · Lớp 10", "Toán · Lớp 11"],
+  );
+
+  fireEvent.change(subjectSelect, { target: { value: "plat-math-11" } });
+  expect(await screen.findByRole("group", { name: "Bài Đạo hàm" })).toBeTruthy();
+  const conceptSelect = screen.getByLabelText("Chọn kiến thức cần học trước");
+  expect([...conceptSelect.querySelectorAll("option")].map((option) => option.textContent)).toEqual(
+    ["Chọn kiến thức…", "Đạo hàm"],
+  );
+
+  fireEvent.change(conceptSelect, { target: { value: "P1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Thêm tiên quyết" }));
+  await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(2));
+  expect(mocks.add).toHaveBeenCalledWith("B", "P1", "PLATFORM");
+  expect(await screen.findByText("Đã thêm tiên quyết.")).toBeTruthy();
+});
+
+it("shows empty, 404 and retryable error states for platform candidates", async () => {
+  mocks.listPlatformSubjects.mockResolvedValueOnce([]);
+  panel();
+  await screen.findByText("đã ẩn");
+  fireEvent.click(screen.getByRole("radio", { name: "Chương trình chuẩn" }));
+  expect(
+    await screen.findByText("Chương trình chuẩn chưa có môn học nào được phát hành."),
+  ).toBeTruthy();
+
+  mocks.listPlatformSubjects.mockResolvedValueOnce(platformSubjects);
+  fireEvent.click(screen.getByRole("radio", { name: "Cùng môn" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Chương trình chuẩn" }));
+  const subjectSelect = await screen.findByLabelText("Chọn môn chương trình chuẩn");
+
+  mocks.getPlatformTree.mockRejectedValueOnce(new ApiError(404, { detail: "Not found" }));
+  fireEvent.change(subjectSelect, { target: { value: "plat-math-11" } });
+  expect(await screen.findByText("Môn này chưa có kiến thức có thể chọn.")).toBeTruthy();
+
+  mocks.getPlatformTree
+    .mockRejectedValueOnce(new ApiError(500, { detail: "Không tải được cây chương trình chuẩn." }))
+    .mockResolvedValueOnce(platformMathTree);
+  fireEvent.change(subjectSelect, { target: { value: "plat-phys-10" } });
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Không tải được cây chương trình chuẩn.");
+  fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+  expect(await screen.findByRole("group", { name: "Bài Đạo hàm" })).toBeTruthy();
+});
+
+it("renders active and archived platform prerequisite links with read-only navigation", async () => {
+  mocks.get.mockResolvedValue({
+    prerequisites: [
+      {
+        id: "P1",
+        name: "Đạo hàm",
+        status: "ACTIVE",
+        lessonId: "plat-lesson-1",
+        lessonName: "Bài Đạo hàm",
+        subjectId: "plat-math-11",
+        subjectName: "Toán",
+        subjectGradeLevel: "11",
+        subjectStatus: "ACTIVE",
+        source: "PLATFORM",
+      },
+      {
+        id: "P2",
+        name: "Vi phân cũ",
+        status: "ARCHIVED",
+        lessonId: "plat-lesson-1",
+        lessonName: "Bài Đạo hàm",
+        subjectId: "plat-math-11",
+        subjectName: "Toán",
+        subjectGradeLevel: "11",
+        subjectStatus: "ACTIVE",
+        source: "PLATFORM",
+      },
+    ],
+    dependents: [],
+  });
+  panel();
+  const prerequisitesList = await screen.findByRole("region", { name: "Cần học trước" });
+  expect(within(prerequisitesList).getAllByText("Chương trình chuẩn")).toHaveLength(2);
+  expect(within(prerequisitesList).getAllByText("Toán · Lớp 11")).toHaveLength(2);
+  expect(screen.queryByText(/Môn khác/)).toBeNull();
+  expect(screen.getByText("đã ẩn ở chương trình chuẩn")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Vi phân cũ" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Đạo hàm" }));
+  expect(openPlatform).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "P1", subjectId: "plat-math-11", source: "PLATFORM" }),
+  );
+  expect(navigate).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Xóa tiên quyết Vi phân cũ" }));
+  await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("B", "P2"));
 });
 
 it("does not show an old workspace response after switching", async () => {

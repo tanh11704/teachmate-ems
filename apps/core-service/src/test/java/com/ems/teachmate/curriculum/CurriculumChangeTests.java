@@ -27,6 +27,25 @@ class CurriculumChangeTests {
   private final Concept concept =
       Concept.create(lesson, " Mệnh đề ", "Nội dung ban đầu", 0, AUTHOR, NOW);
 
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void recordsPublishedPrerequisiteIdentityAndName(boolean added) {
+    UUID prerequisiteId = UUID.randomUUID();
+    CurriculumChange change =
+        added
+            ? CurriculumChange.prerequisiteAdded(concept, prerequisiteId, "Đạo hàm", ACTOR, LATER)
+            : CurriculumChange.prerequisiteRemoved(
+                concept, prerequisiteId, "Đạo hàm", ACTOR, LATER);
+    assertThat(change.nodeId()).isEqualTo(concept.id());
+    assertThat(change.relatedNodeId()).isEqualTo(prerequisiteId);
+    assertThat(change.relatedName()).isEqualTo("Đạo hàm");
+    assertThat(change.action())
+        .isEqualTo(
+            added
+                ? CurriculumChangeAction.PREREQUISITE_ADDED
+                : CurriculumChangeAction.PREREQUISITE_REMOVED);
+  }
+
   @Test
   void capturesTheSubjectLabelAndActualActorWithAUniqueChangeId() {
     CurriculumChange created = CurriculumChange.created(subject, ACTOR, LATER);

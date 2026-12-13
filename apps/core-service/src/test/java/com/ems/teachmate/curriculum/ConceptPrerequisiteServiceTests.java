@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 import com.ems.teachmate.curriculum.application.port.out.*;
+import com.ems.teachmate.curriculum.application.query.ConceptReference;
+import com.ems.teachmate.curriculum.application.query.ConceptReferenceSource;
 import com.ems.teachmate.curriculum.application.service.ConceptPrerequisiteService;
 import com.ems.teachmate.curriculum.application.service.CurriculumAccess;
 import com.ems.teachmate.curriculum.domain.exception.*;
@@ -30,6 +32,7 @@ class ConceptPrerequisiteServiceTests {
       new TenantContext(UUID.randomUUID(), UUID.randomUUID(), "test");
   private final ConceptStore concepts = mock(ConceptStore.class);
   private final ConceptPrerequisiteStore edges = mock(ConceptPrerequisiteStore.class);
+  private final ConceptReferenceStore references = mock(ConceptReferenceStore.class);
   private final CurriculumChangeStore changes = mock(CurriculumChangeStore.class);
   private final SubjectStore subjects = mock(SubjectStore.class);
   private final RbacStore rbac = mock(RbacStore.class);
@@ -43,6 +46,7 @@ class ConceptPrerequisiteServiceTests {
       new ConceptPrerequisiteService(
           concepts,
           edges,
+          references,
           changes,
           new CurriculumAccess(rbac, subjects),
           Clock.fixed(NOW, ZoneOffset.UTC));
@@ -68,7 +72,7 @@ class ConceptPrerequisiteServiceTests {
 
   @Test
   void addsAfterLockingAndRecordsExactlyOneChangeOnB() {
-    service.add(tenant, b.id(), a.id());
+    service.add(tenant, b.id(), a.id(), null);
     InOrder order = inOrder(subjects, concepts, edges, changes);
     order.verify(edges).lockGraph(tenant);
     order.verify(subjects).findForUpdateByConcept(tenant, b.id());
@@ -94,8 +98,82 @@ class ConceptPrerequisiteServiceTests {
   }
 
   @Test
+  void addsPlatformWithoutLockingItsSubjectOrSearchingForACycle() {
+    ConceptReference platform = platformReference(true);
+    when(references.selectablePlatformRelease(List.of(platform.conceptId())))
+        .thenReturn(List.of(platform));
+
+    service.add(tenant, b.id(), platform.conceptId(), "PLATFORM");
+
+    InOrder order = inOrder(edges, subjects, references);
+    order.verify(edges).lockGraph(tenant);
+    order.verify(subjects).findForUpdateByConcept(tenant, b.id());
+    order.verify(references).selectablePlatformRelease(List.of(platform.conceptId()));
+    order.verify(edges).platformExists(tenant, platform.conceptId(), b.id());
+    order.verify(edges).countPrerequisites(tenant, b.id());
+    order
+        .verify(edges)
+        .addPlatform(
+            tenant,
+            new PlatformConceptPrerequisite(
+                tenant.tenantId(),
+                subject.id(),
+                platform.conceptId(),
+                b.id(),
+                tenant.accountId(),
+                NOW));
+    verify(subjects, never()).findForUpdateByConcept(tenant, platform.conceptId());
+    verify(edges, never()).leadsTo(any(), any(), any());
+    assertLog(CurriculumChangeAction.PREREQUISITE_ADDED, platform.conceptId(), platform.name());
+  }
+
+  @Test
+  void distinguishesHistoricalFromUnknownPlatformIdsUsingOnlyPublishedReferences() {
+    ConceptReference historical = platformReference(false);
+    UUID unknown = UUID.randomUUID();
+    when(references.platformReleaseLabels(List.of(historical.conceptId())))
+        .thenReturn(List.of(historical));
+
+    assertThatThrownBy(() -> service.add(tenant, b.id(), historical.conceptId(), "PLATFORM"))
+        .isInstanceOfSatisfying(
+            CurriculumConflictException.class,
+            e ->
+                assertThat(e.errorCode())
+                    .isEqualTo(CurriculumErrorCode.PREREQUISITE_CONCEPT_ARCHIVED));
+    assertThatThrownBy(() -> service.add(tenant, b.id(), unknown, "PLATFORM"))
+        .isInstanceOf(CurriculumNotFoundException.class);
+    verify(edges, never()).addPlatform(any(), any());
+    verifyNoInteractions(changes);
+  }
+
+  @Test
+  void removesHistoricalPlatformLinkUsingPublishedName() {
+    ConceptReference platform = platformReference(false);
+    when(edges.platformExists(tenant, platform.conceptId(), b.id())).thenReturn(true);
+    when(references.platformReleaseLabels(List.of(platform.conceptId())))
+        .thenReturn(List.of(platform));
+
+    service.remove(tenant, b.id(), platform.conceptId());
+
+    verify(edges).removePlatform(tenant, platform.conceptId(), b.id());
+    verify(concepts, never()).findById(tenant, platform.conceptId());
+    assertLog(CurriculumChangeAction.PREREQUISITE_REMOVED, platform.conceptId(), platform.name());
+  }
+
+  private static ConceptReference platformReference(boolean selectable) {
+    return new ConceptReference(
+        UUID.randomUUID(),
+        "Đạo hàm",
+        "Toán",
+        "Chương",
+        "Bài",
+        ConceptReferenceSource.PLATFORM,
+        selectable);
+  }
+
+  @Test
   void rejectsMissingPrerequisiteBeforeAnyLookup() {
-    assertThatThrownBy(() -> service.add(tenant, b.id(), null))
+    assertThatThrownBy(() -> service.add(tenant, b.id(), null, null))
         .isInstanceOfSatisfying(
             InvalidCurriculumDataException.class,
             exception -> {
@@ -109,7 +187,7 @@ class ConceptPrerequisiteServiceTests {
 
   @Test
   void rejectsSelfBeforeCheckingTheGraph() {
-    assertThatThrownBy(() -> service.add(tenant, b.id(), b.id()))
+    assertThatThrownBy(() -> service.add(tenant, b.id(), b.id(), null))
         .isInstanceOfSatisfying(
             InvalidCurriculumDataException.class,
             e -> {
@@ -318,19 +396,23 @@ class ConceptPrerequisiteServiceTests {
   }
 
   private void act(boolean add) {
-    if (add) service.add(tenant, b.id(), a.id());
+    if (add) service.add(tenant, b.id(), a.id(), null);
     else service.remove(tenant, b.id(), a.id());
   }
 
   private void assertLog(CurriculumChangeAction action) {
+    assertLog(action, a.id(), a.name());
+  }
+
+  private void assertLog(CurriculumChangeAction action, UUID relatedId, String relatedName) {
     ArgumentCaptor<List<CurriculumChange>> captured = ArgumentCaptor.captor();
     verify(changes).append(eq(tenant), captured.capture());
     assertThat(captured.getValue()).hasSize(1);
     CurriculumChange log = captured.getValue().getFirst();
     assertThat(log.nodeId()).isEqualTo(b.id());
     assertThat(log.subjectId()).isEqualTo(subject.id());
-    assertThat(log.relatedNodeId()).isEqualTo(a.id());
-    assertThat(log.relatedName()).isEqualTo(a.name());
+    assertThat(log.relatedNodeId()).isEqualTo(relatedId);
+    assertThat(log.relatedName()).isEqualTo(relatedName);
     assertThat(log.action()).isEqualTo(action);
     assertThat(log.actorId()).isEqualTo(tenant.accountId());
     assertThat(log.occurredAt()).isEqualTo(NOW);
