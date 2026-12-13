@@ -30,6 +30,8 @@ public interface AttemptStore {
 
   void lockPublication(UUID workspaceId, UUID publicationId, boolean exclusive);
 
+  Optional<Attempt> findSubmitted(UUID workspaceId, UUID attemptId);
+
   boolean lockInProgress(Attempt attempt);
 
   Optional<AttemptStatus> lockStatus(Attempt attempt);

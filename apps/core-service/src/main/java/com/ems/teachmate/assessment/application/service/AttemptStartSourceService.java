@@ -4,6 +4,7 @@ import com.ems.teachmate.assessment.application.port.in.AssignmentEligibility;
 import com.ems.teachmate.assessment.application.port.in.AssignmentEligibility.Eligibility;
 import com.ems.teachmate.assessment.application.port.in.AttemptStartSource;
 import com.ems.teachmate.assessment.application.port.out.AssessmentAccommodationStore;
+import com.ems.teachmate.assessment.application.port.out.AssessmentAssignmentStore;
 import com.ems.teachmate.assessment.application.port.out.AssessmentPublicationStore;
 import com.ems.teachmate.assessment.application.port.out.AssessmentReader;
 import com.ems.teachmate.assessment.domain.model.PolicySnapshot;
@@ -23,6 +24,14 @@ public class AttemptStartSourceService implements AttemptStartSource {
   private final AssessmentReader assessments;
   private final AssessmentAccommodationStore accommodations;
   private final Clock clock;
+  private final AssessmentAssignmentStore assignments;
+
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<AssignmentEvidenceContext> assignmentEvidenceContext(
+      UUID workspaceId, UUID assignmentId) {
+    return assignments.evidenceContext(workspaceId, assignmentId);
+  }
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)

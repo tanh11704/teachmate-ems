@@ -19,6 +19,10 @@ public interface QuestionSnapshotUseCase {
   List<PublishedQuestionConcepts> publishedConcepts(
       TenantContext tenant, UUID publicationId, List<QuestionVersionRef> refs);
 
+  /** Internal access to concept labels from the submitted attempt's pinned revisions. */
+  List<PublishedQuestionConcepts> publishedConceptsForAttempt(
+      TenantContext tenant, UUID publicationId, UUID attemptId, List<QuestionVersionRef> refs);
+
   AttemptQuestionContent contentForAttempt(
       TenantContext tenant, UUID assessmentId, UUID attemptId, UUID questionId);
 

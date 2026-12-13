@@ -83,6 +83,13 @@ public interface JpaEnrollmentRepository extends JpaRepository<EnrollmentEntity,
       """)
   Optional<UUID> currentStudentOfEnrollment(UUID workspaceId, UUID classroomId, UUID enrollmentId);
 
+  @Query(
+      """
+      select e.studentId from EnrollmentEntity e
+      where e.workspaceId = :workspaceId and e.classroomId = :classroomId and e.id = :enrollmentId
+      """)
+  Optional<UUID> studentOfEnrollment(UUID workspaceId, UUID classroomId, UUID enrollmentId);
+
   Optional<EnrollmentEntity> findByWorkspaceIdAndClassroomIdAndStudentId(
       UUID workspaceId, UUID classroomId, UUID studentId);
 

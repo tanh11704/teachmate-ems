@@ -98,6 +98,21 @@ public class QuestionSnapshotService implements QuestionSnapshotUseCase {
   public List<PublishedQuestionConcepts> publishedConcepts(
       TenantContext tenant, UUID publicationId, List<QuestionVersionRef> refs) {
     assessmentAccess.verify(tenant, publicationId, null, AssessmentSnapshotPermission.SCOPE_READ);
+    return pinnedConcepts(tenant, publicationId, refs);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<PublishedQuestionConcepts> publishedConceptsForAttempt(
+      TenantContext tenant, UUID publicationId, UUID attemptId, List<QuestionVersionRef> refs) {
+    if (attemptId == null) throw new QuestionAccessDeniedException();
+    assessmentAccess.verify(
+        tenant, publicationId, attemptId, AssessmentSnapshotPermission.EVIDENCE_FOR_ATTEMPT);
+    return pinnedConcepts(tenant, publicationId, refs);
+  }
+
+  private List<PublishedQuestionConcepts> pinnedConcepts(
+      TenantContext tenant, UUID publicationId, List<QuestionVersionRef> refs) {
     Map<QuestionVersionRef, List<QuestionRevisionConcept>> pinned =
         revisions.publishedConcepts(tenant.tenantId(), publicationId, refs);
     if (!pinned.keySet().containsAll(refs)) throw new QuestionAccessDeniedException();

@@ -318,7 +318,7 @@ services:
       - --kafka.server=kafka:19092
       - --kafka.version=4.1.0
       - --topic.filter=^teachmate[.]domain-events[.]v1$
-      - "--group.filter=${KAFKA_EXPORTER_GROUP_FILTER:-^(assignment-notification|question-import|question-statistics)-v1$}"
+      - "--group.filter=${KAFKA_EXPORTER_GROUP_FILTER:-^(assignment-notification|question-import|question-statistics|student-twin)-v1$}"
     depends_on:
       kafka:
         condition: service_healthy
