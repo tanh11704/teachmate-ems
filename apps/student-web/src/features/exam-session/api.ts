@@ -1,5 +1,7 @@
-import { ApiError, requestApi } from "@teachmate/api-client";
+import { ApiError, requestApi, requestApiResult } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
+import type { TelemetrySendOptions } from "./telemetry/batcher";
+import type { CbtTelemetryEvent } from "./telemetry/events";
 
 export type AttemptAnswerReceipt = {
   questionId: string;
@@ -133,6 +135,14 @@ export function examSessionApi(session: LoginSession, tenantId: string) {
           signal: AbortSignal.timeout(10_000),
         },
       ),
+    async sendTelemetryBatch(events: CbtTelemetryEvent[], { keepalive }: TelemetrySendOptions) {
+      await requestApiResult<void>(baseUrl, "/api/v1/telemetry/batch", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ events }),
+        keepalive,
+      });
+    },
   };
 }
 

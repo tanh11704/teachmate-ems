@@ -74,6 +74,8 @@ function AttemptReadyContent({
         <AttemptSnapshot
           attempt={result.attempt}
           api={api}
+          session={session}
+          tenantId={tenantId}
           monotonicDeadline={result.monotonicDeadline}
           reconnectedAttempt={result.reconnectedAttempt}
           reload={retry}
@@ -95,12 +97,16 @@ function AttemptReadyContent({
 function AttemptSnapshot({
   attempt,
   api,
+  session,
+  tenantId,
   monotonicDeadline,
   reconnectedAttempt,
   reload,
 }: {
   attempt: StudentAttempt;
   api: ReturnType<typeof examSessionApi>;
+  session: LoginSession;
+  tenantId: string;
   monotonicDeadline: number;
   reconnectedAttempt?: StudentAttempt;
   reload: () => void;
@@ -109,6 +115,7 @@ function AttemptSnapshot({
   const workspace = useAnswerDrafts(attempt, api, seconds === 0, reconnectedAttempt);
   const review = useAttemptReview(attempt, api, workspace.locked, workspace.lock);
   const submission = useAttemptSubmission(attempt.attemptId, api, workspace.lock);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
   const serverStatus = reconnectedAttempt?.status ?? attempt.status;
   const submitted = submission.state.kind === "confirmed" || serverStatus === "SUBMITTED";
   const submittedAt =
@@ -187,13 +194,22 @@ function AttemptSnapshot({
           </dl>
           <AttemptSubmitPanel
             submission={submission}
+            confirm={confirmSubmit}
+            setConfirm={setConfirmSubmit}
             locked={workspace.locked}
             progress={progress}
             prepare={workspace.prepareSubmission}
             reload={reload}
           />
           <div inert={frozen} className="min-w-0">
-            <ExamWorkspace items={attempt.items} workspace={workspace} review={review} />
+            <ExamWorkspace
+              attempt={attempt}
+              session={session}
+              tenantId={tenantId}
+              workspace={workspace}
+              review={review}
+              submissionOpen={confirmSubmit || frozen}
+            />
           </div>
         </>
       )}

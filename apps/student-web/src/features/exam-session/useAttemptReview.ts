@@ -122,6 +122,7 @@ export function useAttemptReview(
       if (flagRequest.current !== controller) return;
       setFlaggedQuestionIds(saved.flaggedQuestionIds);
       setFlagFeedback(undefined);
+      return saved;
     } catch (failure: unknown) {
       if (flagRequest.current !== controller) return;
       lockIfExpired(failure);

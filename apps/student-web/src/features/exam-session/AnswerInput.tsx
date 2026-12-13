@@ -4,6 +4,7 @@ import type { StudentAttemptItem } from "./api";
 import { sanitizeShortAnswer } from "./answers";
 import { AlertIcon, EraserIcon } from "./icons";
 import { QuestionContent } from "./QuestionContent";
+import type { CbtTelemetryRecorder } from "./telemetry/recorder";
 import type { AnswerWorkspace } from "./useAnswerDrafts";
 
 const optionKeyClass =
@@ -12,9 +13,11 @@ const optionKeyClass =
 export function AnswerInput({
   item,
   workspace,
+  recordAnswer,
 }: {
   item: StudentAttemptItem;
   workspace: AnswerWorkspace;
+  recordAnswer: CbtTelemetryRecorder["answer"];
 }) {
   const id = useId();
   const { questionId, type, options } = item;
@@ -24,6 +27,12 @@ export function AnswerInput({
   const text = draft?.kind === "text" ? draft.text : "";
   const statements = draft?.kind === "trueFalse" ? draft.statements : {};
   const chosenStatements = Object.keys(statements).length;
+
+  function changeText(raw: string) {
+    if (locked) return;
+    const value = sanitizeShortAnswer(raw, max);
+    if (workspace.changeText(questionId, value)) recordAnswer(questionId, value);
+  }
 
   if (type === "ESSAY") {
     return (
@@ -48,9 +57,11 @@ export function AnswerInput({
                 type="radio"
                 name={id}
                 checked={draft?.kind === "choice" && draft.selectedKey === itemKey}
-                onChange={() =>
-                  workspace.select(questionId, { kind: "choice", selectedKey: itemKey })
-                }
+                onChange={() => {
+                  if (workspace.select(questionId, { kind: "choice", selectedKey: itemKey })) {
+                    recordAnswer(questionId, itemKey);
+                  }
+                }}
               />
               <span className={optionKeyClass}>{itemKey}</span>
               <div className="min-w-0 self-center leading-relaxed">
@@ -94,7 +105,10 @@ export function AnswerInput({
                       name={`${id}-${itemKey}`}
                       aria-describedby={`${id}-statement-${itemKey}`}
                       checked={statements[itemKey] === value}
-                      onChange={() => workspace.chooseStatement(questionId, itemKey, value)}
+                      onChange={() => {
+                        const next = workspace.chooseStatement(questionId, itemKey, value);
+                        if (next) recordAnswer(questionId, Object.keys(next), next);
+                      }}
                     />
                     {value ? "Đúng" : "Sai"}
                   </label>
@@ -121,9 +135,7 @@ export function AnswerInput({
             maxLength={max}
             readOnly={locked}
             aria-describedby={`${id}-hint ${id}-count`}
-            onChange={(event) =>
-              workspace.changeText(questionId, sanitizeShortAnswer(event.target.value, max))
-            }
+            onChange={(event) => changeText(event.target.value)}
             onPaste={(event) => {
               if (locked) return;
               const pasted = event.clipboardData.getData("text/plain");
@@ -133,7 +145,7 @@ export function AnswerInput({
               const start = input.selectionStart ?? input.value.length;
               const end = input.selectionEnd ?? start;
               const raw = input.value.slice(0, start) + pasted + input.value.slice(end);
-              workspace.changeText(questionId, sanitizeShortAnswer(raw, max));
+              changeText(raw);
             }}
             onBlur={() => workspace.saveDirty(questionId)}
             onKeyDown={(event) => {
@@ -159,7 +171,9 @@ export function AnswerInput({
           (status === "saving" && draft?.kind !== "text") ||
           (!draft && !(status === "dirty" && saved))
         }
-        onClick={() => workspace.clear(questionId)}
+        onClick={() => {
+          if (workspace.clear(questionId)) recordAnswer(questionId, null);
+        }}
       >
         <EraserIcon /> Xóa câu trả lời
       </Button>

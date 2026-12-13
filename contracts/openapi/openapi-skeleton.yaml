@@ -4317,7 +4317,19 @@ paths:
     post:
       operationId: ingestTelemetryBatch
       summary: Ingest telemetry batch
-      description: Each event is deduplicated by eventId; no request-level Idempotency-Key.
+      description: >-
+        The server derives tenantId and studentId from the authorized request, assigns
+        receivedAt, producer and correlation metadata, and checks current analytics
+        eligibility before ingesting. The request body must omit tenantId, studentId,
+        email and tokens. Valid batches return 202 even if events are duplicates.
+        Deduplication uses eventId, with no request-level Idempotency-Key.
+      parameters:
+        - { $ref: "#/components/parameters/TenantId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelemetryBatchRequest" }
       responses:
         "202": { $ref: "#/components/responses/Accepted" }
         "400": { $ref: "#/components/responses/Problem" }
@@ -9543,6 +9555,38 @@ components:
         - enforcementActive
         - policy
         - grants
+    TelemetryBatchRequest:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ClientTelemetryEvent" }
+    ClientTelemetryEvent:
+      type: object
+      additionalProperties: false
+      required: [eventId, eventType, schemaVersion, attemptId, questionId, occurredAt, payload]
+      properties:
+        eventId: { type: string, format: uuid }
+        eventType:
+          type: string
+          enum:
+            - question.opened
+            - answer.selected
+            - answer.changed
+            - question.flagged
+            - question.revisited
+            - question.skipped
+        schemaVersion: { type: integer, minimum: 1 }
+        attemptId: { type: string, minLength: 1 }
+        questionId: { type: string, minLength: 1 }
+        occurredAt: { type: string, format: date-time }
+        payload:
+          type: object
+          description: Event-specific CBT fields. Free-text answer content and PII are prohibited.
     NotificationItem:
       type: object
       required: [id, title, body, createdAt, readAt, emailStatus, emailAttempts]

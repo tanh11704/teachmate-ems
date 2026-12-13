@@ -11,9 +11,18 @@ import type {
   StudentAttempt,
   StudentAttemptAnswer,
 } from "./api";
+import type { CbtTelemetryEvent } from "./telemetry/events";
 
-const mocks = vi.hoisted(() => ({ useAuthSession: vi.fn() }));
+const mocks = vi.hoisted(() => ({ useAuthSession: vi.fn(), telemetryEnabled: false }));
 vi.mock("@teachmate/auth/react", () => ({ useAuthSession: mocks.useAuthSession }));
+vi.mock("./ExamWorkspace", async (importOriginal) => {
+  const { ExamWorkspace } = await importOriginal<typeof import("./ExamWorkspace")>();
+  return {
+    ExamWorkspace: (props: React.ComponentProps<typeof ExamWorkspace>) => (
+      <ExamWorkspace {...props} telemetryEnabled={mocks.telemetryEnabled || undefined} />
+    ),
+  };
+});
 
 const attempt: StudentAttempt = {
   attemptId: "07b1afeb-bef3-46e0-ab1d-d8ca9a789d05",
@@ -123,9 +132,19 @@ function response(
 }
 
 beforeEach(() => {
+  mocks.telemetryEnabled = false;
   mocks.useAuthSession.mockReset().mockReturnValue({ session });
   vi.stubEnv("VITE_API_BASE_URL", "http://api.example.test");
 });
+
+function setupSubmissionDialog() {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
+}
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -856,12 +875,7 @@ it("shows the guardian consent required state with link to /guardians on 403 GUA
 });
 
 it("retries an unconfirmed submission with identical data even after the countdown ends", async () => {
-  HTMLDialogElement.prototype.showModal = function () {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.removeAttribute("open");
-  };
+  setupSubmissionDialog();
   let rejectSubmit!: (error: unknown) => void;
   const submittedAt = attempt.deadline;
   const fetch = vi
@@ -921,4 +935,158 @@ it("shows the existing receipt when a submitted attempt is reopened", async () =
   );
   expect(screen.queryByRole("button", { name: "Nộp bài" })).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+const telemetryPath = "/api/v1/telemetry/batch";
+
+function batchEvents(calls: Parameters<typeof fetch>[]): CbtTelemetryEvent[] {
+  return calls
+    .filter(([url]) => String(url).endsWith(telemetryPath))
+    .flatMap(
+      ([, init]) => (JSON.parse(String(init?.body)) as { events: CbtTelemetryEvent[] }).events,
+    );
+}
+
+it.each(["pending", "failed", "disabled"] as const)(
+  "autosaves and submits through the real player with telemetry %s",
+  async (mode) => {
+    mocks.telemetryEnabled = mode !== "disabled";
+    setupSubmissionDialog();
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
+      const path = String(url);
+      if (path.endsWith(telemetryPath)) {
+        if (mode === "pending") return new Promise<Response>(() => {});
+        return response(500);
+      }
+      if (path.endsWith("/answers/q3")) {
+        return response(200, {
+          questionId: "q3",
+          statements: { A: false },
+          version: 1,
+          updatedAt: attempt.serverTime,
+        });
+      }
+      if (path.endsWith("/submit")) {
+        return response(200, {
+          attemptId: attempt.attemptId,
+          submittedAt: attempt.deadline,
+          status: "SUBMITTED",
+        });
+      }
+      return response(200);
+    });
+    vi.stubGlobal("fetch", fetch);
+    if (mode === "failed") vi.useFakeTimers();
+    const page = renderPage();
+    await act(async () => {});
+    const radio = screen.getByRole("radio", { name: "Sai" });
+
+    await act(async () => window.dispatchEvent(new Event("pagehide")));
+    expect(batchEvents(fetch.mock.calls).map(({ eventType }) => eventType)).toEqual(
+      mode === "disabled" ? [] : ["question.opened"],
+    );
+    if (mode === "failed") {
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      vi.useRealTimers();
+      const events = batchEvents(fetch.mock.calls);
+      expect(events).toHaveLength(2);
+      expect(events[1]).toEqual(events[0]);
+    }
+    fireEvent.click(radio);
+    await screen.findByText(/Đã lưu lúc/);
+    fireEvent.click(screen.getByRole("button", { name: "Nộp bài" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Xác nhận nộp" }));
+    expect(await screen.findByRole("heading", { name: "Biên nhận nộp bài" })).toBeTruthy();
+    const answerWrites = fetch.mock.calls.filter(([url]) => String(url).endsWith("/answers/q3"));
+    const submissions = fetch.mock.calls.filter(([url]) => String(url).endsWith("/submit"));
+    expect(answerWrites).toHaveLength(1);
+    expect(answerWrites[0][1]?.body).toBe('{"statements":{"A":false},"expectedVersion":0}');
+    expect(submissions).toHaveLength(1);
+    expect(submissions[0][1]?.body).toBe('{"answerVersions":{"q3":1}}');
+    page.unmount();
+    if (mode === "disabled") expect(batchEvents(fetch.mock.calls)).toEqual([]);
+  },
+);
+
+it("records navigation, answer changes, saved flags and leaving for review and submission", async () => {
+  mocks.telemetryEnabled = true;
+  setupSubmissionDialog();
+  const saved = { questionId: "q3", version: 1, updatedAt: attempt.serverTime };
+  const resumed: StudentAttempt = {
+    ...attempt,
+    review: { open: false, flaggedQuestionIds: ["q3"] },
+    items: [
+      { ...attempt.items[0], answer: { ...saved, statements: { A: false } } },
+      ...attempt.items.slice(1),
+    ],
+  };
+  let flaggedQuestionIds = ["q3"];
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    const path = String(url);
+    if (path.endsWith(telemetryPath)) return new Response(null, { status: 202 });
+    if (path.includes("/question-flags/")) {
+      flaggedQuestionIds = JSON.parse(String(init?.body)).enabled ? ["q3"] : [];
+      return response(200, { open: false, flaggedQuestionIds });
+    }
+    if (path.endsWith("/reviews/current")) {
+      return response(200, { open: JSON.parse(String(init?.body)).enabled, flaggedQuestionIds });
+    }
+    if (path.includes("/answers/")) {
+      const { expectedVersion, ...value } = JSON.parse(String(init?.body));
+      return response(200, {
+        ...saved,
+        questionId: path.endsWith("/q3") ? "q3" : "q1",
+        version: expectedVersion + 1,
+        ...value,
+      });
+    }
+    return response(200, resumed);
+  });
+  vi.stubGlobal("fetch", fetch);
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Đánh dấu câu", pressed: true }));
+  await screen.findByRole("button", { name: "Đánh dấu câu", pressed: false });
+  fireEvent.click(screen.getByRole("radio", { name: "Đúng" }));
+  await screen.findByText(/Đã lưu lúc/);
+  fireEvent.click(screen.getByRole("button", { name: "Câu sau" }));
+  fireEvent.click(screen.getByRole("radio", { name: /phương án A/ }));
+  await screen.findByText(/Đã lưu lúc/);
+  fireEvent.click(screen.getByRole("button", { name: "Câu sau" }));
+  fireEvent.click(screen.getByRole("button", { name: "Câu trước" }));
+  fireEvent.click(screen.getByRole("button", { name: "Câu 1, đã trả lời" }));
+  fireEvent.click(screen.getByRole("button", { name: "Đánh dấu câu", pressed: false }));
+  await screen.findByRole("button", { name: "Đánh dấu câu", pressed: true });
+  fireEvent.click(screen.getByRole("button", { name: "Xem lại bài làm" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Câu 1 đã trả lời đã đánh dấu" }));
+  fireEvent.click(screen.getByRole("button", { name: "Câu 3, chưa trả lời" }));
+  fireEvent.click(screen.getByRole("button", { name: "Nộp bài" }));
+  await screen.findByRole("button", { name: "Xác nhận nộp" });
+
+  await act(async () => window.dispatchEvent(new Event("pagehide")));
+  const events = batchEvents(fetch.mock.calls);
+  expect(events.map(({ eventType, questionId }) => [eventType, questionId])).toEqual([
+    ["question.opened", "q3"],
+    ["question.flagged", "q3"],
+    ["answer.changed", "q3"],
+    ["question.opened", "q1"],
+    ["answer.selected", "q1"],
+    ["question.opened", "q2"],
+    ["question.skipped", "q2"],
+    ["question.opened", "q1"],
+    ["question.revisited", "q1"],
+    ["question.opened", "q3"],
+    ["question.revisited", "q3"],
+    ["question.flagged", "q3"],
+    ["question.opened", "q3"],
+    ["question.revisited", "q3"],
+    ["question.opened", "q2"],
+    ["question.revisited", "q2"],
+    ["question.skipped", "q2"],
+  ]);
+  expect(events[1].payload).toMatchObject({ flagged: false });
+  expect(events[2].payload).toMatchObject({ from: "A", to: "A" });
+  expect(events[4].payload).toMatchObject({ value: "A" });
+  expect(events[11].payload).toMatchObject({ flagged: true });
+  expect(events[13].payload).toMatchObject({ revisitCount: 2 });
+  expect(JSON.stringify(events)).not.toContain("statements");
 });
