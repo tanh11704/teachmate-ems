@@ -125,7 +125,7 @@ class AttemptMigrationTests extends AttemptApiFixture {
   void scoreAndReleaseRowsAreAppendOnly() throws Exception {
     assertThat(flyway.info().applied())
         .anySatisfy(
-            migration -> assertThat(migration.getVersion().getVersion()).isEqualTo("202612130002"));
+            migration -> assertThat(migration.getVersion().getVersion()).isEqualTo("202612130004"));
     assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     Scenario s = scoringScenario("MANUAL_RELEASE", "SCORE_ONLY", false);
     at(NOW);

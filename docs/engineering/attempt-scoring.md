@@ -20,7 +20,7 @@ Khi học sinh nộp bài, backend chấm theo phiên bản câu hỏi và đi�
 
 Backend lưu câu trả lời gốc từ bản autosave cuối cùng và lưu riêng dạng chuẩn hóa của trả lời ngắn khi hợp lệ. Điểm tự động là tổng điểm đã xác định, còn điểm tối đa gồm cả câu đang chờ chấm. Chỉ lượt có toàn bộ câu đã chấm mang trạng thái `GRADED` và có `gradedAt`. Lượt có câu chờ chấm mang trạng thái `PENDING_MANUAL_REVIEW`, vẫn có biên nhận và chưa có điểm cuối cùng.
 
-Migration `V202612130002` tạo bảng điểm, kết quả từng câu và biên nhận công bố bất biến. Bản chấm tự động ban đầu có `scoreVersion = 1` và `ruleset = AUTO_V1`. Khi thay đổi thang điểm, dùng ruleset mới và thêm phiên bản điểm mới. Bài nộp trước migration mà chưa có bản ghi chấm vẫn trả biên nhận. Hệ thống chưa công bố điểm cho các lượt đó và `scoringStatus` là `null`.
+Migration `V202612130004` tạo bảng điểm, kết quả từng câu và biên nhận công bố bất biến. Bản chấm tự động ban đầu có `scoreVersion = 1` và `ruleset = AUTO_V1`. Khi thay đổi thang điểm, dùng ruleset mới và thêm phiên bản điểm mới. Bài nộp trước migration mà chưa có bản ghi chấm vẫn trả biên nhận. Hệ thống chưa công bố điểm cho các lượt đó và `scoringStatus` là `null`.
 
 ## API kết quả
 
