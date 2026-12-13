@@ -47,6 +47,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Giao bài bất biến (TM-59)](engineering/assessment-assignment.md)
 - [Bài được giao cho học sinh (TM-60)](engineering/student-assignments.md)
 - [Bắt đầu và đọc lượt làm bài (TM-61)](engineering/attempt-start.md)
+- [Chấm tự động và xem kết quả bài làm (TM-67)](engineering/attempt-scoring.md)
 - [Curriculum knowledge graph](engineering/curriculum-knowledge-graph.md)
 
 ## Process

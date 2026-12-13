@@ -4,6 +4,7 @@ import com.ems.teachmate.attempt.domain.exception.AnswerVersionConflict;
 import com.ems.teachmate.attempt.domain.exception.AttemptException;
 import com.ems.teachmate.attempt.domain.model.AnswerValue;
 import com.ems.teachmate.attempt.domain.model.AttemptAnswer;
+import com.ems.teachmate.attempt.presentation.controller.AssignmentResultController;
 import com.ems.teachmate.attempt.presentation.controller.AttemptController;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.HttpServletResponse;
@@ -20,7 +21,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-@RestControllerAdvice(assignableTypes = AttemptController.class)
+@RestControllerAdvice(assignableTypes = {AttemptController.class, AssignmentResultController.class})
 class AttemptExceptionHandler {
 
   @ExceptionHandler(AttemptException.class)
@@ -36,7 +37,9 @@ class AttemptExceptionHandler {
               ANSWER_VERSION_CONFLICT,
               ATTEMPT_DEADLINE_PASSED,
               SUBMISSION_ANSWERS_CHANGED,
-              ATTEMPT_NOT_IN_PROGRESS ->
+              ATTEMPT_NOT_IN_PROGRESS,
+              ATTEMPT_NOT_SUBMITTED,
+              FEEDBACK_RELEASE_NOT_MANUAL ->
               HttpStatus.CONFLICT;
           case ANSWER_INVALID, ANSWER_TYPE_UNSUPPORTED, REVIEW_INVALID, SUBMISSION_INVALID ->
               HttpStatus.UNPROCESSABLE_CONTENT;

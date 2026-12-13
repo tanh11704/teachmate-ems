@@ -81,6 +81,7 @@ export function useAssessmentAssignments(
   // plus classroom read, so learners holding ASSESSMENT_READ never see the list.
   const canManage = can("ASSESSMENT_MANAGE") && can("CLASSROOM_MANAGE");
   const canRead = (can("ASSESSMENT_MANAGE") || can("ASSESSMENT_REVIEW")) && can("CLASSROOM_READ");
+  const canReleaseFeedback = can("ASSESSMENT_MANAGE") && can("CLASSROOM_READ");
   const api = useMemo(
     () => (session && workspaceId ? assignmentApi(baseUrl, session, workspaceId) : null),
     [session, workspaceId],
@@ -375,6 +376,7 @@ export function useAssessmentAssignments(
     workspaceId: workspaceId ?? null,
     canManage,
     canRead,
+    canReleaseFeedback,
     loading,
     error,
     reload: () => setReloadKey((k) => k + 1),
