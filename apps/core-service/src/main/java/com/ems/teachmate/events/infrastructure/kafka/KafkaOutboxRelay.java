@@ -3,6 +3,9 @@ package com.ems.teachmate.events.infrastructure.kafka;
 import com.ems.teachmate.events.infrastructure.outbox.DomainEventOutboxRelay;
 import com.ems.teachmate.events.infrastructure.outbox.DomainEventOutboxRelay.BatchOutcome;
 import com.ems.teachmate.events.infrastructure.outbox.DomainEventOutboxRelay.EventDeliveryException;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.MeterBinder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -23,7 +26,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "teachmate.events.kafka.enabled", havingValue = "true")
-class KafkaOutboxRelay {
+class KafkaOutboxRelay implements MeterBinder {
   private final DomainEventOutboxRelay outbox;
   private final KafkaTemplate<String, String> kafka;
   private final String deadLetterTopic;
@@ -33,6 +36,7 @@ class KafkaOutboxRelay {
   private final Duration sendTimeout;
   private Instant pausedUntil = Instant.MIN;
   private int consecutiveOutages;
+  private volatile boolean degraded;
 
   @Autowired
   KafkaOutboxRelay(
@@ -67,15 +71,34 @@ class KafkaOutboxRelay {
     Instant now = clock.instant();
     if (now.isBefore(pausedUntil)) return;
     BatchOutcome outcome = outbox.publishBatch(batchSize, maxAttempts, this::send, now);
-    if (outcome.published() + outcome.deadLettered() > 0) {
+    boolean delivered = outcome.published() + outcome.deadLettered() > 0;
+    if (delivered) {
       consecutiveOutages = 0;
       pausedUntil = Instant.MIN;
     }
     if (outcome.brokerUnavailable()) {
+      if (!degraded) {
+        degraded = true;
+        log.warn("Domain event publisher degraded; events remain in outbox");
+      }
       long delaySeconds = Math.min(60, 2L << Math.min(consecutiveOutages, 5));
       consecutiveOutages = Math.min(5, consecutiveOutages + 1);
       pausedUntil = clock.instant().plusSeconds(delaySeconds);
+    } else if (degraded && delivered) {
+      degraded = false;
+      log.info("Domain event publisher recovered");
     }
+  }
+
+  boolean degraded() {
+    return degraded;
+  }
+
+  @Override
+  public void bindTo(MeterRegistry registry) {
+    Gauge.builder("teachmate.events.publisher.degraded", this, relay -> relay.degraded() ? 1 : 0)
+        .description("Whether the Kafka outbox publisher is degraded")
+        .register(registry);
   }
 
   private void send(DomainEventOutboxRelay.PendingEvent event, boolean deadLetter)
