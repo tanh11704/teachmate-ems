@@ -23,6 +23,13 @@ public interface QuestionExposureHistory {
       UUID questionId,
       Instant submittedAt);
 
+  void reviseOutcome(
+      TenantContext tenant,
+      UUID attemptId,
+      UUID questionId,
+      ExposureOutcome outcome,
+      Instant recordedAt);
+
   void recordOutcome(
       TenantContext tenant,
       UUID attemptId,

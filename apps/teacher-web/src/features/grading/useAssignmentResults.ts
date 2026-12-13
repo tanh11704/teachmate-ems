@@ -4,7 +4,7 @@ import type { AssignmentResultsApi } from "./api";
 
 type Settled<T> = { kind: "ready"; data: T } | { kind: "forbidden" | "notFound" | "error" };
 
-function useResultResource<T>(
+export function useResultResource<T>(
   requestKey: string,
   enabled: boolean,
   load: ((signal: AbortSignal) => Promise<T>) | null,

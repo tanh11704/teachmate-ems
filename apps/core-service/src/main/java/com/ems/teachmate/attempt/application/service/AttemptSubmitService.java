@@ -54,6 +54,7 @@ public class AttemptSubmitService implements SubmitAttempt {
       Map<UUID, Integer> answerVersions,
       Instant receivedAt) {
     Attempt attempt = owned.load(tenant, attemptId, receivedAt);
+    attempts.lockPublication(attempt.workspaceId(), attempt.publicationId(), false);
     // Serialize submissions and autosaves on the same row, including replays after commit.
     AttemptStatus status =
         attempts

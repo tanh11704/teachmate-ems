@@ -120,7 +120,7 @@ class AttemptResultServiceTests {
     when(attempts.items(attempt)).thenReturn(List.of(pinned));
     when(snapshots.question(tenant, attempt, questionId, 1)).thenReturn(question);
     when(snapshots.reorder(pinned, question)).thenReturn(question);
-    when(keys.forSubmittedAttempt(tenant, attempt, questionId, 1))
+    when(keys.forSubmittedAttemptAt(tenant, attempt, questionId, 1))
         .thenReturn(new GradingKey(QuestionType.SHORT_ANSWER, null, Map.of(), "2", null));
 
     StudentResult result = service(SUBMITTED).forStudent(tenant, attempt.id());
@@ -205,8 +205,8 @@ class AttemptResultServiceTests {
         scores,
         submissions,
         source,
-        new AttemptPolicyService(Clock.fixed(now, ZoneOffset.UTC)),
-        releases,
+        new AttemptFeedbackGate(
+            source, new AttemptPolicyService(Clock.fixed(now, ZoneOffset.UTC)), releases),
         snapshots,
         keys);
   }

@@ -4,6 +4,7 @@ import com.ems.teachmate.attempt.application.port.in.AttemptAnswers;
 import com.ems.teachmate.attempt.application.port.in.AttemptQueries;
 import com.ems.teachmate.attempt.application.port.in.AttemptResults;
 import com.ems.teachmate.attempt.application.port.in.AttemptReviews;
+import com.ems.teachmate.attempt.application.port.in.QuestionFeedbacks;
 import com.ems.teachmate.attempt.application.port.in.StartAttempt;
 import com.ems.teachmate.attempt.application.port.in.SubmitAttempt;
 import com.ems.teachmate.attempt.application.port.in.SubmitAttempt.Receipt;
@@ -38,6 +39,7 @@ public class AttemptController {
   private final AttemptReviews reviews;
   private final SubmitAttempt submissions;
   private final AttemptResults results;
+  private final QuestionFeedbacks feedback;
 
   @PostMapping
   ResponseEntity<StudentAttempt> start(
@@ -58,6 +60,24 @@ public class AttemptController {
   StudentAttemptResult getAttemptResult(
       @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID attemptId) {
     return StudentAttemptResult.from(results.forStudent(tenant, attemptId));
+  }
+
+  @PostMapping("/{attemptId}/questions/{questionId}/feedback")
+  ResponseEntity<QuestionFeedbacks.Feedback> submitAttemptQuestionFeedback(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID attemptId,
+      @PathVariable UUID questionId,
+      @Valid @RequestBody QuestionFeedbackRequest request) {
+    QuestionFeedbacks.Submission result =
+        feedback.submit(
+            tenant, attemptId, questionId, request.categoryText(), request.commentText());
+    return ResponseEntity.status(result.created() ? 201 : 200).body(result.feedback());
+  }
+
+  @GetMapping("/{attemptId}/question-feedback")
+  QuestionFeedbacks.Listing listAttemptQuestionFeedback(
+      @RequestAttribute("tenantContext") TenantContext tenant, @PathVariable UUID attemptId) {
+    return feedback.listOwn(tenant, attemptId);
   }
 
   @PostMapping(path = "/{attemptId}/submit", consumes = "application/json")

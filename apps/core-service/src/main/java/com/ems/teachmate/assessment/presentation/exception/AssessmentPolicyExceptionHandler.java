@@ -10,6 +10,7 @@ import com.ems.teachmate.assessment.presentation.controller.AssessmentItemsContr
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPublicationController;
 import com.ems.teachmate.assessment.presentation.controller.StudentAssignmentController;
+import com.ems.teachmate.attempt.presentation.controller.AssignmentRegradeController;
 import com.ems.teachmate.attempt.presentation.controller.AssignmentResultController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
@@ -32,6 +33,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
       AssessmentAssignmentController.class,
       AssessmentAccommodationController.class,
       StudentAssignmentController.class,
+      AssignmentRegradeController.class,
       AssignmentResultController.class
     })
 class AssessmentPolicyExceptionHandler {

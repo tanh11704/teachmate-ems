@@ -40,6 +40,30 @@ export type StudentAttemptResult = {
   };
   score?: { total: number; max: number };
   items?: StudentItemResult[];
+  regradedAt?: string | null;
+};
+
+export type QuestionFeedbackCategory =
+  "WRONG_ANSWER_KEY" | "UNCLEAR_CONTENT" | "CONTENT_ERROR" | "OTHER";
+
+export type QuestionFeedbackStatus = "OPEN" | "RESOLVED" | "DISMISSED";
+
+export type StudentQuestionFeedback = {
+  feedbackId: string;
+  attemptId: string;
+  questionId: string;
+  position: number;
+  category: QuestionFeedbackCategory;
+  comment: string;
+  status: QuestionFeedbackStatus;
+  createdAt: string;
+  closedAt: string | null;
+  closeNote: string | null;
+  regradeId: string | null;
+};
+
+export type QuestionFeedbackList = {
+  feedback: StudentQuestionFeedback[];
 };
 
 export function resultsApi(session: LoginSession, tenantId: string) {
@@ -54,6 +78,32 @@ export function resultsApi(session: LoginSession, tenantId: string) {
           headers,
           signal,
           cache: "no-store",
+        },
+      ),
+    listQuestionFeedback: (attemptId: string, signal: AbortSignal) =>
+      requestApi<QuestionFeedbackList>(
+        baseUrl,
+        `/api/v1/attempts/${encodeURIComponent(attemptId)}/question-feedback`,
+        {
+          headers,
+          signal,
+          cache: "no-store",
+        },
+      ),
+    submitQuestionFeedback: (
+      attemptId: string,
+      questionId: string,
+      payload: { category: QuestionFeedbackCategory; comment: string },
+      signal: AbortSignal,
+    ) =>
+      requestApi<StudentQuestionFeedback>(
+        baseUrl,
+        `/api/v1/attempts/${encodeURIComponent(attemptId)}/questions/${encodeURIComponent(questionId)}/feedback`,
+        {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal,
         },
       ),
   };

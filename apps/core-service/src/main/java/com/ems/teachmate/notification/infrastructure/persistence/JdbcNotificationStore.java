@@ -91,6 +91,28 @@ public class JdbcNotificationStore implements NotificationStore {
           n.body());
       return;
     }
+    if (n.kind() == NotificationType.RESULT) {
+      jdbc.update(
+          """
+          INSERT INTO notification.notices
+            (id,event_id,workspace_id,recipient_id,assignment_id,created_at,email_status,
+             next_attempt_at,kind,title,body,in_app_visible)
+          VALUES (?,?,?,?,?,?,'SKIPPED',?,'RESULT',?,?,
+              COALESCE((SELECT in_app FROM notification.preferences WHERE account_id = ? AND type = 'RESULT'), true))
+          ON CONFLICT (workspace_id,event_id,recipient_id) DO NOTHING
+          """,
+          n.id(),
+          n.eventId(),
+          n.workspaceId(),
+          n.recipientId(),
+          n.assignmentId(),
+          Timestamp.from(n.createdAt()),
+          Timestamp.from(n.createdAt()),
+          n.title(),
+          n.body(),
+          n.recipientId());
+      return;
+    }
     jdbc.update(
         "insert into notification.notices(id,event_id,workspace_id,recipient_id,assignment_id,created_at,email_status,next_attempt_at,in_app_visible) values (?,?,?,?,?,?,?,?,coalesce((select in_app from notification.preferences where account_id=? and type='ASSIGNMENT'),true)) on conflict(workspace_id,event_id,recipient_id) do nothing",
         n.id(),

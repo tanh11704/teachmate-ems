@@ -14,9 +14,13 @@ import com.ems.teachmate.questionbank.application.query.QuestionVersionRef;
 import com.ems.teachmate.questionbank.domain.exception.*;
 import com.ems.teachmate.questionbank.domain.model.*;
 import com.ems.teachmate.tenancy.domain.TenantContext;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,20 +32,35 @@ public class QuestionSnapshotService implements QuestionSnapshotUseCase {
   private final QuestionRevisionStore revisions;
   private final RbacStore rbac;
   private final AssessmentAccessVerifier assessmentAccess;
+  private final Clock clock;
 
   @Override
   @Transactional(readOnly = true)
   public Question revision(TenantContext tenant, UUID questionId, int version) {
+    requireReadableQuestion(tenant, questionId);
+    return readableRevision(tenant, questionId, version, false);
+  }
+
+  private void requireReadableQuestion(TenantContext tenant, UUID questionId) {
     authorize(tenant, "CONTENT_READ");
     visible(
         tenant,
         questions
             .findById(tenant.tenantId(), questionId)
             .orElseThrow(QuestionNotFoundException::new));
+  }
+
+  private Question readableRevision(
+      TenantContext tenant, UUID questionId, int version, boolean correction) {
     Question result =
         revisions
             .find(tenant.tenantId(), questionId, version)
-            .orElseThrow(QuestionNotFoundException::new);
+            .orElseThrow(
+                () ->
+                    correction
+                        ? new QuestionCorrectionException(
+                            QuestionCorrectionException.Error.VERSION_INVALID)
+                        : new QuestionNotFoundException());
     visible(tenant, result);
     return result;
   }
@@ -112,6 +131,76 @@ public class QuestionSnapshotService implements QuestionSnapshotUseCase {
     assessmentAccess.verify(
         tenant, publicationId, attemptId, AssessmentSnapshotPermission.GRADING_KEY);
     return QuestionGradingKey.from(findPublished(tenant, publicationId, questionId));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public QuestionGradingKey correctionCandidate(
+      TenantContext tenant, UUID publicationId, UUID questionId, int toVersion) {
+    Question pinned = correctionPin(tenant, publicationId, questionId);
+    return candidate(tenant, pinned, toVersion);
+  }
+
+  @Override
+  @Transactional
+  public QuestionGradingKey recordCorrection(
+      TenantContext tenant, UUID publicationId, UUID questionId, int toVersion, String reason) {
+    Question pinned = correctionPin(tenant, publicationId, questionId);
+    QuestionGradingKey key = candidate(tenant, pinned, toVersion);
+    revisions.recordCorrection(
+        tenant.tenantId(),
+        publicationId,
+        questionId,
+        pinned.version(),
+        toVersion,
+        reason,
+        tenant.accountId(),
+        clock.instant().truncatedTo(ChronoUnit.MICROS),
+        tenant.correlationId());
+    return key;
+  }
+
+  private Question correctionPin(TenantContext tenant, UUID publicationId, UUID questionId) {
+    assessmentAccess.verify(tenant, publicationId, null, AssessmentSnapshotPermission.CORRECT_KEY);
+    return findPublished(tenant, publicationId, questionId);
+  }
+
+  private QuestionGradingKey candidate(TenantContext tenant, Question pinned, int toVersion) {
+    try {
+      requireReadableQuestion(tenant, pinned.id());
+    } catch (QuestionAccessDeniedException denied) {
+      throw new QuestionNotFoundException();
+    }
+    Question corrected = readableRevision(tenant, pinned.id(), toVersion, true);
+    if (toVersion <= pinned.version())
+      throw new QuestionCorrectionException(QuestionCorrectionException.Error.VERSION_INVALID);
+    if (pinned.type() == QuestionType.ESSAY)
+      throw new QuestionCorrectionException(QuestionCorrectionException.Error.TYPE_UNSUPPORTED);
+    if (pinned.type() != corrected.type() || !answerKeys(pinned).equals(answerKeys(corrected)))
+      throw new QuestionCorrectionException(QuestionCorrectionException.Error.KEY_INCOMPATIBLE);
+    return QuestionGradingKey.from(corrected);
+  }
+
+  private Set<String> answerKeys(Question question) {
+    return question.answerItems().stream().map(AnswerItem::itemKey).collect(Collectors.toSet());
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public QuestionGradingKey gradingKeyAt(
+      TenantContext tenant, UUID publicationId, UUID attemptId, UUID questionId, Integer version) {
+    assessmentAccess.verify(
+        tenant, publicationId, attemptId, AssessmentSnapshotPermission.GRADING_KEY);
+    Question pinned = findPublished(tenant, publicationId, questionId);
+    if (version != null && version == pinned.version()) return QuestionGradingKey.from(pinned);
+    return revisions
+        .correction(tenant.tenantId(), publicationId, questionId, version)
+        .map(QuestionGradingKey::from)
+        .orElseGet(
+            () -> {
+              if (version != null) throw new QuestionNotFoundException();
+              return QuestionGradingKey.from(pinned);
+            });
   }
 
   private Question findPublished(TenantContext tenant, UUID assessmentId, UUID questionId) {

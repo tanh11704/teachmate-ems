@@ -102,3 +102,31 @@ it("shows loading until both preference and inbox have loaded", async () => {
   expect(container.querySelector('[role="status"]')?.textContent).toContain("Đang tải");
   expect(container.querySelector('a[href="/notifications/notice"]')).toBeNull();
 });
+it("renders RESULT notice title, body and badge in inbox and detail", async () => {
+  const resultNotice = {
+    id: "result-notice",
+    kind: "RESULT",
+    title: "Điểm bài làm đã được cập nhật",
+    body: "Giáo viên đã chấm lại một câu hỏi trong bài làm của bạn. Mở trang kết quả để xem điểm mới.",
+    createdAt: "2026-12-13T05:00:00Z",
+    readAt: null,
+    emailStatus: "SKIPPED",
+    emailAttempts: 0,
+  };
+  api.inbox.mockResolvedValueOnce({ items: [resultNotice], page: 0, size: 20, hasNext: false });
+  await render();
+  expect(container.textContent).toContain("Cập nhật điểm");
+  expect(container.textContent).toContain("Điểm bài làm đã được cập nhật");
+  expect(container.textContent).toContain(
+    "Giáo viên đã chấm lại một câu hỏi trong bài làm của bạn.",
+  );
+  expect(container.textContent).toContain("Email không được gửi");
+
+  api.detail.mockResolvedValueOnce(resultNotice);
+  await render("result-notice");
+  expect(container.textContent).toContain("Cập nhật điểm");
+  expect(container.textContent).toContain("Điểm bài làm đã được cập nhật");
+  expect(container.textContent).toContain(
+    "Giáo viên đã chấm lại một câu hỏi trong bài làm của bạn.",
+  );
+});

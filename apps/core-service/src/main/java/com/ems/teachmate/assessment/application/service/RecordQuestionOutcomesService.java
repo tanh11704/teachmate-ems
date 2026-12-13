@@ -15,6 +15,18 @@ class RecordQuestionOutcomesService implements RecordQuestionOutcomes {
   private final QuestionExposureHistory exposures;
 
   @Override
+  public void revise(
+      TenantContext scope,
+      UUID attemptId,
+      UUID questionId,
+      Instant submittedAt,
+      ExposureOutcome outcome,
+      Instant recordedAt) {
+    exposures.recordExposure(scope, scope.accountId(), attemptId, questionId, submittedAt);
+    exposures.reviseOutcome(scope, attemptId, questionId, outcome, recordedAt);
+  }
+
+  @Override
   public void record(
       TenantContext scope,
       UUID attemptId,

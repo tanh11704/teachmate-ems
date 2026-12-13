@@ -2,9 +2,11 @@ package com.ems.teachmate.attempt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -12,9 +14,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 class AttemptMigrationTests extends AttemptApiFixture {
   @Autowired Flyway flyway;
+  @Autowired PostgreSQLContainer postgres;
 
   @Test
   void personalDeadlineMustMatchAuditedSecondsAndTheOriginalStartWindow() throws Exception {
@@ -155,6 +161,169 @@ class AttemptMigrationTests extends AttemptApiFixture {
         s.assignmentId());
     assertImmutable(
         "DELETE FROM attempt.feedback_releases WHERE assignment_id=?", s.assignmentId());
+  }
+
+  @Test
+  void regradeGuardsProtectEveryAppendOnlyRowAndFeedbackTransition() throws Exception {
+    Scenario s = scenario(1, 0, -10, 600);
+    String attempt = started(s);
+    UUID id = UUID.fromString(attempt);
+    data(
+        call(
+            s.student(),
+            put(PATH + "/" + id + "/answers/" + s.question()),
+            Map.of("selectedKey", "C", "expectedVersion", 0)),
+        200);
+    data(submit(s.student(), attempt, UUID.randomUUID(), Map.of(s.question(), 1)), 200);
+    data(
+        call(
+            s.student(),
+            post(PATH + "/" + id + "/questions/" + s.question() + "/feedback"),
+            Map.of("category", "WRONG_ANSWER_KEY", "comment", "Đáp án có thể sai.")),
+        201);
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    "UPDATE attempt.question_feedback SET comment = 'Mới' WHERE attempt_id = ?",
+                    id))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("Question feedback is immutable");
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    """
+        UPDATE attempt.question_feedback SET status = 'DISMISSED', closed_at = CURRENT_TIMESTAMP, closed_by = ?,
+          comment = 'Mới' WHERE attempt_id = ?
+        """,
+                    s.teacher().id(),
+                    id))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("Question feedback is immutable");
+    String copy =
+        """
+        INSERT INTO attempt.attempt_item_results
+          (workspace_id, attempt_id, score_version, question_id, question_version, position,
+           question_type, raw_answer, normalized_answer, outcome, score, max_score, key_version)
+        SELECT workspace_id, attempt_id, score_version, question_id, question_version, position,
+           question_type, raw_answer, normalized_answer, outcome, score, max_score, question_version
+        FROM attempt.attempt_item_results WHERE attempt_id = ? AND score_version = 1
+        """;
+    assertThatThrownBy(() -> jdbc.update(copy, id))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("key_version_check");
+
+    data(
+        call(
+            s.teacher(),
+            patch("/api/v1/questions/" + s.question()),
+            Map.of(
+                "content",
+                "Phân số nào lớn hơn?",
+                "type",
+                "MULTIPLE_CHOICE",
+                "subject",
+                "Toán",
+                "expectedTimeSeconds",
+                60,
+                "cognitiveLevel",
+                "NHAN_BIET",
+                "conceptIds",
+                List.of(s.concept()),
+                "expectedVersion",
+                2,
+                "answerItems",
+                List.of(
+                    Map.of("itemKey", "A", "content", "1/2", "correct", false),
+                    Map.of("itemKey", "B", "content", "1/3", "correct", false),
+                    Map.of("itemKey", "C", "content", "1/4", "correct", true),
+                    Map.of("itemKey", "D", "content", "1/5", "correct", false)))),
+        200);
+    String assignment = s.assessmentPath() + "/assignments/" + s.assignmentId();
+    data(
+        call(
+            s.teacher(),
+            post(assignment + "/regrades"),
+            Map.of("questionId", s.question(), "correctedVersion", 3, "reason", "Sửa đáp án.")),
+        201);
+
+    assertImmutable(
+        "UPDATE attempt.regrades SET reason = reason WHERE assignment_id = ?", s.assignmentId());
+    assertImmutable("DELETE FROM attempt.regrades WHERE assignment_id = ?", s.assignmentId());
+    assertImmutable(
+        "UPDATE attempt.regrade_changes SET new_score = new_score WHERE attempt_id = ?", id);
+    assertImmutable("DELETE FROM attempt.regrade_changes WHERE attempt_id = ?", id);
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    """
+        UPDATE questionbank.question_publication_corrections SET reason = reason WHERE publication_id = ?
+        """,
+                    s.publicationId()))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("Question history is immutable");
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    """
+        DELETE FROM questionbank.question_publication_corrections WHERE publication_id = ?
+        """,
+                    s.publicationId()))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("Question history is immutable");
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    """
+        UPDATE attempt.question_feedback SET status = 'DISMISSED', regrade_id = NULL WHERE attempt_id = ?
+        """,
+                    id))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("Question feedback is immutable");
+    assertThatThrownBy(
+            () -> jdbc.update("DELETE FROM attempt.question_feedback WHERE attempt_id = ?", id))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("Question feedback is immutable");
+  }
+
+  @Test
+  void migratesOnTopOfOriginalScoreSchema() {
+    String database = "tm143_" + UUID.randomUUID().toString().replace("-", "");
+    jdbc.execute("CREATE DATABASE " + database);
+    try {
+      DriverManagerDataSource target =
+          new DriverManagerDataSource(
+              "jdbc:postgresql://"
+                  + postgres.getHost()
+                  + ":"
+                  + postgres.getFirstMappedPort()
+                  + "/"
+                  + database,
+              postgres.getUsername(),
+              postgres.getPassword());
+      Flyway baseline = Flyway.configure().dataSource(target).target("202612130004").load();
+      baseline.migrate();
+      assertThat(baseline.info().current().getVersion().getVersion()).isEqualTo("202612130004");
+      Flyway upgrade = Flyway.configure().dataSource(target).load();
+      upgrade.migrate();
+      assertThat(upgrade.info().applied())
+          .extracting(migration -> migration.getVersion().getVersion())
+          .contains("202612131000", "202612131001", "202612131002");
+      assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();
+      assertThat(flyway.info().applied())
+          .extracting(migration -> migration.getVersion().getVersion())
+          .contains("202612131000", "202612131001", "202612131002");
+      assertThat(
+              new JdbcTemplate(target)
+                  .queryForObject(
+                      """
+          SELECT is_nullable FROM information_schema.columns
+          WHERE table_schema = 'attempt' AND table_name = 'attempt_item_results' AND column_name = 'key_version'
+          """,
+                      String.class))
+          .isEqualTo("YES");
+    } finally {
+      jdbc.execute("DROP DATABASE " + database);
+    }
   }
 
   private void assertImmutable(String sql, UUID attemptId) {

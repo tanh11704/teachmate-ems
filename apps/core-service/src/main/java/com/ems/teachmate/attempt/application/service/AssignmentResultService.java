@@ -15,6 +15,7 @@ import com.ems.teachmate.attempt.application.query.ResultAnswer;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
 import com.ems.teachmate.attempt.domain.exception.AttemptException;
 import com.ems.teachmate.attempt.domain.model.Attempt;
+import com.ems.teachmate.attempt.domain.model.AttemptItem;
 import com.ems.teachmate.attempt.domain.model.AttemptScore;
 import com.ems.teachmate.attempt.domain.model.GradingKey;
 import com.ems.teachmate.attempt.domain.model.ItemResult;
@@ -30,6 +31,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -115,6 +117,9 @@ class AssignmentResultService implements AssignmentResults {
           null,
           null,
           List.of());
+    Map<UUID, Integer> pinnedVersions =
+        attempts.items(attempt).stream()
+            .collect(Collectors.toMap(AttemptItem::questionId, AttemptItem::questionVersion));
     return new Detail(
         attemptId,
         assignmentId,
@@ -127,7 +132,14 @@ class AssignmentResultService implements AssignmentResults {
         score.autoScore(),
         score.maxScore(),
         score.status() == ScoringStatus.GRADED ? score.autoScore() : null,
-        score.items().stream().map(item -> item(tenant, scope.publicationId(), item)).toList());
+        score.items().stream()
+            .map(
+                item -> {
+                  if (pinnedVersions.getOrDefault(item.questionId(), 0) != item.questionVersion())
+                    throw new AttemptException(AttemptError.ATTEMPT_SNAPSHOT_UNAVAILABLE);
+                  return item(tenant, scope.publicationId(), score.scoreVersion(), item);
+                })
+            .toList());
   }
 
   @Override
@@ -164,9 +176,9 @@ class AssignmentResultService implements AssignmentResults {
     return new ReleaseAction(notice(mode, release), true);
   }
 
-  private GraderItem item(TenantContext tenant, UUID publicationId, ItemResult item) {
-    GradingKey key =
-        keys.forReviewer(tenant, publicationId, item.questionId(), item.questionVersion());
+  private GraderItem item(
+      TenantContext tenant, UUID publicationId, int scoreVersion, ItemResult item) {
+    GradingKey key = keys.forReviewer(tenant, publicationId, item.questionId(), item.keyVersion());
     return new GraderItem(
         item.position(),
         item.questionId(),
@@ -178,7 +190,9 @@ class AssignmentResultService implements AssignmentResults {
         item.score(),
         item.maxScore(),
         ResultAnswer.from(key.correctAnswer()),
-        key.gradingGuide());
+        key.gradingGuide(),
+        scoreVersion,
+        item.keyVersion());
   }
 
   private FeedbackRelease notice(FeedbackReleaseMode mode, Release release) {

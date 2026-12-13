@@ -1,11 +1,11 @@
 export { AlertIcon, ArrowLeftIcon, CheckIcon } from "../exam-session/icons";
 
-export function ClockIcon() {
+export function ClockIcon({ className = "size-5 shrink-0" }: { className?: string } = {}) {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      className="size-5 shrink-0"
+      className={className}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.75"

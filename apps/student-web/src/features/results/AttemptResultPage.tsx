@@ -1,15 +1,18 @@
 import type { LoginSession } from "@teachmate/auth";
 import { useAuthSession } from "@teachmate/auth/react";
 import { Button } from "@teachmate/ui";
+import { AnimatePresence } from "framer-motion";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { attemptMembership } from "../exam-session/membership";
-import type { FeedbackReleaseMode, StudentAttemptResult } from "./api";
+import type { FeedbackReleaseMode, StudentAttemptResult, StudentItemResult } from "./api";
 import { resultAssets } from "./assets";
 import { AlertIcon, ArrowLeftIcon, CheckIcon, ClockIcon, TrophyIcon } from "./icons";
 import { formatPoints } from "./format";
+import { QuestionFeedbackDialog } from "./QuestionFeedbackDialog";
 import { ResultItemList } from "./ResultItemList";
 import { useAttemptResult } from "./useAttemptResult";
+import { useQuestionFeedback } from "./useQuestionFeedback";
 
 const typeLabels = {
   QUIZ: "Kiểm tra nhanh",
@@ -106,11 +109,19 @@ function ResultContent({
         </ResultProblem>
       );
     case "ready":
-      return <ResultView result={state.result} />;
+      return <ResultView session={session} tenantId={tenantId} result={state.result} />;
   }
 }
 
-function ResultView({ result }: { result: StudentAttemptResult }) {
+function ResultView({
+  session,
+  tenantId,
+  result,
+}: {
+  session: LoginSession;
+  tenantId: string;
+  result: StudentAttemptResult;
+}) {
   const { score, feedback, submittedAt } = result;
   const published = feedback.available && result.scoringStatus === "GRADED";
   const pending =
@@ -118,6 +129,15 @@ function ResultView({ result }: { result: StudentAttemptResult }) {
     feedback.lockedReason === "PENDING_MANUAL_REVIEW";
   const date = new Date(submittedAt);
   const detailLevel = feedback.detailLevel;
+  const canReport =
+    published && (detailLevel === "SCORE_AND_CORRECTNESS" || detailLevel === "FULL_EXPLANATION");
+  const { feedbackByQuestion, submitState, submit, resetSubmitState } = useQuestionFeedback(
+    session,
+    tenantId,
+    result.attemptId,
+    canReport,
+  );
+  const [reportingItem, setReportingItem] = useState<StudentItemResult | null>(null);
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -130,6 +150,18 @@ function ResultView({ result }: { result: StudentAttemptResult }) {
               {typeLabels[result.assessmentType]}
             </span>
             <span className="text-muted font-medium">Lượt {result.attemptNumber}</span>
+            {published && result.regradedAt && (
+              <span className="border-attention/45 bg-attention/20 text-ink inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold">
+                <ClockIcon className="size-3.5 shrink-0" />
+                <span>
+                  Điểm đã được cập nhật{" "}
+                  <time dateTime={result.regradedAt}>
+                    {receiptTime.format(new Date(result.regradedAt))}{" "}
+                    {receiptDate.format(new Date(result.regradedAt))}
+                  </time>
+                </span>
+              </span>
+            )}
           </div>
         </div>
         <ResultIllustration key={String(published)} published={published} />
@@ -167,10 +199,15 @@ function ResultView({ result }: { result: StudentAttemptResult }) {
               </p>
             </div>
           </section>
-          {(detailLevel === "SCORE_AND_CORRECTNESS" || detailLevel === "FULL_EXPLANATION") && (
+          {canReport && (
             <ResultItemList
               items={result.items ?? []}
               showCorrectAnswer={detailLevel === "FULL_EXPLANATION"}
+              feedbackByQuestion={feedbackByQuestion}
+              onReport={(item) => {
+                resetSubmitState();
+                setReportingItem(item);
+              }}
             />
           )}
         </>
@@ -200,6 +237,20 @@ function ResultView({ result }: { result: StudentAttemptResult }) {
           </div>
         </section>
       )}
+      <AnimatePresence>
+        {reportingItem && (
+          <QuestionFeedbackDialog
+            key={reportingItem.questionId}
+            item={reportingItem}
+            submitState={submitState}
+            onSubmit={submit}
+            onClose={() => {
+              resetSubmitState();
+              setReportingItem(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

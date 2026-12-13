@@ -53,4 +53,14 @@ public interface QuestionExposureRepository
       """,
       nativeQuery = true)
   int outcome(UUID tenantId, UUID attemptId, UUID questionId, String outcome, Instant recordedAt);
+
+  @Modifying
+  @Query(
+      value =
+          """
+      UPDATE assessment.question_exposures SET outcome = :outcome, outcome_recorded_at = :recordedAt
+      WHERE workspace_id = :tenantId AND attempt_id = :attemptId AND question_id = :questionId
+      """,
+      nativeQuery = true)
+  int revise(UUID tenantId, UUID attemptId, UUID questionId, String outcome, Instant recordedAt);
 }
