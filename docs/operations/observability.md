@@ -62,6 +62,29 @@ Nếu tắt Kafka, dừng `kafka-exporter` và `kafka` trước khi bỏ `observ
 2. Kiểm tra readiness PostgreSQL, transaction giữ connection lâu, lock và truy vấn chậm bằng tài khoản vận hành. Dùng metadata tổng hợp khi chia sẻ kết quả điều tra.
 3. Xử lý transaction hoặc dependency gây nghẽn và đối chiếu giới hạn connection của PostgreSQL trước khi thay đổi cỡ pool. Xác nhận số chờ về 0 và alert đã hết.
 
+### Outbox suy giảm
+
+Khi Kafka, ClickHouse hoặc `ai-service` gián đoạn, học sinh vẫn làm và nộp bài
+bình thường. Khi cảnh báo bật, chỉ các tính năng phân tích và AI bị chậm cập nhật.
+Nếu Kafka không nhận được event, event thi đã lưu vẫn ở trạng thái `PENDING`
+trong `platform.domain_event_outbox`.
+
+1. Xem `teachmate_events_publisher_degraded` theo từng replica và đối chiếu log
+   chuyển trạng thái của core-service. Xem `teachmate_events_outbox_pending` trên
+   panel **Event đang chờ trong outbox** và `teachmate_events_outbox_oldest_pending_age_seconds`
+   trong Prometheus. Số event chờ gồm cả `PENDING` và `FAILED` đang chờ gửi tới
+   topic dead-letter. Backlog được lấy mẫu mỗi 30 giây theo mặc định, có thể chỉnh
+   bằng `KAFKA_OUTBOX_METRICS_DELAY`. `CoreEventOutboxDegraded` bật sau 5 phút nếu
+   publisher suy giảm hoặc event chờ lâu nhất đã vượt 300 giây.
+2. Kiểm tra trạng thái broker Kafka, đường truyền từ core-service và quyền ghi
+   topic. Khôi phục broker hoặc kết nối đến broker và giữ nguyên các hàng outbox.
+   Relay tự gửi lại các event đến hạn theo `created_at` với cùng `eventId`.
+   Nếu broker đã nhận event nhưng producer hết thời gian chờ xác nhận, cùng
+   `eventId` có thể xuất hiện lại. Consumer phải khử trùng lặp theo `eventId`.
+3. Xác nhận publisher về `0`, số event chờ giảm về `0` khi hàng đợi đã được xử lý
+   và cảnh báo đã tắt trong Prometheus và Alertmanager. Nếu hàng đợi chưa giảm,
+   kiểm tra lỗi gửi và topic dead-letter theo [quy trình event](../architecture/data-event-api.md).
+
 ### OTLP
 
 1. Khi `OTLP_METRICS_ENABLED=true`, kiểm tra readiness của core-service, log xuất OTLP và endpoint `/api/v1/otlp/v1/metrics` của Prometheus. Metric JVM vẫn phải xuất khi API không có traffic.
@@ -90,11 +113,10 @@ Nếu tắt Kafka, dừng `kafka-exporter` và `kafka` trước khi bỏ `observ
 
 ## Kiểm thử và nghiệm thu
 
-Từ thư mục gốc repo, chạy fixture Prometheus. Fixture mô phỏng nhiều route phát 5xx để kiểm tra một alert có playbook, đồng thời kiểm tra lỗi lẻ, 4xx và probe lỗi đều không phát alert.
+Từ thư mục gốc repo, chạy fixture Prometheus. Fixture mô phỏng nhiều route phát 5xx để kiểm tra một alert có playbook, đồng thời kiểm tra lỗi lẻ, 4xx và probe lỗi đều không phát alert. Các ca outbox kiểm tra broker lỗi kéo dài, lỗi ngắn, event chờ quá lâu và cảnh báo tắt khi phục hồi.
 
 ```bash
-docker run --rm --entrypoint /bin/promtool -v "$PWD:/repo:ro" prom/prometheus:v3.5.5 \
-  test rules /repo/infrastructure/observability/tests/rules.test.yaml
+cd apps/core-service && ./mvnw -B test -Dtest=PrometheusRulesTests
 ```
 
-Trong stack thử nghiệm, kiểm tra bốn panel và luồng **Tra cứu trace**. Dùng dữ liệu và traffic thử nghiệm để xem alert HTTP chuyển từ pending sang firing trên Prometheus rồi xuất hiện ở Alertmanager. Kiểm tra phiên ẩn danh Grafana bị yêu cầu đăng nhập, cổng vận hành chỉ bind loopback và endpoint công khai `/actuator/prometheus` trả 404 qua Caddy.
+Trong stack thử nghiệm, kiểm tra các panel và luồng **Tra cứu trace**. Dùng dữ liệu và traffic thử nghiệm để xem alert HTTP chuyển từ pending sang firing trên Prometheus rồi xuất hiện ở Alertmanager. Kiểm tra phiên ẩn danh Grafana bị yêu cầu đăng nhập, cổng vận hành chỉ bind loopback và endpoint công khai `/actuator/prometheus` trả 404 qua Caddy.

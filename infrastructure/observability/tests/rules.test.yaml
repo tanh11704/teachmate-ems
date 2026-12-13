@@ -187,3 +187,75 @@ tests:
         alertname: CoreMetricsMissing
       - eval_time: 12m
         alertname: KafkaExporterUnavailable
+
+  - name: a sustained outbox publisher outage alerts and resolves on recovery
+    interval: 15s
+    input_series:
+      - series: 'teachmate_events_publisher_degraded{instance="core-1"}'
+        values: 1+0x24 0+0x8
+      - series: 'teachmate_events_publisher_degraded{instance="core-2"}'
+        values: 0+0x33
+    alert_rule_test:
+      - eval_time: 4m45s
+        alertname: CoreEventOutboxDegraded
+      - eval_time: 5m
+        alertname: CoreEventOutboxDegraded
+        exp_alerts:
+          - exp_labels:
+              service: core-service
+              severity: warning
+            exp_annotations:
+              summary: Core-service chưa phát được event từ outbox, luồng thi vẫn chạy ở chế độ suy giảm
+              runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#outbox-suy-giảm
+      - eval_time: 6m
+        alertname: CoreEventOutboxDegraded
+        exp_alerts:
+          - exp_labels:
+              service: core-service
+              severity: warning
+            exp_annotations:
+              summary: Core-service chưa phát được event từ outbox, luồng thi vẫn chạy ở chế độ suy giảm
+              runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#outbox-suy-giảm
+      - eval_time: 6m15s
+        alertname: CoreEventOutboxDegraded
+
+  - name: a two-minute publisher blip stays quiet
+    interval: 15s
+    input_series:
+      - series: teachmate_events_publisher_degraded
+        values: 1+0x7 0+0x16
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CoreEventOutboxDegraded
+      - eval_time: 6m
+        alertname: CoreEventOutboxDegraded
+
+  - name: outbox age over 300 seconds alerts with a healthy publisher and resolves on drain
+    interval: 15s
+    input_series:
+      - series: teachmate_events_publisher_degraded
+        values: 0+0x32
+      - series: 'teachmate_events_outbox_oldest_pending_age_seconds{instance="core-1"}'
+        values: 400+0x24 300+0x7
+      - series: 'teachmate_events_outbox_oldest_pending_age_seconds{instance="core-2"}'
+        values: 50+0x32
+    promql_expr_test:
+      - eval_time: 6m
+        expr: teachmate:event_outbox_oldest_pending_age_seconds:max
+        exp_samples:
+          - labels: teachmate:event_outbox_oldest_pending_age_seconds:max
+            value: 400
+    alert_rule_test:
+      - eval_time: 4m45s
+        alertname: CoreEventOutboxDegraded
+      - eval_time: 6m
+        alertname: CoreEventOutboxDegraded
+        exp_alerts:
+          - exp_labels:
+              service: core-service
+              severity: warning
+            exp_annotations:
+              summary: Core-service chưa phát được event từ outbox, luồng thi vẫn chạy ở chế độ suy giảm
+              runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#outbox-suy-giảm
+      - eval_time: 8m
+        alertname: CoreEventOutboxDegraded

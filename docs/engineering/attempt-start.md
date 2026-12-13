@@ -224,6 +224,15 @@ Công việc tiếp theo:
   Một yêu cầu đến đúng hạn vẫn có thể hoàn tất nếu lượt đó bị đánh dấu
   `EXPIRED` khi giao dịch bắt đầu lượt kế tiếp giành khóa trước.
   Xem [giám sát đồng hồ](../operations/observability.md#đồng-hồ-nộp-bài).
+- TM-163 kiểm thử bằng `AttemptIntelligenceOutageApiTests` và `AttemptOutboxRecoveryTests`.
+  Khi Kafka không truy cập được và không chạy ClickHouse hay `ai-service`, học sinh
+  vẫn bắt đầu, lưu đáp án và nhận biên nhận nộp bài HTTP 200 với `SUBMITTED` và
+  `submittedAt`. Core lưu `idempotencyKey` cùng biên nhận trong PostgreSQL. Gửi
+  lại cùng key và phiên bản trả đúng biên nhận cũ. GET trả `SUBMITTED` cùng các
+  đáp án và `answerVersion` đã nộp.
+  Việc nhận điểm khi Kafka, ClickHouse và `ai-service` lỗi và việc bảo đảm không
+  chấm hai lần ở tầng chấm điểm chưa được kiểm chứng. TM-67 chạy lại hai bộ test,
+  xác nhận mỗi attempt chỉ có một bản ghi điểm và trả được điểm khi Kafka tắt.
 - Portal dùng ô giữ chỗ cho ảnh trong đề và hiển thị văn bản của liên kết. PO tạo ticket
   tiếp theo cho endpoint đọc ảnh học sinh. Quyền đọc cần kiểm tra đúng workspace,
   attempt thuộc sở hữu của học sinh và media thực sự có trong nội dung snapshot của attempt đó.
