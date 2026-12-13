@@ -47,10 +47,21 @@ Học sinh mở **Xem kết quả** từ biên nhận nộp bài. Giáo viên m�
 
 Backend ghi exposure theo workspace của đề tại thời điểm nộp đã được server ghi nhận. Chỉ câu có kết quả `CORRECT` được ghi outcome đúng. Các kết quả `PARTIALLY_CORRECT`, `INCORRECT` và `UNANSWERED` được ghi outcome sai. Câu đang chờ chấm chỉ có exposure. Adapter chỉ thay outcome khi timestamp server mới hơn timestamp đã lưu. Event `attempt.scored` đưa điểm và kết quả từng câu vào outbox, cùng phiên bản điểm và trạng thái để nhận biết điểm tạm tính.
 
+## Nguồn dữ liệu phân tích câu hỏi (TM-207)
+
+Cổng đọc `FinalizedItemResults` của module `attempt` truy vấn theo `workspaceId`, `assessmentId` và `publicationId`. Module gọi cổng phải kiểm tra tư cách thành viên đang hoạt động và quyền xem kết quả của bản phát hành. Truy vấn lấy các dòng thuộc `scoreVersion` lớn nhất của từng lượt đã nộp và dùng `scoredAt` làm thời điểm chốt. Lượt chưa nộp và bài nộp lịch sử chưa có bản ghi điểm được bỏ qua.
+
+Cổng trả phiên bản câu hỏi đã ghim, lựa chọn trắc nghiệm hoặc các mệnh đề đã chọn, kết quả đúng/sai và điểm. Dữ liệu trả về loại trừ nội dung trả lời tự do, câu trả lời chuẩn hóa, khóa đáp án, hướng dẫn chấm, ruleset và mã học sinh. Mục có `outcome = PENDING_MANUAL_REVIEW` hoặc `score = null` vẫn được trả về với `eligible = false`. Các mục `CORRECT`, `PARTIALLY_CORRECT`, `INCORRECT` và `UNANSWERED` có điểm được đưa vào mẫu nếu đủ điều kiện consent.
+
+Phân tích câu hỏi thuộc mục đích `LEARNING_ANALYTICS`. Khi cơ chế bắt buộc consent bật, các dòng của học sinh thiếu consent hợp lệ do chưa có, hết hạn, bị thu hồi hoặc đang tranh chấp có `eligible = false` và được ẩn lựa chọn. Các dòng đó bị loại khỏi mẫu thống kê. Điểm và kết quả chấm chính thức giữ nguyên. D21 vẫn ở trạng thái **Đề xuất**.
+
+Hiện chưa có dấu vô hiệu hóa bản điểm. Vô hiệu do gian lận (D17) hoặc do chấm lại hay hủy bản điểm (D16) thuộc story sau. Mọi cơ chế loại bài sau này phải đi qua `FinalizedItemResults` và mở rộng cả truy vấn SQL lẫn ánh xạ kết quả của cổng.
+
 ## Kiểm thử
 
 - `AutoGraderTests` và `ShortAnswerNormalizerTests` kiểm tra thang điểm, làm tròn, câu bỏ trống, chuẩn hóa và trạng thái chờ chấm.
 - `AttemptResultServiceTests` kiểm tra thời điểm công bố, mức chi tiết và biên nhận lịch sử. `AttemptScoringApiTests` kiểm tra ghi điểm, replay, lịch sử, dữ liệu được phép ở từng mức công bố, quyền xem, công bố thủ công và audit.
+- `FinalizedItemResultServiceTests` kiểm tra điều kiện lấy mẫu, consent và ẩn lựa chọn. `AttemptFinalizedItemResultsApiTests` kiểm tra cổng đọc theo phạm vi, phiên bản điểm mới nhất, dữ liệu được phép trả về và bài nộp lịch sử.
 - `AttemptMigrationTests` kiểm tra Flyway và tính bất biến của ba bảng mới. `AttemptConsentApiTests` kiểm tra việc chặn nộp và chấm khi consent bị rút. `AttemptSubmitApiTests`, các bộ test policy và lặp câu hỏi tiếp tục kiểm tra hành vi nền.
 - OpenAPI và event contract cases kiểm tra các response mẫu và payload outbox.
 

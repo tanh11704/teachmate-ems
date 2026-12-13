@@ -57,30 +57,26 @@ Lịch sử bản phát hành có thể được bổ sung trong một lượt p
 
 ## Nối nguồn thật từ TM-67
 
-[TM-144 is blocked by TM-67](https://tanh11704.atlassian.net/browse/TM-144) đối
-với phần kết nối production. PO đã duyệt bàn giao để merge với trạng thái
-`NOT_CONNECTED` sau khi các kiểm thử nghiệm thu đạt trong CI. TM-207 thuộc
-TM-67 sở hữu adapter thật, phần cập nhật contract nếu tích hợp qua event và
-nghiệm thu báo cáo trên production bằng kết quả chấm chính thức. [TM-207](https://tanh11704.atlassian.net/browse/TM-207)
+`AttemptItemResponseSource` đọc điểm chính thức của TM-67 qua cổng công khai
+`FinalizedItemResults` của module `attempt`. Báo cáo mặc định trả `CONNECTED`,
+kể cả khi bản phát hành chưa có lượt làm đã chấm. `UnavailableItemResponseSource`
+phục vụ trường hợp dự phòng và trả `NOT_CONNECTED`. [TM-207](https://tanh11704.atlassian.net/browse/TM-207)
 
-`UnavailableItemResponseSource` là adapter mặc định của production.
-TM-207 cung cấp bean `ItemResponseSource` thật, thay thế adapter dự phòng
-qua ưu tiên bean mặc định của Spring. Adapter nhận `workspaceId`,
-`assessmentId`, `publicationId`, truy vấn đúng cả ba và trả phiên bản điểm đã
-chốt mới nhất theo mô hình ghi thêm của D16. Bản mới nhất đánh dấu không hợp lệ
-phải được trả về để triệt tiêu bản cũ. Khóa phiên bản câu là cặp
-`questionId` và `questionVersion`. Dùng option ID hoặc khóa mệnh đề từ
-snapshot đã phát hành. Không chuyển nội dung trả lời tự do sang reporting.
+Cổng đọc giới hạn theo `workspaceId`, `assessmentId` và `publicationId`. Cổng
+trả phiên bản điểm mới nhất của mỗi lượt đã nộp, gồm các mục không đủ điều
+kiện để bản cũ không còn góp vào mẫu. Khóa phiên bản câu là cặp `questionId`
+và `questionVersion`. Lựa chọn trắc nghiệm và mệnh đề dùng khóa từ bản phát
+hành đã ghim. Quy tắc eligibility, consent `LEARNING_ANALYTICS` và dữ liệu
+được phép trả về được mô tả trong [Chấm điểm bài làm](attempt-scoring.md#nguồn-dữ-liệu-phân-tích-câu-hỏi-tm-207).
 
-TM-67 có thể dùng bảng kết quả chấm qua cổng công khai của module sở hữu hoặc
-bổ sung dữ liệu thiếu trong contract phù hợp. TM-144 không có migration hay
-producer và không đổi event `attempt.question-result-finalized`.
+Tích hợp đọc trực tiếp qua cổng application, không dùng event. Hợp đồng
+`attempt.question-result-finalized` và `attempt.scored` giữ nguyên.
 
 ## Kiểm tra khi review
 
-- Khi dùng cấu hình mặc định, mở báo cáo của một đề đã phát hành trên
-  teacher-web. Kiểm tra thông báo chưa có dữ liệu chấm và không xuất hiện các
-  thẻ chỉ số.
-- Với fixture nguồn chấm, xem đủ số liệu, mở chi tiết bằng bàn phím và đối
-  chiếu phiên bản câu. Tải lại URL bản cũ sau khi chỉnh ma trận nháp. Kiểm tra
-  mẫu nhỏ, tỷ lệ đúng cực đoan, workspace khác và tài khoản học sinh.
+- Với cấu hình mặc định, mở báo cáo sau khi một học sinh nộp bài và được
+  chấm. Kiểm tra `CONNECTED`, cỡ mẫu và phân bố lựa chọn. Phát hành lại đề
+  và kiểm tra báo cáo của bản mới có mẫu rỗng, còn URL bản cũ giữ dữ liệu đã chấm.
+- Mở chi tiết bằng bàn phím và đối chiếu phiên bản câu. Tải lại URL bản cũ
+  sau khi chỉnh ma trận nháp. Kiểm tra mẫu nhỏ, tỷ lệ đúng cực đoan, workspace
+  khác và tài khoản học sinh.

@@ -133,7 +133,10 @@ class AssessmentPublicationApiTests {
   }
 
   @Autowired TestAttempts attempts;
-  @MockitoSpyBean ItemResponseSource itemResponses;
+
+  @MockitoSpyBean("attemptItemResponseSource")
+  ItemResponseSource itemResponses;
+
   @MockitoSpyBean QuestionRevisionStore questionRevisions;
 
   private String publishBody(int policy, int items) {
@@ -493,8 +496,13 @@ class AssessmentPublicationApiTests {
   void itemAnalysisWithoutSourceReturnsNoStatisticsOrCoverage() throws Exception {
     Session teacher = register("TEACHING");
     String path = readyAssessment(teacher);
-    String publication = path + "/publications/" + UUID.randomUUID();
+    UUID assessmentId = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
+    UUID publicationId = UUID.randomUUID();
+    String publication = path + "/publications/" + publicationId;
     assertThat(request("PUT", publication, publishBody(1, 1), teacher).statusCode()).isEqualTo(201);
+    doReturn(Optional.empty())
+        .when(itemResponses)
+        .findFinalized(UUID.fromString(teacher.tenant()), assessmentId, publicationId);
 
     HttpResponse<String> response = request("GET", publication + "/item-analysis", null, teacher);
     assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
