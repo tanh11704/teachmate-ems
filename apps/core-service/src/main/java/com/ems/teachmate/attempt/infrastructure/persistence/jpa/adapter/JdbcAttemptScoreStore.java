@@ -31,6 +31,39 @@ class JdbcAttemptScoreStore implements AttemptScoreStore {
   private final ObjectMapper json;
 
   @Override
+  public List<ScoredRef> scoredAfter(ScoredRef after, int limit) {
+    MapSqlParameterSource parameters = new MapSqlParameterSource("limit", limit);
+    String cursor = "";
+    if (after != null) {
+      cursor =
+          """
+          WHERE (scored_at, attempt_id, score_version, workspace_id)
+              > (:after, :attempt, :version, :workspace)
+          """;
+      parameters
+          .addValue("after", after.scoredAt().atOffset(ZoneOffset.UTC))
+          .addValue("attempt", after.attemptId())
+          .addValue("version", after.scoreVersion())
+          .addValue("workspace", after.workspaceId());
+    }
+    return jdbc.query(
+        """
+        SELECT workspace_id, attempt_id, score_version, scored_at
+        FROM attempt.attempt_scores
+        """
+            + cursor
+            + """
+        ORDER BY scored_at, attempt_id, score_version, workspace_id LIMIT :limit
+        """,
+        parameters,
+        (rs, row) ->
+            new ScoredRef(
+                rs.getObject("workspace_id", UUID.class), rs.getObject("attempt_id", UUID.class),
+                rs.getInt("score_version"),
+                    rs.getObject("scored_at", OffsetDateTime.class).toInstant()));
+  }
+
+  @Override
   public Optional<AttemptScore> latest(UUID workspaceId, UUID attemptId) {
     Map<String, UUID> scope = Map.of("workspace", workspaceId, "attempt", attemptId);
     return jdbc

@@ -18,6 +18,10 @@ public interface AttemptScoreStore {
 
   List<SubmittedAttemptRow> submittedForAssignment(UUID workspaceId, UUID assignmentId);
 
+  List<ScoredRef> scoredAfter(ScoredRef after, int limit);
+
+  record ScoredRef(UUID workspaceId, UUID attemptId, int scoreVersion, Instant scoredAt) {}
+
   record SubmittedAttemptRow(
       UUID attemptId,
       UUID studentId,

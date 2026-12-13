@@ -16,6 +16,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface EnrollmentLifecycleStore {
+  Optional<UUID> studentOfEnrollment(TenantContext tenant, UUID classroomId, UUID enrollmentId);
+
   Optional<UUID> currentStudentOfEnrollment(
       TenantContext tenant, UUID classroomId, UUID enrollmentId);
 

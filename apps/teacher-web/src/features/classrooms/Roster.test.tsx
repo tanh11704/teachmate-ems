@@ -1,7 +1,9 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { LoginSession } from "@teachmate/auth";
-import type { Classroom } from "./api";
+import type { Classroom, ClassroomStudent } from "./api";
 import { RosterContent, Roster } from "./Roster";
 import { useClassroomRoster } from "./useClassroomRoster";
 vi.mock("./useClassroomRoster", () => ({
@@ -9,6 +11,21 @@ vi.mock("./useClassroomRoster", () => ({
     throw new Error("Closed roster must not mount its data hook");
   }),
 }));
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.mocked(useClassroomRoster).mockClear();
+});
+
 it("does not mount roster fetching when the class card is initially closed", () => {
   const session: LoginSession = {
     accessToken: "test-token",
@@ -149,3 +166,98 @@ it.each([false, true])(
     expect((html.match(/Mời phụ huynh/g) || []).length).toBe(allowed ? 1 : 0);
   },
 );
+
+const twinRows: ClassroomStudent[] = [
+  {
+    id: "enroll-active",
+    studentId: "account-active",
+    studentDisplayName: "Minh An",
+    status: "ACTIVE",
+    studentEmail: null,
+    joinedAt: "2026-10-28T00:00:00Z",
+  },
+  {
+    id: "enroll-removed",
+    studentId: "account-removed",
+    studentDisplayName: "Khánh Linh",
+    status: "REMOVED",
+    studentEmail: null,
+    joinedAt: "2026-10-28T00:00:00Z",
+  },
+  {
+    id: "enroll-withdrawn",
+    studentId: "account-withdrawn",
+    studentDisplayName: "Gia Huy",
+    status: "WITHDRAWN",
+    studentEmail: null,
+    joinedAt: "2026-10-28T00:00:00Z",
+  },
+  {
+    id: "enroll-redacted",
+    studentDisplayName: "Học sinh ẩn định danh",
+    status: "ACTIVE",
+    studentEmail: null,
+    joinedAt: "2026-10-28T00:00:00Z",
+  },
+];
+
+function twinRoster(permissionWorkspace: string) {
+  vi.mocked(useClassroomRoster).mockReturnValue({
+    data: {
+      items: twinRows,
+      page: 0,
+      size: 20,
+      totalItems: twinRows.length,
+      totalPages: 1,
+      hasNext: false,
+    },
+    page: 0,
+    error: "",
+    loading: false,
+    refresh: vi.fn(),
+    nextPage: vi.fn(),
+    previousPage: vi.fn(),
+    remove: vi.fn(),
+    restore: vi.fn(),
+    removing: "",
+  });
+  const session: LoginSession = {
+    accessToken: "twin-test",
+    expiresAt: "2099-01-01T00:00:00Z",
+    user: {
+      id: "teacher",
+      email: "teacher@example.test",
+      avatarUrl: "",
+      memberships: [
+        {
+          workspaceId: permissionWorkspace,
+          workspaceName: "Trường minh họa",
+          workspaceType: "ORGANIZATION",
+          roles: ["TEACHER"],
+          permissions: ["LEARNER_ANALYTICS_READ"],
+        },
+      ],
+    },
+  };
+  return <RosterContent session={session} tenantId="school" classroomId="class" />;
+}
+
+it("shows progress only for identified enrollments with analytics permission in this workspace", () => {
+  expect(renderToStaticMarkup(twinRoster("other-school"))).not.toContain("Hồ sơ tiến triển");
+  expect(renderToStaticMarkup(twinRoster("school")).match(/Hồ sơ tiến triển/g)).toHaveLength(3);
+});
+
+it("opens Student Twin for a removed enrollment and requests by enrollment ID", async () => {
+  const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+  vi.stubGlobal("fetch", fetchMock);
+  render(twinRoster("school"));
+  fireEvent.click(screen.getByText("Đã rời / đã gỡ (2)"));
+  const row = within(screen.getByText("Khánh Linh").closest("tr")!);
+  fireEvent.click(row.getByRole("button", { name: "Hồ sơ tiến triển" }));
+  const panel = await screen.findByRole("dialog", { name: "Hồ sơ tiến triển" });
+  expect(within(panel).getByText("Khánh Linh")).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+    expect.stringMatching(/\/classrooms\/class\/enrollments\/enroll-removed\/student-twin$/),
+    expect.objectContaining({ cache: "no-store" }),
+  );
+});

@@ -26,6 +26,9 @@ public interface StudentEnrollmentUseCase {
   /** Internal account-scoped lookup. The caller must authorize the student. */
   List<CurrentStudentClassroom> currentClassrooms(UUID studentId);
 
+  /** Includes former enrollments. The caller must authorize classroom access. */
+  Optional<UUID> studentOfEnrollment(TenantContext tenant, UUID classroomId, UUID enrollmentId);
+
   StudentEnrollmentPage mine(TenantContext tenant, int page, int size);
 
   Enrollment withdraw(TenantContext tenant, UUID enrollmentId);

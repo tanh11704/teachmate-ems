@@ -52,7 +52,7 @@ Nếu tắt Kafka, dừng `kafka-exporter` và `kafka` trước khi bỏ `observ
 ### Lag Kafka
 
 1. Xác định consumer group trong alert hoặc panel **Lag hàng đợi Kafka**. Lag là số event sau offset đã commit. Nếu chưa có offset, Prometheus loại ước lượng âm và panel có thể chưa có dữ liệu.
-2. Kiểm tra target `kafka-exporter` ở Prometheus, trạng thái Kafka và log consumer. Exporter chỉ thu topic domain mặc định `teachmate.domain-events.v1` và ba group của notification, question import, question statistics. Nếu đặt `NOTIFICATION_CONSUMER_GROUP` hoặc `QUESTION_STATISTICS_CONSUMER_GROUP`, cập nhật `KAFKA_EXPORTER_GROUP_FILTER` trong cùng `.env` bằng regex neo đầu và cuối chỉ khớp các group kỹ thuật đã duyệt. Cập nhật bộ lọc topic nếu đổi topic domain.
+2. Kiểm tra target `kafka-exporter` ở Prometheus, trạng thái Kafka và log consumer. Exporter chỉ thu topic domain mặc định `teachmate.domain-events.v1` và các group của notification, question import, question statistics và Student Twin. Khi đổi `NOTIFICATION_CONSUMER_GROUP`, `QUESTION_STATISTICS_CONSUMER_GROUP` hoặc `STUDENT_TWIN_CONSUMER_GROUP`, cập nhật `KAFKA_EXPORTER_GROUP_FILTER` trong cùng `.env` bằng regex neo đầu và cuối chỉ khớp các group kỹ thuật đã duyệt. Cập nhật bộ lọc topic nếu đổi topic domain.
 3. Khôi phục consumer hoặc broker. Nếu backlog vẫn tăng, kiểm tra lỗi xử lý, retry hoặc dead-letter theo [quy trình event](../architecture/data-event-api.md). Giữ offset đã commit khi khôi phục.
 4. Xác nhận consumer group có thành viên và lag giảm. Backlog của group còn hoạt động được theo dõi trên dashboard.
 

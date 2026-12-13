@@ -7,6 +7,7 @@ public enum AssessmentSnapshotPermission {
   CONTENT_FOR_ITEM_ANALYSIS,
   GRADING_KEY,
   CORRECT_KEY,
+  EVIDENCE_FOR_ATTEMPT,
   TRACE_USAGE,
   RECORD_ATTEMPT
 }
