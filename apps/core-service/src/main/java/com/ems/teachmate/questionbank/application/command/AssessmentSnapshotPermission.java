@@ -5,6 +5,7 @@ public enum AssessmentSnapshotPermission {
   SCOPE_READ,
   CONTENT_FOR_ATTEMPT,
   GRADING_KEY,
+  CORRECT_KEY,
   TRACE_USAGE,
   RECORD_ATTEMPT
 }

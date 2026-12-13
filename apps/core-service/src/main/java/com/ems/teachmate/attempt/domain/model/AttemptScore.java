@@ -41,6 +41,20 @@ public record AttemptScore(
 
   public static AttemptScore of(
       UUID attemptId, int scoreVersion, Instant scoredAt, List<ItemResult> items) {
+    return calculate(attemptId, scoreVersion, scoredAt, scoredAt, items);
+  }
+
+  public static AttemptScore regraded(AttemptScore previous, List<ItemResult> items, Instant now) {
+    Instant gradedAt = previous.gradedAt() == null ? now : previous.gradedAt();
+    return calculate(previous.attemptId(), previous.scoreVersion() + 1, now, gradedAt, items);
+  }
+
+  private static AttemptScore calculate(
+      UUID attemptId,
+      int scoreVersion,
+      Instant scoredAt,
+      Instant gradedAt,
+      List<ItemResult> items) {
     BigDecimal autoScore = BigDecimal.ZERO;
     BigDecimal maxScore = BigDecimal.ZERO;
     for (ItemResult item : items) {
@@ -56,7 +70,7 @@ public record AttemptScore(
         autoScore,
         maxScore,
         scoredAt,
-        pending ? null : scoredAt,
+        pending ? null : gradedAt,
         items);
   }
 

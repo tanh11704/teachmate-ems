@@ -73,6 +73,11 @@ beforeEach(() => {
     listAssignmentResults: mocks.list,
     getAssignmentAttemptResult: mocks.detail,
     releaseAssignmentFeedback: mocks.release,
+    listQuestionFeedback: vi.fn().mockResolvedValue({ feedback: [] }),
+    dismissQuestionFeedback: vi.fn(),
+    previewRegrade: vi.fn(),
+    regrade: vi.fn(),
+    listRegrades: vi.fn().mockResolvedValue({ regrades: [] }),
   });
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;

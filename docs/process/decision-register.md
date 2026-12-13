@@ -137,3 +137,9 @@ hỗ trợ tài khoản đang bị khóa và cấu hình gửi email.
 - Lưu trữ thay tác giả cần thêm `CONTENT_REVIEW` và chỉ chuyển `APPROVED` sang `ARCHIVED`. Cả hai thao tác cần lý do. Câu `PRIVATE` tiếp tục thuộc tác giả, được giữ kín và giữ lại. Các đề đã phát hành tiếp tục dùng snapshot đã ghim.
 
 Đã chốt theo HUMAN DECISIONS của người yêu cầu khi tiếp tục TM-173. Chi tiết vận hành và kiểm thử nằm trong [Question metadata](../engineering/question-metadata.md#bàn-giao-câu-hỏi-tm-173).
+
+## Giả định triển khai TM-143
+
+| Issue | Giả định triển khai |
+| --- | --- |
+| TM-143 | Áp dụng đề xuất D08/D16 cho phạm vi TM-143; chờ PO nghiệm thu |

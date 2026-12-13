@@ -376,6 +376,11 @@ export function AssessmentPolicies() {
                 ? (initialSelection.get("diagnosticScope") ?? undefined)
                 : undefined
             }
+            initialResultsAssignmentId={
+              selected.id === initialAssessmentId
+                ? (initialSelection.get("results") ?? undefined)
+                : undefined
+            }
           />
         </>
       ) : (

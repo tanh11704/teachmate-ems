@@ -26,6 +26,10 @@ public interface AttemptStore {
 
   Optional<Attempt> findSubmitted(UUID workspaceId, UUID assignmentId, UUID attemptId);
 
+  List<Attempt> forAssignment(UUID workspaceId, UUID assignmentId, boolean lock);
+
+  void lockPublication(UUID workspaceId, UUID publicationId, boolean exclusive);
+
   boolean lockInProgress(Attempt attempt);
 
   Optional<AttemptStatus> lockStatus(Attempt attempt);

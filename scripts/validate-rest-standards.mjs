@@ -41,6 +41,12 @@ const idempotencyExceptions = new Set([
   "POST /attempts",
   // One immutable release per assignment returns the original receipt and records audit once.
   "POST /assessments/{assessmentId}/assignments/{assignmentId}/feedback-release",
+  // TM-143 uses unique feedback and regrade business keys for replay.
+  // Dismissal is a guarded status transition. Preview is read-only.
+  "POST /attempts/{attemptId}/questions/{questionId}/feedback",
+  "POST /assessments/{assessmentId}/assignments/{assignmentId}/question-feedback/{feedbackId}/dismissal",
+  "POST /assessments/{assessmentId}/assignments/{assignmentId}/regrade-previews",
+  "POST /assessments/{assessmentId}/assignments/{assignmentId}/regrades",
   // Platform locks use row locks and strict status transitions; replay returns 409 without another audit.
   "POST /admin/accounts/{accountId}/lock",
   "POST /admin/accounts/{accountId}/unlock",

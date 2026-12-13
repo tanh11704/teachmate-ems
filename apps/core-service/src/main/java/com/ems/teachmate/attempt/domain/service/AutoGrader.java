@@ -103,6 +103,7 @@ public final class AutoGrader {
         normalized,
         outcome,
         score,
-        item.points());
+        item.points(),
+        key.version() == 0 ? item.questionVersion() : key.version());
   }
 }

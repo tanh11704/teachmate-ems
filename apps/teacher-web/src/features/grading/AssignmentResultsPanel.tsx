@@ -8,10 +8,19 @@ import { IconAlert, IconCalendar, IconUsers } from "../assessments/ui/icons";
 import { studentName, time } from "../assignments/assignmentLabels";
 import { assignmentResultsApi, type AssignmentAttemptSummary } from "./api";
 import { AttemptResultDialog } from "./AttemptResultDialog";
+import { QuestionFeedbackSection } from "./QuestionFeedbackSection";
+import { RegradeDialog } from "./RegradeDialog";
 import { badgeClass, resultAction, scoreLabel, scoringBadge } from "./resultLabels";
 import { useAssignmentResults } from "./useAssignmentResults";
+import { useQuestionFeedback } from "./useQuestionFeedback";
+import { useRegrade } from "./useRegrade";
 
-type PanelProps = { assessmentId: string; assignmentId: string; canManage: boolean };
+type PanelProps = {
+  assessmentId: string;
+  assignmentId: string;
+  canManage: boolean;
+  initiallyExpanded?: boolean;
+};
 const columns =
   "@min-[35rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,.5fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,.85fr)_minmax(0,.65fr)]";
 
@@ -32,6 +41,7 @@ function ResultsPanel({
   assessmentId,
   assignmentId,
   canManage,
+  initiallyExpanded = false,
   session,
   workspaceId,
 }: PanelProps & { session?: LoginSession | null; workspaceId?: string }) {
@@ -41,15 +51,25 @@ function ResultsPanel({
   );
   const id = useId();
   const toggle = useRef<HTMLButtonElement>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
   const [confirm, setConfirm] = useState(false);
   const [selected, setSelected] = useState<AssignmentAttemptSummary | null>(null);
+  const [regradeTarget, setRegradeTarget] = useState<{
+    questionId: string;
+    position: number;
+  } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const { state, reload, release, releaseState } = useAssignmentResults(
     api,
     assessmentId,
     assignmentId,
     expanded,
   );
+  const feedback = useQuestionFeedback(api, assessmentId, assignmentId, expanded);
+  const regrade = useRegrade(api, assessmentId, assignmentId, expanded && historyOpen, () => {
+    reload();
+    feedback.reload();
+  });
   const count = state.kind === "ready" ? state.data.attempts.length : null;
   const busy = releaseState === "pending";
   const canRelease =
@@ -138,6 +158,79 @@ function ResultsPanel({
                 }
               />
             )}
+            <QuestionFeedbackSection
+              state={feedback.state}
+              reload={feedback.reload}
+              canManage={canManage}
+              dismiss={feedback.dismiss}
+              dismissState={feedback.dismissState}
+              resetDismissState={feedback.resetDismissState}
+              onOpenRegrade={(target) => {
+                regrade.reset();
+                setRegradeTarget(target);
+              }}
+              fallbackFocusRef={toggle}
+            />
+            <details
+              className="border-line bg-paper min-w-0 rounded-lg border"
+              onToggle={(event) => setHistoryOpen(event.currentTarget.open)}
+            >
+              <summary className="text-ink min-h-11 cursor-pointer select-none px-3 py-2.5 text-sm font-semibold">
+                Lịch sử chấm lại
+              </summary>
+              <div className="border-line space-y-2 border-t p-3 text-sm">
+                {regrade.historyState.kind === "loading" && (
+                  <p role="status" className="text-muted">
+                    Đang tải lịch sử chấm lại…
+                  </p>
+                )}
+                {regrade.historyState.kind === "forbidden" && (
+                  <ResultError message="Bạn không có quyền xem lịch sử chấm lại." />
+                )}
+                {regrade.historyState.kind === "error" && (
+                  <ResultError
+                    message="Không tải được lịch sử chấm lại. Vui lòng thử lại."
+                    retry={regrade.reloadHistory}
+                  />
+                )}
+                {regrade.historyState.kind === "ready" &&
+                  (regrade.historyState.data.regrades.length === 0 ? (
+                    <p className="text-muted">Chưa có đợt chấm lại nào.</p>
+                  ) : (
+                    <ul aria-label="Lịch sử chấm lại" className="grid min-w-0 gap-2">
+                      {regrade.historyState.data.regrades.map((entry) => (
+                        <li
+                          key={entry.receipt.regradeId}
+                          className="border-line bg-app min-w-0 space-y-1 rounded-lg border p-2.5"
+                        >
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <time
+                              dateTime={entry.receipt.createdAt}
+                              className="text-ink font-semibold tabular-nums"
+                            >
+                              {time(entry.receipt.createdAt)}
+                            </time>
+                            <span className="text-muted wrap-anywhere text-xs">
+                              {studentName(entry.actorDisplayName)}
+                            </span>
+                            <span className={`${badgeClass} border-line bg-paper text-ink`}>
+                              v{entry.receipt.fromVersion} → v{entry.receipt.toVersion}
+                            </span>
+                            <span
+                              className={`${badgeClass} border-brand/25 bg-brand-soft text-ink`}
+                            >
+                              Đổi {entry.receipt.changedCount}/{entry.receipt.affectedCount} bài
+                            </span>
+                          </div>
+                          <p className="text-ink wrap-anywhere whitespace-pre-wrap text-sm">
+                            {entry.receipt.reason}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  ))}
+              </div>
+            </details>
             {state.data.attempts.length ? (
               <AttemptRows attempts={state.data.attempts} onSelect={setSelected} />
             ) : (
@@ -172,6 +265,22 @@ function ResultsPanel({
             assignmentId={assignmentId}
             attempt={selected}
             onClose={() => setSelected(null)}
+            fallbackFocusRef={toggle}
+          />
+        )}
+        {regradeTarget && (
+          <RegradeDialog
+            key={regradeTarget.questionId}
+            questionId={regradeTarget.questionId}
+            position={regradeTarget.position}
+            previewState={regrade.previewState}
+            regradeState={regrade.regradeState}
+            onPreview={regrade.preview}
+            onConfirm={regrade.submitRegrade}
+            onClose={() => {
+              regrade.reset();
+              setRegradeTarget(null);
+            }}
             fallbackFocusRef={toggle}
           />
         )}

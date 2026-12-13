@@ -27,6 +27,16 @@ final class AttemptMessages {
       case SUBMISSION_KEY_INVALID -> "Vui lòng cung cấp Idempotency-Key theo định dạng UUID.";
       case ANSWER_VERSION_CONFLICT -> "Câu trả lời đã thay đổi. Vui lòng kiểm tra bản mới nhất.";
       case ANSWER_INVALID -> "Câu trả lời không hợp lệ với loại câu hỏi.";
+      case QUESTION_FEEDBACK_INVALID -> "Vui lòng kiểm tra thông tin phản hồi.";
+      case QUESTION_FEEDBACK_NOT_FOUND -> "Không tìm thấy phản hồi câu hỏi.";
+      case QUESTION_FEEDBACK_ALREADY_SUBMITTED -> "Em đã gửi phản hồi cho câu này.";
+      case QUESTION_FEEDBACK_CLOSED -> "Phản hồi này đã được xử lý.";
+      case REGRADE_INVALID -> "Vui lòng nhập lý do chấm lại từ 1 đến 500 ký tự.";
+      case REGRADE_QUESTION_NOT_FOUND -> "Không tìm thấy câu hỏi hoặc phiên bản đáp án.";
+      case REGRADE_VERSION_INVALID -> "Phiên bản đáp án mới không hợp lệ.";
+      case REGRADE_KEY_INCOMPATIBLE ->
+          "Đáp án mới không cùng loại hoặc cùng các phương án với câu đã phát hành.";
+      case REGRADE_TYPE_UNSUPPORTED -> "Loại câu hỏi này chưa hỗ trợ chấm lại tự động.";
       case REVIEW_INVALID -> "Vui lòng cung cấp trạng thái bật hoặc tắt.";
       case ANSWER_TYPE_UNSUPPORTED -> "Loại câu hỏi này chưa hỗ trợ trả lời trực tuyến.";
     };

@@ -39,7 +39,7 @@ public class AssessmentPublicationAccessVerifier implements AssessmentAccessVeri
     if (attemptId != null) throw new QuestionAccessDeniedException();
     boolean allowed =
         switch (permission) {
-          case PUBLISH -> permissions.has(tenant, "ASSESSMENT_MANAGE");
+          case PUBLISH, CORRECT_KEY -> permissions.has(tenant, "ASSESSMENT_MANAGE");
           case SCOPE_READ, GRADING_KEY ->
               permissions.has(tenant, "ASSESSMENT_MANAGE")
                   || permissions.has(tenant, "ASSESSMENT_REVIEW");
