@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from zipfile import ZipFile
 
 import pandas as pd
 import pytest
@@ -199,6 +200,45 @@ def test_cli_sqlite_audits_pass_and_fail_without_registering_models(tmp_path, mo
     output = capsys.readouterr().out
     assert "Gate thống kê đạt" in output
     assert "Gate thống kê trượt" in output
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("dirty", [False, True])
+def test_cli_registers_candidate_without_publishing_failed_gate(tmp_path, monkeypatch, capsys, dirty):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(runner, "git_state", lambda _: ("ab" * 20, dirty))
+    snapshot = write_data(tmp_path / "interactions.csv")
+    values = config_for(snapshot)
+    tracking_uri = f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}"
+    values["registry"]["tracking_uri"] = tracking_uri
+    values["experiment_name"] = "teachmate-irt"
+    values["register_candidate"] = True
+    args = ("--allow-dirty",) if dirty else ()
+    assert run_cli(tmp_path, values, *args) == 0
+
+    from mlflow import MlflowClient
+
+    client = MlflowClient(tracking_uri=tracking_uri, registry_uri=tracking_uri)
+    (candidate,) = client.search_model_versions("name = 'teachmate-irt'")
+    assert candidate.tags == {"lifecycle": "candidate"} and not candidate.aliases
+    run = client.get_run(candidate.run_id)
+    assert run.info.status == "FINISHED"
+    assert run.data.metrics["quality_gate_passed"] == 0
+    assert run.data.params["dataset_sha256"] == file_sha256(snapshot)
+    assert run.data.params["feature_version"] == "irt-responses-v1"
+    assert run.data.params["code_revision"] == "ab" * 20
+    assert run.data.params["git_dirty"] == str(dirty).lower()
+    assert run.data.params["seed"] == str(values["seed"])
+    bundle_path = Path(client.download_artifacts(candidate.run_id, "candidate/training-bundle.zip"))
+    assert run.data.params["artifact_sha256"] == file_sha256(bundle_path)
+    assert candidate.source.endswith("/candidate")
+    with ZipFile(bundle_path) as bundle:
+        report = json.loads(bundle.read("model/calibration.json"))
+        assert json.loads(bundle.read("metrics.json")) == run.data.metrics
+        assert report["qualityGate"]["status"] == "FAILED"
+        assert report["publication"]["status"] == "BLOCKED"
+        assert "dataset.manifest.json" in bundle.namelist()
+    assert f"Đã đăng ký ứng viên teachmate-irt/{candidate.version}" in capsys.readouterr().out
 
 
 def test_dirty_git_and_unexpected_failure(tmp_path, monkeypatch, registry, irt_cli, capsys):

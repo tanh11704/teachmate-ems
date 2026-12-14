@@ -67,9 +67,16 @@ class IrtConfig(Settings):
     prior: PriorConfig
     estimation: EstimationConfig
     gates: GatesConfig
+    register_candidate: bool = False
+
+    @model_validator(mode="after")
+    def check_candidate_experiment(self) -> Self:
+        if self.register_candidate and self.experiment_name != "teachmate-irt":
+            raise ValueError("Đăng ký ứng viên IRT yêu cầu experiment teachmate-irt.")
+        return self
 
     def config_hash(self) -> str:
-        return hashlib.sha256(canonical_json(self.model_dump())).hexdigest()
+        return hashlib.sha256(canonical_json(self.model_dump(exclude={"register_candidate"}))).hexdigest()
 
 
 def load_config(path: Path) -> IrtConfig:
