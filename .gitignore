@@ -8,6 +8,8 @@ node_modules/
 dist/
 coverage/
 *.log
+/.mlflow-venv/
+/scripts/mlops/**/__pycache__/
 
 .agents
 

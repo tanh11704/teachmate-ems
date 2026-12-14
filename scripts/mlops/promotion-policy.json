@@ -1,0 +1,18 @@
+{
+  "bakt": {
+    "policy_version": "bakt-v1",
+    "status": "pending",
+    "approved_by": null,
+    "approved_at": null,
+    "decision_ref": null,
+    "conditions": []
+  },
+  "irt": {
+    "policy_version": "irt-v1",
+    "status": "pending",
+    "approved_by": null,
+    "approved_at": null,
+    "decision_ref": "D14",
+    "conditions": []
+  }
+}

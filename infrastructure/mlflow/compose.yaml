@@ -1,0 +1,41 @@
+name: teachmate-mlflow-local
+
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0-full@sha256:a8459ca08b1e8a0dc287b4e226d4f2338f56052d7e2d333a4aa5891be0670919
+    entrypoint: ["mlflow"]
+    command:
+      - server
+      - --host
+      - 0.0.0.0
+      - --workers
+      - "1"
+      # The Flask request owns the write lock until an artifact upload completes.
+      - --gunicorn-opts
+      - "--timeout 300"
+      - --app-name
+      - basic-auth
+      - --backend-store-uri
+      - sqlite:////mlflow/tracking.db
+      - --serve-artifacts
+      - --artifacts-destination
+      - /mlflow/artifacts
+    environment:
+      MLFLOW_SERVER_ALLOWED_HOSTS: 127.0.0.1:*,localhost:*
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+      MLFLOW_AUTH_CONFIG_PATH: /opt/teachmate/basic_auth.ini
+      # MLflow 3.18 rejects a missing or weak password when bootstrapping a new admin.
+      # An existing admin in the persisted auth database does not need this variable.
+      MLFLOW_AUTH_ADMIN_PASSWORD: ${MLFLOW_AUTH_ADMIN_PASSWORD:-}
+      MLFLOW_FLASK_SERVER_SECRET_KEY: ${MLFLOW_FLASK_SERVER_SECRET_KEY:?Set the MLflow session secret}
+      TEACHMATE_MLFLOW_APPROVERS: ${TEACHMATE_MLFLOW_APPROVERS:-}
+      PYTHONPATH: /opt/teachmate
+    ports:
+      - "127.0.0.1:${MLFLOW_PORT:-5000}:5000"
+    volumes:
+      - mlflow-data:/mlflow
+      - ./basic_auth.ini:/opt/teachmate/basic_auth.ini:ro
+      - ../../scripts/mlops:/opt/teachmate/scripts/mlops:ro
+
+volumes:
+  mlflow-data:

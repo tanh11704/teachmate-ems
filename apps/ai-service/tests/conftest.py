@@ -19,17 +19,19 @@ class InMemoryRunRegistry:
         return run_id
 
     def log_params(self, run_id, params):
-        self.runs[run_id]["params"] = params
+        self.runs[run_id].setdefault("params", {}).update(params)
 
     def log_metrics(self, run_id, prefix, metrics):
         self.runs[run_id]["metrics"].update({f"{prefix}_{key}": value for key, value in metrics.items()})
 
     def log_artifacts(self, run_id, directory):
-        self.runs[run_id]["artifacts"] = {
-            path.relative_to(directory).as_posix(): path.read_bytes()
-            for path in directory.rglob("*")
-            if path.is_file()
-        }
+        self.runs[run_id].setdefault("artifacts", {}).update(
+            {
+                path.relative_to(directory).as_posix(): path.read_bytes()
+                for path in directory.rglob("*")
+                if path.is_file()
+            }
+        )
 
     def register_model(self, run_id, name, artifact_subpath, tags):
         versions = self.versions.setdefault(name, [])

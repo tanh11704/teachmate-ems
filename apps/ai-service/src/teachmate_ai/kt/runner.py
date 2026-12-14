@@ -110,6 +110,13 @@ def run_baselines(
                 run_id,
                 {
                     **model.hyperparameters(),
+                    "dataset_sha256": snapshot.sha256,
+                    "dataset_version": snapshot.manifest.snapshotId,
+                    "code_revision": commit,
+                    "feature_version": "kt-sequences-v1",
+                    "split_sha256": split.sha256,
+                    "config_hash": config.config_hash(),
+                    "seed": config.seed,
                     "best_epoch": fit.best_epoch,
                     "split_seed": config.split.seed,
                     "dropped_students": split.manifest.droppedStudents,

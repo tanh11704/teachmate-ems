@@ -109,8 +109,11 @@ synthetic với dữ liệu thật nằm ngoài giao thức này.
 Phạm vi nghiệm thu TM-93 là báo cáo nghiên cứu. `publication.status` luôn là `BLOCKED` với lý do
 `D14_POLICY_NOT_APPROVED`, kể cả khi `qualityGate.status` là `PASSED`. Báo cáo bổ sung
 `QUALITY_GATE_FAILED` khi gate thống kê trượt và `SYNTHETIC_DATA` khi dùng snapshot synthetic.
-`irt-calibrate run` chỉ ghi artifact và thông tin audit vào MLflow. `--allow-dirty` chỉ áp dụng cho
-kiểm tra Git. Các phiên bản model được đăng ký trước TM-93 thiếu báo cáo gate này.
+Mặc định, `irt-calibrate run` ghi artifact và thông tin audit vào MLflow. Đặt
+`register_candidate: true` cùng `experiment_name: teachmate-irt` để đăng ký ứng viên nội bộ
+theo [TM-127](../operations/devops-mlops.md#chạy-các-runner-trong-ai-service).
+`publication.status` giữ giá trị `BLOCKED`. `--allow-dirty` chỉ áp dụng cho kiểm tra Git.
+Các phiên bản model được đăng ký trước TM-93 thiếu báo cáo gate này.
 
 Mở khóa cần ticket riêng sau khi Research và PO chuyển D14 sang **Đã chấp nhận**, phê duyệt một
 phiên bản policy và xác nhận nguồn dữ liệu thật. TM-94 và TM-95 tiếp tục bị chặn cho tới lúc đó.

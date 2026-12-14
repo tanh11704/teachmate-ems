@@ -1,5 +1,6 @@
 import hashlib
 import platform
+import shutil
 import sys
 from collections import Counter
 from dataclasses import dataclass
@@ -27,6 +28,7 @@ class RunResult:
     dataset_source: Source
     quality_gate_passed: bool
     stage_counts: dict[Stage, int]
+    model_version: str | None = None
 
 
 def run_calibration(config: IrtConfig, registry: RunRegistry, allow_dirty: bool = False) -> RunResult:
@@ -87,18 +89,32 @@ def run_calibration(config: IrtConfig, registry: RunRegistry, allow_dirty: bool 
         if source == "synthetic":
             publication_reasons.append("SYNTHETIC_DATA")
 
-        registry.log_metrics(
-            run_id, "stage", {stage.value.lower(): count for stage, count in stage_counts.items()}
-        )
-        registry.log_metrics(
+        registry.log_params(
             run_id,
-            "quality_gate",
             {
+                "dataset_sha256": snapshot.sha256,
+                "dataset_version": snapshot.manifest.snapshotId,
+                "code_revision": commit,
+                "git_dirty": str(dirty).lower(),
+                "feature_version": "irt-responses-v1",
+                "seed": config.seed,
+                "gate_policy_version": policy,
+                "config_hash": config_hash,
+                **{
+                    f"{section}.{key}": value
+                    for section in ("prior", "estimation")
+                    for key, value in getattr(config, section).model_dump().items()
+                },
+            },
+        )
+        metric_groups = {
+            "stage": {stage.value.lower(): count for stage, count in stage_counts.items()},
+            "quality_gate": {
                 "passed": int(quality_gate_passed),
                 "eligible_items": eligible_count,
                 "ineligible_items": ineligible_count,
             },
-        )
+        }
         for stage, diagnostics in report.models.items():
             metrics = {
                 "converged": int(diagnostics["converged"]),
@@ -107,7 +123,9 @@ def run_calibration(config: IrtConfig, registry: RunRegistry, allow_dirty: bool 
             for key, field in (("log_likelihood", "logLikelihood"), ("bic", "bic")):
                 if diagnostics[field] is not None:
                     metrics[key] = diagnostics[field]
-            registry.log_metrics(run_id, stage.value.lower(), metrics)
+            metric_groups[stage.value.lower()] = metrics
+        for prefix, metrics in metric_groups.items():
+            registry.log_metrics(run_id, prefix, metrics)
 
         payload = {
             "schemaVersion": 1,
@@ -137,6 +155,23 @@ def run_calibration(config: IrtConfig, registry: RunRegistry, allow_dirty: bool 
                 yaml.safe_dump(config.model_dump(), allow_unicode=True), encoding="utf-8"
             )
             registry.log_artifacts(run_id, directory)
+            if config.register_candidate:
+                (directory / "metrics.json").write_bytes(
+                    canonical_json(
+                        {
+                            f"{prefix}_{name}": value
+                            for prefix, metrics in metric_groups.items()
+                            for name, value in metrics.items()
+                        }
+                    )
+                )
+                with TemporaryDirectory() as packaged:
+                    bundle_root = Path(packaged)
+                    candidate = bundle_root / "candidate"
+                    candidate.mkdir()
+                    archive = Path(shutil.make_archive(str(candidate / "training-bundle"), "zip", directory))
+                    registry.log_params(run_id, {"artifact_sha256": file_sha256(archive)})
+                    registry.log_artifacts(run_id, bundle_root)
     except ExperimentError as error:
         registry.end_run(run_id, "FAILED", error.code)
         raise
@@ -144,4 +179,7 @@ def run_calibration(config: IrtConfig, registry: RunRegistry, allow_dirty: bool 
         registry.end_run(run_id, "FAILED", "UNEXPECTED_ERROR")
         raise
     registry.end_run(run_id, "FINISHED")
-    return RunResult(run_id, source, quality_gate_passed, stage_counts)
+    version = None
+    if config.register_candidate:
+        version = registry.register_model(run_id, "teachmate-irt", "candidate", {"lifecycle": "candidate"})
+    return RunResult(run_id, source, quality_gate_passed, stage_counts, version)
