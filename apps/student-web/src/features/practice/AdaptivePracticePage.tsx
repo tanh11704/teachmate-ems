@@ -94,6 +94,9 @@ export function AdaptivePracticePage() {
   }
 
   const shown = pending ?? step;
+  // The final step selects nothing; keep naming the method that chose the items.
+  const lastMethod = useRef("-");
+  if (shown?.selection) lastMethod.current = shown.selection.method;
   const item = step?.nextItem ?? null;
   const correctCount = (pending ?? step)?.graded.filter((g) => g.correct).length ?? 0;
 
@@ -262,8 +265,8 @@ export function AdaptivePracticePage() {
           {shown && (
             <p className="text-muted text-xs">
               Thành thạo = khả năng làm đúng một câu mức vừa của chủ đề ({shown.model.masteryModel}
-              ). Câu tiếp theo do CAT chọn ({shown.selection?.method ?? "-"}); khả năng làm đúng từ{" "}
-              {shown.model.nextModel}.
+              ). Câu tiếp theo do CAT chọn ({shown.selection?.method ?? lastMethod.current}); khả
+              năng làm đúng từ {shown.model.nextModel}.
             </p>
           )}
         </aside>
