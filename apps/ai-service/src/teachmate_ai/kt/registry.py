@@ -80,11 +80,12 @@ class MlflowRunRegistry:
         from mlflow.exceptions import MlflowException
         from mlflow.utils.uri import append_to_uri_path
 
-        try:
-            self.client.create_registered_model(name)
-        except MlflowException as error:
-            if error.error_code != "RESOURCE_ALREADY_EXISTS":
-                raise
+        if not self.client.search_registered_models(f"name = '{name}'", max_results=1):
+            try:
+                self.client.create_registered_model(name)
+            except MlflowException as error:
+                if error.error_code != "RESOURCE_ALREADY_EXISTS":
+                    raise
         artifact_uri = self.client.get_run(run_id).info.artifact_uri
         version = self.client.create_model_version(
             name, append_to_uri_path(artifact_uri, artifact_subpath), run_id, tags=tags

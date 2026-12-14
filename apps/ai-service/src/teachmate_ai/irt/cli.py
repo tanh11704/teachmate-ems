@@ -45,6 +45,8 @@ def main(argv: list[str] | None = None) -> int:
                 else f"Benchmark nghiên cứu, nguồn {result.dataset_source}."
             )
             print(f"Run {result.run_id}. Gate thống kê {outcome}. Số câu theo bậc {counts}.")
+            if result.model_version is not None:
+                print(f"Đã đăng ký ứng viên teachmate-irt/{result.model_version}.")
             print(f"{evidence} Phát hành bị chặn. Xem lý do trong báo cáo MLflow.")
     except ExperimentError as error:
         print(f"[{error.code}] {error}", file=sys.stderr)
