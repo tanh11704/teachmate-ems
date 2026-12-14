@@ -3,6 +3,8 @@
 POST /internal/v1/bakt-demo:predict
   {"history": [{"topicId": 2, "level": "medium", "correct": true, "elapsedMinutes": 1, "confidence": null}],
    "next": {"topicId": 2, "level": "hard"}}
+POST /internal/v1/bakt-demo/practice:next
+  {"responses": [{"itemId": "t1-e1", "choice": 1, "seconds": 42, "confidence": null}], "maxItems": 15}
 GET  /internal/v1/bakt-demo/health
 """
 
@@ -16,11 +18,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
+from .practice import ItemBank, Response, next_step
 from .predictor import Answer, DemoPredictor
 
 MAX_HISTORY = 500
 CORS_ENV = "TEACHMATE_BAKT_CORS_ORIGINS"
-DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
 
 
 class Item(BaseModel):
@@ -50,6 +53,22 @@ class PredictRequest(BaseModel):
     next: Item | None = None
 
 
+class PracticeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    itemId: str = Field(min_length=1)
+    choice: int = Field(ge=0)
+    seconds: float | None = Field(default=None, ge=0)
+    confidence: float | None = Field(default=None, ge=0, le=1)
+
+
+class PracticeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    responses: list[PracticeResponse] = Field(max_length=MAX_HISTORY)
+    maxItems: int = Field(default=15, ge=1, le=MAX_HISTORY)
+
+
 class TopicMastery(BaseModel):
     topicId: int
     topic: str
@@ -57,6 +76,7 @@ class TopicMastery(BaseModel):
     thetaSd: float
     masteryPct: float
     nAnswered: int
+    weakProb: float | None = None
 
 
 class PredictResponse(BaseModel):
@@ -69,10 +89,29 @@ class PredictResponse(BaseModel):
     model: dict
 
 
-def create_app(loader: Callable[[], DemoPredictor | None] = DemoPredictor.from_env) -> FastAPI:
+def _mastery(rows: list[dict]) -> list[TopicMastery]:
+    return [
+        TopicMastery(
+            topicId=m["topic_id"],
+            topic=m["topic"],
+            theta=m["theta"],
+            thetaSd=m["theta_sd"],
+            masteryPct=m["mastery_pct"],
+            nAnswered=m["n_answered"],
+            weakProb=m.get("weak_prob"),
+        )
+        for m in rows
+    ]
+
+
+def create_app(
+    loader: Callable[[], DemoPredictor | None] = DemoPredictor.from_env,
+    bank_loader: Callable[[], ItemBank] = ItemBank.load,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         application.state.predictor = loader()
+        application.state.bank = bank_loader()
         yield
 
     application = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -129,18 +168,35 @@ def create_app(loader: Callable[[], DemoPredictor | None] = DemoPredictor.from_e
             pNextIrt=out["p_next_irt"],
             trajectory=out["trajectory"],
             model=model_info(predictor),
-            mastery=[
-                TopicMastery(
-                    topicId=m["topic_id"],
-                    topic=m["topic"],
-                    theta=m["theta"],
-                    thetaSd=m["theta_sd"],
-                    masteryPct=m["mastery_pct"],
-                    nAnswered=m["n_answered"],
-                )
-                for m in out["mastery"]
-            ],
+            mastery=_mastery(out["mastery"]),
         )
+
+    @application.post("/internal/v1/bakt-demo/practice:next")
+    def practice_next(payload: PracticeRequest, request: Request):
+        predictor: DemoPredictor | None = request.app.state.predictor
+        if predictor is None:
+            return JSONResponse(status_code=503, content={"code": "MODEL_UNAVAILABLE"})
+        bank: ItemBank = request.app.state.bank
+        responses = [Response(r.itemId, r.choice, r.seconds, r.confidence) for r in payload.responses]
+        try:
+            out = next_step(predictor, bank, responses, payload.maxItems)
+        except ValueError as error:
+            return JSONResponse(status_code=422, content={"code": "INVALID_INPUT", "message": str(error)})
+        return {
+            "nextItem": out["next_item"],
+            "done": out["done"],
+            "graded": out["graded"],
+            "pNext": out["p_next"],
+            "pNextSource": out["p_next_source"],
+            "pNextBakt": out["p_next_bakt"],
+            "pNextIrt": out["p_next_irt"],
+            "mastery": [m.model_dump() for m in _mastery(out["mastery"])],
+            "trajectory": out["trajectory"],
+            "selection": out["selection"],
+            "tau": out["tau"],
+            "bankVersion": bank.version,
+            "model": model_info(predictor),
+        }
 
     return application
 

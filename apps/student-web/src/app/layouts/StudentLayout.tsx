@@ -73,6 +73,7 @@ function StudentNavigationItems({ onNavigate }: { onNavigate?: () => void }) {
           ["/", "Hôm nay"],
           ["/classrooms", "Lớp học"],
           ["/assessments", "Bài tập"],
+          ["/practice", "Luyện tập (Demo)"],
           ["/notifications", "Thông báo"],
           ["/notification-preferences", "Tùy chọn thông báo"],
           ["/guardians", "Phụ huynh"],

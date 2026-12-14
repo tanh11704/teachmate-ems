@@ -142,3 +142,53 @@ def test_parity_with_research_bundle():
             "name"
         ]
         assert got["trajectory"] == exp["trajectory"], case["name"]
+
+
+# ---------------------------------------------------------------- adaptive practice (CAT)
+from teachmate_ai.bakt_demo.cat import mi_own, weak_probability  # noqa: E402
+from teachmate_ai.bakt_demo.practice import ItemBank, Response, minutes, next_step  # noqa: E402
+
+
+def test_item_bank_is_valid():
+    bank = ItemBank.load()
+    assert len(bank.items) >= 30 and set(bank.topics) == set(range(1, 7))
+    for item in bank.items.values():
+        assert item["level"] in LEVELS and 0 <= item["answer"] < len(item["options"]) == 4
+        assert item["topicId"] in bank.topics
+
+
+def test_mi_own_prefers_informative_items():
+    post = TopicPosterior(6, 0.78).posterior()
+    scores = mi_own(post, np.array([0, 0, 0]), np.array([-0.66, 3.5, -3.5]), tau=-0.66)
+    assert scores[0] > scores[1] and scores[0] > scores[2] and (scores >= 0).all()
+    assert np.allclose(weak_probability(post, -0.66), weak_probability(post, -0.66)[0])
+
+
+def test_practice_grades_and_never_repeats(tmp_path):
+    predictor = DemoPredictor.from_directory(tiny_bundle(tmp_path))
+    bank = ItemBank.load()
+    first = next_step(predictor, bank, [], max_items=15)
+    assert first["next_item"] is not None and "answer" not in first["next_item"]
+    item = bank.items[first["next_item"]["id"]]
+    right = next_step(predictor, bank, [Response(item["id"], item["answer"], 30.0)], max_items=15)
+    assert right["graded"] == [{"itemId": item["id"], "correct": True, "answer": item["answer"]}]
+    assert right["next_item"]["id"] != item["id"]
+    done = next_step(predictor, bank, [Response(item["id"], 0)], max_items=1)
+    assert done["done"] and done["next_item"] is None
+    with pytest.raises(ValueError):
+        next_step(predictor, bank, [Response(item["id"], 0), Response(item["id"], 1)], max_items=15)
+
+
+def test_minutes_floor_like_eedi():
+    assert minutes(None) is None and minutes(59) == 0 and minutes(60) == 1 and minutes(150) == 2
+
+
+def test_practice_api(tmp_path):
+    predictor = DemoPredictor.from_directory(tiny_bundle(tmp_path))
+    with TestClient(create_app(lambda: predictor)) as client:
+        res = client.post("/internal/v1/bakt-demo/practice:next", json={"responses": []})
+        assert res.status_code == 200 and res.json()["nextItem"]["id"]
+        bad = client.post(
+            "/internal/v1/bakt-demo/practice:next", json={"responses": [{"itemId": "x", "choice": 0}]}
+        )
+        assert bad.status_code == 422
