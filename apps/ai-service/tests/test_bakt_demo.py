@@ -1,0 +1,144 @@
+"""BAKT demo inference. Unit tests use a tiny random network (no Eedi weights needed).
+The parity test runs only when TEACHMATE_BAKT_BUNDLE points to a bundle exported by teachmate-research."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+from fastapi.testclient import TestClient
+
+from teachmate_ai.bakt_demo.app import create_app
+from teachmate_ai.bakt_demo.irt import TopicPosterior
+from teachmate_ai.bakt_demo.network import BaktNoId
+from teachmate_ai.bakt_demo.predictor import Answer, DemoPredictor
+
+LEVELS = {"easy": -1.4, "medium": -0.66, "hard": -0.03}
+
+
+def tiny_bundle(tmp_path: Path, stacking: dict | None = None) -> Path:
+    torch.manual_seed(0)
+    net = BaktNoId(n_topics=6, n_feats=4, emb_dim=8, hidden=16)
+    torch.save(net.state_dict(), tmp_path / "m.pt")
+    bundle = {
+        "name": "tiny",
+        "use": "test",
+        "source": "random",
+        "architecture": {
+            "model": "bakt-noid",
+            "n_items": 1,
+            "n_topics": 6,
+            "emb_dim": 8,
+            "hidden": 16,
+            "n_feats": 4,
+        },
+        "members": [
+            {
+                "file": "m.pt",
+                "seed": 0,
+                "sha256": hashlib.sha256((tmp_path / "m.pt").read_bytes()).hexdigest(),
+            }
+        ],
+        "features": {
+            "order": ["elapsed_log", "elapsed_missing", "confidence", "confidence_missing"],
+            "elapsed_cap_min": 30.0,
+        },
+        "calibration": {"a": 1.0, "c": 0.0},
+        "stacking": stacking,
+        "level_b": LEVELS,
+        "rho": 0.78,
+        "topics": [{"topic_id": k, "name": f"T{k}"} for k in range(1, 7)],
+    }
+    (tmp_path / "bundle.json").write_text(json.dumps(bundle), encoding="utf-8")
+    return tmp_path
+
+
+def block(topic: int, correct: int, n: int = 8) -> list[Answer]:
+    return [Answer(topic, LEVELS["medium"], correct, 1.0) for _ in range(n)]
+
+
+def test_mastery_separates_topics_and_ignores_order(tmp_path):
+    p = DemoPredictor.from_directory(tiny_bundle(tmp_path))
+    a = {m["topic_id"]: m["mastery_pct"] for m in p.predict(block(2, 1) + block(5, 0))["mastery"]}
+    b = {m["topic_id"]: m["mastery_pct"] for m in p.predict(block(5, 0) + block(2, 1))["mastery"]}
+    assert a == b
+    assert a[2] > a[1] + 5 and a[5] < a[1] - 5
+
+
+def test_next_prediction_uses_only_the_past(tmp_path):
+    p = DemoPredictor.from_directory(tiny_bundle(tmp_path))
+    history = block(3, 1, 4)
+    one = p.predict(history, 3, 0.0)["p_next"]
+    assert 0 < one < 1 and p.predict(history, 3, 0.0)["p_next_source"] == "bakt"
+    assert p.predict([], 3, 0.0)["p_next_source"] == "irt1pl-hier"
+
+
+def test_rejects_tampered_weights(tmp_path):
+    path = tiny_bundle(tmp_path)
+    (path / "m.pt").write_bytes((path / "m.pt").read_bytes() + b"x")
+    with pytest.raises(RuntimeError):
+        DemoPredictor.from_directory(path)
+
+
+def test_irt_posterior_matches_closed_form_without_answers():
+    post = TopicPosterior(6, 0.78).posterior()
+    assert np.allclose(post.sum(1), 1) and np.allclose(post[0], post[5])
+
+
+def test_api(tmp_path):
+    predictor = DemoPredictor.from_directory(
+        tiny_bundle(tmp_path, {"candidate": "S1", "coef": [1.0, 0.2], "intercept": 0.0})
+    )
+    with TestClient(create_app(lambda: predictor)) as client:
+        body = {
+            "history": [{"topicId": 2, "level": "medium", "correct": True, "elapsedMinutes": 1}],
+            "next": {"topicId": 2, "level": "hard"},
+        }
+        res = client.post("/internal/v1/bakt-demo:predict", json=body)
+        assert res.status_code == 200
+        data = res.json()
+        assert data["pNextSource"] == "stack" and len(data["mastery"]) == 6
+        assert (
+            client.post(
+                "/internal/v1/bakt-demo:predict",
+                json={"history": [{"topicId": 9, "level": "easy", "correct": True}]},
+            ).status_code
+            == 422
+        )
+        assert client.get("/internal/v1/bakt-demo/health").json()["status"] == "ok"
+    with TestClient(create_app(lambda: None)) as client:
+        assert client.post("/internal/v1/bakt-demo:predict", json={"history": []}).status_code == 503
+
+
+@pytest.mark.skipif(not os.environ.get("TEACHMATE_BAKT_BUNDLE"), reason="needs a local research bundle")
+def test_parity_with_research_bundle():
+    directory = Path(os.environ["TEACHMATE_BAKT_BUNDLE"])
+    predictor = DemoPredictor.from_directory(directory)
+    for case in json.loads((directory / "golden.json").read_text(encoding="utf-8")):
+        history = [
+            Answer(
+                h["topic_id"],
+                predictor.difficulty(h.get("b"), h.get("level")),
+                int(h["correct"]),
+                h.get("elapsed_minutes"),
+                h.get("confidence"),
+            )
+            for h in case["history"]
+        ]
+        nxt = case["next"]
+        got = predictor.predict(
+            history, nxt["topic_id"], predictor.difficulty(nxt.get("b"), nxt.get("level"))
+        )
+        exp = case["expected"]
+        for key in ("p_next", "p_next_irt", "p_next_source"):
+            if isinstance(exp[key], float):
+                assert got[key] == pytest.approx(exp[key], abs=1e-5), (case["name"], key)
+            else:
+                assert got[key] == exp[key], (case["name"], key)
+        assert [m["mastery_pct"] for m in got["mastery"]] == [m["mastery_pct"] for m in exp["mastery"]], case[
+            "name"
+        ]
+        assert got["trajectory"] == exp["trajectory"], case["name"]
