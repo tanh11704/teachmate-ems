@@ -39,6 +39,8 @@ export type PracticeStep = {
   selection: { method: string; score: number } | null;
   tau: number;
   bankVersion: string;
+  /** "level" (3 dễ/vừa/khó values) or "calibrated-<source>" (IRT calibration of the bank). */
+  difficultySource?: string;
   model: { name: string; use: string; nextModel: string; masteryModel: string };
 };
 

@@ -7,7 +7,7 @@ import {
   type TopicMastery,
 } from "./api";
 
-const MAX_ITEMS = 15;
+const MAX_ITEMS = 19; // chosen by cat_sim (rule: MI-own F1 reaches 95% of the whole-bank F1)
 const LEVEL_LABEL = { easy: "Dễ", medium: "Vừa", hard: "Khó" } as const;
 const CONFIDENCE = [
   { value: 0.25, label: "Đoán" },
@@ -266,7 +266,11 @@ export function AdaptivePracticePage() {
             <p className="text-muted text-xs">
               Thành thạo = khả năng làm đúng một câu mức vừa của chủ đề ({shown.model.masteryModel}
               ). Câu tiếp theo do CAT chọn ({shown.selection?.method ?? lastMethod.current}); khả
-              năng làm đúng từ {shown.model.nextModel}.
+              năng làm đúng từ {shown.model.nextModel}. Độ khó câu:{" "}
+              {shown.difficultySource?.startsWith("calibrated")
+                ? "hiệu chỉnh IRT (dữ liệu giả)"
+                : "theo 3 mức dễ/vừa/khó"}
+              .
             </p>
           )}
         </aside>

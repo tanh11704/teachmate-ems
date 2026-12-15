@@ -4,7 +4,7 @@ POST /internal/v1/bakt-demo:predict
   {"history": [{"topicId": 2, "level": "medium", "correct": true, "elapsedMinutes": 1, "confidence": null}],
    "next": {"topicId": 2, "level": "hard"}}
 POST /internal/v1/bakt-demo/practice:next
-  {"responses": [{"itemId": "t1-e1", "choice": 1, "seconds": 42, "confidence": null}], "maxItems": 15}
+  {"responses": [{"itemId": "t1-e1", "choice": 1, "seconds": 42, "confidence": null}], "maxItems": 19}
 GET  /internal/v1/bakt-demo/health
 """
 
@@ -66,7 +66,7 @@ class PracticeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     responses: list[PracticeResponse] = Field(max_length=MAX_HISTORY)
-    maxItems: int = Field(default=15, ge=1, le=MAX_HISTORY)
+    maxItems: int = Field(default=19, ge=1, le=MAX_HISTORY)
 
 
 class TopicMastery(BaseModel):
@@ -106,7 +106,7 @@ def _mastery(rows: list[dict]) -> list[TopicMastery]:
 
 def create_app(
     loader: Callable[[], DemoPredictor | None] = DemoPredictor.from_env,
-    bank_loader: Callable[[], ItemBank] = ItemBank.load,
+    bank_loader: Callable[[], ItemBank] = ItemBank.from_env,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -137,7 +137,12 @@ def create_app(
         predictor: DemoPredictor | None = request.app.state.predictor
         if predictor is None:
             return JSONResponse(status_code=503, content={"code": "MODEL_UNAVAILABLE"})
-        return {"status": "ok", "model": model_info(predictor)}
+        bank: ItemBank = request.app.state.bank
+        return {
+            "status": "ok",
+            "model": model_info(predictor),
+            "bank": {"version": bank.version, "items": len(bank.items), "difficultySource": bank.b_source},
+        }
 
     @application.post("/internal/v1/bakt-demo:predict", response_model=PredictResponse)
     def predict(payload: PredictRequest, request: Request):
@@ -195,6 +200,7 @@ def create_app(
             "selection": out["selection"],
             "tau": out["tau"],
             "bankVersion": bank.version,
+            "difficultySource": out["difficulty_source"],
             "model": model_info(predictor),
         }
 

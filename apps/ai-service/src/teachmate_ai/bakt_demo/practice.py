@@ -4,8 +4,10 @@ Stateless: the client sends what it has answered (item id, chosen option, second
 grading is done here from the bank's answer key, so the client never sees answers before submitting.
 """
 
+import hashlib
 import json
 import math
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,7 +15,7 @@ import numpy as np
 
 from .cat import mi_own, weak_probability
 from .irt import TopicPosterior
-from .predictor import Answer, DemoPredictor
+from .predictor import BUNDLE_ENV, Answer, DemoPredictor
 
 DEFAULT_ITEMS = Path(__file__).resolve().parents[3] / "configs" / "bakt-demo" / "items-v1.json"
 
@@ -26,15 +28,47 @@ class Response:
     confidence: float | None = None
 
 
+PARAMS_FILE = "item_params.json"
+
+
 class ItemBank:
-    def __init__(self, data: dict) -> None:
+    def __init__(self, data: dict, item_b: dict[str, float] | None = None, b_source: str = "level") -> None:
         self.version = data["version"]
         self.topics = {int(t["topicId"]): t["name"] for t in data["topics"]}
         self.items = {it["id"]: it for it in data["items"]}
+        self.item_b = item_b or {}
+        self.b_source = b_source
 
     @classmethod
     def load(cls, path: Path = DEFAULT_ITEMS) -> "ItemBank":
         return cls(json.loads(path.read_text(encoding="utf-8")))
+
+    @classmethod
+    def calibrated(cls, params_path: Path, path: Path = DEFAULT_ITEMS) -> "ItemBank":
+        """Bank whose b come from a calibration run (bank_calibration export). Refuses a stale or failed file."""
+        params = json.loads(params_path.read_text(encoding="utf-8"))
+        if params["bankSha256"] != hashlib.sha256(path.read_bytes()).hexdigest():
+            raise ValueError(
+                "item_params.json được hiệu chỉnh cho một bộ câu khác; chạy lại bank_calibration."
+            )
+        if not params["acceptance"]["passed"]:
+            raise ValueError("Kết quả hiệu chỉnh chưa đạt nghiệm thu; không dùng.")
+        b = {i: float(v["b"]) for i, v in params["items"].items()}
+        bank = cls(json.loads(path.read_text(encoding="utf-8")), b, f"calibrated-{params['source']}")
+        missing = set(bank.items) - set(b)
+        if missing:
+            raise ValueError(f"Thiếu b cho các câu {sorted(missing)}.")
+        return bank
+
+    @classmethod
+    def from_env(cls) -> "ItemBank":
+        """Calibrated b if the bundle in TEACHMATE_BAKT_BUNDLE has item_params.json, else the three level values."""
+        bundle = os.environ.get(BUNDLE_ENV)
+        params = Path(bundle) / PARAMS_FILE if bundle else None
+        return cls.calibrated(params) if params and params.is_file() else cls.load()
+
+    def b(self, item: dict, level_b: dict[str, float]) -> float:
+        return self.item_b.get(item["id"], level_b[item["level"]])
 
     def public(self, item: dict, level_b: dict[str, float]) -> dict:
         return {
@@ -42,7 +76,7 @@ class ItemBank:
             "topicId": item["topicId"],
             "topic": self.topics[item["topicId"]],
             "level": item["level"],
-            "b": level_b[item["level"]],
+            "b": self.b(item, level_b),
             "stem": item["stem"],
             "options": item["options"],
         }
@@ -51,6 +85,25 @@ class ItemBank:
 def minutes(seconds: float | None) -> float | None:
     """Eedi timing is per whole minute (answer timestamps at minute resolution), so time is floored to minutes."""
     return None if seconds is None else float(math.floor(max(seconds, 0.0) / 60.0))
+
+
+def select_next(
+    post: np.ndarray, candidates: list[dict], b: list[float], tau: float
+) -> tuple[dict | None, float]:
+    """MI-own pick among unanswered items; ties go to the first in bank order (deterministic).
+
+    Shared by the API (next_step) and the offline simulation (cat_sim), so both run the same rule.
+    """
+    if not candidates:
+        return None, 0.0
+    scores = mi_own(
+        post,
+        np.array([it["topicId"] - 1 for it in candidates]),
+        np.asarray(b, dtype=float),
+        tau,
+    )
+    best = int(np.argmax(scores))
+    return candidates[best], float(scores[best])
 
 
 def next_step(predictor: DemoPredictor, bank: ItemBank, responses: list[Response], max_items: int) -> dict:
@@ -69,7 +122,7 @@ def next_step(predictor: DemoPredictor, bank: ItemBank, responses: list[Response
         graded.append({"itemId": r.item_id, "correct": bool(correct), "answer": item["answer"]})
         history.append(
             Answer(
-                item["topicId"], predictor.level_b[item["level"]], correct, minutes(r.seconds), r.confidence
+                item["topicId"], bank.b(item, predictor.level_b), correct, minutes(r.seconds), r.confidence
             )
         )
 
@@ -80,20 +133,13 @@ def next_step(predictor: DemoPredictor, bank: ItemBank, responses: list[Response
     post = posterior.posterior()
     weak = weak_probability(post, tau)
 
-    candidates = [it for it in bank.items.values() if it["id"] not in seen]
-    chosen = None
-    if candidates and len(history) < max_items:
-        scores = mi_own(
-            post,
-            np.array([it["topicId"] - 1 for it in candidates]),
-            np.array([predictor.level_b[it["level"]] for it in candidates]),
-            tau,
-        )
-        best = int(np.argmax(scores))  # ties -> first in bank order (deterministic)
-        chosen = candidates[best]
-        score = float(scores[best])
+    chosen, score = None, 0.0
+    if len(history) < max_items:
+        candidates = [it for it in bank.items.values() if it["id"] not in seen]
+        b = [bank.b(it, predictor.level_b) for it in candidates]
+        chosen, score = select_next(post, candidates, b, tau)
 
-    nxt = (chosen["topicId"], predictor.level_b[chosen["level"]]) if chosen else (None, None)
+    nxt = (chosen["topicId"], bank.b(chosen, predictor.level_b)) if chosen else (None, None)
     out = predictor.predict(history, *nxt)
     for m in out["mastery"]:
         m["topic"] = bank.topics.get(m["topic_id"], m["topic"])
@@ -101,6 +147,7 @@ def next_step(predictor: DemoPredictor, bank: ItemBank, responses: list[Response
     return out | {
         "graded": graded,
         "tau": tau,
+        "difficulty_source": bank.b_source,
         "done": chosen is None,
         "next_item": bank.public(chosen, predictor.level_b) if chosen else None,
         "selection": {"method": "MI-own", "score": score} if chosen else None,

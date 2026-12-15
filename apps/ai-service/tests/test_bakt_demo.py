@@ -192,3 +192,79 @@ def test_practice_api(tmp_path):
             "/internal/v1/bakt-demo/practice:next", json={"responses": [{"itemId": "x", "choice": 0}]}
         )
         assert bad.status_code == 422
+
+
+from teachmate_ai.bakt_demo.cat_sim import POLICIES, SCENARIOS, quota, simulate  # noqa: E402
+from teachmate_ai.bakt_demo.practice import DEFAULT_ITEMS, select_next  # noqa: E402
+
+LEVEL_B = {"easy": -1.4, "medium": -0.66, "hard": -0.03}
+
+
+def _hidden_b(bank, sd=0.4, seed=0):
+    rng = np.random.default_rng(seed)
+    return {i: LEVEL_B[it["level"]] + float(rng.normal(0, sd)) for i, it in bank.items.items()}
+
+
+def test_cat_sim_policies_agree_after_whole_bank():
+    bank = ItemBank.load()
+    hidden = _hidden_b(bank)
+    rows, alloc, keep, weak = simulate(bank, LEVEL_B, 0.78, hidden, hidden, n_students=8, seed=1)
+    n = len(bank.items)
+    for scenario in SCENARIOS:
+        finals = [keep[(scenario, p)][0][:, n, :] for p in POLICIES]
+        for q in finals[1:]:
+            np.testing.assert_allclose(q, finals[0], atol=1e-10)  # answer order does not change the posterior
+        for p in POLICIES:
+            asked = keep[(scenario, p)][1]
+            assert all(sorted(np.bincount(a, minlength=6)) == [6] * 6 for a in asked)  # every item once
+    # calibrated == oracle here (same b), so their curves must be identical
+    cal = [r["f1"] for r in rows if r["scenario"] == "calibrated"]
+    ora = [r["f1"] for r in rows if r["scenario"] == "oracle"]
+    assert cal == ora
+    assert {r["L"] for r in rows} == set(range(n + 1))
+
+
+def test_cat_sim_balanced_cycles_topics_and_quota():
+    bank = ItemBank.load()
+    hidden = _hidden_b(bank)
+    _, _, keep, _ = simulate(bank, LEVEL_B, 0.78, hidden, hidden, n_students=2, seed=3, scenarios=("level",))
+    assert list(keep[("level", "Balanced")][1][0][:12]) == list(range(6)) * 2
+    assert quota(30, 6) == (3, 8) and quota(15, 6) == (1, 4)  # research defaults (README_cat_engine)
+
+
+def test_select_next_uses_given_difficulties():
+    bank = ItemBank.load()
+    post = TopicPosterior(6, 0.78).posterior()
+    cands = [it for it in bank.items.values() if it["topicId"] == 1]
+    far = [5.0] * len(cands)
+    near = list(far)
+    near[3] = LEVEL_B["medium"]  # only this item is informative about the weak label
+    assert select_next(post, cands, near, LEVEL_B["medium"])[0]["id"] == cands[3]["id"]
+
+
+def _params(tmp_path, bank, passed=True, sha=None):
+    b = _hidden_b(bank, seed=5)
+    data = {
+        "source": "synthetic",
+        "bankSha256": sha or hashlib.sha256(DEFAULT_ITEMS.read_bytes()).hexdigest(),
+        "acceptance": {"passed": passed},
+        "items": {i: {"b": v} for i, v in b.items()},
+    }
+    p = tmp_path / "item_params.json"
+    p.write_text(json.dumps(data), encoding="utf-8")
+    return p, b
+
+
+def test_calibrated_bank_is_used_and_checked(tmp_path):
+    bank = ItemBank.load()
+    p, b = _params(tmp_path, bank)
+    cal = ItemBank.calibrated(p)
+    item = next(iter(cal.items.values()))
+    assert cal.b_source == "calibrated-synthetic"
+    assert cal.b(item, LEVEL_B) == pytest.approx(b[item["id"]])
+    assert cal.public(item, LEVEL_B)["b"] == pytest.approx(b[item["id"]])
+    assert bank.b(item, LEVEL_B) == LEVEL_B[item["level"]]  # no file: three level values
+    with pytest.raises(ValueError):
+        ItemBank.calibrated(_params(tmp_path, bank, passed=False)[0])
+    with pytest.raises(ValueError):
+        ItemBank.calibrated(_params(tmp_path, bank, sha="0" * 64)[0])
