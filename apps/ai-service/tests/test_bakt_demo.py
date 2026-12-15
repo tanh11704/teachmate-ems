@@ -1,9 +1,8 @@
 """BAKT demo inference. Unit tests use a tiny random network (no Eedi weights needed).
-The parity test runs only when TEACHMATE_BAKT_BUNDLE points to a bundle exported by teachmate-research."""
+The parity test uses the bundle in apps/ai-service/models (or TEACHMATE_BAKT_BUNDLE): it must reproduce golden.json."""
 
 import hashlib
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +13,7 @@ from fastapi.testclient import TestClient
 from teachmate_ai.bakt_demo.app import create_app
 from teachmate_ai.bakt_demo.irt import TopicPosterior
 from teachmate_ai.bakt_demo.network import BaktNoId
-from teachmate_ai.bakt_demo.predictor import Answer, DemoPredictor
+from teachmate_ai.bakt_demo.predictor import Answer, DemoPredictor, bundle_dir
 
 LEVELS = {"easy": -1.4, "medium": -0.66, "hard": -0.03}
 
@@ -113,9 +112,9 @@ def test_api(tmp_path):
         assert client.post("/internal/v1/bakt-demo:predict", json={"history": []}).status_code == 503
 
 
-@pytest.mark.skipif(not os.environ.get("TEACHMATE_BAKT_BUNDLE"), reason="needs a local research bundle")
+@pytest.mark.skipif(bundle_dir() is None, reason="no model bundle")
 def test_parity_with_research_bundle():
-    directory = Path(os.environ["TEACHMATE_BAKT_BUNDLE"])
+    directory = bundle_dir()
     predictor = DemoPredictor.from_directory(directory)
     for case in json.loads((directory / "golden.json").read_text(encoding="utf-8")):
         history = [

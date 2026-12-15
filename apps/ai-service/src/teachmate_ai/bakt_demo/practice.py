@@ -7,7 +7,6 @@ grading is done here from the bank's answer key, so the client never sees answer
 import hashlib
 import json
 import math
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,7 +14,7 @@ import numpy as np
 
 from .cat import mi_own, weak_probability
 from .irt import TopicPosterior
-from .predictor import BUNDLE_ENV, Answer, DemoPredictor
+from .predictor import Answer, DemoPredictor, bundle_dir
 
 DEFAULT_ITEMS = Path(__file__).resolve().parents[3] / "configs" / "bakt-demo" / "items-v1.json"
 
@@ -62,9 +61,9 @@ class ItemBank:
 
     @classmethod
     def from_env(cls) -> "ItemBank":
-        """Calibrated b if the bundle in TEACHMATE_BAKT_BUNDLE has item_params.json, else the three level values."""
-        bundle = os.environ.get(BUNDLE_ENV)
-        params = Path(bundle) / PARAMS_FILE if bundle else None
+        """Calibrated b if the model bundle (see bundle_dir) has item_params.json, else the three level values."""
+        bundle = bundle_dir()
+        params = bundle / PARAMS_FILE if bundle else None
         return cls.calibrated(params) if params and params.is_file() else cls.load()
 
     def b(self, item: dict, level_b: dict[str, float]) -> float:

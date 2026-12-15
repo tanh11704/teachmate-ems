@@ -16,6 +16,17 @@ from .irt import GRID, TopicPosterior, p_correct
 from .network import BaktNoId
 
 BUNDLE_ENV = "TEACHMATE_BAKT_BUNDLE"
+DEFAULT_BUNDLE = Path(__file__).resolve().parents[3] / "models" / "bakt-noid-eedi-demo-v1"
+
+
+def bundle_dir() -> Path | None:
+    """TEACHMATE_BAKT_BUNDLE if set, else the bundle shipped in apps/ai-service/models (if present)."""
+    value = os.environ.get(BUNDLE_ENV)
+    if value:
+        return Path(value)
+    return DEFAULT_BUNDLE if (DEFAULT_BUNDLE / "bundle.json").is_file() else None
+
+
 FEATURE_ORDER = ("elapsed_log", "elapsed_missing", "confidence", "confidence_missing")
 
 
@@ -74,8 +85,8 @@ class DemoPredictor:
 
     @classmethod
     def from_env(cls) -> "DemoPredictor | None":
-        value = os.environ.get(BUNDLE_ENV)
-        return cls.from_directory(Path(value)) if value else None
+        directory = bundle_dir()
+        return cls.from_directory(directory) if directory else None
 
     # ------------------------------------------------------------------ inputs
     def difficulty(self, b: float | None, level: str | None) -> float:
