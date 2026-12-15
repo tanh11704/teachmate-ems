@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import numpy as np
 import torch
 import yaml
 
@@ -11,6 +12,7 @@ from .config import ExperimentConfig, canonical_json
 from .dataset import file_sha256, load_snapshot
 from .errors import ConfigError, DirtyWorkingTreeError, ExperimentError, SplitLeakageError
 from .metrics import evaluate
+from .models.bakt import Bakt
 from .models.base import KnowledgeTracingBaseline
 from .models.bkt import Bkt
 from .models.dkt import Dkt
@@ -21,6 +23,7 @@ from .sequences import Vocabulary, build_sequences, target_mask
 from .splits import PARTITIONS, load_split
 
 MODEL_NAMES = ("bkt", "dkt", "sakt")
+BAKT_NAMES = ("bakt", "bakt-nobeh")
 PROJECT_DIR = Path(__file__).resolve().parents[3]
 
 
@@ -41,8 +44,12 @@ def _model(name: str, config: ExperimentConfig, vocabulary: Vocabulary) -> Knowl
             return Dkt(config.models.dkt, *dimensions)
         case "sakt":
             return Sakt(config.models.sakt, *dimensions)
+        case "bakt" | "bakt-nobeh":
+            if config.models.bakt is None:
+                raise ConfigError("Cấu hình chưa có models.bakt.")
+            return Bakt(config.models.bakt, dimensions[0], dimensions[2], use_behavior=name == "bakt")
         case _:
-            raise ConfigError("Baseline yêu cầu phải là bkt, dkt hoặc sakt.")
+            raise ConfigError("Model yêu cầu phải là bkt, dkt, sakt, bakt hoặc bakt-nobeh.")
 
 
 def run_baselines(
@@ -113,7 +120,7 @@ def run_baselines(
                     "dataset_sha256": snapshot.sha256,
                     "dataset_version": snapshot.manifest.snapshotId,
                     "code_revision": commit,
-                    "feature_version": "kt-sequences-v1",
+                    "feature_version": "bakt-features-v1" if name in BAKT_NAMES else "kt-sequences-v1",
                     "split_sha256": split.sha256,
                     "config_hash": config.config_hash(),
                     "seed": config.seed,
@@ -144,6 +151,14 @@ def run_baselines(
                     summary = split.manifest.model_dump(exclude=set(PARTITIONS))
                     summary["studentCounts"] = {key: len(getattr(split.manifest, key)) for key in PARTITIONS}
                     (directory / "split.summary.json").write_bytes(canonical_json(summary))
+                # test predictions per (student, position), for paired comparisons between models
+                np.savez_compressed(
+                    directory / "test_predictions.npz",
+                    users=np.array(sorted(split.manifest.test)),
+                    keys=np.array(prediction.keys, dtype=np.int64).reshape(-1, 2),
+                    labels=targets.labels.astype(np.int8),
+                    probabilities=prediction.probabilities.astype(np.float64),
+                )
                 (directory / "metrics.json").write_bytes(
                     canonical_json({"valid": fit.valid_metrics, "test": test_metrics})
                 )

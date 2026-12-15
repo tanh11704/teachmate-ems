@@ -83,10 +83,18 @@ class SaktConfig(DeepConfig):
         return self
 
 
+class BaktConfig(DeepConfig):
+    embed_dim: PositiveInt
+    hidden_size: PositiveInt
+    aux_weight: Annotated[float, Field(ge=0)]
+
+
 class ModelsConfig(Settings):
     bkt: BktConfig
     dkt: DktConfig
     sakt: SaktConfig
+    # BAKT and its no-behaviour ablation; needs a snapshot with BAKT columns (bakt-prepare)
+    bakt: BaktConfig | None = None
 
 
 class RegistryConfig(Settings):

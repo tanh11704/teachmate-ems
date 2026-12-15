@@ -1,0 +1,47 @@
+# BAKT trên telemetry GIẢ theo định dạng TeachMate, có tín hiệu hành vi (behavior_signal = 1).
+# Chỉ để kiểm tra pipeline (kế hoạch BAKT-CAT §4.2, §5.3); không phải kết quả khoa học.
+experiment_name: kt-bakt-synthetic
+seed: 42
+dataset:
+  path: .research/synthetic/bakt-v1/interactions.parquet
+  manifest_path: .research/synthetic/bakt-v1/interactions.manifest.json
+split:
+  path: .research/splits/bakt-synthetic.json
+  seed: 42
+  train_fraction: 0.7
+  valid_fraction: 0.1
+  test_fraction: 0.2
+  min_interactions_per_student: 5
+evaluation:
+  max_seq_len: 200
+models:
+  bkt:
+    max_iterations: 50
+    tolerance: 0.00001
+  dkt:
+    hidden_size: 128
+    dropout: 0.2
+    lr: 0.001
+    batch_size: 64
+    max_epochs: 30
+    patience: 3
+  sakt:
+    embed_dim: 64
+    num_heads: 4
+    dropout: 0.2
+    lr: 0.001
+    batch_size: 64
+    max_epochs: 30
+    patience: 3
+  bakt:
+    embed_dim: 64
+    hidden_size: 128
+    aux_weight: 0.2
+    dropout: 0.2
+    lr: 0.001
+    batch_size: 64
+    max_epochs: 30
+    patience: 3
+registry:
+  tracking_uri: sqlite:///.research/mlflow.db
+  registered_model_prefix: kt-bakt-synthetic
