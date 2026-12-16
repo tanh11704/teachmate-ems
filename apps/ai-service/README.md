@@ -89,3 +89,33 @@ training = build_training_features([(item, cutoff)], feature_version=FEATURE_VER
 prediction = build_prediction_features(item, as_of=cutoff, feature_version=FEATURE_VERSION)
 assert training[0] == prediction
 ```
+
+## Pipeline BAKT trên telemetry giả (kiểm tra pipeline)
+
+Dữ liệu giả có đúng định dạng quan sát của `behavioral_features` v1 (TM-84). Vì vậy, khi có telemetry
+pilot thật, chỉ cần thay bước 1 bằng bước xuất dữ liệu thật; các bước còn lại giữ nguyên. Kết quả trên
+dữ liệu giả **chỉ chứng minh pipeline chạy đúng**, không phải kết quả khoa học. Công thức sinh dữ liệu nằm
+trong docstring của `teachmate_ai/kt/synthetic_bakt.py` (kế hoạch BAKT-CAT §4.2).
+
+```powershell
+# 1. Telemetry giả: có tín hiệu hành vi, và bộ null (behavior_signal = 0) để kiểm tra chống vòng lặp
+uv run --frozen kt-baselines synthetic-bakt --out .research/synthetic/bakt-v1/raw --students 3000 --seed 42 --behavior-signal 1.0 --attempts 6 12
+uv run --frozen kt-baselines synthetic-bakt --out .research/synthetic/bakt-v1-null/raw --students 3000 --seed 42 --behavior-signal 0.0 --attempts 6 12
+
+# 2. Quan sát -> snapshot BAKT qua behavioral_features v1 (mỗi câu tính tại lúc câu kế tiếp được mở)
+uv run --frozen kt-baselines bakt-prepare --events .research/synthetic/bakt-v1/raw/events.parquet --items .research/synthetic/bakt-v1/raw/items.parquet --out .research/synthetic/bakt-v1/interactions.parquet --source synthetic --license CC0-1.0
+
+# 3. Split cố định theo học sinh, rồi train BKT, DKT, SAKT, BAKT và bakt-nobeh trên cùng target
+uv run --frozen kt-baselines split --config configs/bakt/synthetic.yaml
+uv run --frozen kt-baselines train --config configs/bakt/synthetic.yaml --model all
+
+# 4. So sánh với khoảng tin cậy bootstrap theo học sinh
+uv run --frozen kt-baselines compare --config configs/bakt/synthetic.yaml --models bkt dkt sakt bakt --reference bakt-nobeh --out .research/bakt-compare/synthetic
+```
+
+Lặp lại bước 2–4 với `configs/bakt/synthetic-null.yaml`. Trên bộ null, khoảng tin cậy của ΔAUC giữa
+`bakt` và `bakt-nobeh` phải chứa 0. Nếu BAKT vẫn hơn rõ rệt thì pipeline có rò rỉ thông tin.
+
+Snapshot BAKT là snapshot KT thường (5 cột) cộng thêm 10 cột: `difficulty_index`, `elapsed_seconds`,
+`answer_changes`, `skipped`, `revisits` và mask của từng cột. BKT, DKT và SAKT bỏ qua các cột này.
+Mỗi run lưu thêm `test_predictions.npz` để so sánh có ghép cặp giữa các model.

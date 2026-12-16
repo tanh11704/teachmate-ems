@@ -1,0 +1,390 @@
+{
+  "version": "bakt-demo-items-v1",
+  "note": "Bộ câu demo cho buổi bảo vệ đồ án, do Claude soạn mới; giáo viên cần duyệt trước khi dùng. Không lấy từ Eedi.",
+  "topics": [
+    {
+      "topicId": 1,
+      "name": "Đạo hàm và khảo sát hàm số",
+      "lessonKeys": ["toan-12/c1/b1", "toan-12/c1/b2", "toan-12/c1/b4"]
+    },
+    {
+      "topicId": 2,
+      "name": "Đồ thị hàm số",
+      "lessonKeys": ["toan-12/c1/b3"]
+    },
+    {
+      "topicId": 3,
+      "name": "Vectơ trong không gian",
+      "lessonKeys": ["toan-12/c3/b1"]
+    },
+    {
+      "topicId": 4,
+      "name": "Hình học toạ độ không gian",
+      "lessonKeys": ["toan-12/c3/b2", "toan-12/c3/b3", "toan-12/c3/b4"]
+    },
+    {
+      "topicId": 5,
+      "name": "Thống kê (số liệu ghép nhóm)",
+      "lessonKeys": ["toan-12/c4/b1"]
+    },
+    {
+      "topicId": 6,
+      "name": "Xác suất",
+      "lessonKeys": ["toan-12/c5/b1", "toan-12/c6/b1"]
+    }
+  ],
+  "excludedLessons": {
+    "toan-12/c2": "Nguyên hàm, tích phân: không có trong 6 chủ đề của model"
+  },
+  "items": [
+    {
+      "id": "t1-e1",
+      "topicId": 1,
+      "lessonKey": "toan-12/c1/b1",
+      "level": "easy",
+      "stem": "Hàm số $y = x^3 - 3x$ đồng biến trên khoảng nào sau đây?",
+      "options": ["$(-1;1)$", "$(1;+\\infty)$", "$(-\\infty;1)$", "$(0;2)$"],
+      "answer": 1
+    },
+    {
+      "id": "t1-e2",
+      "topicId": 1,
+      "lessonKey": "toan-12/c1/b1",
+      "level": "easy",
+      "stem": "Đạo hàm của hàm số $y = x^4 - 2x^2 + 1$ là",
+      "options": [
+        "$y' = 4x^3 - 4x$",
+        "$y' = 4x^3 - 2x$",
+        "$y' = x^3 - 4x$",
+        "$y' = 4x^3 - 4x + 1$"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "t1-m1",
+      "topicId": 1,
+      "lessonKey": "toan-12/c1/b2",
+      "level": "medium",
+      "stem": "Giá trị lớn nhất của hàm số $f(x) = x^3 - 3x + 2$ trên đoạn $[0;2]$ là",
+      "options": ["$2$", "$4$", "$0$", "$8$"],
+      "answer": 1
+    },
+    {
+      "id": "t1-m2",
+      "topicId": 1,
+      "lessonKey": "toan-12/c1/b1",
+      "level": "medium",
+      "stem": "Cho hàm số $y = \\dfrac{x+1}{x-1}$. Khẳng định nào sau đây đúng?",
+      "options": [
+        "Hàm số nghịch biến trên mỗi khoảng $(-\\infty;1)$ và $(1;+\\infty)$",
+        "Hàm số đồng biến trên $\\mathbb{R}$",
+        "Hàm số đồng biến trên mỗi khoảng $(-\\infty;1)$ và $(1;+\\infty)$",
+        "Hàm số nghịch biến trên $\\mathbb{R}$"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "t1-h1",
+      "topicId": 1,
+      "lessonKey": "toan-12/c1/b2",
+      "level": "hard",
+      "stem": "Giá trị nhỏ nhất của hàm số $f(x) = x + \\dfrac{4}{x}$ trên khoảng $(0;+\\infty)$ là",
+      "options": ["$2$", "$4$", "$5$", "$8$"],
+      "answer": 1
+    },
+    {
+      "id": "t1-h2",
+      "topicId": 1,
+      "lessonKey": "toan-12/c1/b4",
+      "level": "hard",
+      "stem": "Từ một tấm bìa hình vuông cạnh $12$ cm, người ta cắt bỏ ở bốn góc bốn hình vuông bằng nhau cạnh $x$ cm rồi gập lại thành một chiếc hộp không nắp. Thể tích hộp lớn nhất khi $x$ bằng",
+      "options": ["$1$", "$2$", "$3$", "$4$"],
+      "answer": 1
+    },
+    {
+      "id": "t2-e1",
+      "topicId": 2,
+      "lessonKey": "toan-12/c1/b3",
+      "level": "easy",
+      "stem": "Tiệm cận đứng của đồ thị hàm số $y = \\dfrac{2x+1}{x-3}$ là đường thẳng",
+      "options": ["$x = 3$", "$x = -3$", "$y = 2$", "$x = 2$"],
+      "answer": 0
+    },
+    {
+      "id": "t2-e2",
+      "topicId": 2,
+      "lessonKey": "toan-12/c1/b3",
+      "level": "easy",
+      "stem": "Tiệm cận ngang của đồ thị hàm số $y = \\dfrac{2x+1}{x-3}$ là đường thẳng",
+      "options": ["$y = -\\dfrac{1}{3}$", "$x = 3$", "$y = 2$", "$y = 3$"],
+      "answer": 2
+    },
+    {
+      "id": "t2-m1",
+      "topicId": 2,
+      "lessonKey": "toan-12/c1/b3",
+      "level": "medium",
+      "stem": "Điểm cực đại của đồ thị hàm số $y = x^3 - 3x^2 + 2$ là",
+      "options": ["$(2;-2)$", "$(0;2)$", "$(1;0)$", "$(-2;0)$"],
+      "answer": 1
+    },
+    {
+      "id": "t2-m2",
+      "topicId": 2,
+      "lessonKey": "toan-12/c1/b3",
+      "level": "medium",
+      "stem": "Số giao điểm của đồ thị hàm số $y = x^3 - 3x$ với trục hoành là",
+      "options": ["$1$", "$2$", "$3$", "$0$"],
+      "answer": 2
+    },
+    {
+      "id": "t2-h1",
+      "topicId": 2,
+      "lessonKey": "toan-12/c1/b3",
+      "level": "hard",
+      "stem": "Phương trình $x^3 - 3x = m$ có ba nghiệm thực phân biệt khi và chỉ khi",
+      "options": ["$m > 2$", "$-2 \\le m \\le 2$", "$m < -2$", "$-2 < m < 2$"],
+      "answer": 3
+    },
+    {
+      "id": "t2-h2",
+      "topicId": 2,
+      "lessonKey": "toan-12/c1/b3",
+      "level": "hard",
+      "stem": "Đường tiệm cận xiên của đồ thị hàm số $y = \\dfrac{x^2 + x + 1}{x + 1}$ là",
+      "options": ["$y = x$", "$y = x + 1$", "$y = x - 1$", "$y = 2x$"],
+      "answer": 0
+    },
+    {
+      "id": "t3-e1",
+      "topicId": 3,
+      "lessonKey": "toan-12/c3/b1",
+      "level": "easy",
+      "stem": "Trong không gian $Oxyz$, cho $\\vec a = (1;2;-3)$ và $\\vec b = (2;0;1)$. Toạ độ của $\\vec a + \\vec b$ là",
+      "options": ["$(-1;2;-4)$", "$(3;2;-2)$", "$(3;2;-4)$", "$(2;0;-3)$"],
+      "answer": 1
+    },
+    {
+      "id": "t3-e2",
+      "topicId": 3,
+      "lessonKey": "toan-12/c3/b1",
+      "level": "easy",
+      "stem": "Trong không gian $Oxyz$, cho $A(1;2;3)$ và $B(3;0;1)$. Toạ độ trung điểm của đoạn $AB$ là",
+      "options": ["$(4;2;4)$", "$(1;-1;-1)$", "$(2;1;2)$", "$(2;2;2)$"],
+      "answer": 2
+    },
+    {
+      "id": "t3-m1",
+      "topicId": 3,
+      "lessonKey": "toan-12/c3/b1",
+      "level": "medium",
+      "stem": "Cho $\\vec a = (1;2;-3)$ và $\\vec b = (2;0;1)$. Tích vô hướng $\\vec a \\cdot \\vec b$ bằng",
+      "options": ["$1$", "$5$", "$-5$", "$-1$"],
+      "answer": 3
+    },
+    {
+      "id": "t3-m2",
+      "topicId": 3,
+      "lessonKey": "toan-12/c3/b1",
+      "level": "medium",
+      "stem": "Độ dài của vectơ $\\vec u = (2;-1;2)$ bằng",
+      "options": ["$3$", "$9$", "$\\sqrt{5}$", "$5$"],
+      "answer": 0
+    },
+    {
+      "id": "t3-h1",
+      "topicId": 3,
+      "lessonKey": "toan-12/c3/b1",
+      "level": "hard",
+      "stem": "Góc giữa hai vectơ $\\vec a = (1;0;-1)$ và $\\vec b = (0;1;-1)$ bằng",
+      "options": ["$30^\\circ$", "$45^\\circ$", "$60^\\circ$", "$90^\\circ$"],
+      "answer": 2
+    },
+    {
+      "id": "t3-h2",
+      "topicId": 3,
+      "lessonKey": "toan-12/c3/b1",
+      "level": "hard",
+      "stem": "Cho $A(1;2;3)$, $B(2;0;1)$, $C(4;1;0)$. Toạ độ điểm $D$ để $ABCD$ là hình bình hành là",
+      "options": ["$(5;-1;-2)$", "$(3;3;2)$", "$(3;1;2)$", "$(-1;1;4)$"],
+      "answer": 1
+    },
+    {
+      "id": "t4-e1",
+      "topicId": 4,
+      "lessonKey": "toan-12/c3/b2",
+      "level": "easy",
+      "stem": "Một vectơ pháp tuyến của mặt phẳng $(P): 2x - y + 3z - 5 = 0$ là",
+      "options": ["$(2;-1;3)$", "$(2;1;3)$", "$(-1;3;-5)$", "$(2;-1;-5)$"],
+      "answer": 0
+    },
+    {
+      "id": "t4-e2",
+      "topicId": 4,
+      "lessonKey": "toan-12/c3/b4",
+      "level": "easy",
+      "stem": "Mặt cầu $(S): (x-1)^2 + (y+2)^2 + z^2 = 9$ có tâm $I$ và bán kính $R$ là",
+      "options": [
+        "$I(-1;2;0)$, $R = 3$",
+        "$I(1;-2;0)$, $R = 9$",
+        "$I(1;-2;0)$, $R = 3$",
+        "$I(-1;2;0)$, $R = 9$"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "t4-m1",
+      "topicId": 4,
+      "lessonKey": "toan-12/c3/b2",
+      "level": "medium",
+      "stem": "Khoảng cách từ điểm $M(1;2;3)$ đến mặt phẳng $(P): x + 2y + 2z - 2 = 0$ bằng",
+      "options": ["$9$", "$1$", "$\\dfrac{11}{3}$", "$3$"],
+      "answer": 3
+    },
+    {
+      "id": "t4-m2",
+      "topicId": 4,
+      "lessonKey": "toan-12/c3/b3",
+      "level": "medium",
+      "stem": "Đường thẳng đi qua $A(1;-1;2)$ và có vectơ chỉ phương $\\vec u = (2;1;-3)$ có phương trình tham số là",
+      "options": [
+        "$x = 1 + 2t,\\ y = -1 + t,\\ z = 2 - 3t$",
+        "$x = 2 + t,\\ y = 1 - t,\\ z = -3 + 2t$",
+        "$x = 1 + 2t,\\ y = 1 + t,\\ z = 2 - 3t$",
+        "$x = 1 - 2t,\\ y = -1 + t,\\ z = 2 + 3t$"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "t4-h1",
+      "topicId": 4,
+      "lessonKey": "toan-12/c3/b2",
+      "level": "hard",
+      "stem": "Phương trình mặt phẳng đi qua ba điểm $A(1;0;0)$, $B(0;2;0)$, $C(0;0;3)$ là",
+      "options": [
+        "$x + 2y + 3z - 1 = 0$",
+        "$6x + 3y + 2z - 6 = 0$",
+        "$6x + 3y + 2z + 6 = 0$",
+        "$3x + 2y + 6z - 6 = 0$"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "t4-h2",
+      "topicId": 4,
+      "lessonKey": "toan-12/c3/b4",
+      "level": "hard",
+      "stem": "Mặt cầu tâm $I(1;2;-1)$ tiếp xúc với mặt phẳng $(P): 2x - y + 2z + 10 = 0$ có phương trình $(x-1)^2 + (y-2)^2 + (z+1)^2 = k$. Giá trị của $k$ là",
+      "options": ["$\\dfrac{8}{3}$", "$4$", "$\\dfrac{64}{9}$", "$\\dfrac{16}{9}$"],
+      "answer": 2
+    },
+    {
+      "id": "t5-e1",
+      "topicId": 5,
+      "lessonKey": "toan-12/c4/b1",
+      "level": "easy",
+      "stem": "Mẫu số liệu ghép nhóm có các nhóm $[10;20)$, $[20;30)$, $[30;40)$, $[40;50)$. Khoảng biến thiên của mẫu là",
+      "options": ["$50$", "$40$", "$10$", "$30$"],
+      "answer": 1
+    },
+    {
+      "id": "t5-e2",
+      "topicId": 5,
+      "lessonKey": "toan-12/c4/b1",
+      "level": "easy",
+      "stem": "Mẫu số liệu ghép nhóm gồm nhóm $[0;10)$ có tần số $5$, nhóm $[10;20)$ có tần số $8$, nhóm $[20;30)$ có tần số $7$. Cỡ mẫu là",
+      "options": ["$30$", "$3$", "$15$", "$20$"],
+      "answer": 3
+    },
+    {
+      "id": "t5-m1",
+      "topicId": 5,
+      "lessonKey": "toan-12/c4/b1",
+      "level": "medium",
+      "stem": "Mẫu số liệu ghép nhóm gồm nhóm $[0;10)$ có tần số $4$ và nhóm $[10;20)$ có tần số $6$. Số trung bình của mẫu là",
+      "options": ["$11$", "$10$", "$12$", "$15$"],
+      "answer": 0
+    },
+    {
+      "id": "t5-m2",
+      "topicId": 5,
+      "lessonKey": "toan-12/c4/b1",
+      "level": "medium",
+      "stem": "Mẫu số liệu ghép nhóm gồm nhóm $[0;2)$ có tần số $5$ và nhóm $[2;4)$ có tần số $5$. Phương sai của mẫu là",
+      "options": ["$2$", "$0{,}5$", "$1$", "$4$"],
+      "answer": 2
+    },
+    {
+      "id": "t5-h1",
+      "topicId": 5,
+      "lessonKey": "toan-12/c4/b1",
+      "level": "hard",
+      "stem": "Mẫu số liệu ghép nhóm gồm $[0;4)$ tần số $2$, $[4;8)$ tần số $6$, $[8;12)$ tần số $2$. Độ lệch chuẩn của mẫu xấp xỉ bằng",
+      "options": ["$6{,}4$", "$2{,}53$", "$1{,}60$", "$4$"],
+      "answer": 1
+    },
+    {
+      "id": "t5-h2",
+      "topicId": 5,
+      "lessonKey": "toan-12/c4/b1",
+      "level": "hard",
+      "stem": "Mẫu số liệu ghép nhóm gồm $[0;10)$ tần số $4$, $[10;20)$ tần số $8$, $[20;30)$ tần số $8$. Tứ phân vị thứ nhất $Q_1$ của mẫu là",
+      "options": ["$12{,}5$", "$10$", "$7{,}5$", "$11{,}25$"],
+      "answer": 3
+    },
+    {
+      "id": "t6-e1",
+      "topicId": 6,
+      "lessonKey": "toan-12/c6/b1",
+      "level": "easy",
+      "stem": "Gieo một con xúc xắc cân đối, đồng chất một lần. Xác suất xuất hiện mặt có số chấm chẵn là",
+      "options": ["$\\dfrac{1}{2}$", "$\\dfrac{1}{3}$", "$\\dfrac{1}{6}$", "$\\dfrac{2}{3}$"],
+      "answer": 0
+    },
+    {
+      "id": "t6-e2",
+      "topicId": 6,
+      "lessonKey": "toan-12/c6/b1",
+      "level": "easy",
+      "stem": "Cho hai biến cố độc lập $A$, $B$ với $P(A) = 0{,}4$ và $P(B) = 0{,}5$. Khi đó $P(AB)$ bằng",
+      "options": ["$0{,}9$", "$0{,}2$", "$0{,}1$", "$0{,}45$"],
+      "answer": 1
+    },
+    {
+      "id": "t6-m1",
+      "topicId": 6,
+      "lessonKey": "toan-12/c5/b1",
+      "level": "medium",
+      "stem": "Cho $P(AB) = 0{,}2$ và $P(B) = 0{,}5$. Xác suất có điều kiện $P(A \\mid B)$ bằng",
+      "options": ["$0{,}1$", "$0{,}25$", "$0{,}4$", "$0{,}7$"],
+      "answer": 2
+    },
+    {
+      "id": "t6-m2",
+      "topicId": 6,
+      "lessonKey": "toan-12/c5/b1",
+      "level": "medium",
+      "stem": "Một hộp có $3$ bi đỏ và $2$ bi xanh. Lấy lần lượt $2$ bi, không hoàn lại. Xác suất lần thứ hai lấy được bi đỏ, biết lần thứ nhất lấy được bi đỏ, là",
+      "options": ["$\\dfrac{3}{5}$", "$\\dfrac{3}{10}$", "$\\dfrac{2}{5}$", "$\\dfrac{1}{2}$"],
+      "answer": 3
+    },
+    {
+      "id": "t6-h1",
+      "topicId": 6,
+      "lessonKey": "toan-12/c6/b1",
+      "level": "hard",
+      "stem": "Máy I sản xuất $60\\%$ sản phẩm với tỉ lệ lỗi $2\\%$; máy II sản xuất $40\\%$ với tỉ lệ lỗi $5\\%$. Chọn ngẫu nhiên một sản phẩm. Xác suất sản phẩm đó bị lỗi là",
+      "options": ["$0{,}032$", "$0{,}035$", "$0{,}07$", "$0{,}02$"],
+      "answer": 0
+    },
+    {
+      "id": "t6-h2",
+      "topicId": 6,
+      "lessonKey": "toan-12/c6/b1",
+      "level": "hard",
+      "stem": "Với dữ kiện: máy I sản xuất $60\\%$ sản phẩm (lỗi $2\\%$), máy II sản xuất $40\\%$ (lỗi $5\\%$). Biết sản phẩm chọn ra bị lỗi, xác suất nó do máy II sản xuất là",
+      "options": ["$0{,}4$", "$0{,}375$", "$0{,}625$", "$0{,}05$"],
+      "answer": 2
+    }
+  ]
+}

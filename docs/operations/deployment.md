@@ -62,6 +62,29 @@ Kiểm tra: `dig +short teacher.teachmate.id.vn` phải trả về đúng một 
 
 Gói miễn phí giới hạn 100 email/ngày. Muốn đổi nhà cung cấp chỉ cần sửa `SMTP_*`.
 
+### Bật BAKT demo trên VPS
+
+Đưa `Caddyfile` và `compose.yaml` từ phiên bản có tích hợp BAKT vào `~/deploy`. Dùng image `student-web` từ cùng phiên bản để mở `/practice`. Build image AI từ checkout trên VPS để đóng gói bundle và ngân hàng câu hỏi:
+
+```bash
+docker build -t "teachmate-ai-service:sha-$(git rev-parse HEAD)" apps/ai-service
+```
+
+Trong `~/deploy/.env`, đặt `BAKT_DEMO_IMAGE=teachmate-ai-service:sha-<commit>` và thêm `bakt-demo` vào danh sách `COMPOSE_PROFILES` để các lượt deploy sau tiếp tục chạy container. Image AI được build riêng với các image CD. Khởi động từ `~/deploy`:
+
+```bash
+docker compose up -d --wait ai-service caddy
+docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+```
+
+Đăng nhập vào cổng học sinh và mở `/practice`. API cùng origin dùng Bearer token của phiên TeachMate đang hoạt động có quyền `ACCOUNT_READ`. Thử kiểm tra health từ một máy khác bằng token hợp lệ:
+
+```bash
+curl -fsS -H "Authorization: Bearer $ACCESS_TOKEN" "https://student.$APP_DOMAIN/api/v1/bakt-demo/health"
+```
+
+Health trả `200` với `status: ok`. Bỏ header xác thực sẽ nhận `401`. Xem [OpenAPI BAKT](../../contracts/openapi/bakt-demo.yaml) để gọi predict và practice. Nếu model chưa sẵn sàng, xem `docker compose logs ai-service`. Caddy nhận HTTPS, còn cổng `8765` chỉ nằm trong mạng Docker.
+
 ### Google OAuth
 
 1. Vào Google Cloud Console → **APIs & Services → Credentials → Create credentials → OAuth client ID**, chọn loại _Web application_.
