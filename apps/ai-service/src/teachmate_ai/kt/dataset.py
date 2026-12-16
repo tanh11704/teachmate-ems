@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Literal
 
+import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_integer_dtype
 from pydantic import Field, ValidationError, field_validator
@@ -19,6 +20,10 @@ from .errors import (
 
 COLUMNS = ("user_id", "item_id", "skill_id", "timestamp", "correct")
 ID_COLUMNS = COLUMNS[:3]
+# Optional BAKT columns: point-in-time behavioural features of each row (behavioral_features v1, without
+# `correct`, which is the label column) and their masks. Baselines ignore them.
+BAKT_VALUE_COLUMNS = ("difficulty_index", "elapsed_seconds", "answer_changes", "skipped", "revisits")
+BAKT_COLUMNS = (*BAKT_VALUE_COLUMNS, *(f"{name}_mask" for name in BAKT_VALUE_COLUMNS))
 Source = Literal["ednet", "synthetic", "pilot"]
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
@@ -74,7 +79,10 @@ def read_frame(path: Path, *, allow_repeats: bool = False) -> pd.DataFrame:
     missing = set(COLUMNS).difference(frame.columns)
     if missing:
         raise DatasetSchemaError(f"Snapshot thiếu cột {', '.join(sorted(missing))}.")
-    frame = frame.loc[:, list(COLUMNS)]
+    present = [name for name in BAKT_COLUMNS if name in frame.columns]
+    if present and len(present) != len(BAKT_COLUMNS):
+        raise DatasetSchemaError("Snapshot có cột BAKT nhưng thiếu một phần; cần đủ giá trị và mask.")
+    frame = frame.loc[:, [*COLUMNS, *present]]
     if frame.isna().any().any():
         raise DatasetSchemaError("Snapshot có ô trống trong cột bắt buộc.")
     for name in ID_COLUMNS:
@@ -99,6 +107,14 @@ def read_frame(path: Path, *, allow_repeats: bool = False) -> pd.DataFrame:
         if duplicates:
             raise DatasetSchemaError(f"Snapshot có {duplicates} dòng tương tác trùng lặp.")
     frame = frame.astype({"timestamp": "int64", "correct": "int8"})
+    if present:
+        values = frame.loc[:, list(BAKT_VALUE_COLUMNS)]
+        masks = frame.loc[:, [f"{name}_mask" for name in BAKT_VALUE_COLUMNS]]
+        if not np.isfinite(values.to_numpy(dtype=float)).all() or (values < 0).any().any():
+            raise DatasetSchemaError("Cột BAKT phải là số hữu hạn không âm.")
+        if not masks.isin([0, 1]).all().all():
+            raise DatasetSchemaError("Cột mask BAKT chỉ chấp nhận 0 hoặc 1.")
+        frame = frame.astype({**dict.fromkeys(BAKT_VALUE_COLUMNS, "float32"), **dict.fromkeys(masks, "int8")})
     # Stable sorts retain source order among ties within a student.
     return frame.sort_values("timestamp", kind="stable").sort_values("user_id", kind="stable")
 

@@ -1,0 +1,114 @@
+{
+  "name": "bakt-noid-eedi-demo-v1",
+  "use": "LOCAL DEFENCE DEMO ONLY - Eedi-trained (CC BY-NC-ND 4.0), not for real students",
+  "source": "eedi",
+  "architecture": {
+    "model": "bakt-noid",
+    "n_items": 1916,
+    "n_topics": 6,
+    "emb_dim": 64,
+    "hidden": 128,
+    "n_feats": 4
+  },
+  "members": [
+    {
+      "file": "bakt-noid-s42.pt",
+      "seed": 42,
+      "sha256": "4142513170ee25930e810945277d4b206713732ec2e7a8cbc11d380596b3b0e3"
+    },
+    {
+      "file": "bakt-noid-s43.pt",
+      "seed": 43,
+      "sha256": "bec664faf22029cfe0bea00ffd8d6d39d724d93081f85bada762011b77505949"
+    },
+    {
+      "file": "bakt-noid-s44.pt",
+      "seed": 44,
+      "sha256": "e3247c467844053a745252399dd82f2119675d2638898bdcb86f403995674e6d"
+    }
+  ],
+  "features": {
+    "order": [
+      "elapsed_log",
+      "elapsed_missing",
+      "confidence",
+      "confidence_missing"
+    ],
+    "elapsed_cap_min": 30.0,
+    "elapsed_log": "log1p(min(minutes, cap)) / log1p(cap); missing -> 0 with elapsed_missing = 1",
+    "confidence": "0..1; missing -> 0 with confidence_missing = 1"
+  },
+  "calibration": {
+    "a": 1.0298564530658076,
+    "c": 0.027979245328951793
+  },
+  "stacking": {
+    "candidate": "S2",
+    "features": [
+      "z_bakt",
+      "z_irt",
+      "switch",
+      "switch*z_bakt",
+      "switch*z_irt"
+    ],
+    "coef": [
+      1.0515799718981274,
+      -0.054711502693923296,
+      -0.029588649588056085,
+      -0.42279203486050976,
+      0.48044777262069854
+    ],
+    "intercept": 0.003295797249376901
+  },
+  "level_b": {
+    "easy": -1.397,
+    "medium": -0.659,
+    "hard": -0.029
+  },
+  "rho": 0.784,
+  "topics": [
+    {
+      "topic_id": 1,
+      "name": "Dao ham va khao sat ham so"
+    },
+    {
+      "topic_id": 2,
+      "name": "Do thi ham so"
+    },
+    {
+      "topic_id": 3,
+      "name": "Vecto"
+    },
+    {
+      "topic_id": 4,
+      "name": "Hinh hoc khong gian"
+    },
+    {
+      "topic_id": 5,
+      "name": "Thong ke"
+    },
+    {
+      "topic_id": 6,
+      "name": "Xac suat"
+    }
+  ],
+  "metrics_test": {
+    "bakt_final": {
+      "auc": 0.7933661535187609,
+      "logloss": 0.5333995482021275,
+      "ece": 0.0038521603362447836,
+      "n": 173785
+    }
+  },
+  "golden_sha256": "c2800958498677530c0a56db8d18ebb973f403e48986c2b71ae2cf1bd0a379bb",
+  "provenance": {
+    "final": "results\\bakt\\05_final\\final_bakt-noid.json",
+    "stacking": "results\\bakt\\06_stacking\\stacking.json",
+    "code": {
+      "commit": "e7ae0399b2a5b8ac163f19393680e2fee17450f0",
+      "dirty": false,
+      "dirty_files": [],
+      "changed_outputs": 0
+    }
+  }
+}
