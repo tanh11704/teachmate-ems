@@ -1,3 +1,4 @@
+import { useAuthSession } from "@teachmate/auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QuestionContent } from "../exam-session/QuestionContent";
 import {
@@ -24,6 +25,8 @@ const primaryClass =
 type Feedback = { correct: boolean; answer: number; choice: number };
 
 export function AdaptivePracticePage() {
+  const accessToken = useAuthSession()?.session?.accessToken;
+  const currentAccessToken = useRef(accessToken);
   const [answers, setAnswers] = useState<PracticeAnswer[]>([]);
   const [step, setStep] = useState<PracticeStep | null>(null);
   const [pending, setPending] = useState<PracticeStep | null>(null);
@@ -34,11 +37,15 @@ export function AdaptivePracticePage() {
   const [loading, setLoading] = useState(false);
   const shownAt = useRef(Date.now());
 
+  useEffect(() => {
+    currentAccessToken.current = accessToken;
+  }, [accessToken]);
+
   const load = useCallback(async (next: PracticeAnswer[]) => {
     setLoading(true);
     setError(null);
     try {
-      return await fetchPracticeStep(next, MAX_ITEMS);
+      return await fetchPracticeStep(next, MAX_ITEMS, currentAccessToken.current);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       return null;
@@ -133,8 +140,13 @@ export function AdaptivePracticePage() {
           role="alert"
           className="border-danger bg-danger-soft rounded-lg border px-4 py-3 text-sm"
         >
-          Không gọi được ai-service demo: {error}. Kiểm tra lệnh <code>bakt-demo-serve</code> đang
-          chạy.
+          {error}
+          {!import.meta.env.PROD && (
+            <>
+              {" "}
+              Kiểm tra lệnh <code>bakt-demo-serve</code> đang chạy.
+            </>
+          )}
         </p>
       )}
 

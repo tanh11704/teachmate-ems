@@ -1,4 +1,5 @@
-// Adaptive practice demo (thesis defence): talks to the local ai-service demo API, not to core-service.
+import { ApiError, requestApi } from "@teachmate/api-client";
+
 export type PracticeItem = {
   id: string;
   topicId: number;
@@ -44,22 +45,37 @@ export type PracticeStep = {
   model: { name: string; use: string; nextModel: string; masteryModel: string };
 };
 
-export const practiceDemoUrl = import.meta.env.VITE_BAKT_DEMO_URL ?? "http://127.0.0.1:8765";
-
 export async function fetchPracticeStep(
   responses: PracticeAnswer[],
   maxItems: number,
-  signal?: AbortSignal,
+  accessToken?: string,
 ): Promise<PracticeStep> {
-  const res = await fetch(`${practiceDemoUrl}/internal/v1/bakt-demo/practice:next`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ responses, maxItems }),
-    signal,
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { code?: string; message?: string } | null;
-    throw new Error(body?.message ?? body?.code ?? `HTTP ${res.status}`);
+  const hosted = import.meta.env.PROD;
+  const baseUrl = hosted ? "" : (import.meta.env.VITE_BAKT_DEMO_URL ?? "http://127.0.0.1:8765");
+  const prefix = hosted ? "/api/v1" : "/internal/v1";
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (hosted) {
+    if (!accessToken) throw new Error("Vui lòng đăng nhập để luyện tập.");
+    headers.set("Authorization", `Bearer ${accessToken}`);
   }
-  return (await res.json()) as PracticeStep;
+  try {
+    return await requestApi<PracticeStep>(baseUrl, `${prefix}/bakt-demo/practice:next`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ responses, maxItems }),
+      credentials: "omit",
+      redirect: "error",
+    });
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (error.status === 401)
+      throw new Error("Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại.");
+    if (error.status === 403) throw new Error("Tài khoản chưa có quyền luyện tập.");
+    if (error.status === 422) {
+      const message = error.problem.message;
+      throw new Error(typeof message === "string" ? message : "Dữ liệu luyện tập không hợp lệ.");
+    }
+    if (error.status >= 500) throw new Error("Dịch vụ luyện tập chưa sẵn sàng. Vui lòng thử lại.");
+    throw error;
+  }
 }

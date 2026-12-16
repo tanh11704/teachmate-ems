@@ -30,6 +30,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
+    networks: [default, bakt-demo]
     depends_on:
       - core-service
       - auth-web
@@ -87,6 +88,26 @@ services:
   student-web:
     <<: *web
     image: ghcr.io/${IMAGE_OWNER}/teachmate-student-web:${IMAGE_TAG}
+  ai-service:
+    profiles: [bakt-demo]
+    image: ${BAKT_DEMO_IMAGE:-teachmate-ai-service:bakt-demo}
+    restart: unless-stopped
+    logging: *logging
+    networks: [bakt-demo]
+    mem_limit: 1g
+    cpus: 1.0
+    environment:
+      TEACHMATE_BAKT_CORS_ORIGINS: ""
+    healthcheck:
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/internal/v1/bakt-demo/health', timeout=3).close()
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
   parent-web:
     <<: *web
     image: ghcr.io/${IMAGE_OWNER}/teachmate-parent-web:${IMAGE_TAG}
@@ -330,6 +351,10 @@ configs:
         labels:
           __tmp_core_metrics_expected: "${OTLP_METRICS_ENABLED:-false}"
           __tmp_kafka_exporter_expected: "${OBSERVABILITY_KAFKA_EXPORTER_EXPECTED:-false}"
+
+networks:
+  bakt-demo:
+    internal: true
 
 volumes:
   caddy-data:
