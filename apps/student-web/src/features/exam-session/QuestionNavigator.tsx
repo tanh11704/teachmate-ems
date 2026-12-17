@@ -108,7 +108,7 @@ export function QuestionNavigator({
       <div>
         <Button
           type="button"
-          className="border-brand bg-brand text-white focus-visible:outline-ink flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold enabled:hover:brightness-95 disabled:opacity-45 aria-disabled:opacity-60"
+          className="border-brand bg-brand focus-visible:outline-ink flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold text-white enabled:hover:brightness-95 disabled:opacity-45 aria-disabled:opacity-60"
           aria-label="Xem lại bài làm"
           onClick={onReview}
         >

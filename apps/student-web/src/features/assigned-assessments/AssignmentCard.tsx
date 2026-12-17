@@ -97,7 +97,7 @@ export function AssignmentCard({
           disabled={startDisabled}
           aria-busy={pending}
           onClick={onStart}
-          className="bg-brand text-white focus-visible:outline-ink inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 enabled:hover:brightness-95 enabled:active:brightness-90 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:self-start"
+          className="bg-brand focus-visible:outline-ink inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-center text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 enabled:hover:brightness-95 enabled:active:brightness-90 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:self-start"
         >
           {pending ? (
             <span
