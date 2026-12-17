@@ -67,7 +67,7 @@ export function AttemptSubmitPanel({
       </div>
       <Button
         type="button"
-        className={`${action} bg-brand text-ink enabled:hover:brightness-95`}
+        className={`${action} bg-brand text-white enabled:hover:brightness-95`}
         disabled={pending || (locked && !uncertain && !needsReload)}
         onClick={() => {
           if (needsReload) reload();
