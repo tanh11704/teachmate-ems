@@ -170,7 +170,7 @@ export function ConsentStatusCard({ session }: { session: LoginSession }) {
             type="submit"
             disabled={state.busy}
             aria-busy={state.busy}
-            className="bg-brand text-ink min-h-11 w-full rounded-lg px-4 py-2 text-sm font-semibold enabled:hover:brightness-95 disabled:opacity-50 sm:w-auto"
+            className="bg-brand text-white min-h-11 w-full rounded-lg px-4 py-2 text-sm font-semibold enabled:hover:brightness-95 disabled:opacity-50 sm:w-auto"
           >
             {state.busy ? "Đang lưu…" : "Lưu nhóm tuổi"}
           </Button>
