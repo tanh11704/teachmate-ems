@@ -145,7 +145,7 @@ export function AssignedAssessmentsContent({
               onKeyDown={(event) => onTabKey(event, index)}
               className={`focus-visible:outline-ink wrap-anywhere min-h-11 w-full min-w-0 cursor-pointer rounded-lg border px-2 py-2 text-sm font-semibold leading-snug focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90 ${
                 selected
-                  ? "border-brand bg-brand text-ink hover:brightness-95"
+                  ? "border-brand bg-brand text-white hover:brightness-95"
                   : "border-line bg-paper text-ink hover:border-brand hover:bg-brand-soft"
               }`}
             >

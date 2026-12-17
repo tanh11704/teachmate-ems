@@ -273,7 +273,7 @@ function ExamWorkspaceContent({
             </Button>
             <Button
               type="button"
-              className={`${pageAction} border-brand bg-brand text-ink enabled:hover:brightness-95`}
+              className={`${pageAction} border-brand bg-brand text-white enabled:hover:brightness-95`}
               disabled={index === items.length - 1}
               onClick={() => workspace.goTo(index + 1)}
             >

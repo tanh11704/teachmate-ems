@@ -245,7 +245,7 @@ function SubmissionReceipt({
       </div>
       <Link
         to={`/attempts/${encodeURIComponent(attemptId)}/result`}
-        className="tm-button bg-brand text-ink focus-visible:outline-ink col-span-full inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-center text-sm font-bold hover:brightness-95 active:brightness-90 sm:col-span-1 sm:w-auto"
+        className="tm-button bg-brand focus-visible:outline-ink col-span-full inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-center text-sm font-bold text-white hover:brightness-95 active:brightness-90 sm:col-span-1 sm:w-auto"
       >
         Xem kết quả
       </Link>
@@ -311,7 +311,7 @@ function GuardianConsentRequiredCard({ message }: { message: string }) {
         </div>
       </div>
       <Link
-        className="bg-brand text-ink focus-visible:outline-ink inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 enabled:hover:brightness-95 sm:w-auto"
+        className="bg-brand focus-visible:outline-ink inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-center text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 enabled:hover:brightness-95 sm:w-auto"
         to="/guardians"
       >
         Đi tới Liên kết phụ huynh
