@@ -17,6 +17,23 @@ migrations:
       - pointer: /paths/~1attempts~1{attemptId}~1answers~1{questionId}/delete
         beforeSha256: a47935575b8622d2bdbed2dc55dc636b86fd4626f9104b053e65bdb7211f5a37
         afterSha256: 32e7b6c0045906d382711701cc7ab518cbc7f32ef6056c95fd39a4559c86fdd1
+  - id: TM-64-release
+    fromVersion: 0.64.0
+    toVersion: 0.86.0
+    decision: "Release PR #144 ships the TM-64 decision D03 requiring expectedVersion on every answer PUT and DELETE."
+    plan: docs/engineering/attempt-start.md
+    changes:
+      - Breaking OpenAPI change added required field SaveAttemptAnswerRequest.expectedVersion
+    guards:
+      - pointer: /components/schemas/SaveAttemptAnswerRequest
+        beforeSha256: 6401e30171cd62d80d9075deff9e99d728cce68236ae724572630e03d7c0917b
+        afterSha256: f484abc855ac5781ca86cbe38f89d8ce7917ea95e2b12903e72ba11b151cd427
+      - pointer: /paths/~1attempts~1{attemptId}~1answers~1{questionId}/put
+        beforeSha256: 13857de3afd9e1bb5fe4f8ef84f164edaef7b22196dd44e44ab7bdadcafed96f
+        afterSha256: 1a1000a683f88e01fd81ad3cf42d293bb8a9731e21286d3c565deb2f6c71d75f
+      - pointer: /paths/~1attempts~1{attemptId}~1answers~1{questionId}/delete
+        beforeSha256: a47935575b8622d2bdbed2dc55dc636b86fd4626f9104b053e65bdb7211f5a37
+        afterSha256: ae54f6aea5ca3cd48ad51cb3a25d160dc4ae00f6604a294f798491ed74af8a41
   - id: first-demo-release
     fromVersion: 0.1.0
     toVersion: 0.33.0
