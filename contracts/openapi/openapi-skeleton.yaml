@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ExamTwin API
-  version: 0.64.0
+  version: 0.86.0
   description: REST standards and operation skeletons. JSON success bodies use
     ApiResponse; errors use RFC Problem Details.
 servers:
@@ -19,7 +19,7 @@ paths:
       description: >-
         Yêu cầu tài khoản hoạt động và membership STUDENT đang hoạt động có ASSESSMENT_READ trong tenant của request. Bài phải có người nhận tường minh là tài khoản hiện tại và enrollment hiện hành trong lớp thuộc workspace nguồn do server xác định.
         OPEN sắp theo hạn chót tăng dần, UPCOMING theo giờ mở tăng dần, DONE theo hạn chót giảm dần. Các bài cùng mốc được sắp theo assignmentId tăng dần.
-        Trả trang rỗng khi không có bài phù hợp. Bài có lượt đang làm còn hạn ở trạng thái OPEN với resumable và startable bằng true, kể cả khi attemptsRemaining bằng 0. Dùng startAttempt để bắt đầu hoặc tiếp tục bài làm.
+        Trả trang rỗng khi không có bài phù hợp. Bài có lượt đang làm còn hạn ở trạng thái OPEN với resumable và startable bằng true, kể cả khi attemptsRemaining bằng 0 hoặc đã qua giờ đóng bài. Dùng startAttempt để bắt đầu hoặc tiếp tục bài làm.
       parameters:
         - name: status
           in: query
@@ -95,8 +95,9 @@ paths:
       summary: listNotifications
       description: >-
         Requires current STUDENT membership and OWN_PROGRESS_READ. The account-owned inbox includes
-        visible assignment notices across source workspaces and the caller's moderation notices.
-        Assignment email is opt-in and defaults off. Enabling affects future assignments only.
+        visible assignment and result notices across source workspaces and the caller's moderation notices.
+        RESULT notices are in-app only. Assignment email is opt-in and defaults off.
+        Enabling assignment email affects future assignments only.
       parameters:
         - name: page
           in: query
@@ -138,7 +139,7 @@ paths:
       summary: getNotification
       description: >-
         Requires current STUDENT membership and OWN_PROGRESS_READ. The caller must own the notice.
-        Assignment notices also require current assignment eligibility in the source workspace.
+        Assignment and result notices also require current assignment eligibility in the source workspace.
       responses:
         "200":
           description: Thành công
@@ -173,7 +174,7 @@ paths:
       summary: readNotification
       description: >-
         Requires current STUDENT membership and OWN_PROGRESS_READ. The caller must own the notice.
-        Assignment notices also require current assignment eligibility in the source workspace.
+        Assignment and result notices also require current assignment eligibility in the source workspace.
         Repeated requests preserve the initial read time.
       responses:
         "200":
@@ -483,7 +484,12 @@ paths:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/AuthorizationRedirect" }
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AuthorizationRedirect" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -954,8 +960,9 @@ paths:
       operationId: publishPlatformTaxonomy
       summary: Publish the platform draft. Requires platform workspace and
         CONTENT_PUBLISH.
-      description: No Idempotency-Key is used. expectedVersion provides
-        compare-and-set; safe retries return 409
+      description: A change to prerequisites alone is sufficient for publication.
+        No Idempotency-Key is used. expectedVersion provides compare-and-set;
+        safe retries return 409
         CURRICULUM_TAXONOMY_RELEASE_STALE without creating another version.
         Missing, null or negative expectedVersion returns 422
         CURRICULUM_TAXONOMY_EXPECTED_VERSION_INVALID at /expectedVersion.
@@ -971,7 +978,7 @@ paths:
                 expectedVersion: { type: integer, minimum: 0 }
       responses:
         "201":
-          description: Immutable release created atomically with its nodes.
+          description: Immutable release created atomically with its nodes and prerequisites.
           headers:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
@@ -1036,14 +1043,14 @@ paths:
       - { $ref: "#/components/parameters/TenantId" }
     get:
       operationId: getPlatformTaxonomyChanges
-      summary: Preview draft changes. Requires platform workspace and effective
-        CONTENT_PUBLISH.
+      summary: Preview draft node and prerequisite changes. Requires platform workspace
+        and effective CONTENT_PUBLISH.
       responses:
         "200":
           description: Ordered by Vietnamese collation of subject name, node type
             (SUBJECT, CHAPTER, LESSON, CONCEPT), name (after, or before when
-            removed), nodeId, then change type; baseVersion is zero before first
-            publication.
+            removed), nodeId, change type, then related concept name and ID for prerequisites.
+            baseVersion is zero before first publication.
           headers:
             X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
           content:
@@ -1101,8 +1108,9 @@ paths:
       - { name: subjectId, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       operationId: getPlatformTaxonomyTree
-      summary: Latest published subject tree ordered by sortOrder and id; excludes
-        archived concepts. Requires CONTENT_READ.
+      summary: Latest published subject tree ordered by sortOrder and id, with direct
+        prerequisites and dependents from that release. Excludes archived concepts
+        and their relationships. Requires CONTENT_READ.
       responses:
         "200":
           description: Published snapshot shared across workspaces.
@@ -1416,7 +1424,12 @@ paths:
     get:
       operationId: getConceptPrerequisites
       summary: Read direct prerequisites and dependents including archived concepts
-      description: Requires CONTENT_READ. Links sorted by case-insensitive concept name then id.
+      description: Requires CONTENT_READ. Includes links across subjects in the workspace,
+        even when a concept or its subject is ARCHIVED. Prerequisites also include PLATFORM
+        links with labels from the latest release containing the concept. These links remain
+        visible as ARCHIVED if the concept is hidden or omitted in the latest release.
+        Dependents are workspace concepts only. Each link carries its own subject labels
+        and status. Links sorted by case-insensitive concept name then id.
       responses:
         "200":
           description: Direct links
@@ -1437,12 +1450,24 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: addConceptPrerequisite
-      summary: Add a prerequisite within the same subject
+      summary: Add a workspace or published platform prerequisite
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
-      description: Requires CONTENT_AUTHOR. Rejects self and other-subject edges with
-        422, duplicate/cyclic/over-limit/archived edges with 409. Both concepts
-        must belong to the current workspace or return 404. Maximum 20 direct prerequisites.
+      description: >-
+        Requires CONTENT_AUTHOR. For WORKSPACE (the default), both concepts must belong to the current
+        workspace or return 404. The prerequisite may belong to another ACTIVE subject, including in the
+        platform draft workspace, with no grade or framework restriction. Self edges return 422.
+        Cycle detection spans all subjects in the workspace and returns 409 for cyclic edges.
+        An ARCHIVED workspace prerequisite subject returns 409 CURRICULUM_PREREQUISITE_SUBJECT_ARCHIVED.
+        Taxonomy releases include same-subject edges from the platform draft.
+        For PLATFORM, the prerequisite must be ACTIVE in the latest taxonomy release. A never-published
+        or unknown ID returns 404 CURRICULUM_NOT_FOUND. A previously published platform concept that is
+        hidden or omitted in the latest release returns 409 CURRICULUM_PREREQUISITE_CONCEPT_ARCHIVED.
+        The same conflict applies if its underlying identity was deleted before the edge was written.
+        PLATFORM inside the platform workspace or an unknown source returns 422
+        CURRICULUM_PREREQUISITE_SOURCE_INVALID.
+        An ARCHIVED dependent subject returns 409 CURRICULUM_SUBJECT_ARCHIVED. Duplicate, over-limit
+        or archived-concept edges return 409. The 20-direct-prerequisite limit is shared by both sources.
         Missing prerequisiteId returns 422 CURRICULUM_PREREQUISITE_REQUIRED.
       requestBody:
         required: true
@@ -1454,6 +1479,7 @@ paths:
               required: [prerequisiteId]
               properties:
                 prerequisiteId: { type: string, format: uuid }
+                source: { type: string, enum: [WORKSPACE, PLATFORM], default: WORKSPACE }
       responses:
         "204":
           description: Added; no response body. Reload using GET.
@@ -1482,7 +1508,9 @@ paths:
       operationId: removeConceptPrerequisite
       summary: Remove a prerequisite relationship
       description: Requires CONTENT_AUTHOR and an ACTIVE subject of the dependent.
-        Archived concepts are allowed. Missing relationship returns 404.
+        Removes a workspace or platform prerequisite by ID, including hidden or removed platform
+        concepts. Archived concepts and an ARCHIVED prerequisite subject are allowed.
+        Missing relationship returns 404.
       responses:
         "204":
           description: Removed; no response body.
@@ -1513,8 +1541,11 @@ paths:
       operationId: getConceptPrerequisiteChain
       summary: Read prerequisite chains up to ten levels
       description: Requires CONTENT_READ. Each concept appears once at its shortest depth,
-        sorted by case-insensitive name then id. Includes archived concepts. Invalid direction
-        or depth returns 422 CURRICULUM_PREREQUISITE_CHAIN_INVALID.
+        sorted by case-insensitive name then id. Traverses subjects within the workspace, including
+        archived concepts and subjects. UPSTREAM includes platform prerequisites within the requested
+        depth as leaves with source=PLATFORM, one level beyond their dependent. It stops at these
+        leaves without traversing the released platform graph. DOWNSTREAM traverses workspace links only.
+        Invalid direction or depth returns 422 CURRICULUM_PREREQUISITE_CHAIN_INVALID.
       responses:
         "200":
           description: Reachable concepts
@@ -3859,6 +3890,41 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /questions/{questionId}/versions/{version}/usage-statistics:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { $ref: "#/components/parameters/QuestionId" }
+      - name: version
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      operationId: getQuestionUsageStatistics
+      summary: Đọc thống kê sử dụng của một phiên bản câu hỏi
+      description: >-
+        Yêu cầu CONTENT_READ và quyền xem câu hỏi hiện tại lẫn phiên bản được yêu cầu.
+        Chỉ tổng hợp số đếm trong workspace hiện hành. Mỗi số đếm bằng 0 khi chưa có
+        bản ghi tương ứng.
+      responses:
+        "200":
+          description: Số lượt dùng, hiển thị và trả lời
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionUsageStatistics" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /attempts:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -3867,10 +3933,13 @@ paths:
       operationId: startAttempt
       summary: Bắt đầu hoặc mở lại lượt làm bài đang diễn ra
       description: >-
+        Khi enforcement đồng ý hoạt động, GUARDIAN_CONSENT_REQUIRED (403) được trả trước khi tạo lượt làm hoặc ghi sự kiện.
         Yêu cầu membership STUDENT có ASSESSMENT_TAKE, là người nhận bài và còn ghi danh.
         Server xác định phiên bản đề và policy, khung giờ hiệu lực, hạn nộp và số lượt
-        từ lần giao bài. Các giá trị do client gửi thêm bị bỏ qua.
-        Trả 200 với cùng attemptId nếu chủ lượt làm đã có lượt còn hạn.
+        từ lần giao bài. Khi tạo lượt, server chụp cấu hình thêm giờ của người nhận
+        và cộng số giây thêm vào hạn cơ sở. Các giá trị do client gửi thêm bị bỏ qua.
+        Trả 200 với cùng attemptId nếu chủ lượt làm đã có lượt còn hạn, kể cả sau giờ đóng bài.
+        Giờ đóng bài vẫn chặn việc tạo lượt mới.
         Trả 409 ATTEMPT_WINDOW_CLOSED, ATTEMPT_LIMIT_EXCEEDED hoặc ATTEMPT_CONFLICT khi không thể bắt đầu.
       requestBody:
         required: true
@@ -3920,8 +3989,9 @@ paths:
       summary: Đọc snapshot của lượt làm bài
       description: >-
         Chỉ chủ lượt làm có membership STUDENT với ASSESSMENT_TAKE, là người nhận bài
-        và còn ghi danh được đọc. Trả câu trả lời đã lưu theo từng item và trạng thái
-        EXPIRED nếu đã tới hạn nộp. Thao tác chỉ đọc.
+        và còn ghi danh được đọc. Trả câu trả lời đã lưu theo từng item, trạng thái
+        xem lại và đánh dấu, cùng trạng thái EXPIRED nếu đã tới hạn nộp. Thao tác chỉ đọc.
+        Lượt đã nộp giữ trạng thái SUBMITTED và thời điểm trên biên nhận (submittedAt).
       responses:
         "200":
           description: Snapshot và thứ tự câu hỏi của lượt làm bài
@@ -3942,6 +4012,122 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
         "default": { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}/result:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+    get:
+      operationId: getAttemptResult
+      summary: Đọc biên nhận và kết quả của lượt làm bài
+      description: >-
+        Chỉ chủ lượt làm còn quyền ASSESSMENT_TAKE và đáp ứng điều kiện của lần giao bài.
+        Trả 409 ATTEMPT_NOT_SUBMITTED nếu chưa nộp. Biên nhận luôn hiển thị sau khi nộp.
+        Điểm và chi tiết chỉ xuất hiện khi đã chấm xong và đến thời điểm công bố theo policy.
+        FULL_EXPLANATION hiện gồm điểm + đúng/sai + đáp án đúng. Lời giải sẽ bổ sung ở story sau.
+      responses:
+        "200":
+          description: Biên nhận và kết quả theo phạm vi được phép
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttemptResult" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}/questions/{questionId}/feedback:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+      - $ref: "#/components/parameters/QuestionId"
+    post:
+      operationId: submitAttemptQuestionFeedback
+      summary: Báo lỗi câu hỏi trong bài đã nộp
+      description: >-
+        Chỉ chủ bài đã nộp chứa câu hỏi và có đồng ý xử lý dữ liệu của người giám hộ.
+        Có thể gửi trước khi công bố kết quả. Nội dung được bỏ khoảng trắng ở hai đầu.
+        Gửi lại cùng loại và nội dung trả 200, gửi khác trả 409 QUESTION_FEEDBACK_ALREADY_SUBMITTED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionFeedbackRequest" }
+      responses:
+        "201":
+          description: Phản hồi mới
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionFeedback" }
+        "200":
+          description: Phản hồi đã ghi nhận
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionFeedback" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}/question-feedback:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+    get:
+      operationId: listAttemptQuestionFeedback
+      summary: Xem phản hồi đã gửi cho lượt làm bài
+      description: >-
+        Chỉ chủ lượt làm có quyền làm bài và còn đáp ứng điều kiện của lần giao bài.
+      responses:
+        "200":
+          description: Danh sách phản hồi của học sinh
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionFeedbackList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /attempts/{attemptId}/answers/{questionId}:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -3952,9 +4138,12 @@ paths:
       operationId: saveAttemptAnswer
       summary: Lưu câu trả lời của lượt làm bài
       description: >-
+        Khi enforcement đồng ý hoạt động, GUARDIAN_CONSENT_REQUIRED (403) giữ nguyên câu trả lời cũ, trạng thái và hạn làm bài.
         Chỉ chủ lượt làm đủ điều kiện như GET được ghi khi lượt đang IN_PROGRESS và còn trước
-        deadline. Loại câu và phương án hợp lệ lấy từ snapshot. Ghi đè toàn bộ câu trả lời và
-        tăng version sau mỗi lần ghi. Kiểm tra expectedVersion thuộc TM-64.
+        deadline. Loại câu và phương án hợp lệ lấy từ snapshot. Thay toàn bộ giá trị và tăng
+        version khi expectedVersion khớp. Dùng 0 nếu chưa từng ghi. Phiên bản cũ trả
+        ANSWER_VERSION_CONFLICT cùng currentAnswer. Lượt không còn nhận câu trả lời trả
+        ATTEMPT_NOT_IN_PROGRESS trước khi đối chiếu phiên bản.
       requestBody:
         required: true
         content:
@@ -3985,9 +4174,18 @@ paths:
       operationId: clearAttemptAnswer
       summary: Xóa câu trả lời của lượt làm bài
       description: >-
+        Khi enforcement đồng ý hoạt động, GUARDIAN_CONSENT_REQUIRED (403) giữ nguyên câu trả lời cũ, trạng thái và hạn làm bài.
         Chỉ chủ lượt làm đủ điều kiện như GET được xóa câu thuộc snapshot khi lượt đang
-        IN_PROGRESS và còn trước deadline. Đặt giá trị về null và tăng version sau mỗi lần xóa.
-        Response trả questionId, version và updatedAt. Kiểm tra expectedVersion thuộc TM-64.
+        IN_PROGRESS và còn trước deadline. Đặt giá trị về null và tăng version nếu
+        expectedVersion khớp. Phiên bản cũ trả ANSWER_VERSION_CONFLICT cùng currentAnswer.
+        Lượt không còn nhận câu trả lời trả ATTEMPT_NOT_IN_PROGRESS trước khi đối chiếu phiên bản.
+      parameters:
+        - name: expectedVersion
+          in: query
+          required: true
+          description: Phiên bản hiện hành của câu, hoặc 0 nếu chưa từng ghi.
+          schema: { type: integer, minimum: 0, maximum: 2147483647 }
+          example: 2
       responses:
         "200":
           description: Metadata của lần xóa
@@ -4009,17 +4207,109 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
         "default": { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}/reviews/current:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+    put:
+      operationId: setAttemptReviewOpen
+      summary: Lưu chế độ xem lại của lượt làm bài
+      description: >-
+        Khi enforcement đồng ý hoạt động, GUARDIAN_CONSENT_REQUIRED (403) ngăn lưu thay đổi.
+        Chỉ chủ lượt làm đủ điều kiện như GET được cập nhật khi còn trước deadline.
+        Gửi lại cùng giá trị cho cùng trạng thái. Thao tác không nộp bài.
+      requestBody: &attemptReviewToggle
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ToggleAttemptReviewRequest" }
+      responses: &attemptReviewResponses
+        "200":
+          description: Trạng thái xem lại đã lưu
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttemptReview" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+  /attempts/{attemptId}/question-flags/{questionId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
+      - $ref: "#/components/parameters/QuestionId"
+    put:
+      operationId: setAttemptQuestionFlag
+      summary: Đánh dấu hoặc bỏ đánh dấu một câu hỏi
+      description: >-
+        Khi enforcement đồng ý hoạt động, GUARDIAN_CONSENT_REQUIRED (403) ngăn lưu thay đổi.
+        Chỉ chủ lượt làm đủ điều kiện như GET được cập nhật khi còn trước deadline.
+        Câu hỏi phải thuộc snapshot của lượt làm. Gửi lại cùng giá trị không tạo dấu trùng.
+      requestBody: *attemptReviewToggle
+      responses: *attemptReviewResponses
   /attempts/{attemptId}/submit:
-    parameters: *correlationParams
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/AttemptId"
     post:
       operationId: submitAttempt
-      summary: Submit attempt idempotently
+      summary: Chốt câu trả lời và nhận biên nhận nộp bài
+      description: >-
+        Chỉ chủ lượt làm đủ điều kiện như GET được nộp bài. Server đối chiếu phiên bản
+        các câu đã lưu, tính cả lần xóa, rồi chốt câu trả lời và ghi biên nhận cùng outbox.
+        Lần nộp đầu chỉ được nhận khi startedAt ≤ receivedAt ≤ deadline của snapshot.
+        Server chụp receivedAt khi nhận đủ body. Cùng khóa UUID trong một lượt làm và cùng
+        map phiên bản trả lại biên nhận gốc kể cả sau deadline. Cùng khóa với map khác trả
+        IDEMPOTENCY_KEY_REUSED. Biên nhận chỉ xác nhận nộp thành công.
       parameters:
-        - { $ref: "#/components/parameters/AttemptId" }
-        - { $ref: "#/components/parameters/IdempotencyKey" }
-      responses: &okResponses
-        "200": { $ref: "#/components/responses/Ok" }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Khóa UUID cho lần nộp, lưu vĩnh viễn theo lượt làm.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubmitAttemptRequest" }
+      responses:
+        "200":
+          description: Biên nhận nộp bài bất biến. Meta thuộc lần nộp gốc, header correlation thuộc request hiện tại.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentAttemptReceipt" }
         "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: ATTEMPT_DEADLINE_PASSED, ATTEMPT_NOT_IN_PROGRESS, SUBMISSION_ANSWERS_CHANGED hoặc IDEMPOTENCY_KEY_REUSED.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /telemetry/batch:
@@ -4027,7 +4317,19 @@ paths:
     post:
       operationId: ingestTelemetryBatch
       summary: Ingest telemetry batch
-      description: Each event is deduplicated by eventId; no request-level Idempotency-Key.
+      description: >-
+        The server derives tenantId and studentId from the authorized request, assigns
+        receivedAt, producer and correlation metadata, and checks current analytics
+        eligibility before ingesting. The request body must omit tenantId, studentId,
+        email and tokens. Valid batches return 202 even if events are duplicates.
+        Deduplication uses eventId, with no request-level Idempotency-Key.
+      parameters:
+        - { $ref: "#/components/parameters/TenantId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelemetryBatchRequest" }
       responses:
         "202": { $ref: "#/components/responses/Accepted" }
         "400": { $ref: "#/components/responses/Problem" }
@@ -4040,7 +4342,11 @@ paths:
       summary: Get Student Twin analytics
       parameters:
         - { $ref: "#/components/parameters/StudentId" }
-      responses: *okResponses
+      responses: &okResponses
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /ai/recommendations:
     parameters: *correlationParams
     post:
@@ -4052,9 +4358,55 @@ paths:
     parameters: *correlationParams
     get:
       operationId: listQuestionPacks
-      summary: Browse published question packs
-      parameters: *pagination
-      responses: *pageResponses
+      summary: Duyệt catalog gói câu hỏi đang bán
+      description: Yêu cầu vai trò TEACHER đang hoạt động trong workspace của người gọi.
+      parameters:
+        - { $ref: "#/components/parameters/TenantId" }
+        - name: subject
+          in: query
+          schema: { type: string, maxLength: 120 }
+          description: Tìm một phần tên môn, không phân biệt chữ hoa và chữ thường.
+        - name: grade
+          in: query
+          schema: { type: string, pattern: "^(?:[1-9]|1[0-2]|UNCLASSIFIED)$" }
+          description: Khối từ 1 đến 12 hoặc UNCLASSIFIED. Bỏ qua để xem mọi khối.
+        - name: coverage
+          in: query
+          schema: { type: string, maxLength: 2000 }
+          description: Tìm một phần mô tả độ phủ, không phân biệt chữ hoa và chữ thường.
+        - name: minPrice
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          description: Giá hiện hành tối thiểu tính bằng đồng.
+        - name: maxPrice
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          description: Giá hiện hành tối đa tính bằng đồng.
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Các gói đang bán, mới nhất trước.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/MarketplaceCatalogPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createQuestionPack
       summary: Tạo bản nháp gói câu hỏi nền tảng
@@ -4095,6 +4447,70 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/{packId}:
+    parameters: &catalogPackResource
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: packId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getMarketplaceQuestionPack
+      summary: Xem thông tin gói đang bán và câu hỏi mẫu
+      description: >-
+        Yêu cầu vai trò TEACHER đang hoạt động. Trả các câu đầu theo bản phát hành,
+        tối đa ba câu và luôn ít hơn tổng số câu. Không trả mã câu hỏi, đáp án hoặc địa chỉ tệp.
+        Gói không tồn tại, chưa phát hành hoặc đã gỡ dùng cùng lỗi 404.
+      responses:
+        "200":
+          description: Thông tin gói và mẫu đã ẩn đáp án.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/MarketplacePackPreview" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/licensed/{packId}/content:
+    parameters: *catalogPackResource
+    get:
+      operationId: getLicensedMarketplaceQuestionPack
+      summary: Đọc nội dung gói với giấy phép được xác minh
+      description: >-
+        Yêu cầu vai trò TEACHER đang hoạt động và giấy phép hợp lệ cho phiên bản gói.
+        TM-155 luôn từ chối bằng LICENSE_REQUIRED trước khi đọc câu hỏi vì chưa tích hợp nguồn cấp giấy phép.
+        Gói không tồn tại, chưa phát hành hoặc đã gỡ dùng cùng lỗi 404 như xem trước.
+      responses:
+        "200":
+          description: Nội dung sau khi đã xác minh giấy phép.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/MarketplaceLicensedPack" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
   /marketplace/question-packs/authoring/drafts:
     parameters: &questionPackTenant
@@ -4195,7 +4611,8 @@ paths:
       operationId: replaceQuestionPackDraft
       summary: Lưu toàn bộ bản nháp và audit thay đổi câu, khai báo
       description: >-
-        Chỉ sửa bản nháp. Lần lưu cũ, gói đã phát hành hoặc câu trùng trong gói trả 409.
+        Chỉ sửa gói ở trạng thái DRAFT. Gói chờ duyệt trả PACK_IN_REVIEW.
+        Lần lưu cũ, gói đã phát hành hoặc câu trùng trong gói trả 409.
         Mọi thay đổi được lưu cùng giao dịch sau khi kiểm tra tất cả câu.
       parameters:
         - name: expectedDraftRevision
@@ -4293,15 +4710,363 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/authoring/drafts/{packId}/review-submissions:
+    parameters: &questionPackResource
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - { $ref: "#/components/parameters/PackId" }
+    post:
+      operationId: submitQuestionPackForReview
+      summary: Gửi bản nháp đã lưu để duyệt
+      description: >-
+        Yêu cầu QUESTION_PACK_AUTHOR. Giữ nguyên số phiên bản bản nháp. Gửi lại cùng phiên bản đang chờ duyệt trả về bản đã gửi.
+      parameters:
+        - name: expectedDraftRevision
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackDraft" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/reviews:
+    parameters: *questionPackTenant
+    get:
+      operationId: listQuestionPackReviews
+      summary: Liệt kê gói câu hỏi chờ duyệt
+      description: >-
+        Yêu cầu QUESTION_PACK_REVIEW trong workspace PLATFORM. Sắp theo thời điểm gửi, cũ nhất trước.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackReviewPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/reviews/{packId}:
+    parameters: *questionPackResource
+    get:
+      operationId: getQuestionPackReview
+      summary: Xem bản nháp đang chờ duyệt và dẫn chứng phân phối
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackReviewDraft" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/reviews/{packId}/returns:
+    parameters: *questionPackResource
+    post:
+      operationId: returnQuestionPackToDraft
+      summary: Trả gói về bản nháp kèm lý do
+      description: >-
+        Giữ nguyên số phiên bản nội dung, xóa thông tin gửi duyệt và ghi audit với lý do.
+      parameters:
+        - name: expectedDraftRevision
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReturnQuestionPack" }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackReviewDraft" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /marketplace/question-packs/{packId}/publish:
-    parameters: *correlationParams
+    parameters: *questionPackResource
     post:
       operationId: publishQuestionPack
-      summary: Publish a reviewed question pack
+      summary: Xác minh quyền phân phối và phát hành gói câu hỏi
+      description: >-
+        Yêu cầu QUESTION_PACK_REVIEW trong workspace PLATFORM. Người phát hành phải khác người gửi duyệt
+        và người chỉnh sửa cuối. Danh sách xác minh phải khớp toàn bộ câu hỏi và phiên bản của bản nháp.
+        Cùng Idempotency-Key và cùng yêu cầu trả lại biên nhận cũ trong 24 giờ. Với khóa mới, gói đang bán
+        trả listing hiện tại và gói đã gỡ trả PACK_UNLISTED.
       parameters:
-        - { $ref: "#/components/parameters/PackId" }
         - { $ref: "#/components/parameters/IdempotencyKey" }
-      responses: *okResponses
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublishQuestionPack" }
+      responses:
+        "200":
+          description: Gói đã phát hành trước đó, trả thông tin listing hiện tại.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content: &packListingDetailContent
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingDetail" }
+        "201":
+          description: Đã phát hành lần đầu hoặc phát lại biên nhận của lần phát hành đó.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content: *packListingDetailContent
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/listings:
+    parameters: *questionPackTenant
+    get:
+      operationId: listQuestionPackListings
+      summary: Liệt kê gói đang bán hoặc đã gỡ
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/QuestionPackListingStatus" }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/listings/{packId}:
+    parameters: *questionPackResource
+    get:
+      operationId: getQuestionPackListing
+      summary: Xem gói đã phát hành và lịch sử giá
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/listings/{packId}/grade:
+    parameters: *questionPackResource
+    put:
+      operationId: setQuestionPackGrade
+      summary: Đặt hoặc bỏ phân loại khối lớp của gói đang bán
+      description: Yêu cầu QUESTION_PACK_REVIEW trong workspace nền tảng. Chỉ ghi audit khi giá trị thay đổi.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gradeLevel]
+              properties:
+                gradeLevel: { $ref: "#/components/schemas/MarketplacePackGrade" }
+      responses:
+        "200":
+          description: Thông tin listing đã cập nhật.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/listings/{packId}/price-versions:
+    parameters: *questionPackResource
+    post:
+      operationId: createQuestionPackPriceVersion
+      summary: Tạo phiên bản giá và điều khoản mới
+      description: >-
+        Chỉ áp dụng cho gói đang bán. Yêu cầu khớp phiên bản giá hiện tại. Các phiên bản cũ được giữ nguyên.
+      parameters:
+        - name: expectedPriceVersion
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetQuestionPackPrice" }
+      responses:
+        "201":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/listings/{packId}/unlisting:
+    parameters: *questionPackResource
+    post:
+      operationId: unlistQuestionPack
+      summary: Gỡ gói khỏi danh sách đang bán
+      description: >-
+        Gỡ là vĩnh viễn và giữ nguyên bản phát hành, lịch sử giá và giấy phép đã cấp.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UnlistQuestionPack" }
+      responses:
+        "200":
+          description: Thành công.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionPackListingDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /marketplace/question-packs/reviews/cover-images/{mediaId}/content:
+    parameters:
+      - { $ref: "#/components/parameters/CorrelationId" }
+      - { $ref: "#/components/parameters/TenantId" }
+      - name: mediaId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getQuestionPackReviewCover
+      summary: Xem ảnh bìa riêng tư với quyền duyệt
+      responses:
+        "200":
+          description: Dữ liệu ảnh bìa riêng tư.
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /marketplace/orders:
     parameters: *correlationParams
     get:
@@ -4437,6 +5202,48 @@ paths:
         lock the class. Code rotation preserves expiry, including stopped
         admission. Set joinCodeExpiresAt to null to reopen admission; capacity
         remains enforced.
+  /classrooms/{classroomId}/enrollments/{enrollmentId}/student-twin:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: classroomId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: enrollmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getStudentTwin
+      summary: Đọc hồ sơ tiến triển của học sinh trong lớp
+      description: >-
+        Yêu cầu LEARNER_ANALYTICS_READ và quyền đọc lớp. Hỗ trợ cả lượt ghi danh đã kết thúc.
+        Lớp ngoài phạm vi đọc, lớp của tenant khác hoặc ghi danh ngoài lớp trả 404.
+        NEW biểu thị chưa có bằng chứng hợp lệ. masteryEstimate là null khi chưa đủ dữ liệu.
+        policy.configured là false khi chưa thiết lập ngưỡng D13.
+      responses:
+        "200":
+          description: Hồ sơ theo concept, gồm lịch sử trạng thái và bằng chứng
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StudentTwin" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
   /classrooms/{classroomId}/enrollments/{enrollmentId}/remove:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -4780,8 +5587,115 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /assessments/{assessmentId}/assignments/{assignmentId}:
+  /assessments/{assessmentId}/publications/{publicationId}/item-analysis:
     parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema: *a1
+      - name: publicationId
+        in: path
+        required: true
+        schema: *a1
+    get:
+      operationId: getAssessmentItemAnalysis
+      summary: Phân tích câu hỏi theo bản phát hành
+      description: >
+        Requires active membership, LEARNER_ANALYTICS_READ and either ASSESSMENT_MANAGE or
+        ASSESSMENT_REVIEW in the selected workspace. CONNECTED aggregates eligible finalized
+        responses from the latest score version of each submitted attempt for this publication.
+        If no responses qualify, the report has a sample size of zero. NOT_CONNECTED returns
+        publication metadata with null statistics and coverage. The report excludes correct
+        answers and individual responses.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssessmentItemAnalysis"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /assessments/{assessmentId}/assignments/{assignmentId}/recipients/{studentId}/accommodation:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: assignmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: studentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getAssignmentAccommodation
+      summary: Đọc cấu hình thêm giờ của một học sinh
+      description: >-
+        Yêu cầu giáo viên có membership đang hoạt động, ASSESSMENT_MANAGE và quyền quản lý lớp.
+        Chỉ đọc được dữ liệu của học sinh đã nhận bài và còn ghi danh trong lớp thuộc workspace.
+        Khi chưa cấu hình, trả 0 giây và metadata cấu hình là null.
+      responses: &assignmentAccommodationResponses
+        "200":
+          description: Cấu hình hiện hành
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: "#/components/schemas/AssignmentAccommodation" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "default": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: configureAssignmentAccommodation
+      summary: Cấp hoặc thu hồi thời gian thêm cho một học sinh
+      description: >-
+        Cùng điều kiện truy cập với thao tác đọc. Cấu hình áp dụng cho các lượt bắt đầu sau khi lưu.
+        Gửi 0 giây để thu hồi. Lý do là bắt buộc. Máy chủ ghi người cấu hình và thời điểm.
+        Cùng người cấu hình, số giây và lý do đã cắt khoảng trắng trùng phiên bản hiện hành thì trả lại phiên bản đó.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfigureAssignmentAccommodationRequest" }
+      responses: *assignmentAccommodationResponses
+  /assessments/{assessmentId}/assignments/{assignmentId}:
+    parameters: &assignmentPathParameters
       - $ref: "#/components/parameters/CorrelationId"
       - $ref: "#/components/parameters/TenantId"
       - name: assessmentId
@@ -4795,7 +5709,12 @@ paths:
     put:
       operationId: assignAssessment
       summary: assignAssessment
-      description: Requires ASSESSMENT_MANAGE and CLASSROOM_MANAGE. Immutable recipient snapshot; same UUID and payload replays with 200. Duplicate students across revisions return 409 ASSIGNMENT_DUPLICATE_RECIPIENT.
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE và CLASSROOM_MANAGE. Danh sách người nhận được chụp bất biến.
+        Cùng UUID và payload trả 200 khi gửi lại. Học sinh nhận trùng qua các phiên bản trả 409
+        ASSIGNMENT_DUPLICATE_RECIPIENT. Với SUPPLEMENTARY mới, nếu bản phát hành không có câu nào thuộc
+        concept đã xác nhận, trả 422 ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED tại /conceptIds.
+        Cho phép phủ một phần và có câu ngoài phạm vi.
       responses:
         "200": &assignmentSuccess
           description: Thành công
@@ -4864,6 +5783,333 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /assessments/{assessmentId}/assignments/{assignmentId}/results:
+    parameters: *assignmentPathParameters
+    get:
+      operationId: listAssignmentResults
+      summary: Liệt kê bài nộp của lần giao bài
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW cùng CLASSROOM_READ và quyền đọc lớp.
+        Chỉ gồm lượt đã nộp trong đúng workspace và lần giao bài. finalScore là null khi chưa chấm xong.
+      responses:
+        "200":
+          description: Trạng thái công bố và danh sách bài nộp
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AssignmentResults" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/results/{attemptId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: assessmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: assignmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - $ref: "#/components/parameters/AttemptId"
+    get:
+      operationId: getAssignmentAttemptResult
+      summary: Đọc kết quả chi tiết để chấm hoặc rà soát
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW cùng CLASSROOM_READ và quyền đọc lớp.
+        Đáp án theo phiên bản khóa dùng để chấm; nội dung câu hỏi giữ phiên bản đã ghim.
+        Lượt làm ngoài phạm vi lần giao bài, ngoài workspace hoặc chưa nộp trả 404.
+      responses:
+        "200":
+          description: Kết quả dành cho giáo viên
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AssignmentAttemptResult" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/feedback-release:
+    parameters: *assignmentPathParameters
+    post:
+      operationId: releaseAssignmentFeedback
+      summary: Công bố kết quả thủ công cho lần giao bài
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE cùng CLASSROOM_READ và quyền đọc lớp. Trả 409
+        FEEDBACK_RELEASE_NOT_MANUAL nếu chính sách dùng chế độ khác. Lần đầu ghi thời điểm người thực hiện
+        và audit. Gửi lại trả cùng biên nhận. Điều kiện thời điểm và chấm xong vẫn áp dụng ở API học sinh.
+      responses:
+        "201":
+          description: Đã ghi nhận công bố
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/FeedbackRelease" }
+        "200":
+          description: Biên nhận công bố đã tồn tại
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/FeedbackRelease" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/question-feedback:
+    parameters: *assignmentPathParameters
+    get:
+      operationId: listAssignmentQuestionFeedback
+      summary: Xem phản hồi câu hỏi theo lần giao bài
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW và quyền đọc lớp của lần giao bài.
+      responses:
+        "200":
+          description: Danh sách phản hồi của lần giao bài
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionFeedbackList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/question-feedback/{feedbackId}/dismissal:
+    parameters: *assignmentPathParameters
+    post:
+      operationId: dismissAssignmentQuestionFeedback
+      summary: Bỏ qua phản hồi câu hỏi
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE và quyền đọc lớp. Phản hồi đã đóng trả 409 QUESTION_FEEDBACK_CLOSED.
+      parameters:
+        - name: feedbackId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionFeedbackDismissalRequest" }
+      responses:
+        "200":
+          description: Phản hồi đã được bỏ qua
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/QuestionFeedback" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/regrade-previews:
+    parameters: *assignmentPathParameters
+    post:
+      operationId: previewAssignmentRegrade
+      summary: Xem trước kết quả chấm lại
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE, quyền đọc lớp và quyền đọc phiên bản câu hỏi đích.
+        Chỉ xem trước các bài đã nộp và có điểm thuộc lần giao bài. Đáp án cũ là đáp án ghim trong đề.
+        Phiên bản không tồn tại trả 422 REGRADE_VERSION_INVALID khi giáo viên có quyền đọc câu hỏi.
+        Phiên bản không được phép đọc trả 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegradePreviewRequest" }
+      responses:
+        "200":
+          description: Đáp án ghim, đáp án sửa và điểm dự kiến
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/RegradePreview" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/regrades:
+    parameters: *assignmentPathParameters
+    post:
+      operationId: regradeAssignment
+      summary: Chấm lại hàng loạt theo lần giao bài
+      description: >-
+        Yêu cầu cùng quyền với xem trước và lý do từ 1 đến 500 ký tự sau khi bỏ khoảng trắng ở hai đầu.
+        Gửi lại cùng lần giao bài, câu hỏi và phiên bản đích trả biên nhận cũ.
+        Bài nộp mới ở mọi lần giao cùng đề dùng bản sửa đáp án mới nhất.
+        Bài đã nộp ở lần giao khác cần giáo viên phụ trách lần giao đó chấm lại.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegradeRequest" }
+      responses:
+        "201":
+          description: Đã ghi nhận đợt chấm lại
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/RegradeReceipt" }
+        "200":
+          description: Biên nhận đợt chấm lại đã có
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/RegradeReceipt" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    get:
+      operationId: listAssignmentRegrades
+      summary: Xem lịch sử chấm lại của lần giao bài
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW và quyền đọc lớp của lần giao bài.
+      responses:
+        "200":
+          description: Các đợt chấm lại và các phiên bản điểm được ghi thêm
+          headers:
+            X-Correlation-Id: { $ref: "#/components/headers/CorrelationId" }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/ApiResponse" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/RegradeHistory" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /assessments/{assessmentId}/assignments/{assignmentId}/diagnostic-scope:
+    parameters: *assignmentPathParameters
+    get:
+      operationId: getAssignmentDiagnosticScope
+      summary: Đọc phạm vi kiểm tra bổ sung
+      description: >-
+        Yêu cầu ASSESSMENT_MANAGE hoặc ASSESSMENT_REVIEW và CLASSROOM_READ tại lớp được giao bài.
+        Trả 404 ASSIGNMENT_NOT_FOUND cho assignment STANDARD, sai assessment hoặc ngoài workspace.
+        Số câu lấy từ bản phát hành đã ghim. Một câu gắn nhiều concept được tính một lần cho mỗi
+        concept khớp. Concept và danh sách chưa có câu hỏi giữ thứ tự giáo viên xác nhận.
+      responses:
+        "200":
+          description: Thành công
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AssignmentDiagnosticScope"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
@@ -7332,6 +8578,613 @@ paths:
             },
         },
     }
+  /consent/policies/current:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: currentConsentPolicy
+      summary: Xem chính sách xử lý dữ liệu hiện hành
+      description: Học sinh xem chính sách của mình. Phụ huynh truyền studentId và phải có quyền quản lý cùng liên kết ACTIVE. Policy là null nếu chưa xác định được chính sách có hiệu lực. CONSENT_NOT_FOUND che học sinh ngoài phạm vi.
+      parameters:
+        - name: studentId
+          in: query
+          schema: &a4
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Thành công
+          headers: &a2
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CurrentConsentPolicyResponse"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data:
+                  enforcementActive: false
+                  policy: null
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": &a1
+          $ref: "#/components/responses/Problem"
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/student:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      operationId: getStudentConsent
+      summary: Xem trạng thái đồng ý của học sinh
+      description: Chỉ học sinh xem hồ sơ của chính mình. Quyết định luôn kiểm tra dữ liệu hiện hành, kể cả khi enforcement tắt. Email evidence của phụ huynh được ẩn.
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/StudentConsentResponse"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data: &a3
+                  enforcementActive: true
+                  policy: &a5
+                    id: 11111111-1111-4111-8111-111111111111
+                    jurisdiction: ZZ-TEST
+                    version: 1
+                    effectiveFrom: 2026-12-12T09:00:00Z
+                    effectiveTo: null
+                    ageGroups: &a7
+                      - code: GUARDIAN_REQUIRED
+                        label: Nhóm cần người giám hộ xác nhận
+                        requiresGuardianConsent: true
+                    purposes: &a8
+                      - purpose: CORE_ASSESSMENT
+                        basis: CONSENT
+                        consentTtlDays: null
+                        retentionNote: Dữ liệu kiểm thử.
+                    relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+                  ageGroupCode: GUARDIAN_REQUIRED
+                  decisions:
+                    - eligible: true
+                      reason: CONSENT_VALID
+                      jurisdiction: ZZ-TEST
+                      policyId: 11111111-1111-4111-8111-111111111111
+                      policyVersion: 1
+                      purpose: CORE_ASSESSMENT
+                      effectiveFrom: 2026-12-12T09:00:00Z
+                      effectiveTo: null
+                      evaluatedAt: 2026-12-12T09:00:00Z
+                  grants:
+                    - id: 55555555-5555-4555-8555-555555555555
+                      studentId: 22222222-2222-4222-8222-222222222222
+                      guardianId: 33333333-3333-4333-8333-333333333333
+                      guardianLinkId: 44444444-4444-4444-8444-444444444444
+                      policyId: 11111111-1111-4111-8111-111111111111
+                      jurisdiction: ZZ-TEST
+                      policyVersion: 1
+                      purpose: CORE_ASSESSMENT
+                      status: ACTIVE
+                      appliesToCurrentPolicy: true
+                      grantedAt: 2026-12-12T09:00:00Z
+                      expiresAt: null
+                      withdrawnAt: null
+                      disputedAt: null
+                      guardianEmailVerifiedAt: null
+                      relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/student/age-group:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    put:
+      operationId: declareConsentAgeGroup
+      summary: Khai báo nhóm tuổi theo phiên bản chính sách
+      description: Chỉ học sinh khai cho chính mình khi enforcement hoạt động. CONSENT_POLICY_UNAVAILABLE nếu policy chưa khả dụng, đã đổi hoặc cờ tắt. VALIDATION_ERROR dùng /ageGroupCode cho nhóm không có trong policy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentAgeDeclarationRequest"
+            example:
+              policyId: 11111111-1111-4111-8111-111111111111
+              ageGroupCode: GUARDIAN_REQUIRED
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/StudentConsentResponse"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data: *a3
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/children/{studentId}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: studentId
+        in: path
+        required: true
+        schema: *a4
+    get:
+      operationId: getChildConsent
+      summary: Xem hồ sơ đồng ý của học sinh đã liên kết
+      description: Yêu cầu CHILD_CONSENT_MANAGE, CHILD_PROGRESS_READ và liên kết ACTIVE. Chỉ trả bằng chứng của người giám hộ đang đăng nhập. CONSENT_NOT_FOUND che học sinh ngoài phạm vi.
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ChildConsentResponse"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data:
+                  studentId: 22222222-2222-4222-8222-222222222222
+                  studentDisplayName: Học sinh mẫu
+                  enforcementActive: true
+                  policy: *a5
+                  grants:
+                    - &a6
+                      id: 55555555-5555-4555-8555-555555555555
+                      studentId: 22222222-2222-4222-8222-222222222222
+                      guardianId: 33333333-3333-4333-8333-333333333333
+                      guardianLinkId: 44444444-4444-4444-8444-444444444444
+                      policyId: 11111111-1111-4111-8111-111111111111
+                      jurisdiction: ZZ-TEST
+                      policyVersion: 1
+                      purpose: CORE_ASSESSMENT
+                      status: ACTIVE
+                      appliesToCurrentPolicy: true
+                      grantedAt: 2026-12-12T09:00:00Z
+                      expiresAt: null
+                      withdrawnAt: null
+                      disputedAt: null
+                      guardianEmailVerifiedAt: 2026-12-12T09:00:00Z
+                      relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/children/{studentId}/grants:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: studentId
+        in: path
+        required: true
+        schema: *a4
+    post:
+      operationId: grantGuardianConsent
+      summary: Xác nhận từng mục đích xử lý dữ liệu
+      description: Yêu cầu tài khoản PARENT hiện hành, quyền CHILD_CONSENT_MANAGE và CHILD_PROGRESS_READ, email đã xác minh, liên kết ACTIVE, xác nhận quan hệ và từng mục đích được công bố. Cùng Idempotency-Key và payload trả lại cùng các ID sau khi kiểm tra lại quyền. Lỗi CONSENT_NOT_FOUND, CONSENT_POLICY_UNAVAILABLE, CONSENT_STATE_CONFLICT, IDEMPOTENCY_KEY_REUSED và VALIDATION_ERROR với /purposes hoặc /relationshipAssertion.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentGrantRequest"
+            example:
+              policyId: 11111111-1111-4111-8111-111111111111
+              purposes:
+                - CORE_ASSESSMENT
+              relationshipAssertion: true
+      responses:
+        "201":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/GuardianConsentGrant"
+              example:
+                success: true
+                code: RESOURCE_CREATED
+                message: Tạo dữ liệu thành công.
+                data:
+                  - *a6
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/grants/{consentId}/withdraw:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: consentId
+        in: path
+        required: true
+        schema: *a4
+    post:
+      operationId: withdrawGuardianConsent
+      summary: Thu hồi đồng ý đã cấp
+      description: Chỉ người giám hộ đã cấp có thể thu hồi. CONSENT_NOT_FOUND cho người ngoài phạm vi, CONSENT_STATE_CONFLICT khi hồ sơ không còn ACTIVE hoặc đã hết hạn.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentWithdrawRequest"
+            example:
+              reason: Thay đổi lựa chọn.
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/GuardianConsentGrant"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data:
+                  id: 55555555-5555-4555-8555-555555555555
+                  studentId: 22222222-2222-4222-8222-222222222222
+                  guardianId: 33333333-3333-4333-8333-333333333333
+                  guardianLinkId: 44444444-4444-4444-8444-444444444444
+                  policyId: 11111111-1111-4111-8111-111111111111
+                  jurisdiction: ZZ-TEST
+                  policyVersion: 1
+                  purpose: CORE_ASSESSMENT
+                  status: WITHDRAWN
+                  appliesToCurrentPolicy: true
+                  grantedAt: 2026-12-12T09:00:00Z
+                  expiresAt: null
+                  withdrawnAt: 2026-12-12T09:00:00Z
+                  disputedAt: null
+                  guardianEmailVerifiedAt: 2026-12-12T09:00:00Z
+                  relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/grants/{consentId}/disputes:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: consentId
+        in: path
+        required: true
+        schema: *a4
+    post:
+      operationId: disputeGuardianConsent
+      summary: Mở tranh chấp hồ sơ đồng ý
+      description: Học sinh chủ thể hoặc người giám hộ đã cấp có thể mở tranh chấp. Hồ sơ chuyển DISPUTED ngay. CONSENT_NOT_FOUND, CONSENT_STATE_CONFLICT khi lặp, hoặc VALIDATION_ERROR với /reason.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentDisputeRequest"
+            example:
+              reason: Cần nhà trường kiểm tra lại.
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/GuardianConsentGrant"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data:
+                  id: 55555555-5555-4555-8555-555555555555
+                  studentId: 22222222-2222-4222-8222-222222222222
+                  guardianId: 33333333-3333-4333-8333-333333333333
+                  guardianLinkId: 44444444-4444-4444-8444-444444444444
+                  policyId: 11111111-1111-4111-8111-111111111111
+                  jurisdiction: ZZ-TEST
+                  policyVersion: 1
+                  purpose: CORE_ASSESSMENT
+                  status: DISPUTED
+                  appliesToCurrentPolicy: true
+                  grantedAt: 2026-12-12T09:00:00Z
+                  expiresAt: null
+                  withdrawnAt: null
+                  disputedAt: 2026-12-12T09:00:00Z
+                  guardianEmailVerifiedAt: null
+                  relationshipAssertion: Tôi xác nhận mình là người giám hộ của học sinh này và đồng ý với từng mục đích đã chọn.
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/policies:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+    post:
+      operationId: createConsentPolicyDraft
+      summary: Tạo bản nháp chính sách xử lý dữ liệu
+      description: Yêu cầu SYSTEM_ADMIN hiện hành với cả SYSTEM_MANAGE và CONSENT_POLICY_MANAGE. CONSENT_STATE_CONFLICT nếu cặp khu vực và phiên bản đã tồn tại.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentPolicyDraftRequest"
+            example: &a9
+              jurisdiction: ZZ-TEST
+              version: 1
+              effectiveFrom: 2026-12-12T09:00:00Z
+              effectiveTo: null
+              ageGroups: *a7
+              purposes: *a8
+      responses:
+        "201":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConsentPolicyAdminView"
+              example:
+                success: true
+                code: RESOURCE_CREATED
+                message: Tạo dữ liệu thành công.
+                data: &a10
+                  id: 11111111-1111-4111-8111-111111111111
+                  jurisdiction: ZZ-TEST
+                  version: 1
+                  effectiveFrom: 2026-12-12T09:00:00Z
+                  effectiveTo: null
+                  ageGroups: *a7
+                  purposes: *a8
+                  status: DRAFT
+                  approvalReference: null
+                  createdBy: 66666666-6666-4666-8666-666666666666
+                  publishedBy: null
+                  publishedAt: null
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/policies/{id}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: id
+        in: path
+        required: true
+        schema: *a4
+    put:
+      operationId: updateConsentPolicyDraft
+      summary: Sửa nội dung bản nháp
+      description: Yêu cầu SYSTEM_ADMIN hiện hành với cả SYSTEM_MANAGE và CONSENT_POLICY_MANAGE. Khu vực và phiên bản giữ theo bản nháp đã tạo. CONSENT_NOT_FOUND hoặc CONSENT_STATE_CONFLICT nếu hồ sơ đã công bố hoặc ngừng áp dụng.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentPolicyDraftRequest"
+            example: *a9
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConsentPolicyAdminView"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data: *a10
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+    delete:
+      operationId: deleteConsentPolicyDraft
+      summary: Xóa bản nháp
+      description: Yêu cầu SYSTEM_ADMIN hiện hành với cả SYSTEM_MANAGE và CONSENT_POLICY_MANAGE. CONSENT_NOT_FOUND hoặc CONSENT_STATE_CONFLICT nếu hồ sơ đã công bố hoặc ngừng áp dụng.
+      responses:
+        "204":
+          description: Đã xóa bản nháp
+          headers: *a2
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
+  /consent/policies/{id}/publish:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/TenantId"
+      - name: id
+        in: path
+        required: true
+        schema: *a4
+    post:
+      operationId: publishConsentPolicy
+      summary: Công bố phiên bản chính sách đã duyệt
+      description: Yêu cầu SYSTEM_ADMIN hiện hành với cả SYSTEM_MANAGE và CONSENT_POLICY_MANAGE. Bắt buộc có mã văn bản PO/Legal. Phiên bản cao hơn thay thế bản PUBLISHED trước trong cùng giao dịch. CONSENT_NOT_FOUND, CONSENT_STATE_CONFLICT hoặc VALIDATION_ERROR với /approvalReference.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentPolicyPublishRequest"
+            example:
+              approvalReference: TEST-FIXTURE-ONLY
+      responses:
+        "200":
+          description: Thành công
+          headers: *a2
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConsentPolicyAdminView"
+              example:
+                success: true
+                code: REQUEST_SUCCEEDED
+                message: Yêu cầu đã được xử lý thành công.
+                data:
+                  id: 11111111-1111-4111-8111-111111111111
+                  jurisdiction: ZZ-TEST
+                  version: 1
+                  effectiveFrom: 2026-12-12T09:00:00Z
+                  effectiveTo: null
+                  ageGroups: *a7
+                  purposes: *a8
+                  status: PUBLISHED
+                  approvalReference: TEST-FIXTURE-ONLY
+                  createdBy: 66666666-6666-4666-8666-666666666666
+                  publishedBy: 66666666-6666-4666-8666-666666666666
+                  publishedAt: 2026-12-12T09:00:00Z
+                meta:
+                  timestamp: 2026-12-12T09:00:00Z
+                  correlationId: guardian-consent-contract
+        "400": *a1
+        "401": *a1
+        "403": *a1
+        "404": *a1
+        "409": *a1
+        "422": *a1
+        "429": *a1
+        default: *a1
 components:
   securitySchemes:
     BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -7376,7 +9229,7 @@ components:
       schema: { type: string, format: uuid }
     AttemptId: { name: attemptId, in: path, required: true, schema: { type: string, minLength: 1 } }
     StudentId: { name: studentId, in: path, required: true, schema: { type: string, minLength: 1 } }
-    PackId: { name: packId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    PackId: { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
     ProfileId: { name: profileId, in: path, required: true, schema: { type: string, minLength: 1 } }
     QuestionId:
       name: questionId
@@ -7393,12 +9246,396 @@ components:
         cookie; never exposed in the response body.
       schema: { type: string }
   schemas:
+    ConsentPurpose:
+      type: string
+      enum:
+        - CORE_ASSESSMENT
+        - LEARNING_ANALYTICS
+        - GUARDIAN_DISCLOSURE
+        - RESEARCH
+        - MODEL_TRAINING
+        - OPTIONAL_TELEMETRY
+    ConsentAgeGroup:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_-]{0,63}$
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        requiresGuardianConsent: &a9
+          type: boolean
+      required:
+        - code
+        - label
+        - requiresGuardianConsent
+    ConsentPurposeRule:
+      type: object
+      properties:
+        purpose: &a10
+          $ref: "#/components/schemas/ConsentPurpose"
+        basis:
+          type: string
+          enum:
+            - CONSENT
+            - INDEPENDENT_BASIS_APPROVED
+        consentTtlDays:
+          anyOf:
+            - &a1
+              type: integer
+              minimum: 1
+            - type: "null"
+        retentionNote:
+          type: string
+          maxLength: 2000
+      required:
+        - purpose
+        - basis
+        - retentionNote
+    ConsentPolicyDraftRequest:
+      type: object
+      properties:
+        jurisdiction: &a3
+          type: string
+          pattern: ^[A-Z]{2}(-[A-Z0-9]{1,12})?$
+        version: *a1
+        effectiveFrom: &a2
+          type: string
+          format: date-time
+        effectiveTo: &a4
+          anyOf:
+            - *a2
+            - type: "null"
+        ageGroups: &a5
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsentAgeGroup"
+          minItems: 1
+        purposes: &a6
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsentPurposeRule"
+          minItems: 1
+      required:
+        - jurisdiction
+        - version
+        - effectiveFrom
+        - ageGroups
+        - purposes
+    ConsentPolicyPublishRequest:
+      type: object
+      properties:
+        approvalReference:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+        - approvalReference
+    ConsentPolicyAdminView:
+      type: object
+      properties:
+        id: &a7
+          type: string
+          format: uuid
+        jurisdiction: *a3
+        version: *a1
+        effectiveFrom: *a2
+        effectiveTo: *a4
+        ageGroups: *a5
+        purposes: *a6
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - PUBLISHED
+            - RETIRED
+        approvalReference:
+          anyOf:
+            - &a8
+              type: string
+            - type: "null"
+        createdBy: *a7
+        publishedBy:
+          anyOf:
+            - *a7
+            - type: "null"
+        publishedAt:
+          anyOf:
+            - *a2
+            - type: "null"
+      required:
+        - id
+        - jurisdiction
+        - version
+        - effectiveFrom
+        - effectiveTo
+        - ageGroups
+        - purposes
+        - status
+        - approvalReference
+        - createdBy
+        - publishedBy
+        - publishedAt
+    CurrentProcessingPolicy:
+      type: object
+      properties:
+        id: *a7
+        jurisdiction: *a3
+        version: *a1
+        effectiveFrom: *a2
+        effectiveTo: *a4
+        ageGroups: *a5
+        purposes: *a6
+        relationshipAssertion: *a8
+      required:
+        - id
+        - jurisdiction
+        - version
+        - effectiveFrom
+        - effectiveTo
+        - ageGroups
+        - purposes
+        - relationshipAssertion
+    CurrentConsentPolicyResponse:
+      type: object
+      properties:
+        enforcementActive: *a9
+        policy: &a11
+          anyOf:
+            - $ref: "#/components/schemas/CurrentProcessingPolicy"
+            - type: "null"
+      required:
+        - enforcementActive
+        - policy
+    ConsentAgeDeclarationRequest:
+      type: object
+      properties:
+        policyId: *a7
+        ageGroupCode:
+          type: string
+          minLength: 1
+          maxLength: 64
+      required:
+        - policyId
+        - ageGroupCode
+    ConsentGrantRequest:
+      type: object
+      properties:
+        policyId: *a7
+        purposes:
+          type: array
+          items: *a10
+          minItems: 1
+          uniqueItems: true
+        relationshipAssertion:
+          const: true
+          type: boolean
+      required:
+        - policyId
+        - purposes
+        - relationshipAssertion
+    ConsentWithdrawRequest:
+      type: object
+      properties:
+        reason:
+          anyOf:
+            - type: string
+              maxLength: 500
+            - type: "null"
+    ConsentDisputeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+      required:
+        - reason
+    GuardianConsentGrant:
+      type: object
+      properties:
+        id: *a7
+        studentId: *a7
+        guardianId: *a7
+        guardianLinkId: *a7
+        policyId: *a7
+        jurisdiction: *a8
+        policyVersion: *a1
+        purpose: *a10
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - WITHDRAWN
+            - DISPUTED
+            - EXPIRED
+        appliesToCurrentPolicy: *a9
+        grantedAt: *a2
+        expiresAt:
+          anyOf:
+            - *a2
+            - type: "null"
+        withdrawnAt:
+          anyOf:
+            - *a2
+            - type: "null"
+        disputedAt:
+          anyOf:
+            - *a2
+            - type: "null"
+        guardianEmailVerifiedAt:
+          anyOf:
+            - *a2
+            - type: "null"
+        relationshipAssertion: *a8
+      required:
+        - id
+        - studentId
+        - guardianId
+        - guardianLinkId
+        - policyId
+        - jurisdiction
+        - policyVersion
+        - purpose
+        - status
+        - appliesToCurrentPolicy
+        - grantedAt
+        - expiresAt
+        - withdrawnAt
+        - disputedAt
+        - guardianEmailVerifiedAt
+        - relationshipAssertion
+    StudentProcessingDecision:
+      type: object
+      properties:
+        eligible: *a9
+        reason:
+          type: string
+          enum:
+            - CONSENT_VALID
+            - INDEPENDENT_BASIS
+            - NOT_REQUIRED_BY_POLICY
+            - POLICY_UNKNOWN
+            - JURISDICTION_UNKNOWN
+            - AGE_GROUP_UNKNOWN
+            - CONSENT_MISSING
+            - CONSENT_EXPIRED
+            - CONSENT_WITHDRAWN
+            - CONSENT_DISPUTED
+        jurisdiction:
+          anyOf:
+            - *a8
+            - type: "null"
+        policyId:
+          anyOf:
+            - *a7
+            - type: "null"
+        policyVersion:
+          anyOf:
+            - *a1
+            - type: "null"
+        purpose: *a10
+        effectiveFrom:
+          anyOf:
+            - *a2
+            - type: "null"
+        effectiveTo:
+          anyOf:
+            - *a2
+            - type: "null"
+        evaluatedAt: *a2
+      required:
+        - eligible
+        - reason
+        - jurisdiction
+        - policyId
+        - policyVersion
+        - purpose
+        - effectiveFrom
+        - effectiveTo
+        - evaluatedAt
+    StudentConsentResponse:
+      type: object
+      properties:
+        enforcementActive: *a9
+        policy: *a11
+        ageGroupCode:
+          anyOf:
+            - *a8
+            - type: "null"
+        decisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudentProcessingDecision"
+        grants:
+          type: array
+          items: &a12
+            $ref: "#/components/schemas/GuardianConsentGrant"
+      required:
+        - enforcementActive
+        - policy
+        - ageGroupCode
+        - decisions
+        - grants
+    ChildConsentResponse:
+      type: object
+      properties:
+        studentId: *a7
+        studentDisplayName:
+          anyOf:
+            - *a8
+            - type: "null"
+        enforcementActive: *a9
+        policy: *a11
+        grants:
+          type: array
+          items: *a12
+      required:
+        - studentId
+        - studentDisplayName
+        - enforcementActive
+        - policy
+        - grants
+    TelemetryBatchRequest:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ClientTelemetryEvent" }
+    ClientTelemetryEvent:
+      type: object
+      additionalProperties: false
+      required: [eventId, eventType, schemaVersion, attemptId, questionId, occurredAt, payload]
+      properties:
+        eventId: { type: string, format: uuid }
+        eventType:
+          type: string
+          enum:
+            - question.opened
+            - answer.selected
+            - answer.changed
+            - question.flagged
+            - question.revisited
+            - question.skipped
+        schemaVersion: { type: integer, minimum: 1 }
+        attemptId: { type: string, minLength: 1 }
+        questionId: { type: string, minLength: 1 }
+        occurredAt: { type: string, format: date-time }
+        payload:
+          type: object
+          description: Event-specific CBT fields. Free-text answer content and PII are prohibited.
     NotificationItem:
       type: object
       required: [id, title, body, createdAt, readAt, emailStatus, emailAttempts]
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [ASSIGNMENT, MODERATION] }
+        kind: { type: string, enum: [ASSIGNMENT, MODERATION, RESULT] }
         title: { type: string }
         body: { type: string }
         createdAt: { type: string, format: date-time }
@@ -7734,6 +9971,62 @@ components:
         assignedBy: *assignment1
         assignedAt: *assignment2
         lateJoinerEnrollmentIds: *assignment5
+    AssignmentDiagnosticScope:
+      type: object
+      required:
+        - assignmentId
+        - assessmentId
+        - publicationId
+        - classroomId
+        - recipientCount
+        - conceptsConfirmedBy
+        - conceptsConfirmedAt
+        - questionCount
+        - outOfScopeQuestionCount
+        - uncoveredConceptIds
+        - concepts
+      properties:
+        assignmentId: *assignment1
+        assessmentId: *assignment1
+        publicationId: *assignment1
+        classroomId: *assignment1
+        recipientCount:
+          type: integer
+          minimum: 1
+        conceptsConfirmedBy: *assignment1
+        conceptsConfirmedAt: *assignment2
+        questionCount:
+          type: integer
+          minimum: 0
+          description: Tổng số câu trong bản phát hành, gồm cả câu ngoài phạm vi.
+        outOfScopeQuestionCount:
+          type: integer
+          minimum: 0
+          description: Số câu không gắn với concept nào đã được xác nhận.
+        uncoveredConceptIds: *assignment5
+        concepts:
+          type: array
+          items:
+            type: object
+            required:
+              - conceptId
+              - name
+              - subjectName
+              - chapterName
+              - lessonName
+              - questionCount
+            properties:
+              conceptId: *assignment1
+              name: &scopeConceptLabel
+                type:
+                  - string
+                  - "null"
+              subjectName: *scopeConceptLabel
+              chapterName: *scopeConceptLabel
+              lessonName: *scopeConceptLabel
+              questionCount:
+                type: integer
+                minimum: 0
     AssessmentAssignmentSummary:
       $ref: "#/components/schemas/AssessmentAssignment"
     AssignmentRecipient:
@@ -8638,6 +10931,142 @@ components:
         publishedAt: &a3
           type: string
           format: date-time
+    AssessmentItemAnalysis:
+      type: object
+      required:
+        [
+          assessmentId,
+          publicationId,
+          revisionNumber,
+          title,
+          dataSourceStatus,
+          statistics,
+          blueprintCoverage,
+        ]
+      properties:
+        assessmentId: { type: string, format: uuid }
+        publicationId: { type: string, format: uuid }
+        revisionNumber: { type: integer, minimum: 1 }
+        title: { type: string }
+        dataSourceStatus: { type: string, enum: [CONNECTED, NOT_CONNECTED] }
+        statistics:
+          type: [object, "null"]
+          required: [attemptSampleSize, items]
+          properties:
+            attemptSampleSize: { type: integer, minimum: 0 }
+            items:
+              type: array
+              description: Items in publication order, before per-attempt shuffling.
+              items: { $ref: "#/components/schemas/AssessmentItemAnalysisEntry" }
+        blueprintCoverage:
+          type: [object, "null"]
+          description: Coverage of the immutable blueprint generation attached to the publication, if any.
+          required: [blueprintVersion, cells]
+          properties:
+            blueprintVersion: { type: integer, minimum: 1 }
+            cells:
+              type: array
+              items:
+                type: object
+                required:
+                  [
+                    position,
+                    conceptId,
+                    conceptLabel,
+                    cognitiveLevel,
+                    requestedCount,
+                    publishedCount,
+                  ]
+                properties:
+                  position: { type: integer, minimum: 1 }
+                  conceptId: { type: string, format: uuid }
+                  conceptLabel: { type: [string, "null"] }
+                  cognitiveLevel:
+                    { type: string, enum: [NHAN_BIET, THONG_HIEU, VAN_DUNG, VAN_DUNG_CAO] }
+                  requestedCount: { type: integer, minimum: 1 }
+                  publishedCount: { type: integer, minimum: 0 }
+    AssessmentItemAnalysisEntry:
+      type: object
+      required:
+        [
+          question,
+          sampleSize,
+          discriminationSampleSize,
+          correctRate,
+          discrimination,
+          confidence,
+          flags,
+          distribution,
+        ]
+      properties:
+        question:
+          type: object
+          required: [questionId, questionVersion, content, kind, options]
+          properties:
+            questionId: { type: string, format: uuid }
+            questionVersion: { type: integer, minimum: 1 }
+            content: { type: string }
+            kind: { type: string, enum: [MULTIPLE_CHOICE, TRUE_FALSE, SHORT_ANSWER, ESSAY] }
+            options:
+              type: array
+              items: { $ref: "#/components/schemas/AssessmentItemAnalysisOption" }
+        sampleSize: { type: integer, minimum: 0 }
+        discriminationSampleSize: { type: integer, minimum: 0 }
+        correctRate:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+          description: Share of fully correct eligible responses; null below the sample gate.
+        discrimination:
+          type: [number, "null"]
+          minimum: -1
+          maximum: 1
+          description: Pearson correlation of item points with remaining exam points on complete eligible attempts.
+        confidence: { type: string, enum: [INSUFFICIENT_DATA, LIMITED, SUFFICIENT_SAMPLE] }
+        flags:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              [
+                SMALL_SAMPLE,
+                EXTREME_SCORES,
+                NO_REST_ITEMS,
+                SMALL_DISCRIMINATION_SAMPLE,
+                NO_SCORE_VARIATION,
+              ]
+        distribution:
+          type: [object, "null"]
+          description: Descriptive choice or statement counts; null for items without predefined choices.
+          required: [choices, statements, omittedCount, unknownCount]
+          properties:
+            choices:
+              type: array
+              items:
+                type: object
+                required: [option, count]
+                properties:
+                  option: { $ref: "#/components/schemas/AssessmentItemAnalysisOption" }
+                  count: { type: integer, minimum: 0 }
+            statements:
+              type: array
+              items:
+                type: object
+                required: [option, trueCount, falseCount, omittedCount]
+                properties:
+                  option: { $ref: "#/components/schemas/AssessmentItemAnalysisOption" }
+                  trueCount: { type: integer, minimum: 0 }
+                  falseCount: { type: integer, minimum: 0 }
+                  omittedCount: { type: integer, minimum: 0 }
+            omittedCount: { type: [integer, "null"], minimum: 0 }
+            unknownCount: { type: [integer, "null"], minimum: 0 }
+    AssessmentItemAnalysisOption:
+      type: object
+      required: [optionId, content]
+      properties:
+        optionId: { type: string }
+        content: { type: string }
     AssessmentPublication:
       type: object
       required:
@@ -9411,12 +11840,31 @@ components:
           {
             type: string,
             enum:
-              [ADDED, RENAMED, DESCRIPTION_CHANGED, MOVED, REORDERED, HIDDEN, RESTORED, REMOVED],
+              [
+                ADDED,
+                RENAMED,
+                DESCRIPTION_CHANGED,
+                MOVED,
+                REORDERED,
+                HIDDEN,
+                RESTORED,
+                REMOVED,
+                PREREQUISITE_ADDED,
+                PREREQUISITE_REMOVED,
+              ],
           }
         nameBefore: { type: [string, "null"] }
         nameAfter: { type: [string, "null"] }
         parentNameBefore: { type: [string, "null"] }
         parentNameAfter: { type: [string, "null"] }
+        relatedNodeId:
+          type: [string, "null"]
+          format: uuid
+          description: ID of the prerequisite concept when the change is a relationship.
+        relatedName:
+          type: [string, "null"]
+          description: Name of the prerequisite concept in the draft for an addition
+            or in the base release for a removal.
     PlatformTaxonomySubject:
       type: object
       required: [id, name, gradeLevel, framework, version]
@@ -9460,6 +11908,20 @@ components:
                           name: { type: string }
                           description: { type: [string, "null"] }
                           sortOrder: { type: integer }
+                          prerequisites:
+                            type: array
+                            items: { $ref: "#/components/schemas/PlatformTaxonomyConceptLink" }
+                            description: Direct concepts to learn first in this release.
+                          dependents:
+                            type: array
+                            items: { $ref: "#/components/schemas/PlatformTaxonomyConceptLink" }
+                            description: Direct concepts unlocked in this release.
+    PlatformTaxonomyConceptLink:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
     RosterImportRowReason:
       type: string
       enum:
@@ -10214,6 +12676,21 @@ components:
               version: { type: integer, minimum: 1 }
               rightsBasis: { $ref: "#/components/schemas/PackRightsBasis" }
               evidenceReference: { type: string, minLength: 1, maxLength: 1000 }
+    QuestionPackStatus:
+      type: string
+      enum: [DRAFT, REVIEW]
+    QuestionPackDeclarationStatus:
+      type: string
+      enum: [DECLARED, VERIFIED]
+    QuestionPackProvenance:
+      type: object
+      properties:
+        source: { type: [string, "null"] }
+        sourceDocument: { type: [string, "null"] }
+        sourceVersion: { type: [string, "null"] }
+        sourceExam: { type: [string, "null"] }
+        importBatch: { type: [string, "null"] }
+        sourcePage: { type: [integer, "null"] }
     QuestionPackDraft:
       type: object
       required:
@@ -10234,7 +12711,7 @@ components:
         ]
       properties:
         id: { type: string, format: uuid }
-        status: { type: string, const: DRAFT }
+        status: { $ref: "#/components/schemas/QuestionPackStatus" }
         title: { type: string }
         subject: { type: string }
         coverage: { type: string }
@@ -10245,6 +12722,8 @@ components:
         updatedBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        submittedBy: { type: [string, "null"], format: uuid }
+        submittedAt: { type: [string, "null"], format: date-time }
         items:
           type: array
           items:
@@ -10254,15 +12733,7 @@ components:
               questionId: { type: string, format: uuid }
               version: { type: integer, minimum: 1 }
               excerpt: { type: string }
-              provenance:
-                type: object
-                properties:
-                  source: { type: [string, "null"] }
-                  sourceDocument: { type: [string, "null"] }
-                  sourceVersion: { type: [string, "null"] }
-                  sourceExam: { type: [string, "null"] }
-                  importBatch: { type: [string, "null"] }
-                  sourcePage: { type: [integer, "null"] }
+              provenance: { $ref: "#/components/schemas/QuestionPackProvenance" }
               declaration:
                 type: object
                 required: [rightsBasis, evidenceReference, declaredBy, declaredAt, status]
@@ -10271,7 +12742,9 @@ components:
                   evidenceReference: { type: string, minLength: 1, maxLength: 1000 }
                   declaredBy: { type: string, format: uuid }
                   declaredAt: { type: string, format: date-time }
-                  status: { type: string, const: DECLARED }
+                  status: { $ref: "#/components/schemas/QuestionPackDeclarationStatus" }
+                  verifiedBy: { type: [string, "null"], format: uuid }
+                  verifiedAt: { type: [string, "null"], format: date-time }
     QuestionPackDraftPage:
       type: object
       required: [items, hasNext]
@@ -10288,6 +12761,284 @@ components:
               subject: { type: string }
               questionCount: { type: integer, minimum: 0 }
               updatedAt: { type: string, format: date-time }
+              status: { $ref: "#/components/schemas/QuestionPackStatus" }
+    ActorRef:
+      type: object
+      required: [id, displayName]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+    QuestionPackReviewDraft:
+      type: object
+      required:
+        [
+          id,
+          title,
+          subject,
+          coverage,
+          coverMediaId,
+          terms,
+          status,
+          draftRevision,
+          createdBy,
+          updatedBy,
+          createdAt,
+          updatedAt,
+          items,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        subject: { type: string }
+        coverage: { type: string }
+        coverMediaId: { type: string, format: uuid }
+        terms: { type: string }
+        status: { $ref: "#/components/schemas/QuestionPackStatus" }
+        draftRevision: { type: integer, minimum: 1 }
+        createdBy: { $ref: "#/components/schemas/ActorRef" }
+        updatedBy: { $ref: "#/components/schemas/ActorRef" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        submittedBy:
+          anyOf:
+            - $ref: "#/components/schemas/ActorRef"
+            - type: "null"
+        submittedAt: { type: [string, "null"], format: date-time }
+        items:
+          type: array
+          items:
+            type: object
+            required: [questionId, version, excerpt, provenance, declaration]
+            properties:
+              questionId: { type: string, format: uuid }
+              version: { type: integer, minimum: 1 }
+              excerpt: { type: string }
+              provenance: { $ref: "#/components/schemas/QuestionPackProvenance" }
+              declaration:
+                type: object
+                required: [rightsBasis, evidenceReference, declaredBy, declaredAt, status]
+                properties:
+                  rightsBasis: { $ref: "#/components/schemas/PackRightsBasis" }
+                  evidenceReference: { type: string, minLength: 1, maxLength: 1000 }
+                  declaredBy: { $ref: "#/components/schemas/ActorRef" }
+                  declaredAt: { type: string, format: date-time }
+                  status: { $ref: "#/components/schemas/QuestionPackDeclarationStatus" }
+    QuestionPackReviewPage:
+      type: object
+      required: [items, hasNext]
+      properties:
+        hasNext: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, title, subject, questionCount, draftRevision, submittedBy, submittedAt]
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              subject: { type: string }
+              questionCount: { type: integer, minimum: 1 }
+              draftRevision: { type: integer, minimum: 1 }
+              submittedBy: { $ref: "#/components/schemas/ActorRef" }
+              submittedAt: { type: string, format: date-time }
+    ReturnQuestionPack:
+      type: object
+      required: [note]
+      properties:
+        note: { type: string, minLength: 1, maxLength: 500 }
+    UnlistQuestionPack:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    PackPrice:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: integer, format: int64, minimum: 1 }
+        currency: { type: string, enum: [VND] }
+    SetQuestionPackPrice:
+      allOf:
+        - $ref: "#/components/schemas/PackPrice"
+        - type: object
+          required: [licenseTerms]
+          properties:
+            licenseTerms: { type: string, minLength: 1, maxLength: 10000 }
+            changeNote: { type: [string, "null"], maxLength: 500 }
+    PublishQuestionPack:
+      allOf:
+        - $ref: "#/components/schemas/SetQuestionPackPrice"
+        - type: object
+          required: [reviewedDraftRevision, verifiedItems]
+          properties:
+            gradeLevel: { $ref: "#/components/schemas/MarketplacePackGrade" }
+            reviewedDraftRevision: { type: integer, minimum: 1 }
+            verifiedItems:
+              type: array
+              description: Mỗi câu hỏi và phiên bản trong gói phải có đúng một xác nhận.
+              items:
+                type: object
+                required: [questionId, version]
+                properties:
+                  questionId: { type: string, format: uuid }
+                  version: { type: integer, minimum: 1 }
+    QuestionPackPriceVersion:
+      allOf:
+        - $ref: "#/components/schemas/SetQuestionPackPrice"
+        - type: object
+          required: [id, version, licenseType, createdBy, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            version: { type: integer, minimum: 1 }
+            licenseType: { type: string, enum: [STANDARD] }
+            createdBy: { $ref: "#/components/schemas/ActorRef" }
+            createdAt: { type: string, format: date-time }
+    QuestionPackListingStatus:
+      type: string
+      enum: [PUBLISHED, UNLISTED]
+    QuestionPackListing:
+      type: object
+      required:
+        [
+          packId,
+          packVersion,
+          title,
+          subject,
+          questionCount,
+          coverMediaId,
+          status,
+          currentPriceVersion,
+          publishedBy,
+          publishedAt,
+          updatedAt,
+        ]
+      properties:
+        packId: { type: string, format: uuid }
+        packVersion: { type: integer, minimum: 1 }
+        title: { type: string }
+        subject: { type: string }
+        gradeLevel: { $ref: "#/components/schemas/MarketplacePackGrade" }
+        questionCount: { type: integer, minimum: 1 }
+        coverMediaId: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/QuestionPackListingStatus" }
+        currentPriceVersion: { type: integer, minimum: 1 }
+        publishedBy: { $ref: "#/components/schemas/ActorRef" }
+        publishedAt: { type: string, format: date-time }
+        unlistedBy:
+          anyOf:
+            - $ref: "#/components/schemas/ActorRef"
+            - type: "null"
+        unlistedAt: { type: [string, "null"], format: date-time }
+        unlistReason: { type: [string, "null"], maxLength: 500 }
+        updatedAt: { type: string, format: date-time }
+    MarketplacePackGrade:
+      type: [integer, "null"]
+      minimum: 1
+      maximum: 12
+      description: Null nghĩa là chưa phân loại.
+    MarketplaceCatalogPack:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          packId,
+          packVersion,
+          title,
+          subject,
+          gradeLevel,
+          coverage,
+          questionCount,
+          amount,
+          currency,
+          publishedAt,
+        ]
+      properties:
+        packId: { type: string, format: uuid }
+        packVersion: { type: integer, minimum: 1 }
+        title: { type: string }
+        subject: { type: string }
+        gradeLevel: { $ref: "#/components/schemas/MarketplacePackGrade" }
+        coverage: { type: string }
+        questionCount: { type: integer, minimum: 1 }
+        amount:
+          { type: string, pattern: "^[1-9][0-9]{0,18}$", description: Giá nguyên tính bằng đồng. }
+        currency: { type: string, const: VND }
+        publishedAt: { type: string, format: date-time }
+    MarketplaceCatalogPage:
+      type: object
+      required: [items, hasNext]
+      properties:
+        hasNext: { type: boolean }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/MarketplaceCatalogPack" }
+    MarketplacePackPreview:
+      type: object
+      additionalProperties: false
+      required: [pack, licenseTerms, previewAvailable, samples]
+      properties:
+        pack: { $ref: "#/components/schemas/MarketplaceCatalogPack" }
+        licenseTerms: { type: string }
+        previewAvailable: { type: boolean }
+        samples:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required: [number, type, stem, choices, hasMedia]
+            properties:
+              number: { type: integer, minimum: 1, maximum: 3 }
+              type: { $ref: "#/components/schemas/QuestionType" }
+              stem: { type: string }
+              choices:
+                type: array
+                items: { type: string }
+              hasMedia: { type: boolean }
+    MarketplaceLicensedPack:
+      type: object
+      required: [packId, packVersion, questions]
+      properties:
+        packId: { type: string, format: uuid }
+        packVersion: { type: integer, minimum: 1 }
+        questions:
+          type: array
+          items:
+            type: object
+            required: [number, type, stem, choices, hasMedia]
+            properties:
+              number: { type: integer, minimum: 1 }
+              type: { $ref: "#/components/schemas/QuestionType" }
+              stem: { type: string }
+              choices:
+                type: array
+                items:
+                  type: object
+                  required: [text, correct]
+                  properties:
+                    text: { type: string }
+                    correct: { type: boolean }
+              shortAnswer: { type: [string, "null"] }
+              gradingGuide: { type: [string, "null"] }
+              hasMedia: { type: boolean }
+    QuestionPackListingDetail:
+      type: object
+      required: [listing, currentPrice, priceHistory]
+      properties:
+        listing: { $ref: "#/components/schemas/QuestionPackListing" }
+        currentPrice: { $ref: "#/components/schemas/QuestionPackPriceVersion" }
+        priceHistory:
+          type: array
+          description: Các phiên bản giá theo thứ tự mới nhất trước, gồm cả phiên bản hiện tại.
+          items: { $ref: "#/components/schemas/QuestionPackPriceVersion" }
+    QuestionPackListingPage:
+      type: object
+      required: [items, hasNext]
+      properties:
+        hasNext: { type: boolean }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/QuestionPackListing" }
     QuestionPackCandidatePage:
       type: object
       required: [items, hasNext]
@@ -10911,6 +13662,26 @@ components:
           type: [string, "null"]
           format: uuid
           description: Optional main concept; must be one of conceptIds.
+    QuestionUsageStatistics:
+      type: object
+      additionalProperties: false
+      required: [usageCount, exposureCount, answeredCount]
+      properties:
+        usageCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Số bản phát hành đề khác nhau chứa phiên bản câu hỏi.
+        exposureCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Số bài làm khác nhau đã mở phiên bản câu hỏi.
+        answeredCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Số bài làm đã nộp có câu trả lời cho phiên bản câu hỏi.
     QuestionRevision:
       type: object
       additionalProperties: false
@@ -11168,6 +13939,11 @@ components:
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
         lessonId: { type: string, format: uuid }
         lessonName: { type: string }
+        subjectId: { type: string, format: uuid }
+        subjectName: { type: string }
+        subjectGradeLevel: { type: string }
+        subjectStatus: { type: string, enum: [ACTIVE, ARCHIVED] }
+        source: { type: string, enum: [WORKSPACE, PLATFORM] }
     ConceptPrerequisitesView:
       type: object
       additionalProperties: false
@@ -11814,6 +14590,16 @@ components:
           type: integer
           minimum: 1
           description: Seconds before retrying a rate-limited request.
+        currentAnswer:
+          $ref: "#/components/schemas/CurrentAttemptAnswer"
+      if:
+        properties:
+          code: { const: ANSWER_VERSION_CONFLICT }
+        required: [code]
+      then:
+        required: [currentAnswer]
+        properties:
+          currentAnswer: {}
     FieldError:
       type: object
       additionalProperties: false
@@ -11941,6 +14727,654 @@ components:
       required: [assignmentId]
       properties:
         assignmentId: { type: string, format: uuid }
+    SubmitAttemptRequest:
+      type: object
+      additionalProperties: false
+      required: [answerVersions]
+      properties:
+        answerVersions:
+          type: object
+          description: Map questionId → version từ autosave, bao gồm phiên bản khi đã xóa câu trả lời. Bỏ qua câu chưa từng lưu (version 0).
+          maxProperties: 200
+          propertyNames: { format: uuid }
+          additionalProperties: { type: integer, minimum: 1, maximum: 2147483647 }
+    AttemptFeedbackGate:
+      type: object
+      additionalProperties: false
+      required: [available, releaseMode, detailLevel, lockedReason]
+      properties:
+        available: { type: boolean }
+        releaseMode: { $ref: "#/components/schemas/AttemptFeedbackReleaseMode" }
+        detailLevel:
+          {
+            type: [string, "null"],
+            enum: [SCORE_ONLY, SCORE_AND_CORRECTNESS, FULL_EXPLANATION, null],
+          }
+        lockedReason: { type: [string, "null"], enum: [PENDING_MANUAL_REVIEW, NOT_RELEASED, null] }
+    AttemptFeedbackReleaseMode:
+      type: string
+      enum: [AFTER_WINDOW_CLOSE, AFTER_FINAL_SUBMISSION, MANUAL_RELEASE]
+    AttemptScoringStatus:
+      type: [string, "null"]
+      description: Bài nộp trước khi triển khai chấm tự động có thể có trạng thái null.
+      enum: [GRADED, PENDING_MANUAL_REVIEW, null]
+    AttemptItemOutcome:
+      type: string
+      enum: [CORRECT, PARTIALLY_CORRECT, INCORRECT, UNANSWERED, PENDING_MANUAL_REVIEW]
+    AttemptScoringAnswer:
+      description: Một trong ba dạng câu trả lời tùy loại câu hỏi.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      properties:
+        choiceKey: { type: string }
+        statements:
+          type: object
+          additionalProperties: { type: boolean }
+        text: { type: string }
+    StudentAttemptResult:
+      type: object
+      additionalProperties: false
+      description: >-
+        Khi khóa, phản hồi chỉ có thông tin lượt nộp và trạng thái. SCORE_ONLY thêm điểm.
+        SCORE_AND_CORRECTNESS thêm kết quả từng câu. FULL_EXPLANATION hiện gồm điểm + đúng/sai +
+        đáp án đúng. Lời giải sẽ bổ sung ở story sau.
+      required:
+        [
+          attemptId,
+          assignmentId,
+          title,
+          assessmentType,
+          attemptNumber,
+          submittedAt,
+          scoringStatus,
+          feedback,
+        ]
+      properties:
+        attemptId: { type: string, format: uuid }
+        assignmentId: { type: string, format: uuid }
+        title: { type: string }
+        assessmentType: { $ref: "#/components/schemas/AssessmentType" }
+        attemptNumber: { type: integer, minimum: 1 }
+        submittedAt: { type: string, format: date-time }
+        scoringStatus: { $ref: "#/components/schemas/AttemptScoringStatus" }
+        feedback: { $ref: "#/components/schemas/AttemptFeedbackGate" }
+        regradedAt:
+          type: string
+          format: date-time
+          description: Thời điểm ghi phiên bản điểm mới nhất khi điểm đã được công bố và phiên bản lớn hơn 1.
+        score:
+          type: object
+          additionalProperties: false
+          required: [total, max]
+          properties:
+            total: { type: number, minimum: 0 }
+            max: { type: number, minimum: 0 }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AttemptItemResult" }
+      allOf:
+        - if:
+            properties:
+              feedback:
+                properties:
+                  available: { const: false }
+          then:
+            additionalProperties: false
+            properties:
+              attemptId: true
+              assignmentId: true
+              title: true
+              assessmentType: true
+              attemptNumber: true
+              submittedAt: true
+              scoringStatus: true
+              feedback: true
+          else:
+            required: [score]
+            properties:
+              score: true
+        - if:
+            properties:
+              feedback:
+                properties:
+                  detailLevel: { const: SCORE_ONLY }
+          then:
+            properties:
+              items: false
+        - if:
+            properties:
+              feedback:
+                properties:
+                  detailLevel: { const: SCORE_AND_CORRECTNESS }
+          then:
+            required: [items]
+            properties:
+              items:
+                items:
+                  additionalProperties: false
+                  properties:
+                    position: true
+                    questionId: true
+                    type: true
+                    content: true
+                    options: true
+                    studentAnswer: true
+                    outcome: true
+                    score: true
+                    maxScore: true
+        - if:
+            properties:
+              feedback:
+                properties:
+                  detailLevel: { const: FULL_EXPLANATION }
+          then:
+            required: [items]
+            properties:
+              items:
+                items:
+                  if:
+                    properties:
+                      type: { const: ESSAY }
+                  then:
+                    properties:
+                      correctAnswer: false
+                  else:
+                    required: [correctAnswer]
+                    properties:
+                      correctAnswer: true
+    AttemptItemResult:
+      type: object
+      additionalProperties: false
+      required:
+        [position, questionId, type, content, options, studentAnswer, outcome, score, maxScore]
+      properties:
+        position: { type: integer, minimum: 1 }
+        questionId: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/QuestionType" }
+        content: { type: string }
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [itemKey, content]
+            properties:
+              itemKey: { type: string }
+              content: { type: string }
+        studentAnswer:
+          anyOf:
+            - { $ref: "#/components/schemas/AttemptScoringAnswer" }
+            - { type: "null" }
+        outcome: { $ref: "#/components/schemas/AttemptItemOutcome" }
+        score: { type: number, minimum: 0 }
+        maxScore: { type: number, minimum: 0 }
+        correctAnswer:
+          $ref: "#/components/schemas/AttemptScoringAnswer"
+          description: Chỉ xuất hiện ở FULL_EXPLANATION cho câu có đáp án khách quan.
+    FeedbackRelease:
+      type: object
+      additionalProperties: false
+      required: [mode, releasedAt, releasedBy]
+      properties:
+        mode: { $ref: "#/components/schemas/AttemptFeedbackReleaseMode" }
+        releasedAt: { type: [string, "null"], format: date-time }
+        releasedBy: { type: [string, "null"], format: uuid }
+    StudentTwin:
+      type: object
+      additionalProperties: false
+      required: [student, classroomId, enrollmentId, policy, asOf, concepts]
+      properties:
+        student:
+          type: object
+          additionalProperties: false
+          required: [accountId, displayName]
+          properties:
+            accountId: { type: string, format: uuid }
+            displayName: { type: [string, "null"] }
+        classroomId: { type: string, format: uuid }
+        enrollmentId: { type: string, format: uuid }
+        policy:
+          type: object
+          additionalProperties: false
+          required: [version, configured]
+          properties:
+            version: { type: string, minLength: 1 }
+            configured: { type: boolean }
+        asOf:
+          type: [string, "null"]
+          format: date-time
+          description: Lần ghi trạng thái gần nhất của hồ sơ.
+        concepts:
+          type: array
+          items: { $ref: "#/components/schemas/StudentTwinConcept" }
+    StudentTwinConcept:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          conceptId,
+          name,
+          subjectName,
+          maturity,
+          masteryEstimate,
+          attemptCount,
+          validItemCount,
+          lastObservedAt,
+          sources,
+          history,
+          evidence,
+        ]
+      properties:
+        conceptId: { type: string, format: uuid }
+        name: { type: string }
+        subjectName: { type: string }
+        maturity: { $ref: "#/components/schemas/StudentTwinMaturity" }
+        masteryEstimate: { type: [number, "null"], minimum: 0, maximum: 1 }
+        attemptCount: { type: integer, minimum: 0 }
+        validItemCount: { type: integer, minimum: 0 }
+        lastObservedAt: { type: [string, "null"], format: date-time }
+        sources:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/StudentTwinEvidenceSource" }
+        history:
+          type: array
+          description: Phiên bản mới nhất trước.
+          items: { $ref: "#/components/schemas/StudentTwinStatePoint" }
+        evidence:
+          type: array
+          description: Thời điểm nộp mới nhất trước. Giữ các phiên bản điểm đã ghi nhận.
+          items: { $ref: "#/components/schemas/StudentTwinEvidence" }
+    StudentTwinEvidence:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          attemptId,
+          assignmentId,
+          sourceType,
+          assignmentKind,
+          observedAt,
+          itemCount,
+          answeredCount,
+          unansweredCount,
+          pendingReviewCount,
+          earnedScore,
+          maxScore,
+          quality,
+          policyVersion,
+        ]
+      properties:
+        attemptId: { type: string, format: uuid }
+        assignmentId: { type: string, format: uuid }
+        sourceType: { $ref: "#/components/schemas/StudentTwinEvidenceSource" }
+        assignmentKind: { type: string, enum: [STANDARD, SUPPLEMENTARY] }
+        observedAt: { type: string, format: date-time }
+        itemCount: { type: integer, minimum: 1 }
+        answeredCount: { type: integer, minimum: 0 }
+        unansweredCount: { type: integer, minimum: 0 }
+        pendingReviewCount: { type: integer, minimum: 0 }
+        earnedScore: { type: number, minimum: 0 }
+        maxScore: { type: number, exclusiveMinimum: 0 }
+        quality: { $ref: "#/components/schemas/StudentTwinEvidenceQuality" }
+        policyVersion: { type: string, minLength: 1 }
+    StudentTwinStatePoint:
+      type: object
+      additionalProperties: false
+      required: [asOf, maturity, policyVersion, attemptCount]
+      properties:
+        asOf: { type: string, format: date-time }
+        maturity: { $ref: "#/components/schemas/StudentTwinMaturity" }
+        policyVersion: { type: string, minLength: 1 }
+        attemptCount: { type: integer, minimum: 0 }
+    StudentTwinMaturity:
+      type: string
+      enum: [NEW, INSUFFICIENT_DATA, EMERGING, ESTABLISHED]
+    StudentTwinEvidenceSource:
+      type: string
+      enum: [QUIZ, HOMEWORK, MOCK, DIAGNOSTIC, DRILL]
+    StudentTwinEvidenceQuality:
+      type: string
+      enum: [VALID, PENDING_MANUAL_REVIEW]
+    AssignmentResults:
+      type: object
+      additionalProperties: false
+      required: [release, attempts]
+      properties:
+        release: { $ref: "#/components/schemas/FeedbackRelease" }
+        attempts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              [
+                attemptId,
+                student,
+                attemptNumber,
+                submittedAt,
+                scoringStatus,
+                autoScore,
+                maxScore,
+                finalScore,
+              ]
+            properties:
+              attemptId: { type: string, format: uuid }
+              student:
+                type: object
+                additionalProperties: false
+                required: [accountId, displayName]
+                properties:
+                  accountId: { type: string, format: uuid }
+                  displayName: { type: [string, "null"] }
+              attemptNumber: { type: integer, minimum: 1 }
+              submittedAt: { type: string, format: date-time }
+              scoringStatus: { $ref: "#/components/schemas/AttemptScoringStatus" }
+              autoScore: { type: [number, "null"], minimum: 0 }
+              maxScore: { type: [number, "null"], minimum: 0 }
+              finalScore: { type: [number, "null"], minimum: 0 }
+    AssignmentAttemptResult:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          attemptId,
+          assignmentId,
+          student,
+          attemptNumber,
+          submittedAt,
+          scoringStatus,
+          autoScore,
+          maxScore,
+          finalScore,
+          scoreVersion,
+          ruleset,
+          items,
+        ]
+      properties:
+        attemptId: { type: string, format: uuid }
+        student:
+          type: object
+          additionalProperties: false
+          required: [accountId, displayName]
+          properties:
+            accountId: { type: string, format: uuid }
+            displayName: { type: [string, "null"] }
+        attemptNumber: { type: integer, minimum: 1 }
+        submittedAt: { type: string, format: date-time }
+        scoringStatus: { $ref: "#/components/schemas/AttemptScoringStatus" }
+        autoScore: { type: [number, "null"], minimum: 0 }
+        maxScore: { type: [number, "null"], minimum: 0 }
+        finalScore: { type: [number, "null"], minimum: 0 }
+        assignmentId: { type: string, format: uuid }
+        scoreVersion: { type: [integer, "null"], minimum: 1 }
+        ruleset: { type: [string, "null"] }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AssignmentGraderItemResult" }
+    AssignmentGraderItemResult:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          position,
+          questionId,
+          questionVersion,
+          type,
+          rawAnswer,
+          normalizedAnswer,
+          outcome,
+          score,
+          maxScore,
+          correctAnswer,
+          gradingGuide,
+        ]
+      properties:
+        position: { type: integer, minimum: 1 }
+        questionId: { type: string, format: uuid }
+        questionVersion: { type: integer, minimum: 1 }
+        keyVersion: { type: integer, minimum: 1 }
+        scoreVersion: { type: integer, minimum: 1 }
+        type: { $ref: "#/components/schemas/QuestionType" }
+        rawAnswer:
+          anyOf:
+            - { $ref: "#/components/schemas/AttemptScoringAnswer" }
+            - { type: "null" }
+        normalizedAnswer: { type: [string, "null"] }
+        outcome: { $ref: "#/components/schemas/AttemptItemOutcome" }
+        score: { type: [number, "null"], minimum: 0 }
+        maxScore: { type: number, minimum: 0 }
+        correctAnswer:
+          anyOf:
+            - { $ref: "#/components/schemas/AttemptScoringAnswer" }
+            - { type: "null" }
+        gradingGuide: { type: [string, "null"] }
+    QuestionFeedbackCategory:
+      type: string
+      enum: [WRONG_ANSWER_KEY, UNCLEAR_CONTENT, CONTENT_ERROR, OTHER]
+    QuestionFeedbackRequest:
+      type: object
+      required: [category, comment]
+      properties:
+        category: { $ref: "#/components/schemas/QuestionFeedbackCategory" }
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Giới hạn ký tự áp dụng sau khi bỏ khoảng trắng ở hai đầu.
+    QuestionFeedbackDismissalRequest:
+      type: object
+      properties:
+        note:
+          type: [string, "null"]
+          maxLength: 500
+          description: Ghi chú nội bộ tùy chọn, giới hạn ký tự áp dụng sau khi bỏ khoảng trắng ở hai đầu.
+    QuestionFeedback:
+      type: object
+      additionalProperties: false
+      required: [feedbackId, attemptId, questionId, position, category, comment, status, createdAt]
+      properties:
+        feedbackId: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        questionId: { type: string, format: uuid }
+        position: { type: integer, minimum: 1 }
+        student:
+          description: Có thông tin người gửi khi giáo viên đọc phản hồi.
+          anyOf:
+            - $ref: "#/components/schemas/RegradeStudent"
+            - type: "null"
+        category: { $ref: "#/components/schemas/QuestionFeedbackCategory" }
+        comment: { type: string, minLength: 1, maxLength: 1000 }
+        status: { type: string, enum: [OPEN, RESOLVED, DISMISSED] }
+        createdAt: { type: string, format: date-time }
+        closedAt: { type: [string, "null"], format: date-time }
+        closeNote: { type: [string, "null"], maxLength: 500 }
+        regradeId: { type: [string, "null"], format: uuid }
+    QuestionFeedbackList:
+      type: object
+      additionalProperties: false
+      required: [feedback]
+      properties:
+        feedback:
+          type: array
+          items: { $ref: "#/components/schemas/QuestionFeedback" }
+    RegradePreviewRequest:
+      type: object
+      required: [questionId, correctedVersion]
+      properties:
+        questionId: { type: string, format: uuid }
+        correctedVersion: { type: integer, minimum: 1 }
+    RegradeRequest:
+      allOf:
+        - $ref: "#/components/schemas/RegradePreviewRequest"
+        - type: object
+          required: [reason]
+          properties:
+            reason:
+              type: string
+              minLength: 1
+              maxLength: 500
+              description: Giới hạn ký tự áp dụng sau khi bỏ khoảng trắng ở hai đầu.
+    RegradeStudent:
+      type: object
+      additionalProperties: false
+      required: [accountId, displayName]
+      properties:
+        accountId: { type: string, format: uuid }
+        displayName: { type: [string, "null"] }
+    RegradePreview:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          questionId,
+          fromVersion,
+          toVersion,
+          oldKey,
+          newKey,
+          affectedCount,
+          changedCount,
+          unchangedCount,
+          attempts,
+        ]
+      properties:
+        questionId: { type: string, format: uuid }
+        fromVersion: { type: integer, minimum: 1 }
+        toVersion: { type: integer, minimum: 2 }
+        oldKey: { $ref: "#/components/schemas/AttemptScoringAnswer" }
+        newKey: { $ref: "#/components/schemas/AttemptScoringAnswer" }
+        affectedCount: { type: integer, minimum: 0 }
+        changedCount: { type: integer, minimum: 0 }
+        unchangedCount: { type: integer, minimum: 0 }
+        attempts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [attemptId, student, oldScore, newScore, oldStatus, newStatus, changed]
+            properties:
+              attemptId: { type: string, format: uuid }
+              student: { $ref: "#/components/schemas/RegradeStudent" }
+              oldScore: { type: number, minimum: 0 }
+              newScore: { type: number, minimum: 0 }
+              oldStatus: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
+              newStatus: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
+              changed: { type: boolean }
+    RegradeReceipt:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          regradeId,
+          assignmentId,
+          publicationId,
+          questionId,
+          fromVersion,
+          toVersion,
+          reason,
+          actorId,
+          createdAt,
+          affectedCount,
+          changedCount,
+          unchangedCount,
+        ]
+      properties:
+        regradeId: { type: string, format: uuid }
+        assignmentId: { type: string, format: uuid }
+        publicationId: { type: string, format: uuid }
+        questionId: { type: string, format: uuid }
+        fromVersion: { type: integer, minimum: 1 }
+        toVersion: { type: integer, minimum: 2 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        actorId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        affectedCount: { type: integer, minimum: 0 }
+        changedCount: { type: integer, minimum: 0 }
+        unchangedCount: { type: integer, minimum: 0 }
+    RegradeHistory:
+      type: object
+      additionalProperties: false
+      required: [regrades]
+      properties:
+        regrades:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [receipt, actorDisplayName, changes]
+            properties:
+              receipt: { $ref: "#/components/schemas/RegradeReceipt" }
+              actorDisplayName: { type: [string, "null"] }
+              changes:
+                type: array
+                items: { $ref: "#/components/schemas/RegradeChange" }
+    RegradeChange:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          regradeId,
+          attemptId,
+          studentId,
+          previousScoreVersion,
+          scoreVersion,
+          oldScore,
+          newScore,
+          oldStatus,
+          newStatus,
+        ]
+      properties:
+        regradeId: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        previousScoreVersion: { type: integer, minimum: 1 }
+        scoreVersion: { type: integer, minimum: 2 }
+        oldScore: { type: number, minimum: 0 }
+        newScore: { type: number, minimum: 0 }
+        oldStatus: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
+        newStatus: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
+    StudentAttemptReceipt:
+      type: object
+      additionalProperties: false
+      required: [attemptId, status, submittedAt]
+      properties:
+        attemptId: { type: string, format: uuid }
+        status: { type: string, const: SUBMITTED }
+        submittedAt: { type: string, format: date-time }
+    ConfigureAssignmentAccommodationRequest:
+      type: object
+      additionalProperties: false
+      required: [extraTimeSeconds, reason]
+      properties:
+        extraTimeSeconds:
+          type: integer
+          minimum: 0
+          description: Tối đa bằng thời lượng của bản phát hành, hoặc 86400 giây khi thời lượng bằng 0.
+        reason:
+          type: string
+          minLength: 1
+          pattern: '\S'
+    AssignmentAccommodation:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          accommodationId,
+          previousExtraTimeSeconds,
+          extraTimeSeconds,
+          reason,
+          configuredBy,
+          configuredAt,
+        ]
+      properties:
+        accommodationId: { type: [string, "null"], format: uuid }
+        previousExtraTimeSeconds: { type: integer, minimum: 0 }
+        extraTimeSeconds: { type: integer, minimum: 0 }
+        reason: { type: [string, "null"] }
+        configuredBy: { type: [string, "null"], format: uuid }
+        configuredAt: { type: [string, "null"], format: date-time }
     StudentAttempt:
       type: object
       additionalProperties: false
@@ -11963,18 +15397,44 @@ components:
         assignmentId: { type: string, format: uuid }
         attemptNumber: { type: integer, minimum: 1, maximum: 100 }
         maxAttempts: { type: integer, minimum: 1, maximum: 100 }
-        status: { type: string, enum: [IN_PROGRESS, EXPIRED] }
+        status: { type: string, enum: [IN_PROGRESS, EXPIRED, SUBMITTED] }
+        submittedAt:
+          { type: string, format: date-time, description: Có khi trạng thái là SUBMITTED. }
         startedAt: { type: string, format: date-time }
-        deadline: { type: string, format: date-time }
+        deadline:
+          type: string
+          format: date-time
+          description: Hạn nộp cá nhân do máy chủ xác định và lưu lúc bắt đầu.
+        deadlineExtendedBeyondClose:
+          type: boolean
+          description: True nếu hạn nộp cá nhân vượt giờ đóng hiệu lực của bài.
         serverTime: { type: string, format: date-time }
         durationSeconds: { type: integer, minimum: 0, maximum: 604800 }
         title: { type: string }
         assessmentType: { $ref: "#/components/schemas/AssessmentType" }
+        review: { $ref: "#/components/schemas/StudentAttemptReview" }
         items:
           type: array
           minItems: 1
           maxItems: 200
           items: { $ref: "#/components/schemas/StudentAttemptItem" }
+    ToggleAttemptReviewRequest:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    StudentAttemptReview:
+      type: object
+      additionalProperties: false
+      required: [open, flaggedQuestionIds]
+      properties:
+        open: { type: boolean }
+        flaggedQuestionIds:
+          type: array
+          uniqueItems: true
+          maxItems: 200
+          items: { type: string, format: uuid }
     StudentAttemptItem:
       type: object
       additionalProperties: false
@@ -11989,6 +15449,10 @@ components:
           items: { $ref: "#/components/schemas/StudentAttemptOption" }
         shortAnswerMaxLength: { type: [integer, "null"] }
         expectedTimeSeconds: { type: integer }
+        answerVersion:
+          type: integer
+          minimum: 0
+          description: Phiên bản hiện hành, kể cả khi câu đã xóa. 0 nếu chưa từng ghi.
         answer:
           description: Câu trả lời đã lưu của học sinh. Null nếu chưa trả lời hoặc đã xóa.
           oneOf:
@@ -12005,6 +15469,7 @@ components:
       type: object
       additionalProperties: false
       description: Gửi đúng một trường ứng với loại câu trong snapshot.
+      required: [expectedVersion]
       oneOf: &attemptAnswerValueRequired
         - required: [selectedKey]
           properties: { selectedKey: {} }
@@ -12013,6 +15478,11 @@ components:
         - required: [text]
           properties: { text: {} }
       properties:
+        expectedVersion:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: Phiên bản hiện hành của câu, hoặc 0 nếu chưa từng ghi.
         selectedKey: { type: string, maxLength: 8 }
         statements:
           type: object
@@ -12050,6 +15520,32 @@ components:
         questionId: { type: string, format: uuid }
         version: { type: integer, minimum: 1 }
         updatedAt: { type: string, format: date-time }
+    CurrentAttemptAnswer:
+      type: object
+      additionalProperties: false
+      required: [version, answer, savedAt]
+      description: Bản trên máy chủ khi kỳ vọng phiên bản không khớp.
+      properties:
+        version:
+          type: integer
+          minimum: 0
+          description: 0 nếu chưa từng ghi.
+        savedAt: { type: [string, "null"], format: date-time }
+        answer:
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties: false
+              oneOf: *attemptAnswerValueRequired
+              properties:
+                selectedKey: { type: string, maxLength: 8 }
+                statements:
+                  type: object
+                  minProperties: 1
+                  maxProperties: 4
+                  propertyNames: { maxLength: 8 }
+                  additionalProperties: { type: boolean }
+                text: { type: string, maxLength: 32 }
     StudentAssignment:
       type: object
       additionalProperties: false
@@ -12095,7 +15591,7 @@ components:
           description: MISSED là bài đã đến hạn đóng mà học sinh chưa dùng lượt nào.
         startable:
           type: boolean
-          description: True khi bài đang mở và còn lượt mới hoặc có thể tiếp tục lượt đang làm. Server kiểm tra lại quyền và trạng thái khi gọi startAttempt.
+          description: True khi có thể bắt đầu lượt mới hoặc tiếp tục lượt còn hạn, kể cả sau giờ đóng bài. Server kiểm tra lại quyền và trạng thái khi gọi startAttempt.
         resumable:
           type: boolean
           description: True nếu có lượt IN_PROGRESS của học sinh còn hạn tại thời điểm truy vấn. Lượt này đã tính vào attemptsUsed. Gọi startAttempt với assignmentId để lấy lại cùng attemptId.

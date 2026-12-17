@@ -2,7 +2,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@teachmate/api-client";
 import { Dialog } from "@teachmate/ui";
 import { useIsPresent } from "framer-motion";
-import type { DraftApi, DraftLesson, ConceptLink, ConceptPrerequisites as Links } from "./api";
+import type {
+  DraftApi,
+  DraftConcept,
+  DraftLesson,
+  ConceptLink,
+  ConceptPrerequisites as Links,
+} from "./api";
+
+function formatSubjectLabel(name: string, gradeLevel: string): string {
+  const trimmed = gradeLevel.trim();
+  if (!trimmed) return name;
+  const formattedGrade = /^lớp\b/i.test(trimmed) ? trimmed : `Lớp ${trimmed}`;
+  return `${name} · ${formattedGrade}`;
+}
 
 export function ConceptPrerequisites({
   api,
@@ -13,10 +26,10 @@ export function ConceptPrerequisites({
   onClose,
 }: {
   api: DraftApi;
-  target: { id: string; name: string };
+  target: { id: string; name: string; subjectId: string; status?: DraftConcept["status"] };
   lessons: DraftLesson[];
   canAuthor: boolean;
-  onNavigate: (target: { id: string; name: string }) => void;
+  onNavigate: (target: ConceptLink) => void;
   onClose: () => void;
 }) {
   const present = useIsPresent();
@@ -32,46 +45,74 @@ export function ConceptPrerequisites({
       c.status === "ACTIVE" &&
       !state.data?.prerequisites.some((p) => p.id === c.id),
   );
-  const targetActive = concepts.find((c) => c.id === target.id)?.status === "ACTIVE";
+  const targetActive = target.status
+    ? target.status === "ACTIVE"
+    : concepts.find((c) => c.id === target.id)?.status === "ACTIVE";
   const disabled = !present || state.busy || state.loading;
   function links(title: string, items: ConceptLink[], removable: boolean) {
     return (
       <section className="mt-4" aria-label={title}>
         <h3 className="font-semibold">{title}</h3>
         {!items.length ? (
-          <p className="text-muted">Chưa có quan hệ.</p>
+          <p className="text-muted mt-1 text-sm">Chưa có quan hệ.</p>
         ) : (
-          <ul>
-            {items.map((item) => (
-              <li key={item.id} className="flex items-center gap-3 py-2">
-                <button
-                  type="button"
-                  className="text-brand underline"
-                  disabled={disabled}
-                  onClick={() => onNavigate(item)}
+          <ul className="divide-line mt-1 divide-y">
+            {items.map((item) => {
+              const isOtherSubject = item.subjectId != null && item.subjectId !== target.subjectId;
+              return (
+                <li
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5"
                 >
-                  {item.name}
-                </button>
-                <span className="text-muted text-sm">{item.lessonName}</span>
-                {item.status === "ARCHIVED" && <span className="text-muted">đã ẩn</span>}
-                {removable && canAuthor && (
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    className={button}
-                    aria-label={`Xóa tiên quyết ${item.name}`}
-                    onClick={() => {
-                      setNotice("");
-                      void state.remove(item.id).then((saved) => {
-                        if (saved) setNotice("Đã xóa tiên quyết.");
-                      });
-                    }}
-                  >
-                    Xóa
-                  </button>
-                )}
-              </li>
-            ))}
+                  <div className="min-w-0 flex-1 basis-48">
+                    <button
+                      type="button"
+                      className="text-brand action-link focus-visible:outline-brand cursor-pointer text-left font-medium underline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50"
+                      disabled={disabled || isOtherSubject}
+                      title={isOtherSubject ? "Thuộc môn khác" : undefined}
+                      onClick={() => onNavigate(item)}
+                    >
+                      {item.name}
+                    </button>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="text-muted text-sm">{item.lessonName}</span>
+                      {isOtherSubject && item.subjectName && (
+                        <span className="border-line bg-app text-ink rounded-full border px-2 py-0.5 font-medium">
+                          Môn khác:{" "}
+                          {formatSubjectLabel(item.subjectName, item.subjectGradeLevel ?? "")}
+                        </span>
+                      )}
+                      {item.subjectStatus === "ARCHIVED" && (
+                        <span className="bg-danger-soft text-danger rounded-full px-2 py-0.5 font-medium">
+                          đã lưu trữ
+                        </span>
+                      )}
+                      {item.status === "ARCHIVED" && (
+                        <span className="bg-app text-muted rounded-full px-2 py-0.5 font-medium">
+                          đã ẩn
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {removable && canAuthor && (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      className={`${button} shrink-0`}
+                      aria-label={`Xóa tiên quyết ${item.name}`}
+                      onClick={() => {
+                        setNotice("");
+                        void state.remove(item.id).then((saved) => {
+                          if (saved) setNotice("Đã xóa tiên quyết.");
+                        });
+                      }}
+                    >
+                      Xóa
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

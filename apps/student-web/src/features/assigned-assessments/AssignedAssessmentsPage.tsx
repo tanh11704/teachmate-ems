@@ -202,6 +202,9 @@ export function AssignedAssessmentsContent({
                     pending={pending && startState.assignmentId === item.assignmentId}
                     startDisabled={pending}
                     error={error?.assignmentId === item.assignmentId ? error.message : undefined}
+                    consentRequired={
+                      error?.assignmentId === item.assignmentId ? error.consentRequired : undefined
+                    }
                   />
                 </li>
               ))}

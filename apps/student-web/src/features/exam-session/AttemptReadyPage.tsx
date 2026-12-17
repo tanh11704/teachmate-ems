@@ -1,20 +1,30 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { LoginSession } from "@teachmate/auth";
 import { useAuthSession } from "@teachmate/auth/react";
 import { Button } from "@teachmate/ui";
 import { dateTime } from "../assigned-assessments/format";
 import { CalendarIcon, ClipboardIcon, RepeatIcon, TimerIcon } from "../assigned-assessments/icons";
-import type { ExamAnswerApi, StudentAttempt } from "./api";
+import type { examSessionApi, StudentAttempt } from "./api";
 import { attemptReadyAssets } from "./assets";
+import { AttemptSubmitPanel } from "./AttemptSubmitPanel";
 import { ExamWorkspace } from "./ExamWorkspace";
+import { CheckIcon } from "./icons";
 import { attemptMembership } from "./membership";
 import { useAnswerDrafts } from "./useAnswerDrafts";
 import { useAttempt } from "./useAttempt";
+import { useAttemptCountdown } from "./useAttemptCountdown";
+import { useAttemptReview } from "./useAttemptReview";
+import { useAttemptSubmission } from "./useAttemptSubmission";
 
 const sectionClass = "w-full min-w-0 max-w-5xl space-y-5 self-start";
 const secondaryAction =
   "border-line bg-paper text-ink hover:border-brand hover:bg-brand-soft active:brightness-95 focus-visible:outline-ink inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-lg border px-4 py-2 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-auto";
+const receiptTime = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  dateStyle: "medium",
+  timeStyle: "medium",
+});
 
 export function AttemptReadyPage() {
   const { attemptId } = useParams();
@@ -60,9 +70,22 @@ function AttemptReadyContent({
   return (
     <section className={sectionClass} aria-label="Bài làm">
       {result.kind === "loading" && <LoadingAttempt />}
-      {result.kind === "ready" && <AttemptSnapshot attempt={result.attempt} api={api} />}
+      {result.kind === "ready" && (
+        <AttemptSnapshot
+          attempt={result.attempt}
+          api={api}
+          session={session}
+          tenantId={tenantId}
+          monotonicDeadline={result.monotonicDeadline}
+          reconnectedAttempt={result.reconnectedAttempt}
+          reload={retry}
+        />
+      )}
       {result.kind === "notFound" && <AttemptProblem message="Không tìm thấy bài làm." />}
       {result.kind === "denied" && <AttemptProblem message="Bạn không có quyền làm bài này." />}
+      {result.kind === "consentRequired" && (
+        <GuardianConsentRequiredCard message={result.message} />
+      )}
       {result.kind === "error" && (
         <AttemptProblem message="Không thể tải bài làm. Vui lòng thử lại." retry={retry} />
       )}
@@ -71,8 +94,44 @@ function AttemptReadyContent({
   );
 }
 
-function AttemptSnapshot({ attempt, api }: { attempt: StudentAttempt; api: ExamAnswerApi }) {
-  const workspace = useAnswerDrafts(attempt, api);
+function AttemptSnapshot({
+  attempt,
+  api,
+  session,
+  tenantId,
+  monotonicDeadline,
+  reconnectedAttempt,
+  reload,
+}: {
+  attempt: StudentAttempt;
+  api: ReturnType<typeof examSessionApi>;
+  session: LoginSession;
+  tenantId: string;
+  monotonicDeadline: number;
+  reconnectedAttempt?: StudentAttempt;
+  reload: () => void;
+}) {
+  const seconds = useAttemptCountdown(monotonicDeadline);
+  const workspace = useAnswerDrafts(attempt, api, seconds === 0, reconnectedAttempt);
+  const review = useAttemptReview(attempt, api, workspace.locked, workspace.lock);
+  const submission = useAttemptSubmission(attempt.attemptId, api, workspace.lock);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const serverStatus = reconnectedAttempt?.status ?? attempt.status;
+  const submitted = submission.state.kind === "confirmed" || serverStatus === "SUBMITTED";
+  const submittedAt =
+    submission.state.kind === "confirmed"
+      ? submission.state.receipt.submittedAt
+      : (reconnectedAttempt?.submittedAt ?? attempt.submittedAt);
+  const frozen = submission.state.kind === "pending" || submission.state.kind === "uncertain";
+  const progress = `${workspace.answered}/${workspace.total} câu đã trả lời`;
+  const remaining = workspace.locked ? 0 : seconds;
+  const countdown = [
+    Math.floor(remaining / 3600),
+    Math.floor((remaining % 3600) / 60),
+    remaining % 60,
+  ]
+    .map((unit) => String(unit).padStart(2, "0"))
+    .join(":");
 
   return (
     <>
@@ -83,34 +142,114 @@ function AttemptSnapshot({ attempt, api }: { attempt: StudentAttempt; api: ExamA
           </span>
           <h1 className="wrap-anywhere text-2xl font-bold sm:text-3xl">{attempt.title}</h1>
           <div className="flex flex-wrap items-center gap-2">
+            {!submitted && (
+              <div className="border-line bg-app flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 text-sm">
+                <TimerIcon />
+                <span>Thời gian còn lại</span>
+                <span
+                  aria-label="Thời gian còn lại"
+                  className="font-semibold tabular-nums"
+                  role="timer"
+                >
+                  {countdown}
+                </span>
+              </div>
+            )}
             <span
-              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${workspace.locked ? "bg-app text-muted" : "bg-brand-soft text-ink"}`}
+              className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${!submitted && workspace.locked ? "bg-danger-soft text-danger" : "bg-brand-soft text-ink"}`}
+              role="status"
             >
-              {workspace.locked ? "Đã hết giờ" : "Đang làm"}
+              {submitted
+                ? "Đã nộp"
+                : workspace.locked
+                  ? seconds === 0
+                    ? "Đã hết giờ"
+                    : "Đã khóa"
+                  : "Đang làm"}
             </span>
-            <span className="text-muted text-xs font-medium tabular-nums">
-              {workspace.answered}/{workspace.total} câu đã trả lời
-            </span>
+            {!submitted && workspace.locked && (
+              <span className="text-muted text-xs font-medium tabular-nums">{progress}</span>
+            )}
           </div>
         </div>
         <AttemptIllustration />
       </header>
-      <dl className="border-line bg-paper grid min-w-0 grid-cols-2 gap-3 rounded-xl border p-4 sm:grid-cols-4">
-        <AttemptFact icon={<CalendarIcon />} label="Hạn nộp">
-          <time dateTime={attempt.deadline}>{dateTime(attempt.deadline)}</time>
-        </AttemptFact>
-        <AttemptFact icon={<TimerIcon />} label="Bắt đầu lúc">
-          <time dateTime={attempt.startedAt}>{dateTime(attempt.startedAt)}</time>
-        </AttemptFact>
-        <AttemptFact icon={<ClipboardIcon />} label="Số câu">
-          {attempt.items.length}
-        </AttemptFact>
-        <AttemptFact icon={<RepeatIcon />} label="Lượt">
-          {attempt.attemptNumber}/{attempt.maxAttempts}
-        </AttemptFact>
-      </dl>
-      <ExamWorkspace items={attempt.items} workspace={workspace} />
+      {submitted ? (
+        <SubmissionReceipt attemptId={attempt.attemptId} submittedAt={submittedAt} />
+      ) : (
+        <>
+          <dl className="border-line bg-paper grid min-w-0 grid-cols-2 gap-3 rounded-xl border p-4 sm:grid-cols-4">
+            <AttemptFact icon={<CalendarIcon />} label="Hạn nộp">
+              <time dateTime={attempt.deadline}>{dateTime(attempt.deadline)}</time>
+            </AttemptFact>
+            <AttemptFact icon={<TimerIcon />} label="Bắt đầu lúc">
+              <time dateTime={attempt.startedAt}>{dateTime(attempt.startedAt)}</time>
+            </AttemptFact>
+            <AttemptFact icon={<ClipboardIcon />} label="Số câu">
+              {attempt.items.length}
+            </AttemptFact>
+            <AttemptFact icon={<RepeatIcon />} label="Lượt">
+              {attempt.attemptNumber}/{attempt.maxAttempts}
+            </AttemptFact>
+          </dl>
+          <AttemptSubmitPanel
+            submission={submission}
+            confirm={confirmSubmit}
+            setConfirm={setConfirmSubmit}
+            locked={workspace.locked}
+            progress={progress}
+            prepare={workspace.prepareSubmission}
+            reload={reload}
+          />
+          <div inert={frozen} className="min-w-0">
+            <ExamWorkspace
+              attempt={attempt}
+              session={session}
+              tenantId={tenantId}
+              workspace={workspace}
+              review={review}
+              submissionOpen={confirmSubmit || frozen}
+            />
+          </div>
+        </>
+      )}
     </>
+  );
+}
+
+function SubmissionReceipt({
+  attemptId,
+  submittedAt,
+}: {
+  attemptId: string;
+  submittedAt?: string;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+
+  return (
+    <section className="border-brand bg-paper grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-xl border p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:p-5">
+      <span className="bg-brand-soft text-ink grid size-10 shrink-0 place-items-center rounded-full">
+        <CheckIcon />
+      </span>
+      <div className="min-w-0 space-y-1">
+        <h2 ref={heading} tabIndex={-1} className="text-ink text-lg font-bold outline-none">
+          Biên nhận nộp bài
+        </h2>
+        {submittedAt && (
+          <p className="text-muted wrap-anywhere text-sm">
+            Đã ghi nhận lúc{" "}
+            <time dateTime={submittedAt}>{receiptTime.format(new Date(submittedAt))}</time>
+          </p>
+        )}
+      </div>
+      <Link
+        to={`/attempts/${encodeURIComponent(attemptId)}/result`}
+        className="tm-button bg-brand text-ink focus-visible:outline-ink col-span-full inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-center text-sm font-bold hover:brightness-95 active:brightness-90 sm:col-span-1 sm:w-auto"
+      >
+        Xem kết quả
+      </Link>
+    </section>
   );
 }
 
@@ -138,6 +277,46 @@ function BackLink() {
     <Link className={secondaryAction} to="/assessments">
       Quay lại danh sách bài
     </Link>
+  );
+}
+
+function GuardianConsentRequiredCard({ message }: { message: string }) {
+  return (
+    <div
+      role="alert"
+      className="border-attention bg-paper min-w-0 space-y-4 rounded-2xl border p-5 sm:p-6"
+    >
+      <div className="flex items-start gap-3">
+        <span className="bg-brand-soft text-ink grid size-10 shrink-0 place-items-center rounded-xl">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="size-5 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 3 4 6.5v5.5c0 4.6 3.4 8.2 8 9.5 4.6-1.3 8-4.9 8-9.5V6.5L12 3Z" />
+            <path d="M12 8v4m0 3.5h.01" />
+          </svg>
+        </span>
+        <div className="min-w-0 space-y-1.5">
+          <h1 className="text-ink text-xl font-bold">Cần người giám hộ xác nhận</h1>
+          <p className="text-muted text-sm leading-relaxed">
+            {message ||
+              "Cần người giám hộ xác nhận đồng ý xử lý dữ liệu trước khi tiếp tục làm bài."}
+          </p>
+        </div>
+      </div>
+      <Link
+        className="bg-brand text-ink focus-visible:outline-ink inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 enabled:hover:brightness-95 sm:w-auto"
+        to="/guardians"
+      >
+        Đi tới Liên kết phụ huynh
+      </Link>
+    </div>
   );
 }
 

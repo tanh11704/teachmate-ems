@@ -48,7 +48,7 @@ public class ConceptPrerequisiteController {
       @RequestAttribute("tenantContext") TenantContext tenant,
       @PathVariable UUID conceptId,
       @RequestBody AddConceptPrerequisiteRequest request) {
-    prerequisites.add(tenant, conceptId, request.prerequisiteId());
+    prerequisites.add(tenant, conceptId, request.prerequisiteId(), request.source());
     return ResponseEntity.noContent().build();
   }
 

@@ -1,0 +1,83 @@
+openapi: 3.1.0
+info:
+  title: TeachMate BAKT Demo API
+  version: 1.0.0
+  description: API suy luận trên bộ câu hỏi demo. Mỗi request mang lịch sử của phiên luyện tập.
+servers:
+  - url: /api/v1
+    description: Cùng origin HTTPS với student-web
+security:
+  - BearerAuth: []
+paths:
+  /bakt-demo/health:
+    get:
+      operationId: getBaktDemoHealth
+      summary: Kiểm tra model và ngân hàng câu hỏi
+      responses:
+        "200":
+          description: JSON gồm status (ok), model và bank.
+          content:
+            application/json:
+              schema: { type: object, required: [status], properties: { status: { const: ok } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { description: Model chưa sẵn sàng }
+  /bakt-demo:predict:
+    post:
+      operationId: predictBaktDemo
+      summary: Dự đoán khả năng làm đúng và mức thành thạo
+      requestBody:
+        required: true
+        description: Mỗi câu có topicId và một trong hai trường level (easy, medium, hard) hoặc b. Các câu đã làm có thêm correct và có thể gửi elapsedMinutes, confidence.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [history]
+              properties:
+                history: { type: array, maxItems: 500, items: { type: object } }
+                next: { type: [object, "null"] }
+            example:
+              history: [{ topicId: 2, level: medium, correct: true }]
+              next: { topicId: 2, level: hard }
+      responses:
+        "200":
+          description: JSON dự đoán gồm pNext, pNextSource, pNextBakt, pNextIrt, mastery, trajectory và model.
+          content:
+            application/json:
+              schema: { type: object, properties: { pNext: { type: [number, "null"] } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { description: Payload không hợp lệ }
+        "503": { description: Model chưa sẵn sàng }
+  /bakt-demo/practice:next:
+    post:
+      operationId: nextBaktDemoPracticeStep
+      summary: Chấm lịch sử luyện tập và chọn câu tiếp theo
+      requestBody:
+        required: true
+        description: Mỗi câu đã làm có itemId, choice tính từ 0 và hai trường tùy chọn seconds, confidence.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [responses]
+              properties:
+                responses: { type: array, maxItems: 500, items: { type: object } }
+                maxItems: { type: integer, minimum: 1, maximum: 500, default: 19 }
+            example: { responses: [], maxItems: 19 }
+      responses:
+        "200":
+          description: JSON gồm dự đoán, kết quả chấm, nextItem (null khi done), selection và metadata của ngân hàng câu hỏi.
+          content:
+            application/json:
+              schema: { type: object, properties: { nextItem: { type: [object, "null"] } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { description: Payload không hợp lệ }
+        "503": { description: Model chưa sẵn sàng }
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: Access token của phiên TeachMate đang hoạt động có quyền ACCOUNT_READ. Gateway trả 403 nếu thiếu quyền và giới hạn body ở 256 KB.
+  responses:
+    Unauthorized: { description: "Bearer token thiếu, hết hạn hoặc của phiên đã bị thu hồi" }

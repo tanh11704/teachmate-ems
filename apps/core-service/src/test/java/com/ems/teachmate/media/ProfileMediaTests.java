@@ -1,5 +1,6 @@
 package com.ems.teachmate.media;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
@@ -45,7 +46,7 @@ class ProfileMediaTests {
 
     HttpResponse<String> avatar =
         upload(session.token(), null, "ACCOUNT_AVATAR", "avatar.png", "image/png", PNG);
-    assertThat(avatar.statusCode()).isEqualTo(200);
+    assertMatches("uploadProfileImage", 200, avatar);
     JsonNode avatarData = json.readTree(avatar.body()).path("data");
     String avatarId = avatarData.path("id").asString();
     HttpResponse<String> attached =
@@ -55,12 +56,12 @@ class ProfileMediaTests {
             "{\"mediaId\":\"" + avatarId + "\"}",
             session.token(),
             null);
-    assertThat(attached.statusCode()).isEqualTo(200);
+    assertMatches("updateCurrentAccountAvatar", 200, attached);
     assertThat(attached.body()).contains("/api/v1/media/" + avatarId + "/content");
     HttpResponse<byte[]> content =
         client.send(
             get("/api/v1/media/" + avatarId + "/content"), HttpResponse.BodyHandlers.ofByteArray());
-    assertThat(content.statusCode()).isEqualTo(200);
+    assertMatches("getProfileImageContent", 200, content);
     assertThat(content.headers().firstValue("Content-Type")).contains("image/png");
     assertThat(content.body()).isEqualTo(PNG);
 
@@ -84,10 +85,10 @@ class ProfileMediaTests {
     Session outsider = session(register("media-outsider-" + UUID.randomUUID() + "@example.test"));
     HttpResponse<String> denied =
         request("DELETE", "/api/v1/media/" + avatarId, null, outsider.token(), null);
-    assertThat(denied.statusCode()).isEqualTo(403);
+    assertMatches("deleteProfileImage", 403, denied);
     HttpResponse<String> deleted =
         request("DELETE", "/api/v1/media/" + avatarId, null, session.token(), null);
-    assertThat(deleted.statusCode()).isEqualTo(204);
+    assertMatches("deleteProfileImage", 204, deleted);
     HttpResponse<byte[]> missing =
         client.send(
             get("/api/v1/media/" + avatarId + "/content"), HttpResponse.BodyHandlers.ofByteArray());
@@ -105,7 +106,7 @@ class ProfileMediaTests {
             "document.pdf",
             "application/pdf",
             "%PDF-1.7".getBytes(StandardCharsets.US_ASCII));
-    assertThat(response.statusCode()).isEqualTo(422);
+    assertMatches("uploadProfileImage", 422, response);
     assertThat(response.body()).contains("IMAGE_TYPE_NOT_ALLOWED");
   }
 
@@ -114,7 +115,7 @@ class ProfileMediaTests {
     Session session = session(register("question-image-" + UUID.randomUUID() + "@example.test"));
     HttpResponse<String> response = uploadQuestionImage(session, "graph.png", "image/png", PNG);
 
-    assertThat(response.statusCode()).isEqualTo(200);
+    assertMatches("uploadQuestionImage", 200, response);
     JsonNode data = json.readTree(response.body()).path("data");
     assertThat(data.path("purpose").asString()).isEqualTo("QUESTION_CONTENT");
     assertThat(data.path("url").asString()).contains("/api/v1/media/question-images/");
@@ -126,7 +127,7 @@ class ProfileMediaTests {
             .build();
     HttpResponse<byte[]> content =
         client.send(contentRequest, HttpResponse.BodyHandlers.ofByteArray());
-    assertThat(content.statusCode()).isEqualTo(200);
+    assertMatches("getQuestionImageContent", 200, content);
     assertThat(content.body()).isEqualTo(PNG);
   }
 

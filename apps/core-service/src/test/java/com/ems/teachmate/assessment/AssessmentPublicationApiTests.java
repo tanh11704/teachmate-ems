@@ -1,13 +1,20 @@
 package com.ems.teachmate.assessment;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.assessment.application.port.out.ItemResponseSource;
+import com.ems.teachmate.assessment.domain.model.FinalizedItemResponse;
+import com.ems.teachmate.questionbank.application.port.out.QuestionRevisionStore;
 import com.ems.teachmate.support.RecordingAccountMailer;
 import com.ems.teachmate.support.TestAccounts;
 import com.ems.teachmate.support.TestConcepts;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.*;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
@@ -16,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.*;
 
 @Import({TestcontainersConfiguration.class, AssessmentPublicationApiTests.AttemptsConfig.class})
@@ -125,6 +133,11 @@ class AssessmentPublicationApiTests {
   }
 
   @Autowired TestAttempts attempts;
+
+  @MockitoSpyBean("attemptItemResponseSource")
+  ItemResponseSource itemResponses;
+
+  @MockitoSpyBean QuestionRevisionStore questionRevisions;
 
   private String publishBody(int policy, int items) {
     return "{\"expectedPolicyVersion\":" + policy + ",\"expectedItemsVersion\":" + items + "}";
@@ -477,6 +490,270 @@ class AssessmentPublicationApiTests {
 
   private JsonNode data(HttpResponse<String> response) {
     return json.readTree(response.body()).path("data");
+  }
+
+  @Test
+  void itemAnalysisWithoutSourceReturnsNoStatisticsOrCoverage() throws Exception {
+    Session teacher = register("TEACHING");
+    String path = readyAssessment(teacher);
+    UUID assessmentId = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
+    UUID publicationId = UUID.randomUUID();
+    String publication = path + "/publications/" + publicationId;
+    assertThat(request("PUT", publication, publishBody(1, 1), teacher).statusCode()).isEqualTo(201);
+    doReturn(Optional.empty())
+        .when(itemResponses)
+        .findFinalized(UUID.fromString(teacher.tenant()), assessmentId, publicationId);
+
+    HttpResponse<String> response = request("GET", publication + "/item-analysis", null, teacher);
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    JsonNode report = data(response);
+    assertThat(report.path("dataSourceStatus").asString()).isEqualTo("NOT_CONNECTED");
+    assertThat(report.path("statistics").isNull()).isTrue();
+    assertThat(report.path("blueprintCoverage").isNull()).isTrue();
+    assertThat(response.body()).doesNotContain("confidence", "correctRate", "discrimination");
+  }
+
+  @Test
+  void itemAnalysisCombinesFinalizedRowsAndPinnedBlueprintWithoutGradingKeys() throws Exception {
+    Session teacher = register("TEACHING");
+    UUID workspace = UUID.fromString(teacher.tenant());
+    UUID concept = TestConcepts.concept(jdbc, workspace, "Phương trình bậc nhất", "ACTIVE");
+    String path = assessment(teacher).replace("/items", "");
+    UUID assessmentId = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
+    UUID choiceId = analysisQuestion(teacher, concept, "Câu thứ nhất");
+    UUID comparisonId = analysisQuestion(teacher, concept, "Câu thứ hai");
+
+    HttpResponse<String> blueprint =
+        request(
+            "PUT",
+            path + "/blueprint",
+            """
+        {"expectedBlueprintVersion":0,"pointsPerItem":1,"cells":[
+          {"conceptId":"%s","cognitiveLevel":"NHAN_BIET","questionCount":2}]}
+        """
+                .formatted(concept),
+            teacher);
+    assertThat(blueprint.statusCode()).as(blueprint.body()).isEqualTo(200);
+    HttpResponse<String> generated =
+        request(
+            "PUT",
+            path + "/blueprint-generations/" + UUID.randomUUID(),
+            "{\"blueprintVersion\":1,\"expectedItemsVersion\":0,\"seed\":42}",
+            teacher);
+    assertThat(generated.statusCode()).as(generated.body()).isEqualTo(201);
+    assertThat(data(generated).path("status").asString()).isEqualTo("APPLIED");
+
+    UUID publicationId = UUID.randomUUID();
+    String publication = path + "/publications/" + publicationId;
+    HttpResponse<String> published = request("PUT", publication, publishBody(1, 1), teacher);
+    assertThat(published.statusCode()).as(published.body()).isEqualTo(201);
+    List<String> expectedOrder =
+        data(published)
+            .path("items")
+            .valueStream()
+            .map(row -> row.path("questionId").asString())
+            .toList();
+    // Changing the working-copy matrix must not change coverage of this publication.
+    assertThat(
+            request(
+                    "PUT",
+                    path + "/blueprint",
+                    """
+        {"expectedBlueprintVersion":1,"pointsPerItem":1,"cells":[
+          {"conceptId":"%s","cognitiveLevel":"NHAN_BIET","questionCount":3}]}
+        """
+                        .formatted(concept),
+                    teacher)
+                .statusCode())
+        .isEqualTo(200);
+
+    List<FinalizedItemResponse> rows = new ArrayList<>();
+    for (int index = 0; index < 40; index++) {
+      UUID attempt = UUID.randomUUID();
+      boolean correct = index < 30;
+      rows.add(result(attempt, choiceId, correct, 2));
+      rows.add(result(attempt, comparisonId, correct, 2));
+      if (index == 0) rows.add(result(attempt, choiceId, false, 1));
+    }
+    doReturn(Optional.of(rows))
+        .when(itemResponses)
+        .findFinalized(workspace, assessmentId, publicationId);
+    HttpResponse<String> response = request("GET", publication + "/item-analysis", null, teacher);
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    JsonNode report = data(response);
+    assertThat(report.path("dataSourceStatus").asString()).isEqualTo("CONNECTED");
+    JsonNode statistics = report.path("statistics");
+    assertThat(statistics.path("attemptSampleSize").asInt()).isEqualTo(40);
+    JsonNode items = statistics.path("items");
+    assertThat(items.valueStream().map(AssessmentPublicationApiTests::analysisQuestionId))
+        .containsExactlyElementsOf(expectedOrder);
+    JsonNode item = findAnalyzedQuestion(items, choiceId);
+    assertThat(item.path("question").path("questionVersion").asInt()).isEqualTo(2);
+    assertThat(item.path("correctRate").asDouble()).isEqualTo(0.75);
+    assertThat(item.path("discrimination").asDouble()).isCloseTo(1, within(1e-9));
+    assertThat(item.path("sampleSize").asInt()).isEqualTo(40);
+    assertThat(item.path("confidence").asString()).isEqualTo("SUFFICIENT_SAMPLE");
+    assertThat(item.path("distribution").path("choices").get(0).path("count").asInt())
+        .isEqualTo(30);
+    assertThat(report.path("blueprintCoverage").path("blueprintVersion").asInt()).isEqualTo(1);
+    JsonNode cell = report.path("blueprintCoverage").path("cells").get(0);
+    assertThat(cell.path("conceptLabel").asString()).isEqualTo("Phương trình bậc nhất");
+    assertThat(cell.path("requestedCount").asInt()).isEqualTo(2);
+    assertThat(cell.path("publishedCount").asInt()).isEqualTo(2);
+    assertThat(response.body())
+        .doesNotContain("\"correct\"", "isCorrect", "attemptId", "gradingKey");
+
+    doReturn(Optional.of(List.of(result(UUID.randomUUID(), choiceId, true, 2))))
+        .when(itemResponses)
+        .findFinalized(workspace, assessmentId, publicationId);
+    JsonNode limited =
+        data(request("GET", publication + "/item-analysis", null, teacher))
+            .path("statistics")
+            .path("items");
+    assertThat(limited.valueStream().map(AssessmentPublicationApiTests::analysisQuestionId))
+        .containsExactlyElementsOf(expectedOrder);
+    JsonNode flagged = findAnalyzedQuestion(limited, choiceId);
+    assertThat(flagged.path("sampleSize").asInt()).isEqualTo(1);
+    assertThat(flagged.path("correctRate").isNull()).isTrue();
+    assertThat(flagged.path("discrimination").isNull()).isTrue();
+    assertThat(flagged.path("confidence").asString()).isEqualTo("INSUFFICIENT_DATA");
+    assertThat(flagged.path("flags").toString()).contains("SMALL_SAMPLE", "EXTREME_SCORES");
+  }
+
+  @Test
+  void itemAnalysisFailsClosedWhenAPinnedQuestionIsMissing() throws Exception {
+    Session teacher = register("TEACHING");
+    String path = readyAssessment(teacher);
+    UUID workspace = UUID.fromString(teacher.tenant());
+    UUID assessmentId = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
+    UUID publicationId = UUID.randomUUID();
+    String publication = path + "/publications/" + publicationId;
+    HttpResponse<String> published = request("PUT", publication, publishBody(1, 1), teacher);
+    assertThat(published.statusCode()).as(published.body()).isEqualTo(201);
+    UUID questionId =
+        UUID.fromString(data(published).path("items").get(0).path("questionId").asString());
+    doReturn(Optional.of(List.of(result(UUID.randomUUID(), questionId, true, 1))))
+        .when(itemResponses)
+        .findFinalized(workspace, assessmentId, publicationId);
+    doReturn(Map.of())
+        .when(questionRevisions)
+        .publishedSnapshots(workspace, publicationId, List.of(questionId));
+
+    HttpResponse<String> response = request("GET", publication + "/item-analysis", null, teacher);
+
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(404);
+    JsonNode problem = json.readTree(response.body());
+    assertThat(problem.path("code").asString()).isEqualTo("ASSESSMENT_NOT_FOUND");
+    assertThat(problem.path("correlationId").asString()).isNotBlank();
+    assertThat(problem.has("statistics")).isFalse();
+  }
+
+  private static String analysisQuestionId(JsonNode item) {
+    return item.path("question").path("questionId").asString();
+  }
+
+  private static JsonNode findAnalyzedQuestion(JsonNode items, UUID questionId) {
+    return items
+        .valueStream()
+        .filter(item -> analysisQuestionId(item).equals(questionId.toString()))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  @Test
+  void itemAnalysisRejectsStudentForeignResourceMissingTenantAndRevokedMembership()
+      throws Exception {
+    Session teacher = register("TEACHING");
+    Session other = register("TEACHING");
+    Session student = register("LEARNING");
+    String path = readyAssessment(teacher);
+    String publication = path + "/publications/" + UUID.randomUUID();
+    assertThat(request("PUT", publication, publishBody(1, 1), teacher).statusCode()).isEqualTo(201);
+    String url = publication + "/item-analysis";
+
+    UUID studentAccount =
+        jdbc.queryForObject(
+            "SELECT account_id FROM identity.memberships WHERE workspace_id=?::uuid LIMIT 1",
+            UUID.class,
+            student.tenant());
+    jdbc.update(
+        """
+        INSERT INTO identity.memberships(id,account_id,workspace_id,role,status)
+        VALUES (?,?,?::uuid,'STUDENT','ACTIVE')
+        """,
+        UUID.randomUUID(),
+        studentAccount,
+        teacher.tenant());
+    HttpResponse<String> denied =
+        request("GET", url, null, new Session(student.token(), teacher.tenant()));
+    assertThat(denied.statusCode()).as(denied.body()).isEqualTo(403);
+    assertThat(denied.body())
+        .doesNotContain("statistics", "answerItems", "correctRate", "shortAnswer", "Tính 1+1");
+    assertThat(denied.headers().firstValue("content-type").orElse(""))
+        .contains("application/problem+json");
+    assertThat(json.readTree(denied.body()).path("correlationId").asString()).isNotBlank();
+    assertThat(request("GET", url, null, other).statusCode()).isEqualTo(404);
+    assertThat(
+            request(
+                    "GET",
+                    url.replace(path, "/api/v1/assessments/" + UUID.randomUUID()),
+                    null,
+                    teacher)
+                .statusCode())
+        .isEqualTo(404);
+    assertThat(request("GET", url, null, new Session(teacher.token(), null)).statusCode())
+        .isEqualTo(400);
+    assertThat(
+            request("GET", url.replace("/item-analysis", "x/item-analysis"), null, teacher)
+                .statusCode())
+        .isEqualTo(400);
+    jdbc.update(
+        "UPDATE identity.memberships SET status='SUSPENDED' WHERE workspace_id=?::uuid AND role='TEACHER'",
+        teacher.tenant());
+    assertThat(request("GET", url, null, teacher).statusCode()).isEqualTo(403);
+    verifyNoInteractions(itemResponses);
+  }
+
+  private UUID analysisQuestion(Session teacher, UUID concept, String content) throws Exception {
+    HttpResponse<String> created =
+        request(
+            "POST",
+            "/api/v1/questions",
+            """
+        {"content":"%s","type":"MULTIPLE_CHOICE","answerItems":[
+          {"itemKey":"A","content":"Một","correct":true},{"itemKey":"B","content":"Hai","correct":false},
+          {"itemKey":"C","content":"Ba","correct":false},{"itemKey":"D","content":"Bốn","correct":false}],
+          "subject":"Toán","expectedTimeSeconds":60,"cognitiveLevel":"NHAN_BIET","visibility":"PRIVATE",
+          "conceptIds":["%s"],"primaryConceptId":"%s"}
+        """
+                .formatted(content, concept, concept),
+            teacher);
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    UUID id = UUID.fromString(data(created).path("id").asString());
+    HttpResponse<String> ready =
+        request(
+            "POST",
+            "/api/v1/questions/" + id + "/lifecycle-transitions",
+            "{\"targetLifecycle\":\"READY\",\"expectedVersion\":1}",
+            teacher);
+    assertThat(ready.statusCode()).as(ready.body()).isEqualTo(200);
+    return id;
+  }
+
+  private static FinalizedItemResponse result(
+      UUID attempt, UUID question, boolean correct, long version) {
+    return new FinalizedItemResponse(
+        attempt,
+        question,
+        2,
+        correct ? "A" : "B",
+        Map.of(),
+        correct,
+        correct ? BigDecimal.ONE : BigDecimal.ZERO,
+        BigDecimal.ONE,
+        true,
+        Instant.parse("2099-10-17T03:05:00Z"),
+        version);
   }
 
   private Session register(String intent) throws Exception {

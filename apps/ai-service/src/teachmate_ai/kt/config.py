@@ -2,7 +2,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Self, TypeVar
 from urllib.parse import urlsplit
 
 import yaml
@@ -83,10 +83,18 @@ class SaktConfig(DeepConfig):
         return self
 
 
+class BaktConfig(DeepConfig):
+    embed_dim: PositiveInt
+    hidden_size: PositiveInt
+    aux_weight: Annotated[float, Field(ge=0)]
+
+
 class ModelsConfig(Settings):
     bkt: BktConfig
     dkt: DktConfig
     sakt: SaktConfig
+    # BAKT and its no-behaviour ablation; needs a snapshot with BAKT columns (bakt-prepare)
+    bakt: BaktConfig | None = None
 
 
 class RegistryConfig(Settings):
@@ -121,11 +129,18 @@ def canonical_json(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-def load_config(path: Path) -> ExperimentConfig:
+T = TypeVar("T", bound=Settings)
+
+
+def load_settings(path: Path, model: type[T]) -> T:
     try:
-        return ExperimentConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+        return model.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
     except ValidationError as error:
         fields = ", ".join(".".join(map(str, issue["loc"])) or "YAML" for issue in error.errors())
         raise ConfigError(f"Cấu hình thiếu hoặc sai ở trường {fields}.") from None
     except (OSError, UnicodeError, yaml.YAMLError):
         raise ConfigError("Không đọc được tệp cấu hình YAML.") from None
+
+
+def load_config(path: Path) -> ExperimentConfig:
+    return load_settings(path, ExperimentConfig)

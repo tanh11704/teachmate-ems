@@ -1,0 +1,87 @@
+groups:
+  - name: teachmate-observability
+    rules:
+      - record: teachmate:http_requests:rate5m
+        expr: sum(rate(http_server_requests_milliseconds_count{uri!~"/actuator(/.*)?"}[5m]))
+      - record: teachmate:http_server_errors:rate5m
+        expr: >-
+          sum(rate(http_server_requests_milliseconds_count{status=~"5..",uri!~"/actuator(/.*)?"}[5m]))
+          or (0 * teachmate:http_requests:rate5m)
+      - record: teachmate:http_request_duration_milliseconds:p95_5m
+        expr: >-
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_server_requests_milliseconds_bucket{uri!~"/actuator(/.*)?"}[5m])))
+      - record: teachmate:kafka_consumer_lag:sum
+        expr: sum by (consumergroup) (kafka_consumergroup_lag >= 0)
+      - record: teachmate:event_outbox_oldest_pending_age_seconds:max
+        expr: max(teachmate_events_outbox_oldest_pending_age_seconds)
+
+      - alert: CoreHttpServerErrors
+        expr: teachmate:http_server_errors:rate5m > 0
+        for: 5m
+        labels:
+          service: core-service
+          severity: warning
+        annotations:
+          summary: Core-service có lỗi HTTP 5xx kéo dài
+          runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#http-5xx
+
+      - alert: KafkaConsumerStoppedWithLag
+        expr: >-
+          (teachmate:kafka_consumer_lag:sum > 0)
+          and on (consumergroup) (kafka_consumergroup_members == 0)
+        for: 5m
+        labels:
+          service: kafka
+          severity: warning
+        annotations:
+          summary: Kafka consumer group còn backlog và không có thành viên
+          runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#lag-kafka
+
+      - alert: CoreDbPoolSaturated
+        expr: >-
+          max((hikaricp_connections_pending > 0)
+            and (hikaricp_connections_active >= hikaricp_connections_max)) > 0
+        for: 5m
+        labels:
+          service: core-service
+          severity: warning
+        annotations:
+          summary: DB pool đã đầy và có request chờ connection
+          runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#db-pool
+
+      - alert: CoreEventOutboxDegraded
+        expr: >-
+          max(teachmate_events_publisher_degraded) > 0
+          or teachmate:event_outbox_oldest_pending_age_seconds:max > 300
+        for: 5m
+        labels:
+          service: core-service
+          severity: warning
+        annotations:
+          summary: Core-service chưa phát được event từ outbox, luồng thi vẫn chạy ở chế độ suy giảm
+          runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#outbox-suy-giảm
+
+      - alert: CoreMetricsMissing
+        expr: >-
+          absent_over_time(jvm_memory_used_bytes{job="TeachMate"}[5m])
+          and on () (up{job="prometheus",core_metrics_expected="true"} == 1)
+        for: 5m
+        labels:
+          service: core-service
+          severity: warning
+        annotations:
+          summary: Prometheus không nhận metric JVM của core-service
+          runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#otlp
+
+      - alert: KafkaExporterUnavailable
+        expr: >-
+          (up{job="kafka-exporter"} == 0)
+          and on () (up{job="prometheus",kafka_exporter_expected="true"} == 1)
+        for: 5m
+        labels:
+          service: kafka
+          severity: warning
+        annotations:
+          summary: Prometheus không thu được metric từ Kafka exporter
+          runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#kafka-exporter

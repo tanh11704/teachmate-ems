@@ -8,6 +8,9 @@ import com.ems.teachmate.support.TestAccounts;
 import com.ems.teachmate.support.TestConcepts;
 import java.net.URI;
 import java.net.http.*;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
@@ -29,6 +32,7 @@ class AssessmentAssignmentApiTests {
   @Autowired RecordingAccountMailer accountMail;
   private final Map<String, Integer> questionVersions = new HashMap<>();
   @Autowired JdbcTemplate jdbc;
+  @Autowired Clock clock;
 
   @Autowired
   com.ems.teachmate.assessment.application.port.out.AssessmentAssignmentStore assignmentStore;
@@ -43,13 +47,14 @@ class AssessmentAssignmentApiTests {
       "closesAt":"2099-10-17T10:00:00+07:00","reconnectGraceSeconds":60}
       """;
 
-  private String assessment(Session teacher) throws Exception {
+  private String assessment(Session teacher, String type) throws Exception {
     String path = "/api/v1/assessments/" + UUID.randomUUID();
     assertThat(
             request(
                     "PUT",
                     path,
-                    "{\"title\":\"Đề Toán\",\"type\":\"QUIZ\",\"expectedVersion\":0,\"policy\":"
+                    "{\"title\":\"Đề Toán\",\"type\":\"%s\",\"expectedVersion\":0,\"policy\":"
+                            .formatted(type)
                         + POLICY
                         + "}",
                     teacher)
@@ -58,7 +63,7 @@ class AssessmentAssignmentApiTests {
     return path + "/items";
   }
 
-  private String question(Session teacher, String lifecycle) throws Exception {
+  private String readyQuestion(Session teacher, String conceptId) throws Exception {
     HttpResponse<String> response =
         request(
             "POST",
@@ -67,22 +72,18 @@ class AssessmentAssignmentApiTests {
  {"content":"Tính 1+1", "type":"SHORT_ANSWER", "answerItems":[], "shortAnswer":"2", "shortAnswerMaxLength":4,
  "subject":"Toán", "expectedTimeSeconds":60, "cognitiveLevel":"NHAN_BIET",  "visibility":"PRIVATE", "concepts":[],"conceptIds":["%s"]}
  """
-                .formatted(
-                    TestConcepts.concept(
-                        jdbc, UUID.fromString(teacher.tenant()), "addition", "ACTIVE")),
+                .formatted(conceptId),
             teacher);
     assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
     String id = data(response).path("id").asString();
-    if (lifecycle.equals("READY")) {
-      HttpResponse<String> transitioned =
-          request(
-              "POST",
-              "/api/v1/questions/" + id + "/lifecycle-transitions",
-              "{\"targetLifecycle\":\"READY\",\"expectedVersion\":1}",
-              teacher);
-      assertThat(transitioned.statusCode()).as(transitioned.body()).isEqualTo(200);
-      questionVersions.put(id, 2);
-    }
+    HttpResponse<String> transitioned =
+        request(
+            "POST",
+            "/api/v1/questions/" + id + "/lifecycle-transitions",
+            "{\"targetLifecycle\":\"READY\",\"expectedVersion\":1}",
+            teacher);
+    assertThat(transitioned.statusCode()).as(transitioned.body()).isEqualTo(200);
+    questionVersions.put(id, 2);
     return id;
   }
 
@@ -105,11 +106,20 @@ class AssessmentAssignmentApiTests {
   }
 
   private String readyAssessment(Session teacher) throws Exception {
-    String path = assessment(teacher);
-    String question = question(teacher, "READY");
-    HttpResponse<String> saved = request("PUT", path, body(0, item(question, "2")), teacher);
+    return readyAssessment(teacher, "QUIZ", readyQuestion(teacher, concept(teacher, "Phép cộng")));
+  }
+
+  private String readyAssessment(Session teacher, String type, String... questions)
+      throws Exception {
+    String path = assessment(teacher, type);
+    String[] items = Arrays.stream(questions).map(q -> item(q, "2")).toArray(String[]::new);
+    HttpResponse<String> saved = request("PUT", path, body(0, items), teacher);
     assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
     return path.substring(0, path.length() - 6);
+  }
+
+  private String concept(Session teacher, String name) {
+    return TestConcepts.concept(jdbc, UUID.fromString(teacher.tenant()), name, "ACTIVE").toString();
   }
 
   private JsonNode data(HttpResponse<String> response) {
@@ -241,7 +251,9 @@ class AssessmentAssignmentApiTests {
                     teacher)
                 .statusCode())
         .isEqualTo(201);
-    String path = readyAssessment(teacher), publication = UUID.randomUUID().toString();
+    String taughtConcept = concept(teacher, "Phép cộng");
+    String path = readyAssessment(teacher, "QUIZ", readyQuestion(teacher, taughtConcept)),
+        publication = UUID.randomUUID().toString();
     assertThat(
             request("PUT", path + "/publications/" + publication, publishBody(1, 1), teacher)
                 .statusCode())
@@ -387,11 +399,7 @@ class AssessmentAssignmentApiTests {
             new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
     supplementary.put("kind", "SUPPLEMENTARY");
     supplementary.put("conceptsConfirmed", true);
-    supplementary.put(
-        "conceptIds",
-        List.of(
-            TestConcepts.concept(jdbc, UUID.fromString(teacher.tenant()), "late", "ACTIVE")
-                .toString()));
+    supplementary.put("conceptIds", List.of(taughtConcept));
     HttpResponse<String> extra =
         request(
             "PUT",
@@ -743,6 +751,302 @@ class AssessmentAssignmentApiTests {
         422,
         "ASSIGNMENT_CONCEPTS_REQUIRED",
         "/conceptIds");
+  }
+
+  @Test
+  void supplementaryScopeUsesPinnedCoverageAndPreservesConfirmedOrderAndReplay() throws Exception {
+    Session teacher = register("TEACHING"), student = register("LEARNING");
+    JsonNode classroom = classroom(teacher), enrollment = join(student, classroom);
+    String covered = concept(teacher, "Hàm số bậc nhất");
+    String untestedFirst = concept(teacher, "Phương trình bậc hai");
+    String untestedLast = concept(teacher, "Hệ phương trình");
+    String outOfScope = concept(teacher, "Xác suất");
+    String pinnedQuestion = readyQuestion(teacher, covered);
+    String path =
+        readyAssessment(teacher, "QUIZ", pinnedQuestion, readyQuestion(teacher, outOfScope));
+    String publication = publish(teacher, path);
+    HttpResponse<String> remapped =
+        request(
+            "PATCH",
+            "/api/v1/questions/" + pinnedQuestion,
+            """
+        {"expectedVersion":2,"content":"Tính 1+1","type":"SHORT_ANSWER","answerItems":[],
+        "shortAnswer":"2","shortAnswerMaxLength":4,"subject":"Toán","expectedTimeSeconds":60,
+        "cognitiveLevel":"NHAN_BIET","visibility":"PRIVATE","concepts":[],"conceptIds":["%s"]}
+        """
+                .formatted(outOfScope),
+            teacher);
+    assertThat(remapped.statusCode()).as(remapped.body()).isEqualTo(200);
+    assertThat(data(remapped).path("version").asInt()).isEqualTo(3);
+    String url = path + "/assignments/" + UUID.randomUUID();
+    List<String> scope = List.of(untestedFirst, covered, untestedLast);
+    String body = supplementaryBody(publication, classroom, enrollment, scope, true);
+
+    Instant before = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    HttpResponse<String> created = request("PUT", url, body, teacher);
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    JsonNode assignment = data(created);
+    Instant confirmedAt = Instant.parse(assignment.path("conceptsConfirmedAt").asString());
+    assertThat(confirmedAt).isBetween(before, clock.instant());
+    UUID teacherId =
+        jdbc.queryForObject(
+            "select account_id from identity.memberships where workspace_id=?::uuid",
+            UUID.class,
+            teacher.tenant());
+    assertThat(assignment.path("conceptsConfirmedBy").asString()).isEqualTo(teacherId.toString());
+    String scopeUrl = url + "/diagnostic-scope";
+    HttpResponse<String> response = request("GET", scopeUrl, null, teacher);
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    assertThat(response.headers().firstValue("Content-Type").orElseThrow())
+        .startsWith("application/json");
+    JsonNode result = data(response);
+    assertThat(result.path("assignmentId")).isEqualTo(assignment.path("id"));
+    assertThat(result.path("assessmentId")).isEqualTo(assignment.path("assessmentId"));
+    assertThat(result.path("publicationId").asString()).isEqualTo(publication);
+    assertThat(result.path("classroomId")).isEqualTo(classroom.path("id"));
+    assertThat(result.path("conceptsConfirmedBy"))
+        .isEqualTo(assignment.path("conceptsConfirmedBy"));
+    assertThat(result.path("conceptsConfirmedAt"))
+        .isEqualTo(assignment.path("conceptsConfirmedAt"));
+    assertThat(result.path("recipientCount").asInt()).isEqualTo(1);
+    assertThat(result.path("questionCount").asInt()).isEqualTo(2);
+    assertThat(result.path("outOfScopeQuestionCount").asInt()).isEqualTo(1);
+    assertThat(result.path("uncoveredConceptIds"))
+        .isEqualTo(json.valueToTree(List.of(untestedFirst, untestedLast)));
+    assertThat(result.path("concepts"))
+        .extracting(row -> row.path("conceptId").asString())
+        .containsExactlyElementsOf(scope);
+    assertThat(result.path("concepts"))
+        .allSatisfy(row -> assertThat(row.path("questionCount").isIntegralNumber()).isTrue());
+    assertThat(result.path("concepts"))
+        .extracting(row -> row.path("questionCount").asInt())
+        .containsExactly(0, 1, 0);
+    JsonNode label = result.path("concepts").get(1);
+    assertThat(label.path("name").asString()).isEqualTo("Hàm số bậc nhất");
+    assertThat(label.path("subjectName").asString()).startsWith("Toán ");
+    assertThat(label.path("chapterName").asString()).isEqualTo("Chương");
+    assertThat(label.path("lessonName").asString()).isEqualTo("Bài");
+    assertThat(result.toString())
+        .doesNotContain("studentId", "email", "baseline", "score", "maturity");
+
+    deny(teacher, "CONTENT_READ");
+    HttpResponse<String> replay = request("PUT", url, body, teacher);
+    assertThat(replay.statusCode()).as(replay.body()).isEqualTo(200);
+    assertThat(data(replay)).isEqualTo(assignment);
+    assertThat(assignmentEventCount(teacher)).isEqualTo(1);
+    HttpResponse<String> withoutLabels = request("GET", scopeUrl, null, teacher);
+    assertThat(withoutLabels.statusCode()).as(withoutLabels.body()).isEqualTo(200);
+    JsonNode redacted = data(withoutLabels).path("concepts").get(1);
+    assertThat(redacted.path("conceptId").asString()).isEqualTo(covered);
+    assertThat(redacted.path("questionCount").asInt()).isEqualTo(1);
+    for (String key : List.of("name", "subjectName", "chapterName", "lessonName"))
+      assertThat(redacted.path(key).isNull()).as(key).isTrue();
+  }
+
+  @Test
+  void supplementaryQuizRejectsMissingConfirmationOrZeroOverlapWithoutWriting() throws Exception {
+    Session teacher = register("TEACHING"), student = register("LEARNING");
+    JsonNode classroom = classroom(teacher), enrollment = join(student, classroom);
+    String uncovered = concept(teacher, "Phương trình");
+    String path = readyAssessment(teacher);
+    String publication = publish(teacher, path);
+    UUID assignmentId = UUID.randomUUID();
+    String url = path + "/assignments/" + assignmentId;
+    assertProblem(
+        request(
+            "PUT",
+            url,
+            supplementaryBody(publication, classroom, enrollment, List.of(), true),
+            teacher),
+        422,
+        "ASSIGNMENT_CONCEPTS_REQUIRED",
+        "/conceptIds");
+    assertProblem(
+        request(
+            "PUT",
+            url,
+            supplementaryBody(publication, classroom, enrollment, List.of(uncovered), false),
+            teacher),
+        422,
+        "ASSIGNMENT_CONCEPTS_REQUIRED",
+        "/conceptIds");
+    HttpResponse<String> response =
+        request(
+            "PUT",
+            url,
+            supplementaryBody(publication, classroom, enrollment, List.of(uncovered), true),
+            teacher);
+    assertProblem(response, 422, "ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED", "/conceptIds");
+    assertThat(response.headers().firstValue("Content-Type").orElseThrow())
+        .startsWith("application/problem+json");
+    JsonNode violations = json.readTree(response.body()).path("errors");
+    assertThat(violations.size()).isEqualTo(1);
+    JsonNode violation = violations.get(0);
+    assertThat(violation.path("field").asString()).isEqualTo("/conceptIds");
+    assertThat(violation.path("code").asString())
+        .isEqualTo("ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED");
+    assertThat(violation.path("message").asString())
+        .isEqualTo(
+            "Đề đã chọn không có câu hỏi nào thuộc các concept đã xác nhận. Hãy chọn đề khác hoặc điều chỉnh phạm vi.");
+    for (String table :
+        List.of(
+            "assessment_assignments",
+            "assessment_assignment_recipients",
+            "assessment_assignment_concepts"))
+      assertThat(
+              jdbc.queryForObject(
+                  "select count(*) from assessment." + table + " where workspace_id=?::uuid",
+                  Integer.class,
+                  teacher.tenant()))
+          .as(table)
+          .isZero();
+    assertThat(assignmentEventCount(teacher)).isZero();
+    assertThat(
+            request(
+                    "PUT",
+                    url,
+                    assignedBody(
+                        publication,
+                        classroom,
+                        "STUDENTS",
+                        List.of(enrollment.path("id").asString())),
+                    teacher)
+                .statusCode())
+        .isEqualTo(201);
+  }
+
+  @Test
+  void diagnosticScopeHidesStandardAssignmentsEvenIfAssessmentTypeIsDiagnostic() throws Exception {
+    Session teacher = register("TEACHING"), student = register("LEARNING");
+    JsonNode classroom = classroom(teacher);
+    join(student, classroom);
+    String path =
+        readyAssessment(
+            teacher, "DIAGNOSTIC", readyQuestion(teacher, concept(teacher, "Phép cộng")));
+    String publication = publish(teacher, path);
+    String url = path + "/assignments/" + UUID.randomUUID();
+    assertThat(
+            request(
+                    "PUT",
+                    url,
+                    assignedBody(publication, classroom, "CLASSROOM", List.of()),
+                    teacher)
+                .statusCode())
+        .isEqualTo(201);
+    HttpResponse<String> response = request("GET", url + "/diagnostic-scope", null, teacher);
+    assertProblem(response, 404, "ASSIGNMENT_NOT_FOUND", null);
+    assertThat(response.headers().firstValue("Content-Type").orElseThrow())
+        .startsWith("application/problem+json");
+    assertThat(json.readTree(response.body()).path("detail").asString())
+        .isEqualTo("Không tìm thấy lần giao bài.");
+  }
+
+  @Test
+  void diagnosticScopeRequiresCurrentAssessmentAndClassroomAccess() throws Exception {
+    Session teacher = register("TEACHING"), student = register("LEARNING");
+    Session otherTeacher = register("TEACHING"), parent = register("PARENTING");
+    JsonNode classroom = classroom(teacher), enrollment = join(student, classroom);
+    String taught = concept(teacher, "Phép cộng");
+    String path = readyAssessment(teacher, "QUIZ", readyQuestion(teacher, taught));
+    String publication = publish(teacher, path);
+    UUID assignmentId = UUID.randomUUID();
+    String url = path + "/assignments/" + assignmentId;
+    String body = supplementaryBody(publication, classroom, enrollment, List.of(taught), true);
+    assertThat(request("PUT", url, body, teacher).statusCode()).isEqualTo(201);
+    String scope = url + "/diagnostic-scope";
+
+    assertProblem(request("GET", scope, null, otherTeacher), 404, "ASSIGNMENT_NOT_FOUND", null);
+    assertProblem(
+        request(
+            "GET", scope.replace(path, "/api/v1/assessments/" + UUID.randomUUID()), null, teacher),
+        404,
+        "ASSIGNMENT_NOT_FOUND",
+        null);
+    assertProblem(
+        request("GET", scope, null, new Session(teacher.token(), otherTeacher.tenant())),
+        403,
+        "CROSS_TENANT_ACCESS_DENIED",
+        null);
+    assertProblem(
+        request("GET", scope, null, new Session(teacher.token(), null)),
+        400,
+        "TENANT_CONTEXT_REQUIRED",
+        null);
+    assertProblem(request("GET", scope, null, null), 401, "UNAUTHENTICATED", null);
+    for (Session caller : List.of(student, parent))
+      assertProblem(request("GET", scope, null, caller), 403, "ACCESS_DENIED", null);
+
+    deny(teacher, "CLASSROOM_READ");
+    assertThat(request("GET", scope, null, teacher).statusCode()).isEqualTo(403);
+    jdbc.update(
+        "DELETE FROM identity.account_permission_overrides WHERE workspace_id=?::uuid",
+        teacher.tenant());
+    deny(teacher, "ASSESSMENT_MANAGE");
+    assertProblem(request("GET", scope, null, teacher), 403, "ACCESS_DENIED", null);
+
+    jdbc.update(
+        "UPDATE identity.memberships SET role='REVIEWER' WHERE workspace_id=?::uuid",
+        teacher.tenant());
+    HttpResponse<String> permitted = request("GET", scope, null, teacher);
+    assertThat(permitted.statusCode()).as(permitted.body()).isEqualTo(200);
+    assertThat(data(permitted).path("assignmentId").asString()).isEqualTo(assignmentId.toString());
+    assertThat(data(permitted).path("concepts").get(0).path("questionCount").asInt()).isEqualTo(1);
+    assertThat(request("PUT", url, body, teacher).statusCode()).isEqualTo(403);
+
+    deny(teacher, "CLASSROOM_READ");
+    HttpResponse<String> forbidden = request("GET", scope, null, teacher);
+    assertProblem(forbidden, 403, "ASSESSMENT_ACCESS_DENIED", null);
+    assertThat(forbidden.headers().firstValue("Content-Type").orElseThrow())
+        .startsWith("application/problem+json");
+    assertThat(json.readTree(forbidden.body()).has("data")).isFalse();
+    assertThat(assignmentEventCount(teacher)).isEqualTo(1);
+    jdbc.update(
+        "DELETE FROM identity.account_permission_overrides WHERE workspace_id=?::uuid AND permission_code='CLASSROOM_READ'",
+        teacher.tenant());
+
+    jdbc.update(
+        "UPDATE identity.memberships SET status='SUSPENDED' WHERE workspace_id=?::uuid",
+        teacher.tenant());
+    assertThat(request("GET", scope, null, teacher).statusCode()).isEqualTo(403);
+  }
+
+  private String publish(Session teacher, String path) throws Exception {
+    String publication = UUID.randomUUID().toString();
+    HttpResponse<String> response =
+        request("PUT", path + "/publications/" + publication, publishBody(1, 1), teacher);
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+    return publication;
+  }
+
+  private String supplementaryBody(
+      String publication,
+      JsonNode classroom,
+      JsonNode enrollment,
+      List<String> ids,
+      boolean confirmed) {
+    Map<String, Object> body =
+        json.readValue(
+            assignedBody(
+                publication, classroom, "STUDENTS", List.of(enrollment.path("id").asString())),
+            new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
+    body.put("kind", "SUPPLEMENTARY");
+    body.put("conceptIds", ids);
+    body.put("conceptsConfirmed", confirmed);
+    return json.writeValueAsString(body);
+  }
+
+  private int assignmentEventCount(Session teacher) {
+    return jdbc.queryForObject(
+        "select count(*) from platform.domain_event_outbox where event_type='assessment.assigned' and tenant_id=?::uuid",
+        Integer.class,
+        teacher.tenant());
+  }
+
+  private void deny(Session teacher, String permission) {
+    jdbc.update(
+        "INSERT INTO identity.account_permission_overrides(account_id,workspace_id,permission_code,effect) SELECT account_id,workspace_id,?,'DENY' FROM identity.memberships WHERE workspace_id=?::uuid",
+        permission,
+        teacher.tenant());
   }
 
   private void assertUniqueConstraintFallback(Session teacher, UUID existingId) {

@@ -4,6 +4,8 @@ import com.ems.teachmate.questionbank.application.command.ApplyQuestionContribut
 import com.ems.teachmate.questionbank.application.port.out.QuestionStatisticsProjection;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
+import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,7 +19,73 @@ class JpaQuestionStatisticsProjection implements QuestionStatisticsProjection {
   @Transactional
   public void apply(ApplyQuestionContributionCommand command) {
     lockQuestion(command.questionId());
+    upsertContribution(command);
+    rebuild(command.questionId());
+  }
+
+  @Override
+  @Transactional
+  public void applyWithoutRebuildingHistory(ApplyQuestionContributionCommand command) {
+    UUID questionId = command.questionId();
+    lockQuestion(questionId);
+    List<?> previous =
+        entityManager
+            .createNativeQuery(
+                """
+        SELECT eligible, is_correct FROM questionbank.question_statistic_contributions
+        WHERE attempt_id = :attemptId AND question_id = :questionId
+        """)
+            .setParameter("attemptId", command.attemptId())
+            .setParameter("questionId", questionId)
+            .getResultList();
+    if (upsertContribution(command) == 0) return;
+
+    // Only this currently authorized student's contribution is read. Previously published
+    // aggregate counts are retained pending the historical-data policy.
+    Object[] prior =
+        previous.isEmpty() ? new Object[] {false, false} : (Object[]) previous.getFirst();
+    boolean wasEligible = Boolean.TRUE.equals(prior[0]);
+    int sampleDelta = count(command.eligible()) - count(wasEligible);
+    int correctDelta =
+        count(command.eligible() && command.correct())
+            - count(wasEligible && Boolean.TRUE.equals(prior[1]));
+    updateAggregate(questionId, sampleDelta, correctDelta);
+  }
+
+  private static int count(boolean counts) {
+    return counts ? 1 : 0;
+  }
+
+  private void updateAggregate(UUID questionId, int sampleDelta, int correctDelta) {
     entityManager
+        .createNativeQuery(
+            """
+        INSERT INTO questionbank.question_statistics (question_id, updated_at)
+          VALUES (:questionId, CURRENT_TIMESTAMP) ON CONFLICT (question_id) DO NOTHING
+        """)
+        .setParameter("questionId", questionId)
+        .executeUpdate();
+    entityManager
+        .createNativeQuery(
+            """
+        UPDATE questionbank.question_statistics
+        SET sample_size = sample_size + :samples,
+            correct_count = correct_count + :correct,
+            correct_rate = COALESCE(CAST(correct_count + :correct AS double precision) /
+                                    NULLIF(sample_size + :samples, 0), 0),
+            difficulty_index = COALESCE(CAST(correct_count + :correct AS double precision) /
+                                       NULLIF(sample_size + :samples, 0), 0),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE question_id = :questionId
+        """)
+        .setParameter("questionId", questionId)
+        .setParameter("samples", sampleDelta)
+        .setParameter("correct", correctDelta)
+        .executeUpdate();
+  }
+
+  private int upsertContribution(ApplyQuestionContributionCommand command) {
+    return entityManager
         .createNativeQuery(
             """
             INSERT INTO questionbank.question_statistic_contributions
@@ -43,7 +111,6 @@ class JpaQuestionStatisticsProjection implements QuestionStatisticsProjection {
         .setParameter("eventVersion", command.eventVersion())
         .setParameter("updatedAt", Timestamp.from(command.occurredAt()))
         .executeUpdate();
-    rebuild(command.questionId());
   }
 
   @Override

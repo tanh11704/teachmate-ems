@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
 import { QuestionBank } from "./QuestionBank";
+import { QuestionUsageStatisticsPanel } from "./QuestionUsageStatisticsPanel";
 import * as api from "./api";
 import {
   questionInput,
@@ -56,6 +57,7 @@ vi.mock("./api", async (importOriginal) => ({
   transitionQuestionLifecycle: vi.fn(),
   getQuestionAudit: vi.fn(),
   getQuestionRevision: vi.fn(),
+  getQuestionUsageStatistics: vi.fn(),
   listQuestionHandoverTargets: vi.fn(),
   saveQuestionHandover: vi.fn(),
   deleteQuestion: vi.fn(),
@@ -153,6 +155,11 @@ beforeEach(() => {
     hasNext: false,
   });
   vi.mocked(api.getQuestionAudit).mockResolvedValue([]);
+  vi.mocked(api.getQuestionUsageStatistics).mockResolvedValue({
+    usageCount: 0,
+    exposureCount: 0,
+    answeredCount: 0,
+  });
   vi.mocked(api.getQuestion).mockResolvedValue(latest);
   vi.mocked(api.updateQuestion).mockResolvedValue({ ...latest, version: 3 });
   vi.mocked(api.transitionQuestionLifecycle).mockResolvedValue({
@@ -980,6 +987,142 @@ describe("teacher question version flows", { timeout: 20_000 }, () => {
     await user.click(button);
     expect(screen.queryByRole("region", { name: "Nội dung phiên bản v1" })).toBeNull();
     expect(api.getQuestionRevision).toHaveBeenCalledTimes(1);
+  });
+  it("displays separate counts for the current and historical revisions", async () => {
+    window.history.replaceState(null, "", "/questions?questionId=question-1");
+    vi.mocked(api.getQuestionAudit).mockResolvedValue([
+      {
+        ...questionInput(question),
+        actorId: "author-1",
+        action: "CREATED",
+        version: 1,
+        occurredAt: question.createdAt,
+      } as api.QuestionAuditEntry,
+    ]);
+    vi.mocked(api.searchQuestions).mockResolvedValue({
+      items: [latest],
+      page: 0,
+      size: 20,
+      totalItems: 1,
+      totalPages: 1,
+      hasNext: false,
+    });
+    vi.mocked(api.getQuestionRevision).mockResolvedValue(question);
+    vi.mocked(api.getQuestionUsageStatistics).mockImplementation(
+      async (_url, _session, _workspace, _question, version) =>
+        version === 1
+          ? { usageCount: 3, exposureCount: 21, answeredCount: 18 }
+          : { usageCount: 1, exposureCount: 5, answeredCount: 4 },
+    );
+    const user = userEvent.setup();
+    render(<QuestionBank />);
+    const current = await screen.findByRole("region", { name: "Thống kê sử dụng v2" });
+    expect(await within(current).findByText("5")).toBeTruthy();
+    expect(within(current).getByText("Lượt hiển thị").nextElementSibling?.textContent).toBe("5");
+    expect(within(current).getByText("Lượt trả lời").nextElementSibling?.textContent).toBe("4");
+    expect(within(current).getByText("Lượt dùng").nextElementSibling?.textContent).toBe("1");
+
+    await user.click(await screen.findByRole("button", { name: "Xem v1" }));
+    const historical = await screen.findByRole("region", { name: "Thống kê sử dụng v1" });
+    expect(await within(historical).findByText("21")).toBeTruthy();
+    expect(within(historical).getByText("Lượt trả lời").nextElementSibling?.textContent).toBe("18");
+    expect(within(historical).getByText("Lượt dùng").nextElementSibling?.textContent).toBe("3");
+  });
+  it("opens and focuses historical statistics from a version link", async () => {
+    window.history.replaceState(null, "", "/questions?questionId=question-1&questionVersion=1");
+    vi.mocked(api.getQuestionAudit).mockResolvedValue([
+      {
+        ...questionInput(question),
+        actorId: "author-1",
+        action: "CREATED",
+        version: 1,
+        occurredAt: question.createdAt,
+      } as api.QuestionAuditEntry,
+    ]);
+    vi.mocked(api.getQuestionRevision).mockResolvedValue(question);
+    vi.mocked(api.getQuestionUsageStatistics).mockImplementation(
+      async (_url, _session, _workspace, _question, version) =>
+        version === 1
+          ? { usageCount: 1, exposureCount: 18, answeredCount: 15 }
+          : { usageCount: 2, exposureCount: 0, answeredCount: 0 },
+    );
+    const user = userEvent.setup();
+    render(<QuestionBank />);
+    const revision = await screen.findByRole("region", { name: "Nội dung phiên bản v1" });
+    const statistics = await within(revision).findByRole("region", { name: "Thống kê sử dụng v1" });
+    expect(await within(statistics).findByText("18")).toBeTruthy();
+    expect(document.activeElement).toBe(statistics);
+    expect(window.location.search).toContain("questionVersion=1");
+    expect(
+      screen.getByText("Chưa có dữ liệu ghi nhận mở câu hoặc nộp bài cho phiên bản này."),
+    ).toBeTruthy();
+    expect(screen.getByText("Dữ liệu chấm điểm")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Đóng chi tiết câu hỏi" }));
+    expect(window.location.search).not.toContain("questionVersion");
+  });
+  it("retries a statistics error, shows loading and renders a zero activity state", async () => {
+    let finish!: (statistics: api.QuestionUsageStatistics) => void;
+    vi.mocked(api.getQuestionUsageStatistics)
+      .mockRejectedValueOnce(new ApiError(500, {}))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+    const { user } = await detail();
+    const statistics = await screen.findByRole("region", { name: "Thống kê sử dụng v1" });
+    expect(await within(statistics).findByText("Không thể tải thống kê.")).toBeTruthy();
+    await user.click(within(statistics).getByRole("button", { name: "Thử tải lại thống kê" }));
+    expect(within(statistics).getByRole("status").textContent).toBe("Đang tải thống kê…");
+    expect(
+      (within(statistics).getByRole("button", { name: "Đang tải lại…" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await act(async () => finish({ usageCount: 0, exposureCount: 0, answeredCount: 0 }));
+    expect(within(statistics).getAllByText("0")).toHaveLength(3);
+    expect(within(statistics).getByText("Chưa ghi nhận hoạt động cho phiên bản này.")).toBeTruthy();
+  });
+  it("shows unavailable statistics without rendering counts when the API denies access", async () => {
+    vi.mocked(api.getQuestionUsageStatistics).mockRejectedValue(new ApiError(403, {}));
+    await detail();
+    const statistics = await screen.findByRole("region", { name: "Thống kê sử dụng v1" });
+    expect((await within(statistics).findByRole("alert")).textContent).toBe(
+      "Thống kê phiên bản này không khả dụng với bạn.",
+    );
+    expect(within(statistics).queryByText("Lượt dùng")).toBeNull();
+  });
+  it("shows the usual expired-session message for an unauthorized statistics request", async () => {
+    vi.mocked(api.getQuestionUsageStatistics).mockRejectedValue(new ApiError(401, {}));
+    await detail();
+    const statistics = await screen.findByRole("region", { name: "Thống kê sử dụng v1" });
+    expect((await within(statistics).findByRole("alert")).textContent).toBe(
+      "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    );
+    expect(within(statistics).queryByRole("button")).toBeNull();
+  });
+  it("does not show a pending retry button when a new session reloads statistics", async () => {
+    vi.mocked(api.getQuestionUsageStatistics)
+      .mockRejectedValueOnce(new ApiError(500, {}))
+      .mockImplementation(() => new Promise(() => {}));
+    const props = {
+      baseUrl: "https://api.example.test",
+      session: context.session,
+      workspaceId: context.workspace.workspaceId,
+      questionId: question.id,
+      version: question.version,
+    };
+    const user = userEvent.setup();
+    const { rerender } = render(<QuestionUsageStatisticsPanel {...props} />);
+    await user.click(await screen.findByRole("button", { name: "Thử tải lại thống kê" }));
+    expect(screen.getByRole("button", { name: "Đang tải lại…" })).toBeTruthy();
+    rerender(
+      <QuestionUsageStatisticsPanel
+        {...props}
+        session={{ ...props.session, accessToken: "renewed-test-session" }}
+      />,
+    );
+    expect(screen.getByText("Đang tải thống kê…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Đang tải lại…" })).toBeNull();
   });
   it("changes lifecycle separately, disables actions while submitting and refreshes detail", async () => {
     let finish!: (question: api.Question) => void;

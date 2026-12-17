@@ -51,6 +51,11 @@ class FeatureFlagEvaluationServiceTests {
     assertThat(service.isEnabled("TEST_FLAG", null)).isFalse();
     assertThat(service.isEnabled("TEST_FLAG", null)).isTrue();
     assertThat(service.isEnabled("TEST_FLAG", null)).isTrue();
+    when(store.readEnabled(off.key(), FlagEnvironment.TEST, null))
+        .thenReturn(true)
+        .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("test"));
+    assertThat(service.isEnabledWithoutFallback("TEST_FLAG", null)).isTrue();
+    assertThat(service.isEnabledWithoutFallback("TEST_FLAG", null)).isFalse();
     assertThat(service.evaluate("TEST_FLAG", UUID.randomUUID()).source())
         .isEqualTo(EvaluationSource.FAIL_SAFE);
     props.setEnvironment("DEMO");

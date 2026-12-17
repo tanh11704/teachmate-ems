@@ -5,7 +5,7 @@ import { hasPermission, useActiveWorkspace, useAuthSession } from "@teachmate/au
 import type { LoginSession } from "@teachmate/auth";
 import type { ApiFieldError } from "@teachmate/api-client";
 import { ActiveIndicator, Button, ConfirmDialog, Dialog } from "@teachmate/ui";
-import type { SaveSubjectInput, Subject, SubjectFilter, SubjectStatus } from "./api";
+import type { ConceptLink, SaveSubjectInput, Subject, SubjectFilter, SubjectStatus } from "./api";
 import { PlatformCurriculum } from "./PlatformCurriculum";
 import { SubjectTree } from "./SubjectTree";
 import { useSubjects } from "./useSubjects";
@@ -19,10 +19,33 @@ type CurriculumTab = (typeof TABS)[number][0];
 export function CurriculumPage() {
   const session = useAuthSession()?.session;
   const workspace = useActiveWorkspace()?.activeWorkspace;
-  const [tab, setTab] = useState<CurriculumTab>("mine");
+  const [tab, setTab] = useState<CurriculumTab>(() =>
+    new URLSearchParams(window.location.search).get("tab") === "standard" ? "standard" : "mine",
+  );
+  const [platformFocus, setPlatformFocus] = useState<{
+    subjectId: string;
+    conceptId: string;
+  } | null>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   if (!session || !workspace) return null;
   const scope = `${session.user.id}:${workspace.workspaceId}`;
+
+  function openPlatformConcept(link: ConceptLink) {
+    if (!link.subjectId) return;
+    const focus = { subjectId: link.subjectId, conceptId: link.id };
+    setPlatformFocus(focus);
+    setTab("standard");
+    const params = new URLSearchParams(window.location.search);
+    params.set("tab", "standard");
+    params.set("subject", link.subjectId);
+    params.set("concept", link.id);
+    const search = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`,
+    );
+  }
 
   function select(index: number) {
     setTab(TABS[index][0]);
@@ -77,6 +100,7 @@ export function CurriculumPage() {
       <WorkspaceCurriculum
         hidden={tab !== "mine"}
         key={scope}
+        onOpenPlatform={openPlatformConcept}
         session={session}
         workspace={workspace}
       />
@@ -88,7 +112,8 @@ export function CurriculumPage() {
       >
         {tab === "standard" && (
           <PlatformCurriculum
-            key={scope}
+            focus={platformFocus ?? undefined}
+            key={`${scope}:${platformFocus?.conceptId ?? ""}`}
             onCreateOwn={() => select(0)}
             session={session}
             tenantId={workspace.workspaceId}
@@ -103,10 +128,12 @@ function WorkspaceCurriculum({
   hidden,
   session,
   workspace,
+  onOpenPlatform,
 }: {
   hidden: boolean;
   session: LoginSession;
   workspace: { workspaceId: string; workspaceName: string };
+  onOpenPlatform: (link: ConceptLink) => void;
 }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [filter, setFilter] = useState<SubjectFilter>({ status: "ACTIVE" });
@@ -348,6 +375,10 @@ function WorkspaceCurriculum({
             session={session}
             subject={selected}
             tenantId={workspace.workspaceId}
+            onOpenPlatform={(link) => {
+              setSelectedId("");
+              onOpenPlatform(link);
+            }}
             onClose={() => setSelectedId("")}
           />
         )}

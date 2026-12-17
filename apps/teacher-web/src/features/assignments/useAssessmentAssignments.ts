@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@teachmate/api-client";
 import { hasPermission } from "@teachmate/auth";
 import { useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { createRequestId } from "../../shared/createRequestId";
 import {
   assessmentApi,
   fromVietnamTime,
@@ -71,6 +72,7 @@ export function useAssessmentAssignments(
   assessment: Assessment,
   publication: AssessmentPublicationSummary | null,
 ) {
+  const publicationId = publication?.id;
   const session = useAuthSession()?.session;
   const workspaceId = useActiveWorkspace()?.activeWorkspace?.workspaceId;
   const can = (permission: string) =>
@@ -79,6 +81,7 @@ export function useAssessmentAssignments(
   // plus classroom read, so learners holding ASSESSMENT_READ never see the list.
   const canManage = can("ASSESSMENT_MANAGE") && can("CLASSROOM_MANAGE");
   const canRead = (can("ASSESSMENT_MANAGE") || can("ASSESSMENT_REVIEW")) && can("CLASSROOM_READ");
+  const canReleaseFeedback = can("ASSESSMENT_MANAGE") && can("CLASSROOM_READ");
   const api = useMemo(
     () => (session && workspaceId ? assignmentApi(baseUrl, session, workspaceId) : null),
     [session, workspaceId],
@@ -104,12 +107,12 @@ export function useAssessmentAssignments(
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterError, setRosterError] = useState("");
   const [rosterReload, setRosterReload] = useState(0);
-  const assignmentId = useRef(crypto.randomUUID());
+  const assignmentId = useRef(createRequestId());
   const scope = useRef("");
   const generation = useRef(0);
   const inFlight = useRef(false);
   /** Publication whose policy window last seeded the schedule fields. */
-  const scheduleSource = useRef<string | null | undefined>(undefined);
+  const scheduleSource = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     let active = true;
@@ -117,7 +120,7 @@ export function useAssessmentAssignments(
     const nextScope = `${session?.user.id}:${workspaceId}:${assessment.id}`;
     if (scope.current !== nextScope) {
       scope.current = nextScope;
-      assignmentId.current = crypto.randomUUID();
+      assignmentId.current = createRequestId();
       setSuccess(null);
       setFieldErrors({});
       setRowErrors({});
@@ -128,7 +131,7 @@ export function useAssessmentAssignments(
     setConfirmOpen(false);
     setLoading(true);
     setError("");
-    if (!api || !session || !workspaceId || !canRead) {
+    if (!api || !session || !workspaceId || !canRead || !publicationId) {
       setLoading(false);
       return () => {
         active = false;
@@ -138,24 +141,21 @@ export function useAssessmentAssignments(
     void Promise.all([
       api.list(assessment.id),
       canManage ? listClassrooms(baseUrl, session, workspaceId) : Promise.resolve([]),
-      publication
-        ? details.publication(assessment.id, publication.id).then((value) => ({
-            opensAt: value.policy.opensAt ?? null,
-            closesAt: value.policy.closesAt ?? null,
-          }))
-        : Promise.resolve(null),
+      details.publication(assessment.id, publicationId).then((value) => ({
+        opensAt: value.policy.opensAt ?? null,
+        closesAt: value.policy.closesAt ?? null,
+      })),
     ])
       .then(([list, rooms, windowValue]) => {
         if (!active) return;
         setAssignments(sortAssignments(list));
         setClassrooms(rooms);
         setPolicyWindow(windowValue);
-        const publicationId = publication?.id ?? null;
         if (scheduleSource.current !== publicationId) {
           // A new revision brings a new window: re-seed the schedule so stale times from the
           // previous publication cannot fail validation; keep recipients and scope.
           scheduleSource.current = publicationId;
-          assignmentId.current = crypto.randomUUID();
+          assignmentId.current = createRequestId();
           setForm((current) => {
             const defaults = emptyForm(windowValue);
             return { ...current, opensAt: defaults.opensAt, closesAt: defaults.closesAt };
@@ -178,7 +178,7 @@ export function useAssessmentAssignments(
       active = false;
       generation.current++;
     };
-  }, [api, session?.user.id, workspaceId, assessment.id, publication?.id, canRead, reloadKey]);
+  }, [api, session?.user.id, workspaceId, assessment.id, publicationId, canRead, reloadKey]);
 
   // Roster of the selected class, paged through the classroom API.
   useEffect(() => {
@@ -235,7 +235,7 @@ export function useAssessmentAssignments(
   function update(patch: Partial<AssignmentForm>) {
     if (busy) return;
     // A changed request needs a new idempotency id; an unchanged retry keeps the same one.
-    assignmentId.current = crypto.randomUUID();
+    assignmentId.current = createRequestId();
     setForm((current) => {
       const next = { ...current, ...patch };
       if (patch.classroomId !== undefined && patch.classroomId !== current.classroomId)
@@ -335,7 +335,7 @@ export function useAssessmentAssignments(
       setAssignments((current) =>
         sortAssignments([created, ...current.filter((a) => a.id !== created.id)]),
       );
-      assignmentId.current = crypto.randomUUID();
+      assignmentId.current = createRequestId();
       setForm((current) => ({
         ...emptyForm(policyWindow),
         classroomId: current.classroomId,
@@ -376,6 +376,7 @@ export function useAssessmentAssignments(
     workspaceId: workspaceId ?? null,
     canManage,
     canRead,
+    canReleaseFeedback,
     loading,
     error,
     reload: () => setReloadKey((k) => k + 1),

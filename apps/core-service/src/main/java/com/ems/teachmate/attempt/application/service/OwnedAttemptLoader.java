@@ -9,6 +9,7 @@ import com.ems.teachmate.attempt.domain.exception.AttemptException;
 import com.ems.teachmate.attempt.domain.model.Attempt;
 import com.ems.teachmate.tenancy.domain.TenantContext;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -22,13 +23,16 @@ class OwnedAttemptLoader {
   private final Clock clock;
 
   Attempt load(TenantContext tenant, UUID attemptId) {
+    return load(tenant, attemptId, clock.instant());
+  }
+
+  Attempt load(TenantContext tenant, UUID attemptId, Instant at) {
     if (!access.canTake(tenant)) throw new AttemptException(AttemptError.ASSESSMENT_ACCESS_DENIED);
     Attempt attempt =
         store
             .findOwned(tenant.accountId(), attemptId)
             .orElseThrow(() -> new AttemptException(AttemptError.ATTEMPT_NOT_FOUND));
-    Eligibility assignment =
-        eligibility.check(tenant.accountId(), attempt.assignmentId(), clock.instant());
+    Eligibility assignment = eligibility.check(tenant.accountId(), attempt.assignmentId(), at);
     if (!assignment.eligible()
         || !attempt.workspaceId().equals(assignment.workspaceId())
         || !attempt.publicationId().equals(assignment.publicationId()))

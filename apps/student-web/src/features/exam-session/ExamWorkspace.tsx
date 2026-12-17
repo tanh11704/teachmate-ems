@@ -1,13 +1,20 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
+import type { LoginSession } from "@teachmate/auth";
 import { Button } from "@teachmate/ui";
 import { TimerIcon } from "../assigned-assessments/icons";
 import { AnswerInput } from "./AnswerInput";
+import { AttemptReviewPanel } from "./AttemptReviewPanel";
 import { QUESTION_LABELS } from "./answers";
-import type { StudentAttemptItem } from "./api";
-import { AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon } from "./icons";
+import type { StudentAttempt } from "./api";
+import { AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, FlagIcon } from "./icons";
 import { QuestionContent } from "./QuestionContent";
 import { QuestionNavigator } from "./QuestionNavigator";
+import { ReviewModeError, ReviewSaveError, ReviewSaveIcon } from "./ReviewSaveFeedback";
+import type { CbtTelemetryRecorder } from "./telemetry/recorder";
+import { useAttemptTelemetry } from "./telemetry/useAttemptTelemetry";
 import type { AnswerWorkspace } from "./useAnswerDrafts";
+import type { ReviewWorkspace } from "./useAttemptReview";
 
 const pageAction =
   "focus-visible:outline-ink inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-45 sm:w-auto";
@@ -17,23 +24,100 @@ const saveTime = new Intl.DateTimeFormat("vi-VN", {
   minute: "2-digit",
 });
 
+type WorkspaceContentProps = {
+  items: StudentAttempt["items"];
+  workspace: AnswerWorkspace;
+  review: ReviewWorkspace;
+};
+
+type ExamWorkspaceProps = Omit<WorkspaceContentProps, "items"> & {
+  attempt: StudentAttempt;
+  session: LoginSession;
+  tenantId: string;
+  submissionOpen?: boolean;
+  telemetryEnabled?: boolean;
+};
+
 export function ExamWorkspace({
+  attempt,
+  session,
+  tenantId,
+  workspace,
+  review,
+  submissionOpen = false,
+  // TM-70 will supply current analytics eligibility from the server.
+  telemetryEnabled = false,
+}: ExamWorkspaceProps) {
+  const inRouter = useInRouterContext();
+  const telemetry = useAttemptTelemetry(session, tenantId, attempt, { enabled: telemetryEnabled });
+  const questionId = workspace.current?.questionId;
+  const questionVisible = !review.open && !submissionOpen;
+  const locked = workspace.locked;
+
+  useLayoutEffect(() => {
+    if (!questionId || locked) return;
+    if (questionVisible) telemetry.openQuestion(questionId);
+    else telemetry.leaveQuestion(questionId);
+  }, [locked, questionId, questionVisible, telemetry, telemetryEnabled]);
+
+  return (
+    <div className="min-w-0 space-y-4">
+      {workspace.locked && (
+        <p
+          className="border-attention bg-app text-ink sticky top-0 z-10 flex items-start gap-2 rounded-lg border px-4 py-3 text-sm font-semibold"
+          role="alert"
+        >
+          <AlertIcon /> Bài làm đã hết giờ hoặc không còn nhận câu trả lời.
+        </p>
+      )}
+      {!workspace.locked && workspace.consentError && (
+        <div
+          className="border-attention bg-paper text-ink sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm"
+          role="alert"
+        >
+          <span className="flex min-w-0 flex-1 items-start gap-2 font-semibold">
+            <AlertIcon />
+            <span className="min-w-0 break-words">{workspace.consentError}</span>
+          </span>
+          {inRouter ? (
+            <Link className="action-link text-brand shrink-0 font-semibold" to="/guardians">
+              Đi tới Liên kết phụ huynh
+            </Link>
+          ) : (
+            <a className="action-link text-brand shrink-0 font-semibold" href="/guardians">
+              Đi tới Liên kết phụ huynh
+            </a>
+          )}
+        </div>
+      )}
+      <ExamWorkspaceContent
+        items={attempt.items}
+        workspace={workspace}
+        review={review}
+        telemetry={telemetry}
+      />
+    </div>
+  );
+}
+
+function ExamWorkspaceContent({
   items,
   workspace,
-}: {
-  items: StudentAttemptItem[];
-  workspace: AnswerWorkspace;
-}) {
+  review,
+  telemetry,
+}: WorkspaceContentProps & { telemetry: CbtTelemetryRecorder }) {
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const previousIndex = useRef(workspace.index);
+  const wasReviewOpen = useRef(review.open);
   const { current, index, locked } = workspace;
   useEffect(() => {
-    if (previousIndex.current !== index) {
-      previousIndex.current = index;
+    if (!review.open && (wasReviewOpen.current || previousIndex.current !== index)) {
       title.current?.focus();
     }
-  }, [index]);
+    previousIndex.current = index;
+    wasReviewOpen.current = review.open;
+  }, [index, review.open]);
 
   if (!current) {
     return (
@@ -42,19 +126,28 @@ export function ExamWorkspace({
       </p>
     );
   }
+  if (review.open) {
+    return (
+      <AttemptReviewPanel
+        items={items}
+        workspace={workspace}
+        review={review}
+        onSelect={(target) => {
+          review.setOpen(false);
+          workspace.goTo(target ?? workspace.index);
+        }}
+      />
+    );
+  }
   const state = workspace.drafts[current.questionId];
   const savedAt = state.saved ? saveTime.format(new Date(state.saved.updatedAt)) : null;
+  const flagged = review.flaggedQuestionIds.includes(current.questionId);
+  const flagFeedback =
+    review.flagFeedback?.questionId === current.questionId ? review.flagFeedback : undefined;
+  const flagPending = review.flagFeedback?.status === "pending";
 
   return (
     <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_288px] lg:items-start lg:gap-5">
-      {locked && (
-        <p
-          className="border-attention bg-app text-ink col-span-full flex items-start gap-2 rounded-lg border px-4 py-3 text-sm font-semibold"
-          role="alert"
-        >
-          <AlertIcon /> Bài làm đã hết giờ hoặc không còn nhận câu trả lời.
-        </p>
-      )}
       <article
         className="border-line bg-paper min-w-0 rounded-xl border p-4 sm:p-5"
         aria-labelledby={titleId}
@@ -83,9 +176,40 @@ export function ExamWorkspace({
           <div className="text-ink min-w-0 text-base leading-7">
             <QuestionContent content={current.content} />
           </div>
-          <AnswerInput key={current.questionId} item={current} workspace={workspace} />
+          <AnswerInput
+            key={current.questionId}
+            item={current}
+            workspace={workspace}
+            recordAnswer={telemetry.answer}
+          />
         </div>
         <footer className="border-line space-y-3 border-t pt-3">
+          <div>
+            <Button
+              type="button"
+              aria-pressed={flagged}
+              aria-disabled={flagPending || undefined}
+              className={`${pageAction} hover:border-brand enabled:hover:bg-brand-soft aria-disabled:opacity-60 ${flagged ? "border-brand bg-brand-soft" : "border-line"}`}
+              disabled={locked}
+              onClick={() => {
+                void review.setFlag(current.questionId, !flagged).then((saved) => {
+                  if (saved) {
+                    telemetry.toggleFlag(
+                      current.questionId,
+                      saved.flaggedQuestionIds.includes(current.questionId),
+                    );
+                  }
+                });
+              }}
+            >
+              <ReviewSaveIcon pending={flagFeedback?.status === "pending"}>
+                <FlagIcon filled={flagged} />
+              </ReviewSaveIcon>
+              Đánh dấu câu
+            </Button>
+            {flagFeedback?.status === "error" && <ReviewSaveError message={flagFeedback.message} />}
+          </div>
+          <ReviewModeError review={review} locked={locked} />
           {!locked && current.type !== "ESSAY" && (
             <div className="min-w-0" role="status" aria-live="polite">
               {state.status === "saving" && (
@@ -103,6 +227,21 @@ export function ExamWorkspace({
                 </p>
               )}
               {state.status === "dirty" && <p className="text-muted text-sm">Bản nháp chưa lưu</p>}
+              {state.status === "conflict" && (
+                <p className="border-attention bg-app text-ink flex min-w-0 items-start gap-2 rounded-lg border px-3 py-2 text-sm">
+                  <AlertIcon />
+                  <span className="wrap-anywhere min-w-0">
+                    <strong className="block">Xung đột</strong>
+                    Câu này vừa được lưu từ một tab hoặc thiết bị khác. Đã tải bản mới nhất. Vui
+                    lòng kiểm tra và nhập lại nếu cần.
+                  </span>
+                </p>
+              )}
+              {state.status === "restored" && (
+                <p className="text-muted text-sm">
+                  Thay đổi khi mất kết nối chưa được lưu. Đã tải lại câu trả lời từ máy chủ.
+                </p>
+              )}
               {state.status === "error" && (
                 <div className="bg-danger-soft flex flex-wrap items-center justify-between gap-1 rounded-lg px-3 py-2">
                   <div className="text-ink flex min-w-0 items-start gap-2 text-sm">
@@ -143,7 +282,15 @@ export function ExamWorkspace({
           </div>
         </footer>
       </article>
-      <QuestionNavigator items={items} workspace={workspace} />
+      <QuestionNavigator
+        items={items}
+        workspace={workspace}
+        review={review}
+        onReview={() => {
+          workspace.saveDirty(current.questionId);
+          review.setOpen(true);
+        }}
+      />
     </div>
   );
 }

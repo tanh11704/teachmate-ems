@@ -51,6 +51,21 @@ public class JpaQuestionExposureStore implements QuestionExposureHistory, Select
   }
 
   @Override
+  public void reviseOutcome(
+      TenantContext tenant,
+      UUID attemptId,
+      UUID questionId,
+      ExposureOutcome outcome,
+      Instant recordedAt) {
+    exposures.revise(
+        tenant.tenantId(),
+        attemptId,
+        questionId,
+        outcome == null ? null : outcome.name(),
+        outcome == null ? null : recordedAt);
+  }
+
+  @Override
   public void recordOutcome(
       TenantContext tenant,
       UUID attemptId,

@@ -229,19 +229,40 @@ public record CurriculumChange(
 
   public static CurriculumChange prerequisiteAdded(
       Concept concept, Concept prerequisite, UUID actorId, Instant at) {
+    return prerequisiteAdded(concept, prerequisite.id(), prerequisite.name(), actorId, at);
+  }
+
+  public static CurriculumChange prerequisiteAdded(
+      Concept concept, UUID relatedNodeId, String relatedName, UUID actorId, Instant at) {
     return prerequisiteChange(
-        concept, prerequisite, CurriculumChangeAction.PREREQUISITE_ADDED, actorId, at);
+        concept,
+        relatedNodeId,
+        relatedName,
+        CurriculumChangeAction.PREREQUISITE_ADDED,
+        actorId,
+        at);
   }
 
   public static CurriculumChange prerequisiteRemoved(
       Concept concept, Concept prerequisite, UUID actorId, Instant at) {
+    return prerequisiteRemoved(concept, prerequisite.id(), prerequisite.name(), actorId, at);
+  }
+
+  public static CurriculumChange prerequisiteRemoved(
+      Concept concept, UUID relatedNodeId, String relatedName, UUID actorId, Instant at) {
     return prerequisiteChange(
-        concept, prerequisite, CurriculumChangeAction.PREREQUISITE_REMOVED, actorId, at);
+        concept,
+        relatedNodeId,
+        relatedName,
+        CurriculumChangeAction.PREREQUISITE_REMOVED,
+        actorId,
+        at);
   }
 
   private static CurriculumChange prerequisiteChange(
       Concept concept,
-      Concept prerequisite,
+      UUID relatedNodeId,
+      String relatedName,
       CurriculumChangeAction action,
       UUID actorId,
       Instant at) {
@@ -258,8 +279,8 @@ public record CurriculumChange(
         null,
         null,
         null,
-        prerequisite.id(),
-        prerequisite.name(),
+        relatedNodeId,
+        relatedName,
         actorId,
         at);
   }

@@ -1,19 +1,27 @@
 import { useState } from "react";
 import type { Classroom } from "../classrooms/api";
 import { IconAlert, IconCalendar, IconLayers, IconUsers } from "../assessments/ui/icons";
+import { AssignmentResultsPanel } from "../grading/AssignmentResultsPanel";
 import type { AssessmentAssignment } from "./api";
 import { assignmentImages, type AssignmentImage } from "./assets";
 import { supplementaryBadge, targetBadge, time } from "./assignmentLabels";
+import { DiagnosticScopePanel } from "./DiagnosticScopePanel";
 
 export function AssignmentList({
   assignments,
   classrooms,
   canManage,
+  canReleaseFeedback,
+  initialScopeAssignmentId,
+  initialResultsAssignmentId,
   onSupplement,
 }: {
   assignments: AssessmentAssignment[];
   classrooms: Classroom[];
   canManage: boolean;
+  canReleaseFeedback: boolean;
+  initialScopeAssignmentId?: string;
+  initialResultsAssignmentId?: string;
   onSupplement: (assignment: AssessmentAssignment) => void;
 }) {
   if (assignments.length === 0)
@@ -66,12 +74,26 @@ export function AssignmentList({
                 <span className="whitespace-nowrap">{time(assignment.closesAt)}</span>
               </span>
             </p>
+            <AssignmentResultsPanel
+              assessmentId={assignment.assessmentId}
+              assignmentId={assignment.id}
+              canManage={canReleaseFeedback}
+              initiallyExpanded={assignment.id === initialResultsAssignmentId}
+            />
             {assignment.kind === "SUPPLEMENTARY" && (
-              <p className="text-muted inline-flex items-center gap-1 text-sm">
-                <IconLayers className="size-4" />
-                {assignment.conceptIds.length} concept đã xác nhận
-                {assignment.conceptsConfirmedAt && ` · lúc ${time(assignment.conceptsConfirmedAt)}`}
-              </p>
+              <>
+                <p className="text-muted inline-flex min-w-0 items-start gap-1 text-sm">
+                  <IconLayers className="mt-0.5 size-4 shrink-0" />
+                  <span className="min-w-0 break-words">
+                    {assignment.conceptIds.length} concept đã xác nhận
+                  </span>
+                </p>
+                <DiagnosticScopePanel
+                  assessmentId={assignment.assessmentId}
+                  assignmentId={assignment.id}
+                  initiallyExpanded={assignment.id === initialScopeAssignmentId}
+                />
+              </>
             )}
             <p className="text-muted text-xs">Giao lúc {time(assignment.assignedAt)}</p>
             {assignment.targetType === "CLASSROOM" && lateJoiners.length > 0 && (

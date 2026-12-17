@@ -1,7 +1,10 @@
 import { requestApi } from "@teachmate/api-client";
 import type { LoginSession } from "@teachmate/auth";
+export type NoticeKind = "ASSIGNMENT" | "MODERATION" | "RESULT";
+
 export type Notice = {
   id: string;
+  kind?: NoticeKind;
   title: string;
   body: string;
   createdAt: string;

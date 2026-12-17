@@ -82,7 +82,8 @@ class StudentAssignmentServiceTests {
     allowedIn(classroom);
     Row visible = row(classroom.classroomId());
     Row mismatched = row(UUID.randomUUID());
-    when(catalog.page(tenant.accountId(), List.of(classroom.key()), Bucket.OPEN, NOW, 0, 1))
+    when(catalog.page(
+            tenant.accountId(), List.of(classroom.key()), List.of(), Bucket.OPEN, NOW, 0, 1))
         .thenReturn(new Slice(List.of(visible, mismatched), 2));
     when(attempts.summaries(tenant.accountId(), List.of(visible.assignmentId()), NOW))
         .thenReturn(Map.of(visible.assignmentId(), new Summary(1, false)));

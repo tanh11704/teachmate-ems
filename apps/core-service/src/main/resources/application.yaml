@@ -67,6 +67,7 @@ teachmate:
       window: PT24H
   notification:
     student-url: ${NOTIFICATION_STUDENT_URL:http://localhost:5174}
+    # Update KAFKA_EXPORTER_GROUP_FILTER when overriding this group.
     consumer-group: ${NOTIFICATION_CONSUMER_GROUP:assignment-notification-v1}
     mail:
       enabled: ${NOTIFICATION_MAIL_ENABLED:false}
@@ -135,6 +136,8 @@ teachmate:
       enabled: ${INVITATION_MAIL_ENABLED:false}
       from: ${INVITATION_MAIL_FROM:no-reply@examtwin.vn}
   events:
+    outbox:
+      metrics-delay: ${KAFKA_OUTBOX_METRICS_DELAY:PT30S}
     kafka:
       enabled: ${KAFKA_PUBLISHER_ENABLED:false}
       topic: ${KAFKA_DOMAIN_EVENT_TOPIC:teachmate.domain-events.v1}
@@ -143,6 +146,18 @@ teachmate:
       send-timeout: ${KAFKA_OUTBOX_SEND_TIMEOUT:PT12S}
       max-attempts: ${KAFKA_OUTBOX_MAX_ATTEMPTS:10}
       fixed-delay: ${KAFKA_OUTBOX_FIXED_DELAY:PT2S}
+  student-twin:
+    consumer-group: ${STUDENT_TWIN_CONSUMER_GROUP:student-twin-v1}
+    reconciliation-enabled: ${STUDENT_TWIN_RECONCILIATION_ENABLED:false}
+    reconciliation-cron: ${STUDENT_TWIN_RECONCILIATION_CRON:0 25 3 * * *}
+    # D13 pending: do not set numbers without PO + Research.
+    policy:
+      version: ${STUDENT_TWIN_POLICY_VERSION:d13-unconfigured}
+      emerging-min-attempts: ${STUDENT_TWIN_EMERGING_MIN_ATTEMPTS:}
+      emerging-min-valid-items: ${STUDENT_TWIN_EMERGING_MIN_VALID_ITEMS:}
+      established-min-attempts: ${STUDENT_TWIN_ESTABLISHED_MIN_ATTEMPTS:}
+      established-min-valid-items: ${STUDENT_TWIN_ESTABLISHED_MIN_VALID_ITEMS:}
+      max-evidence-age: ${STUDENT_TWIN_MAX_EVIDENCE_AGE:}
   question:
     import:
       purge-cron: ${QUESTION_IMPORT_PURGE_CRON:0 0 3 * * *}
@@ -163,6 +178,7 @@ teachmate:
       medium-upper-bound: ${QUESTION_STATISTICS_MEDIUM_UPPER_BOUND:0.70}
       reconciliation-enabled: ${QUESTION_STATISTICS_RECONCILIATION_ENABLED:false}
       reconciliation-cron: ${QUESTION_STATISTICS_RECONCILIATION_CRON:0 15 3 * * *}
+      # Update KAFKA_EXPORTER_GROUP_FILTER when overriding this group.
       consumer-group: ${QUESTION_STATISTICS_CONSUMER_GROUP:question-statistics-v1}
 management:
   health:
@@ -172,7 +188,16 @@ management:
     metrics:
       export:
         enabled: ${OTLP_METRICS_ENABLED:false}
-        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        url: ${OTLP_METRICS_URL:http://localhost:9090/api/v1/otlp/v1/metrics}
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: ${OTLP_METRICS_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACING_URL:http://localhost:4318/v1/traces}
   endpoints:
     web:
       exposure:

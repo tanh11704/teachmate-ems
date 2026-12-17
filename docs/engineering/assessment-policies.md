@@ -52,7 +52,7 @@ Soạn danh sách câu thủ công: [Assessment composition](assessment-composit
 
 - API và database dùng UTC instant; UI nhập và hiển thị theo Asia/Ho_Chi_Minh, độ chính xác đến giây.
 - Bắt đầu khi `opensAt <= serverNow < closesAt`. Deadline = min(bắt đầu + thời lượng, `closesAt`); khi thời lượng bằng 0, deadline là `closesAt`. Gia hạn (sự cố, accommodation) là override có audit ở TM-147, không sửa snapshot.
-- Nộp bài: `AttemptPolicyEnforcement.submit` nhận `receivedAt` do luồng submit (TM-66) chụp một lần khi core-service đã nhận đủ request; chấp nhận khi `startedAt <= receivedAt <= deadline`. Không dùng giờ client hoặc header. Không có grace tự động.
+- Nộp bài: TM-66 chụp `receivedAt` một lần khi core-service đã nhận đủ request và kiểm tra `startedAt <= receivedAt <= attempt.deadline`. `AttemptPolicyEnforcement.submit` hiện tính lại hạn từ policy gốc. TM-66 cần dùng hạn cá nhân đã lưu để xử lý [thời gian thêm TM-147](attempt-start.md#thời-gian-thêm-theo-học-sinh-tm-147). Giờ client và header không tham gia so sánh. Không có grace tự động.
 - Reconnect trong grace (kể cả bằng hạn) và chưa quá deadline; không tự gia hạn; grace 0 chặn reconnect.
 
 ## Phản hồi (D07 — đã chấp nhận 2026-10-18)
@@ -69,6 +69,8 @@ Soạn danh sách câu thủ công: [Assessment composition](assessment-composit
 1. [TM-61](attempt-start.md) kiểm tra membership STUDENT, quyền ASSESSMENT_TAKE, recipient và ghi danh. Trong transaction start, module attempt đếm lượt dưới khóa theo workspace, assignment và học sinh rồi gọi `start` với phần giao giữa hai khung giờ. Attempt lưu `(workspaceId, assessmentId, policyVersion)`, thời điểm bắt đầu và deadline do `StartDecision` trả về. API học sinh chỉ nhận `assignmentId` và dùng DTO riêng.
 2. TM-65 / TM-66 / TM-67: tải đúng snapshot đã lưu; lấy thời điểm mất kết nối, `receivedAt`, trạng thái nộp/chấm/công bố từ server rồi gọi gate tương ứng.
 3. Khi dựng đề, áp dụng cờ shuffle và lưu thứ tự vào snapshot bài làm; reconnect giữ nguyên thứ tự.
+
+[Quy tắc chấm và API kết quả TM-67](attempt-scoring.md) mô tả điểm, biên nhận, lọc phản hồi và công bố thủ công.
 
 [Phát hành và bàn giao TM-58](assessment-publication.md) quy định blocker, revision, quyền và khóa dùng chung với TM-61 để thực thi AC8.
 
@@ -87,7 +89,7 @@ Kiểm thử: `AssessmentPolicyTests` kiểm tra timing/limit/reconnect/feedback
 | Trộn câu/đáp án | Bật/Bật | Tắt/Tắt | Bật/Bật | Bật/Bật | Bật/Bật |
 | Reconnect grace (giây) | 120 | 300 | 120 | 120 | 120 |
 
-Nhãn loại: Quiz, Bài tập, Khảo sát đầu vào, Thi thử, Luyện tập theo giờ. “Điểm + đáp án” trong bảng PO dùng mức `SCORE_AND_CORRECTNESS` sẵn có của TM-57; TM-54 không thêm cơ chế trả đáp án học sinh.
+Nhãn loại: Quiz, Bài tập, Kiểm tra chẩn đoán, Thi thử, Luyện tập theo giờ. “Điểm + đáp án” trong bảng PO dùng mức `SCORE_AND_CORRECTNESS` sẵn có của TM-57; TM-54 không thêm cơ chế trả đáp án học sinh.
 
 `opensAt`/`closesAt` để trống trong preset để giáo viên nhập lịch thực tế, theo kế hoạch ban đầu; không tự đặt lịch ngày/giờ chưa được duyệt. Bắt buộc giờ đóng sau giờ mở ở UI, domain và database. Không giới hạn thời lượng không bỏ giới hạn cửa sổ mở đề. Reconnect grace chỉ kiểm soát quyền kết nối lại, **không dừng đồng hồ, không tự gia hạn deadline**.
 
@@ -112,7 +114,7 @@ Kế hoạch chuyển đổi:
 
 ## Chính sách lặp câu hỏi (TM-140)
 
-Cấu hình lặp được mở rộng trong snapshot TM-57, API cấu hình/xem trước và form **Lặp lại câu hỏi** trên teacher-web. Selector và persistence có application port nội bộ; chưa có luồng sinh đề TM-56 hoặc attempt nộp/chấm TM-66/TM-67 gọi các port này trong production. Phạm vi nghiệm thu TM-140 đã được người dùng duyệt gồm cấu hình policy, domain selector, port nội bộ, persistence và UI form; AC2/AC3 được nghiệm thu bằng test domain/port/API/migration, không chờ TM-56.
+Cấu hình lặp được mở rộng trong snapshot TM-57, API cấu hình/xem trước và form **Lặp lại câu hỏi** trên teacher-web. Selector và persistence có application port nội bộ. [TM-67](attempt-scoring.md) ghi exposure và outcome khi nộp và chấm bài. Phạm vi nghiệm thu TM-140 đã được người dùng duyệt gồm cấu hình policy, domain selector, port nội bộ, persistence và UI form. AC2/AC3 được nghiệm thu bằng test domain, port, API và migration.
 
 Các quyết định trực tiếp của người dùng khi tiếp tục TM-140 thay thế các giả định tương ứng trong kế hoạch ban đầu:
 

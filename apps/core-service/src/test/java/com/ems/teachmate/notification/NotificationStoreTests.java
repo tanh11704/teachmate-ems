@@ -3,10 +3,12 @@ package com.ems.teachmate.notification;
 import static org.assertj.core.api.Assertions.*;
 
 import com.ems.teachmate.TestcontainersConfiguration;
+import com.ems.teachmate.notification.application.port.in.ResultNotices;
 import com.ems.teachmate.notification.application.port.out.NotificationStore;
 import com.ems.teachmate.notification.domain.ModerationLockEmail;
 import com.ems.teachmate.notification.domain.Notice;
 import com.ems.teachmate.notification.domain.Notice.DeliveryStatus;
+import com.ems.teachmate.notification.domain.NotificationPreference;
 import com.ems.teachmate.notification.domain.NotificationType;
 import java.time.Instant;
 import java.util.*;
@@ -24,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest(properties = "teachmate.notification.mail.enabled=false")
 class NotificationStoreTests {
   @Autowired NotificationStore store;
+  @Autowired ResultNotices resultNotices;
   @Autowired PlatformTransactionManager transactions;
   private final Instant now = Instant.parse("2026-11-27T00:00:00Z");
 
@@ -38,6 +41,37 @@ class NotificationStoreTests {
         null,
         DeliveryStatus.PENDING,
         0);
+  }
+
+  @Test
+  void resultNoticesDeduplicateAndNeverEnterTheEmailQueue() {
+    UUID workspace = UUID.randomUUID(), assignment = UUID.randomUUID(), student = UUID.randomUUID();
+    UUID hidden = UUID.randomUUID(), change = UUID.randomUUID();
+    store.setPreference(
+        student, new NotificationPreference(NotificationType.RESULT, true, true), now);
+    store.setPreference(
+        hidden, new NotificationPreference(NotificationType.RESULT, false, true), now);
+    new TransactionTemplate(transactions)
+        .executeWithoutResult(
+            status -> {
+              resultNotices.scoreRevised(workspace, student, assignment, change);
+              resultNotices.scoreRevised(workspace, student, assignment, change);
+              resultNotices.scoreRevised(workspace, hidden, assignment, change);
+            });
+    assertThat(store.inbox(student, 0, 20))
+        .singleElement()
+        .satisfies(
+            notice -> {
+              assertThat(notice.kind()).isEqualTo(NotificationType.RESULT);
+              assertThat(notice.assignmentId()).isEqualTo(assignment);
+              assertThat(notice.title()).isEqualTo("Điểm bài làm đã được cập nhật");
+              assertThat(notice.emailStatus()).isEqualTo(DeliveryStatus.SKIPPED);
+            });
+    assertThat(store.inbox(hidden, 0, 20)).isEmpty();
+    List<Notice> pending =
+        new TransactionTemplate(transactions)
+            .execute(status -> store.lockPending(Instant.now().plusSeconds(600), 100));
+    assertThat(pending).noneMatch(notice -> notice.eventId().equals(change));
   }
 
   @Test

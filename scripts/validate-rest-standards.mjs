@@ -39,6 +39,14 @@ const idempotencyExceptions = new Set([
   "POST /classrooms/{classroomId}/groups/{groupId}/members",
   // Retry resumes the student's live attempt under the assignment/student lock.
   "POST /attempts",
+  // One immutable release per assignment returns the original receipt and records audit once.
+  "POST /assessments/{assessmentId}/assignments/{assignmentId}/feedback-release",
+  // TM-143 uses unique feedback and regrade business keys for replay.
+  // Dismissal is a guarded status transition. Preview is read-only.
+  "POST /attempts/{attemptId}/questions/{questionId}/feedback",
+  "POST /assessments/{assessmentId}/assignments/{assignmentId}/question-feedback/{feedbackId}/dismissal",
+  "POST /assessments/{assessmentId}/assignments/{assignmentId}/regrade-previews",
+  "POST /assessments/{assessmentId}/assignments/{assignmentId}/regrades",
   // Platform locks use row locks and strict status transitions; replay returns 409 without another audit.
   "POST /admin/accounts/{accountId}/lock",
   "POST /admin/accounts/{accountId}/unlock",
@@ -54,6 +62,11 @@ const idempotencyExceptions = new Set([
   // TM-173 locks the question and rejects repeated expectedVersion values with 409.
   "POST /questions/{questionId}/ownership-transfers",
   "POST /questions/{questionId}/handover-archives",
+  // Pack transitions replay by state or reject a stale state/version under a row lock.
+  "POST /marketplace/question-packs/authoring/drafts/{packId}/review-submissions",
+  "POST /marketplace/question-packs/reviews/{packId}/returns",
+  "POST /marketplace/question-packs/listings/{packId}/price-versions",
+  "POST /marketplace/question-packs/listings/{packId}/unlisting",
   // expectedVersion is compare-and-set; retries return STALE without another release.
   "POST /curriculum/platform/releases",
   // Plan codes are unique; retries return 409 PLAN_CODE_TAKEN.
@@ -73,6 +86,11 @@ const idempotencyExceptions = new Set([
   "POST /subscription/subscriptions/{subscriptionId}/invoices/{invoiceId}/void",
   // Guardian revocation retains history; a repeated transition returns 409.
   "POST /guardian-links/{linkId}/revoke",
+  // Policy versions are unique; locked consent transitions reject repeats with 409.
+  "POST /consent/policies",
+  "POST /consent/policies/{id}/publish",
+  "POST /consent/grants/{consentId}/withdraw",
+  "POST /consent/grants/{consentId}/disputes",
   // Preview is read-only; join uses a unique student/class enrollment, without header-keyed replay.
   // CSV preview is read-only; import and acceptance deduplicate under the class lock.
   // Reissuing an expired invitation intentionally creates a new validity period.

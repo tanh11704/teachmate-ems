@@ -21,8 +21,9 @@ public enum StudentAssignmentState {
       throw new AssessmentPolicyException(
           AssessmentPolicyError.INVALID_ASSESSMENT_POLICY, "attemptsUsed");
     if (now.isBefore(opensAt)) return UPCOMING;
+    if (resumable) return OPEN;
     if (!now.isBefore(closesAt)) return attemptsUsed == 0 ? MISSED : COMPLETED;
-    return resumable || attemptsUsed < maxAttempts ? OPEN : COMPLETED;
+    return attemptsUsed < maxAttempts ? OPEN : COMPLETED;
   }
 
   public boolean startable() {

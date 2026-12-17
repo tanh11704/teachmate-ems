@@ -1,0 +1,1195 @@
+[
+  {
+    "name": "empty_history",
+    "history": [],
+    "next": {
+      "topic_id": 3,
+      "level": "medium"
+    },
+    "expected": {
+      "model": "bakt-noid",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "calibration": {
+        "a": 1.0298564530658076,
+        "c": 0.027979245328951793
+      },
+      "source": "eedi",
+      "use": "local demo only",
+      "level_b": {
+        "easy": -1.397,
+        "medium": -0.659,
+        "hard": -0.029
+      },
+      "mastery_model": "irt1pl-hier (rho=0.784)",
+      "next_model": "stack S2 (bakt + irt1pl-hier)",
+      "mastery": [
+        {
+          "topic_id": 1,
+          "topic": "Dao ham va khao sat ham so",
+          "theta": 0.0,
+          "theta_sd": 0.9995,
+          "mastery_pct": 63.3,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 2,
+          "topic": "Do thi ham so",
+          "theta": 0.0,
+          "theta_sd": 0.9995,
+          "mastery_pct": 63.3,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 3,
+          "topic": "Vecto",
+          "theta": 0.0,
+          "theta_sd": 0.9995,
+          "mastery_pct": 63.3,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 4,
+          "topic": "Hinh hoc khong gian",
+          "theta": 0.0,
+          "theta_sd": 0.9995,
+          "mastery_pct": 63.3,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 5,
+          "topic": "Thong ke",
+          "theta": 0.0,
+          "theta_sd": 0.9995,
+          "mastery_pct": 63.3,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 6,
+          "topic": "Xac suat",
+          "theta": 0.0,
+          "theta_sd": 0.9995,
+          "mastery_pct": 63.3,
+          "n_answered": 0
+        }
+      ],
+      "trajectory": [],
+      "p_next_irt": 0.6332585871672253,
+      "p_next": 0.6332585871672253,
+      "p_next_source": "irt1pl-hier",
+      "bakt_head2": null
+    }
+  },
+  {
+    "name": "one_answer",
+    "history": [
+      {
+        "topic_id": 1,
+        "level": "easy",
+        "correct": 1
+      }
+    ],
+    "next": {
+      "topic_id": 1,
+      "level": "hard"
+    },
+    "expected": {
+      "model": "bakt-noid",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "calibration": {
+        "a": 1.0298564530658076,
+        "c": 0.027979245328951793
+      },
+      "source": "eedi",
+      "use": "local demo only",
+      "level_b": {
+        "easy": -1.397,
+        "medium": -0.659,
+        "hard": -0.029
+      },
+      "mastery_model": "irt1pl-hier (rho=0.784)",
+      "next_model": "stack S2 (bakt + irt1pl-hier)",
+      "mastery": [
+        {
+          "topic_id": 1,
+          "topic": "Dao ham va khao sat ham so",
+          "theta": 0.2028,
+          "theta_sd": 0.936,
+          "mastery_pct": 67.4,
+          "n_answered": 1
+        },
+        {
+          "topic_id": 2,
+          "topic": "Do thi ham so",
+          "theta": 0.159,
+          "theta_sd": 0.961,
+          "mastery_pct": 66.5,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 3,
+          "topic": "Vecto",
+          "theta": 0.159,
+          "theta_sd": 0.961,
+          "mastery_pct": 66.5,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 4,
+          "topic": "Hinh hoc khong gian",
+          "theta": 0.159,
+          "theta_sd": 0.961,
+          "mastery_pct": 66.5,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 5,
+          "topic": "Thong ke",
+          "theta": 0.159,
+          "theta_sd": 0.961,
+          "mastery_pct": 66.5,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 6,
+          "topic": "Xac suat",
+          "theta": 0.159,
+          "theta_sd": 0.961,
+          "mastery_pct": 66.5,
+          "n_answered": 0
+        }
+      ],
+      "trajectory": [
+        [
+          67.4,
+          66.5,
+          66.5,
+          66.5,
+          66.5,
+          66.5
+        ]
+      ],
+      "p_next_irt": 0.5481831742337323,
+      "p_next": 0.6475491490494432,
+      "p_next_bakt": 0.6423025131225586,
+      "p_next_source": "stack",
+      "bakt_head2": {
+        "mastery": [
+          {
+            "topic_id": 1,
+            "topic": "Dao ham va khao sat ham so",
+            "theta": 0.5126,
+            "mastery_pct": 76.3
+          },
+          {
+            "topic_id": 2,
+            "topic": "Do thi ham so",
+            "theta": 0.4983,
+            "mastery_pct": 76.1
+          },
+          {
+            "topic_id": 3,
+            "topic": "Vecto",
+            "theta": 0.379,
+            "mastery_pct": 73.8
+          },
+          {
+            "topic_id": 4,
+            "topic": "Hinh hoc khong gian",
+            "theta": 0.2048,
+            "mastery_pct": 70.3
+          },
+          {
+            "topic_id": 5,
+            "topic": "Thong ke",
+            "theta": 0.34,
+            "mastery_pct": 73.1
+          },
+          {
+            "topic_id": 6,
+            "topic": "Xac suat",
+            "theta": 0.3633,
+            "mastery_pct": 73.5
+          }
+        ],
+        "trajectory": [
+          [
+            76.3,
+            76.1,
+            73.8,
+            70.3,
+            73.1,
+            73.5
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "name": "mixed_behaviour",
+    "history": [
+      {
+        "topic_id": 2,
+        "level": "medium",
+        "correct": 1,
+        "elapsed_minutes": null,
+        "confidence": null
+      },
+      {
+        "topic_id": 2,
+        "level": "hard",
+        "correct": 0,
+        "elapsed_minutes": 3,
+        "confidence": 0.75
+      },
+      {
+        "topic_id": 2,
+        "b": -0.2,
+        "correct": 1,
+        "elapsed_minutes": 0,
+        "confidence": null
+      },
+      {
+        "topic_id": 4,
+        "level": "easy",
+        "correct": 1,
+        "elapsed_minutes": 45,
+        "confidence": 1.0
+      }
+    ],
+    "next": {
+      "topic_id": 2,
+      "level": "medium"
+    },
+    "expected": {
+      "model": "bakt-noid",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "calibration": {
+        "a": 1.0298564530658076,
+        "c": 0.027979245328951793
+      },
+      "source": "eedi",
+      "use": "local demo only",
+      "level_b": {
+        "easy": -1.397,
+        "medium": -0.659,
+        "hard": -0.029
+      },
+      "mastery_model": "irt1pl-hier (rho=0.784)",
+      "next_model": "stack S2 (bakt + irt1pl-hier)",
+      "mastery": [
+        {
+          "topic_id": 1,
+          "topic": "Dao ham va khao sat ham so",
+          "theta": 0.2488,
+          "theta_sd": 0.8539,
+          "mastery_pct": 68.7,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 2,
+          "topic": "Do thi ham so",
+          "theta": 0.2774,
+          "theta_sd": 0.7685,
+          "mastery_pct": 69.7,
+          "n_answered": 3
+        },
+        {
+          "topic_id": 3,
+          "topic": "Vecto",
+          "theta": 0.2488,
+          "theta_sd": 0.8539,
+          "mastery_pct": 68.7,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 4,
+          "topic": "Hinh hoc khong gian",
+          "theta": 0.2886,
+          "theta_sd": 0.8333,
+          "mastery_pct": 69.5,
+          "n_answered": 1
+        },
+        {
+          "topic_id": 5,
+          "topic": "Thong ke",
+          "theta": 0.2488,
+          "theta_sd": 0.8539,
+          "mastery_pct": 68.7,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 6,
+          "topic": "Xac suat",
+          "theta": 0.2488,
+          "theta_sd": 0.8539,
+          "mastery_pct": 68.7,
+          "n_answered": 0
+        }
+      ],
+      "trajectory": [
+        [
+          68.1,
+          69.4,
+          68.1,
+          68.1,
+          68.1,
+          68.1
+        ],
+        [
+          62.1,
+          61.8,
+          62.1,
+          62.1,
+          62.1,
+          62.1
+        ],
+        [
+          66.7,
+          67.9,
+          66.7,
+          66.7,
+          66.7,
+          66.7
+        ],
+        [
+          68.7,
+          69.7,
+          68.7,
+          69.5,
+          68.7,
+          68.7
+        ]
+      ],
+      "p_next_irt": 0.6965329658687737,
+      "p_next": 0.7452835252769104,
+      "p_next_bakt": 0.7661515474319458,
+      "p_next_source": "stack",
+      "bakt_head2": {
+        "mastery": [
+          {
+            "topic_id": 1,
+            "topic": "Dao ham va khao sat ham so",
+            "theta": 0.1496,
+            "mastery_pct": 69.2
+          },
+          {
+            "topic_id": 2,
+            "topic": "Do thi ham so",
+            "theta": 0.3618,
+            "mastery_pct": 73.5
+          },
+          {
+            "topic_id": 3,
+            "topic": "Vecto",
+            "theta": 0.1207,
+            "mastery_pct": 68.6
+          },
+          {
+            "topic_id": 4,
+            "topic": "Hinh hoc khong gian",
+            "theta": 0.2985,
+            "mastery_pct": 72.3
+          },
+          {
+            "topic_id": 5,
+            "topic": "Thong ke",
+            "theta": 0.2484,
+            "mastery_pct": 71.2
+          },
+          {
+            "topic_id": 6,
+            "topic": "Xac suat",
+            "theta": 0.3253,
+            "mastery_pct": 72.8
+          }
+        ],
+        "trajectory": [
+          [
+            76.6,
+            77.2,
+            75.1,
+            70.2,
+            72.7,
+            73.6
+          ],
+          [
+            59.3,
+            61.4,
+            65.4,
+            64.3,
+            61.5,
+            64.3
+          ],
+          [
+            61.6,
+            64.1,
+            68.6,
+            65.1,
+            63.3,
+            66.1
+          ],
+          [
+            69.2,
+            73.5,
+            68.6,
+            72.3,
+            71.2,
+            72.8
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "name": "strong_vs_weak_topic",
+    "history": [
+      {
+        "topic_id": 2,
+        "level": "medium",
+        "correct": 1,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 2,
+        "level": "medium",
+        "correct": 1,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 2,
+        "level": "medium",
+        "correct": 1,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 2,
+        "level": "medium",
+        "correct": 1,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 2,
+        "level": "medium",
+        "correct": 1,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 2,
+        "level": "medium",
+        "correct": 1,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 2,
+        "level": "medium",
+        "correct": 1,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 2,
+        "level": "medium",
+        "correct": 1,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 5,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 5,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 5,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 5,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 5,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 5,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 5,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 1
+      },
+      {
+        "topic_id": 5,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 1
+      }
+    ],
+    "next": {
+      "topic_id": 2,
+      "level": "medium"
+    },
+    "expected": {
+      "model": "bakt-noid",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "calibration": {
+        "a": 1.0298564530658076,
+        "c": 0.027979245328951793
+      },
+      "source": "eedi",
+      "use": "local demo only",
+      "level_b": {
+        "easy": -1.397,
+        "medium": -0.659,
+        "hard": -0.029
+      },
+      "mastery_model": "irt1pl-hier (rho=0.784)",
+      "next_model": "stack S2 (bakt + irt1pl-hier)",
+      "mastery": [
+        {
+          "topic_id": 1,
+          "topic": "Dao ham va khao sat ham so",
+          "theta": -0.4367,
+          "theta_sd": 0.6935,
+          "mastery_pct": 55.0,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 2,
+          "topic": "Do thi ham so",
+          "theta": 0.1243,
+          "theta_sd": 0.5515,
+          "mastery_pct": 67.5,
+          "n_answered": 8
+        },
+        {
+          "topic_id": 3,
+          "topic": "Vecto",
+          "theta": -0.4367,
+          "theta_sd": 0.6935,
+          "mastery_pct": 55.0,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 4,
+          "topic": "Hinh hoc khong gian",
+          "theta": -0.4367,
+          "theta_sd": 0.6935,
+          "mastery_pct": 55.0,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 5,
+          "topic": "Thong ke",
+          "theta": -1.118,
+          "theta_sd": 0.542,
+          "mastery_pct": 39.4,
+          "n_answered": 8
+        },
+        {
+          "topic_id": 6,
+          "topic": "Xac suat",
+          "theta": -0.4367,
+          "theta_sd": 0.6935,
+          "mastery_pct": 55.0,
+          "n_answered": 0
+        }
+      ],
+      "trajectory": [
+        [
+          68.1,
+          69.4,
+          68.1,
+          68.1,
+          68.1,
+          68.1
+        ],
+        [
+          71.4,
+          73.6,
+          71.4,
+          71.4,
+          71.4,
+          71.4
+        ],
+        [
+          73.8,
+          76.7,
+          73.8,
+          73.8,
+          73.8,
+          73.8
+        ],
+        [
+          75.7,
+          79.1,
+          75.7,
+          75.7,
+          75.7,
+          75.7
+        ],
+        [
+          77.3,
+          80.9,
+          77.3,
+          77.3,
+          77.3,
+          77.3
+        ],
+        [
+          78.5,
+          82.4,
+          78.5,
+          78.5,
+          78.5,
+          78.5
+        ],
+        [
+          79.6,
+          83.7,
+          79.6,
+          79.6,
+          79.6,
+          79.6
+        ],
+        [
+          80.5,
+          84.7,
+          80.5,
+          80.5,
+          80.5,
+          80.5
+        ],
+        [
+          75.4,
+          81.2,
+          75.4,
+          75.4,
+          72.8,
+          75.4
+        ],
+        [
+          70.9,
+          78.1,
+          70.9,
+          70.9,
+          65.6,
+          70.9
+        ],
+        [
+          67.1,
+          75.6,
+          67.1,
+          67.1,
+          59.2,
+          67.1
+        ],
+        [
+          63.8,
+          73.4,
+          63.8,
+          63.8,
+          53.9,
+          63.8
+        ],
+        [
+          61.1,
+          71.6,
+          61.1,
+          61.1,
+          49.3,
+          61.1
+        ],
+        [
+          58.8,
+          70.1,
+          58.8,
+          58.8,
+          45.5,
+          58.8
+        ],
+        [
+          56.8,
+          68.7,
+          56.8,
+          56.8,
+          42.2,
+          56.8
+        ],
+        [
+          55.0,
+          67.5,
+          55.0,
+          55.0,
+          39.4,
+          55.0
+        ]
+      ],
+      "p_next_irt": 0.6753500698856294,
+      "p_next": 0.5748997651481152,
+      "p_next_bakt": 0.5064877867698669,
+      "p_next_source": "stack",
+      "bakt_head2": {
+        "mastery": [
+          {
+            "topic_id": 1,
+            "topic": "Dao ham va khao sat ham so",
+            "theta": -0.5687,
+            "mastery_pct": 52.3
+          },
+          {
+            "topic_id": 2,
+            "topic": "Do thi ham so",
+            "theta": -0.589,
+            "mastery_pct": 51.7
+          },
+          {
+            "topic_id": 3,
+            "topic": "Vecto",
+            "theta": -0.712,
+            "mastery_pct": 48.7
+          },
+          {
+            "topic_id": 4,
+            "topic": "Hinh hoc khong gian",
+            "theta": -0.3683,
+            "mastery_pct": 57.2
+          },
+          {
+            "topic_id": 5,
+            "topic": "Thong ke",
+            "theta": -0.6531,
+            "mastery_pct": 50.1
+          },
+          {
+            "topic_id": 6,
+            "topic": "Xac suat",
+            "theta": -0.5951,
+            "mastery_pct": 51.6
+          }
+        ],
+        "trajectory": [
+          [
+            74.2,
+            75.4,
+            74.1,
+            70.5,
+            72.1,
+            72.7
+          ],
+          [
+            78.8,
+            79.6,
+            77.8,
+            75.0,
+            75.9,
+            76.9
+          ],
+          [
+            81.5,
+            81.9,
+            80.1,
+            77.9,
+            78.2,
+            79.6
+          ],
+          [
+            83.3,
+            83.5,
+            81.7,
+            79.9,
+            79.7,
+            81.4
+          ],
+          [
+            84.6,
+            84.6,
+            82.9,
+            81.4,
+            80.8,
+            82.7
+          ],
+          [
+            85.6,
+            85.5,
+            83.7,
+            82.6,
+            81.7,
+            83.8
+          ],
+          [
+            86.3,
+            86.2,
+            84.4,
+            83.5,
+            82.4,
+            84.6
+          ],
+          [
+            86.9,
+            86.7,
+            85.0,
+            84.3,
+            83.0,
+            85.3
+          ],
+          [
+            75.3,
+            75.2,
+            73.5,
+            74.7,
+            70.5,
+            73.4
+          ],
+          [
+            68.2,
+            68.3,
+            66.1,
+            69.4,
+            63.5,
+            66.5
+          ],
+          [
+            63.5,
+            63.7,
+            61.0,
+            66.0,
+            59.4,
+            62.0
+          ],
+          [
+            60.2,
+            60.2,
+            57.3,
+            63.5,
+            56.6,
+            58.8
+          ],
+          [
+            57.5,
+            57.4,
+            54.5,
+            61.5,
+            54.5,
+            56.4
+          ],
+          [
+            55.4,
+            55.1,
+            52.2,
+            59.8,
+            52.8,
+            54.5
+          ],
+          [
+            53.7,
+            53.3,
+            50.3,
+            58.4,
+            51.3,
+            52.9
+          ],
+          [
+            52.3,
+            51.7,
+            48.7,
+            57.2,
+            50.1,
+            51.6
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "name": "rapid_guessing",
+    "history": [
+      {
+        "topic_id": 6,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 0
+      },
+      {
+        "topic_id": 6,
+        "level": "medium",
+        "correct": 1,
+        "elapsed_minutes": 0
+      },
+      {
+        "topic_id": 6,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 0
+      },
+      {
+        "topic_id": 6,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 0
+      },
+      {
+        "topic_id": 6,
+        "level": "medium",
+        "correct": 1,
+        "elapsed_minutes": 0
+      },
+      {
+        "topic_id": 6,
+        "level": "medium",
+        "correct": 0,
+        "elapsed_minutes": 0
+      }
+    ],
+    "next": {
+      "topic_id": 6,
+      "level": "medium"
+    },
+    "expected": {
+      "model": "bakt-noid",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "calibration": {
+        "a": 1.0298564530658076,
+        "c": 0.027979245328951793
+      },
+      "source": "eedi",
+      "use": "local demo only",
+      "level_b": {
+        "easy": -1.397,
+        "medium": -0.659,
+        "hard": -0.029
+      },
+      "mastery_model": "irt1pl-hier (rho=0.784)",
+      "next_model": "stack S2 (bakt + irt1pl-hier)",
+      "mastery": [
+        {
+          "topic_id": 1,
+          "topic": "Dao ham va khao sat ham so",
+          "theta": -0.6298,
+          "theta_sd": 0.8037,
+          "mastery_pct": 50.6,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 2,
+          "topic": "Do thi ham so",
+          "theta": -0.6298,
+          "theta_sd": 0.8037,
+          "mastery_pct": 50.6,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 3,
+          "topic": "Vecto",
+          "theta": -0.6298,
+          "theta_sd": 0.8037,
+          "mastery_pct": 50.6,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 4,
+          "topic": "Hinh hoc khong gian",
+          "theta": -0.6298,
+          "theta_sd": 0.8037,
+          "mastery_pct": 50.6,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 5,
+          "topic": "Thong ke",
+          "theta": -0.6298,
+          "theta_sd": 0.8037,
+          "mastery_pct": 50.6,
+          "n_answered": 0
+        },
+        {
+          "topic_id": 6,
+          "topic": "Xac suat",
+          "theta": -0.8034,
+          "theta_sd": 0.6512,
+          "mastery_pct": 46.7,
+          "n_answered": 6
+        }
+      ],
+      "trajectory": [
+        [
+          55.1,
+          55.1,
+          55.1,
+          55.1,
+          55.1,
+          52.8
+        ],
+        [
+          60.6,
+          60.6,
+          60.6,
+          60.6,
+          60.6,
+          59.9
+        ],
+        [
+          54.7,
+          54.7,
+          54.7,
+          54.7,
+          54.7,
+          52.1
+        ],
+        [
+          50.0,
+          50.0,
+          50.0,
+          50.0,
+          50.0,
+          46.0
+        ],
+        [
+          54.4,
+          54.4,
+          54.4,
+          54.4,
+          54.4,
+          51.7
+        ],
+        [
+          50.6,
+          50.6,
+          50.6,
+          50.6,
+          50.6,
+          46.7
+        ]
+      ],
+      "p_next_irt": 0.4672261345779863,
+      "p_next": 0.29230706238048804,
+      "p_next_bakt": 0.2992651164531708,
+      "p_next_source": "stack",
+      "bakt_head2": {
+        "mastery": [
+          {
+            "topic_id": 1,
+            "topic": "Dao ham va khao sat ham so",
+            "theta": -1.2058,
+            "mastery_pct": 36.7
+          },
+          {
+            "topic_id": 2,
+            "topic": "Do thi ham so",
+            "theta": -1.0806,
+            "mastery_pct": 39.6
+          },
+          {
+            "topic_id": 3,
+            "topic": "Vecto",
+            "theta": -1.3719,
+            "mastery_pct": 32.9
+          },
+          {
+            "topic_id": 4,
+            "topic": "Hinh hoc khong gian",
+            "theta": -1.3804,
+            "mastery_pct": 32.7
+          },
+          {
+            "topic_id": 5,
+            "topic": "Thong ke",
+            "theta": -1.3252,
+            "mastery_pct": 33.9
+          },
+          {
+            "topic_id": 6,
+            "topic": "Xac suat",
+            "theta": -1.4448,
+            "mastery_pct": 31.3
+          }
+        ],
+        "trajectory": [
+          [
+            50.2,
+            51.3,
+            50.2,
+            48.2,
+            49.0,
+            46.5
+          ],
+          [
+            51.8,
+            55.4,
+            52.5,
+            49.6,
+            50.4,
+            49.9
+          ],
+          [
+            41.5,
+            44.8,
+            40.0,
+            39.5,
+            39.9,
+            37.6
+          ],
+          [
+            36.9,
+            39.8,
+            33.7,
+            34.2,
+            35.0,
+            31.7
+          ],
+          [
+            42.0,
+            45.3,
+            38.6,
+            36.1,
+            37.7,
+            36.4
+          ],
+          [
+            36.7,
+            39.6,
+            32.9,
+            32.7,
+            33.9,
+            31.3
+          ]
+        ]
+      }
+    }
+  }
+]

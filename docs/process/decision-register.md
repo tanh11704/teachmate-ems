@@ -11,9 +11,9 @@ Trạng thái:
 | --- | --- | --- | --- | --- | --- |
 | D01 | Múi giờ, nộp sát deadline | Lưu/so sánh UTC; deadline = min(startedAt + duration, closesAt), gia hạn chỉ qua override có audit. Start khi `opensAt <= serverNow < closesAt`; nộp khi `receivedAt <= deadline`, `receivedAt` chụp một lần khi core-service nhận đủ request, không dùng giờ client. Không grace tự động; retry sau hạn chỉ trả biên nhận của lần nộp đã ghi bền vững | PO + Backend | Đã chấp nhận (PO, 2026-10-18) | TM-57, TM-58, TM-61, TM-63, TM-66, TM-147 |
 | D02 | Nhiều attempt đồng thời, hai tab | Một attempt ACTIVE cho mỗi học sinh / assignment khi policy chỉ cho một lần; resume cùng ID; optimistic locking | PO + Backend | Đề xuất | TM-61, TM-65 |
-| D03 | Autosave sai thứ tự, nhiều tab | `expectedVersion`; lưu cũ trả 409, client tải bản mới nhất và cảnh báo, không tự gộp | PO + FE + BE | Đề xuất | TM-64, TM-65 |
+| D03 | Autosave sai thứ tự, nhiều tab | PUT và DELETE dùng `expectedVersion`; bản cũ trả 409 `ANSWER_VERSION_CONFLICT` kèm giá trị, phiên bản và thời điểm lưu hiện hành. Portal cảnh báo, thay bản nháp bằng bản máy chủ và hủy các lần ghi đang chờ của câu. Học sinh có thể nhập lại. | PO + FE + BE | Đã chấp nhận theo chỉ dẫn người yêu cầu (2026-12-12) | TM-64, TM-65 |
 | D04 | Cùng idempotency key, khác payload | Trả lại response cũ khi payload giống; trả 409 `IDEMPOTENCY_KEY_REUSED` khi khác. Receipt idempotency của submit không có TTL: lưu vĩnh viễn, không purge (nhất quán với biên nhận bất biến D05 và retry sau hạn D01). Receipt REST create thuộc TM-180 có TTL 24 giờ kể từ giao dịch tạo thành công; hết hạn cùng key được coi là request mới. Trong TTL, cùng payload replay và khác payload trả 409. Quyết định TTL REST create theo chỉ dẫn người yêu cầu ngày 27/11/2026; không đổi chính sách submit. | PO + Backend | Đã chấp nhận (PO + Backend, 2026-11-27) | TM-66, TM-180 |
-| D05 | Autosave đến sau khi nộp | Mọi lần lưu sau `SUBMITTED` trả 409; biên nhận bất biến; sửa điểm đi qua audit riêng | PO + Backend | Đề xuất | TM-64, TM-66, TM-67 |
+| D05 | Autosave đến sau khi nộp | Lưu hoặc xóa sau khi rời `IN_PROGRESS` trả 409 `ATTEMPT_NOT_IN_PROGRESS` trước khi kiểm tra phiên bản. Soát trạng thái và ghi trong cùng giao dịch giữ khóa dòng lượt làm. Portal khóa nhập và dừng hàng đợi. Biên nhận bất biến; sửa điểm đi qua audit riêng. TM-66 kiểm thử tích hợp với `SUBMITTED`. | PO + Backend | Quy tắc autosave đã được người yêu cầu chốt (2026-12-12) | TM-64, TM-66, TM-67 |
 | D06 | Mất mạng gần deadline | Không tự gia hạn; reconnect theo policy đã phát hành; server trả trạng thái chuẩn và hướng dẫn | PO + QA | Đề xuất | TM-65, TM-66 |
 | D07 | Khi nào hiện đáp án / feedback | `feedbackReleaseMode` (`AFTER_WINDOW_CLOSE` / `AFTER_FINAL_SUBMISSION` / `MANUAL_RELEASE`) + `feedbackDetailLevel` (`SCORE_ONLY` / `SCORE_AND_CORRECTNESS` / `FULL_EXPLANATION`); luôn cần nộp bài cuối và chấm xong. Benchmark không công bố đáp án đầy đủ trước khi đóng đề; cảnh báo phản hồi sớm khi còn lượt; đóng băng chế độ công bố khi đã có attempt; API học sinh phải loại bỏ đáp án/giải thích bị khóa | PO + Teacher UX | Đã chấp nhận (PO, 2026-10-18) | TM-57, TM-58, TM-67 |
 | D08 | Sửa câu hỏi sau khi phát hành | Snapshot bất biến; sửa ngân hàng không đổi lịch sử; chấm lại phải có lý do, điểm cũ / mới, audit | PO + Backend | Đề xuất | TM-58, TM-61, TM-143 |
@@ -137,3 +137,9 @@ hỗ trợ tài khoản đang bị khóa và cấu hình gửi email.
 - Lưu trữ thay tác giả cần thêm `CONTENT_REVIEW` và chỉ chuyển `APPROVED` sang `ARCHIVED`. Cả hai thao tác cần lý do. Câu `PRIVATE` tiếp tục thuộc tác giả, được giữ kín và giữ lại. Các đề đã phát hành tiếp tục dùng snapshot đã ghim.
 
 Đã chốt theo HUMAN DECISIONS của người yêu cầu khi tiếp tục TM-173. Chi tiết vận hành và kiểm thử nằm trong [Question metadata](../engineering/question-metadata.md#bàn-giao-câu-hỏi-tm-173).
+
+## Giả định triển khai TM-143
+
+| Issue | Giả định triển khai |
+| --- | --- |
+| TM-143 | Áp dụng đề xuất D08/D16 cho phạm vi TM-143; chờ PO nghiệm thu |

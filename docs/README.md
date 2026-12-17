@@ -23,7 +23,9 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 
 ## Engineering
 
+- [Hồ sơ tiến triển học sinh — TM-76](engineering/student-twin.md)
 - [Student and parent onboarding](engineering/student-parent-onboarding.md) — ACCOUNT contexts, legacy reclassification and guardian-consent design boundaries and rollout blockers (TM-171).
+- [Đồng ý của người giám hộ](engineering/guardian-consent.md) — API TM-185, ranh giới xử lý và điều kiện rollout.
 - [Role-based access control](engineering/role-based-access-control.md)
 - [Gói dịch vụ và quyền dùng](engineering/subscription-plans.md)
 - [Cờ tính năng vận hành](engineering/feature-flags.md)
@@ -43,9 +45,13 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Soạn đề bằng chọn câu thủ công](engineering/assessment-composition.md)
 - [Sinh đề từ ma trận (TM-56)](engineering/assessment-blueprint.md)
 - [Phát hành đề (TM-58)](engineering/assessment-publication.md)
+- [Phân tích câu hỏi sau kỳ thi (TM-144)](engineering/assessment-item-analysis.md)
 - [Giao bài bất biến (TM-59)](engineering/assessment-assignment.md)
 - [Bài được giao cho học sinh (TM-60)](engineering/student-assignments.md)
 - [Bắt đầu và đọc lượt làm bài (TM-61)](engineering/attempt-start.md)
+- [Chấm tự động và xem kết quả bài làm (TM-67)](engineering/attempt-scoring.md)
+- [Phản hồi câu hỏi và chấm lại (TM-143)](engineering/attempt-regrade.md)
+- [Ghi telemetry hành vi CBT (TM-69)](engineering/cbt-telemetry.md)
 - [Curriculum knowledge graph](engineering/curriculum-knowledge-graph.md)
 
 ## Process
@@ -64,8 +70,10 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 
 - [DevOps and MLOps](operations/devops-mlops.md)
 - [Triển khai môi trường demo](operations/deployment.md)
+- [Giám sát và xử lý cảnh báo](operations/observability.md)
 - [AI research plan](research/ai-research-plan.md)
 - [Giao thức chạy baseline BKT, DKT và SAKT](research/kt-baselines.md)
+- [Giao thức hiệu chỉnh IRT theo bậc](research/irt-calibration.md)
 - [Research source log](research/source-log.md)
 
 Các executable contract nằm trong `contracts/`; tài liệu Jira và script đồng bộ backlog nằm trong `docs/jira/` ở môi trường quản trị dự án.

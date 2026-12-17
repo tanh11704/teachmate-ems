@@ -13,6 +13,7 @@ import com.ems.teachmate.questionbank.application.port.in.QuestionPackAuthoring.
 import com.ems.teachmate.questionbank.application.port.in.QuestionPackAuthoring.ItemInput;
 import com.ems.teachmate.questionbank.application.port.out.QuestionPackStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionPackStore.Action;
+import com.ems.teachmate.questionbank.application.port.out.QuestionPackStore.ReviewAction;
 import com.ems.teachmate.questionbank.application.port.out.QuestionRevisionStore;
 import com.ems.teachmate.questionbank.application.port.out.QuestionStore;
 import com.ems.teachmate.questionbank.application.service.QuestionPackService;
@@ -230,21 +231,122 @@ class QuestionPackServiceTests {
         fixture(QuestionVisibility.PLATFORM, QuestionLifecycle.APPROVED, "Book", actor);
     QuestionPack draft = service.create(tenant, input(selection(question, "REF")));
     when(packs.find(workspace, draft.id(), true)).thenReturn(Optional.of(draft));
-    assertThatThrownBy(() -> service.freezeReviewedDraft(workspace, draft.id(), 2))
+    UUID reviewer = UUID.randomUUID();
+    assertThatThrownBy(() -> service.freezeReviewedDraft(workspace, draft.id(), 1, reviewer))
+        .isInstanceOfSatisfying(
+            QuestionPackException.class,
+            error -> assertThat(error.code()).isEqualTo("PACK_NOT_IN_REVIEW"));
+    QuestionPack review = service.submitForReview(tenant, draft.id(), 1);
+    when(packs.find(workspace, draft.id(), true)).thenReturn(Optional.of(review));
+    assertThatThrownBy(() -> service.freezeReviewedDraft(workspace, draft.id(), 2, reviewer))
         .isInstanceOfSatisfying(
             QuestionPackException.class,
             error -> assertThat(error.code()).isEqualTo("PACK_DRAFT_REVISION_CONFLICT"));
-    Publication frozen = service.freezeReviewedDraft(workspace, draft.id(), 1);
+    Publication frozen = service.freezeReviewedDraft(workspace, draft.id(), 1, reviewer);
     assertThat(frozen.packVersion()).isEqualTo(1);
-    assertThat(frozen.snapshot()).isEqualTo(draft);
+    assertThat(frozen.snapshot()).isEqualTo(review.verifiedSnapshot(reviewer, NOW));
+    assertThat(frozen.snapshot().items().getFirst().declaration())
+        .satisfies(
+            declaration -> {
+              assertThat(declaration.status()).isEqualTo(DeclarationStatus.VERIFIED);
+              assertThat(declaration.verifiedBy()).isEqualTo(reviewer);
+              assertThat(declaration.verifiedAt()).isEqualTo(NOW);
+              assertThat(declaration.declaredBy()).isEqualTo(actor);
+            });
     when(packs.publication(workspace, draft.id())).thenReturn(Optional.of(frozen));
     when(questions.findForUpdate(workspace, question.id())).thenReturn(Optional.empty());
-    assertThat(service.freezeReviewedDraft(workspace, draft.id(), 1)).isEqualTo(frozen);
+    assertThat(service.freezeReviewedDraft(workspace, draft.id(), 1, reviewer)).isEqualTo(frozen);
     assertThatThrownBy(() -> service.update(tenant, draft.id(), 1, input()))
         .isInstanceOfSatisfying(
             QuestionPackException.class,
             error -> assertThat(error.code()).isEqualTo("PACK_ALREADY_PUBLISHED"));
     verify(packs).appendPublication(workspace, draft.id(), frozen);
+  }
+
+  @Test
+  void submitAndReturnPreserveTheContentRevisionAndAuditEachTransitionOnce() {
+    Question question =
+        fixture(QuestionVisibility.PLATFORM, QuestionLifecycle.APPROVED, "Book", actor);
+    QuestionPack draft = service.create(tenant, input(selection(question, "REF")));
+    when(packs.find(workspace, draft.id(), true)).thenReturn(Optional.of(draft));
+    assertThatThrownBy(() -> service.submitForReview(tenant, draft.id(), 2))
+        .isInstanceOfSatisfying(
+            QuestionPackException.class,
+            error -> assertThat(error.code()).isEqualTo("PACK_DRAFT_REVISION_CONFLICT"));
+
+    QuestionPack submitted = service.submitForReview(tenant, draft.id(), 1);
+    assertThat(submitted.status()).isEqualTo(QuestionPack.Status.REVIEW);
+    assertThat(submitted.submittedBy()).isEqualTo(actor);
+    assertThat(submitted.submittedAt()).isEqualTo(NOW);
+    assertThat(submitted.draftRevision()).isEqualTo(1);
+    assertThat(submitted.items()).isEqualTo(draft.items());
+    when(packs.find(workspace, draft.id(), true)).thenReturn(Optional.of(submitted));
+    assertThat(service.submitForReview(tenant, draft.id(), 1)).isSameAs(submitted);
+    assertThatThrownBy(() -> service.update(tenant, draft.id(), 1, input()))
+        .isInstanceOfSatisfying(
+            QuestionPackException.class,
+            error -> assertThat(error.code()).isEqualTo("PACK_IN_REVIEW"));
+    verify(packs).saveReviewState(workspace, submitted);
+    verify(packs)
+        .auditReview(workspace, draft.id(), actor, NOW, ReviewAction.REVIEW_SUBMITTED, 1, null);
+
+    UUID reviewer = UUID.randomUUID();
+    QuestionPack returned =
+        service.returnToDraft(workspace, draft.id(), 1, reviewer, "Bổ sung hồ sơ");
+    assertThat(returned.status()).isEqualTo(QuestionPack.Status.DRAFT);
+    assertThat(returned.submittedBy()).isNull();
+    assertThat(returned.submittedAt()).isNull();
+    assertThat(returned.updatedBy()).isEqualTo(actor);
+    assertThat(returned.draftRevision()).isEqualTo(1);
+    verify(packs).saveReviewState(workspace, returned);
+    verify(packs)
+        .auditReview(
+            workspace, draft.id(), reviewer, NOW, ReviewAction.REVIEW_RETURNED, 1, "Bổ sung hồ sơ");
+  }
+
+  @Test
+  void submitRejectsEmptyAndNewlyIneligibleDrafts() {
+    QuestionPack empty =
+        new QuestionPack(
+            UUID.randomUUID(),
+            "Title",
+            "Math",
+            "Coverage",
+            cover,
+            "Terms",
+            QuestionPack.Status.DRAFT,
+            1,
+            actor,
+            actor,
+            NOW,
+            NOW,
+            null,
+            null,
+            List.of());
+    when(packs.find(workspace, empty.id(), true)).thenReturn(Optional.of(empty));
+    assertThatThrownBy(() -> service.submitForReview(tenant, empty.id(), 1))
+        .isInstanceOfSatisfying(
+            QuestionPackException.class,
+            error ->
+                assertThat(error.errors())
+                    .extracting(Violation::code)
+                    .containsExactly("PACK_ITEMS_REQUIRED"));
+
+    Question question =
+        fixture(QuestionVisibility.PLATFORM, QuestionLifecycle.APPROVED, "Book", actor);
+    QuestionPack draft = service.create(tenant, input(selection(question, "REF")));
+    when(packs.find(workspace, draft.id(), true)).thenReturn(Optional.of(draft));
+    when(questions.findForUpdate(workspace, question.id()))
+        .thenReturn(Optional.of(question.transitionTo(QuestionLifecycle.RETIRED, NOW)));
+    assertThatThrownBy(() -> service.submitForReview(tenant, draft.id(), 1))
+        .isInstanceOfSatisfying(
+            QuestionPackException.class,
+            error ->
+                assertThat(error.errors())
+                    .extracting(Violation::code)
+                    .containsExactly("PACK_QUESTION_RETIRED"));
+    verify(packs, never()).saveReviewState(any(), any());
+    verify(packs, never()).auditReview(any(), any(), any(), any(), any(), anyInt(), any());
   }
 
   @Test

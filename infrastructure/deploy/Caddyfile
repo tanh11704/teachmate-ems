@@ -28,7 +28,31 @@ teacher.{$APP_DOMAIN} {
 
 student.{$APP_DOMAIN} {
 	import common
-	reverse_proxy student-web:80
+	@bakt_demo path /api/v1/bakt-demo/health /api/v1/bakt-demo:predict /api/v1/bakt-demo/practice:next
+	handle @bakt_demo {
+		route {
+			header Cache-Control "no-store"
+			request_body {
+				max_size 256KB
+			}
+			forward_auth core-service:8080 {
+				uri /api/v1/auth/me
+				header_up -Cookie
+			}
+			uri replace /api/v1 /internal/v1 1
+			reverse_proxy ai-service:8765 {
+				header_up -Authorization
+				header_up -Cookie
+			}
+		}
+	}
+	@unmapped_bakt_demo path /api/v1/bakt-demo* /internal/v1/bakt-demo*
+	handle @unmapped_bakt_demo {
+		respond 404
+	}
+	handle {
+		reverse_proxy student-web:80
+	}
 }
 
 parent.{$APP_DOMAIN} {

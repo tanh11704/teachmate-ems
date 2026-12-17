@@ -59,4 +59,26 @@ describe("assignment API", () => {
     ]);
     expect((fetchMock.mock.calls[0]![1] as RequestInit).method ?? "GET").toBe("GET");
   });
+
+  it("reads diagnostic scope with encoded identifiers and tenant headers", async () => {
+    const payload = { assignmentId: "assignment#b", concepts: [], uncoveredConceptIds: [] };
+    const fetchMock = vi.fn().mockImplementation(() => ok(payload));
+    vi.stubGlobal("fetch", fetchMock);
+    const api = assignmentApi("https://api.example.test", session, "workspace-a");
+    const signal = new AbortController().signal;
+
+    await expect(api.diagnosticScope("assessment/a", "assignment#b", signal)).resolves.toEqual(
+      payload,
+    );
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      "https://api.example.test/api/v1/assessments/assessment%2Fa/assignments/assignment%23b/diagnostic-scope",
+    );
+    expect(init.method ?? "GET").toBe("GET");
+    expect(init.signal).toBe(signal);
+    expect(init.headers).toMatchObject({
+      Authorization: "Bearer test-access-token",
+      "X-Tenant-Id": "workspace-a",
+    });
+  });
 });

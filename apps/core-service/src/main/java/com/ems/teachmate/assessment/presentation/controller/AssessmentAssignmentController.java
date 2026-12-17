@@ -51,6 +51,15 @@ public class AssessmentAssignmentController {
     return response(assignments.get(tenant, assessmentId, assignmentId));
   }
 
+  @GetMapping("/assignments/{assignmentId}/diagnostic-scope")
+  @PreAuthorize(READ)
+  AssessmentAssignmentResponses.AssignmentDiagnosticScopeResponse diagnosticScope(
+      @RequestAttribute("tenantContext") TenantContext tenant,
+      @PathVariable UUID assessmentId,
+      @PathVariable UUID assignmentId) {
+    return mapper.diagnosticScope(assignments.diagnosticScope(tenant, assessmentId, assignmentId));
+  }
+
   private AssessmentAssignmentResponses.Assignment response(AssignmentView view) {
     return mapper.assignment(view.assignment(), view.lateJoinerEnrollmentIds());
   }

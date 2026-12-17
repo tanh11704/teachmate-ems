@@ -17,7 +17,16 @@ public interface AttemptStartSource {
   /** Publication metadata for an already authorized owner of an attempt. */
   Optional<PublicationDetails> publicationDetails(UUID workspaceId, UUID publicationId);
 
+  Optional<AssignmentEvidenceContext> assignmentEvidenceContext(
+      UUID workspaceId, UUID assignmentId);
+
+  record AssignmentEvidenceContext(UUID classroomId, String kind) {}
+
   Optional<PolicySnapshot> policyVersion(UUID workspaceId, UUID assessmentId, int version);
+
+  Optional<ExtraTime> latestExtraTime(UUID workspaceId, UUID assignmentId, UUID studentId);
+
+  record ExtraTime(UUID revisionId, int seconds) {}
 
   record PublicationDetails(String title, AssessmentType type) {}
 

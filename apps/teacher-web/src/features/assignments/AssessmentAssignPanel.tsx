@@ -31,9 +31,13 @@ const targetIcons = { CLASSROOM: IconUsers, GROUP: IconLayers, STUDENTS: IconUse
 export function AssessmentAssignPanel({
   assessment,
   publication,
+  initialScopeAssignmentId,
+  initialResultsAssignmentId,
 }: {
   assessment: Assessment;
   publication: AssessmentPublicationSummary | null;
+  initialScopeAssignmentId?: string;
+  initialResultsAssignmentId?: string;
 }) {
   const state = useAssessmentAssignments(assessment, publication);
   const titleId = useId();
@@ -98,7 +102,7 @@ export function AssessmentAssignPanel({
           </button>
         </div>
       ) : (
-        <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="grid min-w-0 gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <div className="grid min-w-0 content-start gap-4">
             {state.success && <SuccessCallout state={state} />}
             {state.canManage ? (
@@ -116,6 +120,9 @@ export function AssessmentAssignPanel({
               assignments={state.assignments}
               classrooms={state.classrooms}
               canManage={state.canManage}
+              canReleaseFeedback={state.canReleaseFeedback}
+              initialScopeAssignmentId={initialScopeAssignmentId}
+              initialResultsAssignmentId={initialResultsAssignmentId}
               onSupplement={(assignment) => {
                 state.prefillLateJoiners(assignment);
                 document
@@ -318,10 +325,12 @@ function AssignForm({ state, revision }: { state: AssessmentAssignmentsState; re
             }
           />
           <span className="min-w-0">
-            <span className="block font-semibold">Bài bổ sung cho học sinh vào muộn</span>
+            <span className="block font-semibold">
+              Bài bổ sung (chẩn đoán tùy chọn) cho học sinh vào muộn
+            </span>
             <span className="text-muted block text-sm">
-              Giao riêng cho từng em hoặc một nhóm, theo các concept lớp đã dạy. Không cần bài chẩn
-              đoán.
+              Chỉ theo các concept lớp đã dạy. Có thể bỏ qua nếu học sinh đã học ở nơi khác. Học
+              sinh vẫn nhận bài chung.
             </span>
           </span>
         </label>

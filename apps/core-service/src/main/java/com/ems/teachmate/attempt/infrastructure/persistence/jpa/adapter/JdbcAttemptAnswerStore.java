@@ -16,6 +16,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,30 +33,39 @@ public class JdbcAttemptAnswerStore implements AttemptAnswerStore {
   private final ObjectMapper json;
 
   @Override
-  public AttemptAnswer upsert(Attempt attempt, UUID questionId, AnswerValue answer, Instant now) {
+  public Optional<AttemptAnswer> writeIfVersion(
+      Attempt attempt, UUID questionId, int expectedVersion, AnswerValue answer, Instant now) {
     try {
       return jdbc
           .query(
-              """
-              INSERT INTO attempt.attempt_answers AS previous (
+              expectedVersion == 0
+                  ? """
+              INSERT INTO attempt.attempt_answers (
                 workspace_id, attempt_id, question_id, answer, updated_at
               )
               SELECT a.workspace_id, a.id, :question, CAST(:answer AS jsonb), :now
               FROM attempt.attempts a
               WHERE a.workspace_id = :workspace AND a.id = :id AND a.student_id = :student
-              ON CONFLICT (workspace_id, attempt_id, question_id)
-              DO UPDATE SET answer = EXCLUDED.answer, version = previous.version + 1,
-                updated_at = EXCLUDED.updated_at
+              ON CONFLICT (workspace_id, attempt_id, question_id) DO NOTHING
               RETURNING question_id, answer, version, updated_at
+              """
+                  : """
+              UPDATE attempt.attempt_answers r
+              SET answer = CAST(:answer AS jsonb), version = r.version + 1, updated_at = :now
+              FROM attempt.attempts a
+              WHERE r.workspace_id = :workspace AND r.attempt_id = :id AND r.question_id = :question
+                AND r.version = :expected AND a.workspace_id = r.workspace_id
+                AND a.id = r.attempt_id AND a.student_id = :student
+              RETURNING r.question_id, r.answer, r.version, r.updated_at
               """,
               new MapSqlParameterSource(owner(attempt))
                   .addValue("question", questionId)
+                  .addValue("expected", expectedVersion)
                   .addValue("answer", answer == null ? null : json.writeValueAsString(answer))
                   .addValue("now", now.atOffset(ZoneOffset.UTC)),
               this::mapAnswer)
           .stream()
-          .findFirst()
-          .orElseThrow(() -> new AttemptException(AttemptError.ATTEMPT_NOT_FOUND));
+          .findFirst();
     } catch (DataIntegrityViolationException failure) {
       if (failure.getMostSpecificCause() instanceof SQLException sql
           && "23503".equals(sql.getSQLState())) {
@@ -63,6 +73,23 @@ public class JdbcAttemptAnswerStore implements AttemptAnswerStore {
       }
       throw failure;
     }
+  }
+
+  @Override
+  public Optional<AttemptAnswer> find(Attempt attempt, UUID questionId) {
+    return jdbc
+        .query(
+            """
+        SELECT r.question_id, r.answer, r.version, r.updated_at
+        FROM attempt.attempt_answers r
+        JOIN attempt.attempts a ON a.workspace_id = r.workspace_id AND a.id = r.attempt_id
+        WHERE r.workspace_id = :workspace AND r.attempt_id = :id AND r.question_id = :question
+          AND a.student_id = :student
+        """,
+            new MapSqlParameterSource(owner(attempt)).addValue("question", questionId),
+            this::mapAnswer)
+        .stream()
+        .findFirst();
   }
 
   @Override
@@ -82,12 +109,12 @@ public class JdbcAttemptAnswerStore implements AttemptAnswerStore {
     String stored = rs.getString("answer");
     return new AttemptAnswer(
         rs.getObject("question_id", UUID.class),
-        stored == null ? null : readAnswer(json.readTree(stored)),
+        stored == null ? null : readAnswer(json, json.readTree(stored)),
         rs.getInt("version"),
         rs.getObject("updated_at", OffsetDateTime.class).toInstant());
   }
 
-  private AnswerValue readAnswer(JsonNode stored) {
+  static AnswerValue readAnswer(ObjectMapper json, JsonNode stored) {
     if (stored.has("selectedKey")) return json.treeToValue(stored, ChoiceAnswer.class);
     if (stored.has("statements")) return json.treeToValue(stored, TrueFalseAnswer.class);
     return json.treeToValue(stored, ShortTextAnswer.class);

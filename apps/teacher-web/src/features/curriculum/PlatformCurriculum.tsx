@@ -1,19 +1,23 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { LoginSession } from "@teachmate/auth";
-import type { PlatformSubject, PlatformTree } from "./api";
+import { Button } from "@teachmate/ui";
+import type { PlatformConcept, PlatformConceptLink, PlatformSubject, PlatformTree } from "./api";
 import { plain } from "./searchText";
 import { usePlatformCurriculum, type PlatformProblem } from "./usePlatformCurriculum";
 
 export function PlatformCurriculum({
   session,
   tenantId,
+  focus,
   onCreateOwn,
 }: {
   session: LoginSession;
   tenantId: string;
+  focus?: { subjectId: string; conceptId: string };
   onCreateOwn: () => void;
 }) {
-  const [chosenId, setChosenId] = useState("");
+  const [entry] = useState(() => new URLSearchParams(window.location.search));
+  const [chosenId, setChosenId] = useState(focus?.subjectId || entry.get("subject") || "");
   const state = usePlatformCurriculum(session, tenantId, chosenId);
   const { subjects, selected, tree } = state;
   return (
@@ -43,7 +47,7 @@ export function PlatformCurriculum({
             {subjects.map((subject) => (
               <button
                 aria-pressed={subject.id === selected.id}
-                className={`min-h-11 rounded-xl border px-4 py-3 text-left ${subject.id === selected.id ? "border-brand bg-brand-soft" : "border-line bg-paper hover:border-brand"}`}
+                className={`wrap-anywhere min-h-11 rounded-xl border px-4 py-3 text-left ${subject.id === selected.id ? "border-brand bg-brand-soft" : "border-line bg-paper hover:border-brand"}`}
                 key={subject.id}
                 onClick={() => setChosenId(subject.id)}
                 type="button"
@@ -60,7 +64,11 @@ export function PlatformCurriculum({
               Đang tải môn “{selected.name}”…
             </p>
           ) : (
-            <SubjectOutline key={`${tree.subject.id}:${tree.version}`} tree={tree} />
+            <SubjectOutline
+              initialConceptId={focus?.conceptId ?? entry.get("concept")}
+              key={`${tree.subject.id}:${tree.version}`}
+              tree={tree}
+            />
           )}
         </>
       )}
@@ -68,12 +76,22 @@ export function PlatformCurriculum({
   );
 }
 
-function SubjectOutline({ tree }: { tree: PlatformTree }) {
+function SubjectOutline({
+  tree,
+  initialConceptId,
+}: {
+  tree: PlatformTree;
+  initialConceptId: string | null;
+}) {
   const [query, setQuery] = useState("");
-  // The first chapter starts open so the three levels are visible at a glance.
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
-    () => new Set(tree.chapters.slice(0, 1).map((chapter) => chapter.id)),
-  );
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => {
+    const target = tree.chapters.find((chapter) =>
+      chapter.lessons.some((lesson) =>
+        lesson.concepts.some((concept) => concept.id === initialConceptId),
+      ),
+    );
+    return new Set(target ? [target.id] : tree.chapters.slice(0, 1).map((chapter) => chapter.id));
+  });
   const lessons = tree.chapters.flatMap((chapter) => chapter.lessons);
   const conceptCount = lessons.reduce((sum, lesson) => sum + lesson.concepts.length, 0);
   const needle = plain(query);
@@ -103,7 +121,7 @@ function SubjectOutline({ tree }: { tree: PlatformTree }) {
       className="border-line bg-paper mt-6 rounded-xl border p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="wrap-anywhere min-w-0">
           <h2 className="text-2xl font-bold" id="platform-subject-title">
             {tree.subject.name}
           </h2>
@@ -145,9 +163,8 @@ function SubjectOutline({ tree }: { tree: PlatformTree }) {
       {needle ? (
         <ul aria-label="Kết quả tìm kiếm" className="mt-3 grid gap-2">
           {results.map(({ concept, place }) => (
-            <li className="border-line rounded-lg border p-3" key={concept.id}>
-              <p className="font-semibold">{concept.name}</p>
-              <p className="text-muted text-sm">{place}</p>
+            <li className="border-line min-w-0 rounded-lg border p-3" key={concept.id}>
+              <PublishedConcept concept={concept} place={place} />
             </li>
           ))}
         </ul>
@@ -192,7 +209,7 @@ function SubjectOutline({ tree }: { tree: PlatformTree }) {
                       <span aria-hidden="true" className="text-brand w-4 text-xl leading-6">
                         {open ? "−" : "+"}
                       </span>
-                      <span className="min-w-0 flex-1">
+                      <span className="wrap-anywhere min-w-0 flex-1">
                         <span className="text-muted block text-sm font-bold">Chương {c + 1}</span>
                         <span className="block text-lg font-bold">{chapter.name}</span>
                         <span className="text-muted block text-sm font-normal">
@@ -205,20 +222,21 @@ function SubjectOutline({ tree }: { tree: PlatformTree }) {
                     <ol className="grid gap-4 pt-4">
                       {chapter.lessons.map((lesson, l) => (
                         <li key={lesson.id}>
-                          <p className="font-semibold">
+                          <p className="wrap-anywhere font-semibold">
                             <span className="text-muted">Bài {l + 1}. </span>
                             {lesson.name}
                           </p>
                           {lesson.concepts.length ? (
-                            <ul className="border-line ml-2 mt-2 grid list-disc gap-1.5 border-l-2 pl-8">
+                            <ul className="mt-2 grid gap-2">
                               {lesson.concepts.map((concept) => (
-                                <li key={concept.id}>
-                                  {concept.name}
-                                  {concept.description && (
-                                    <span className="text-muted block text-sm">
-                                      {concept.description}
-                                    </span>
-                                  )}
+                                <li
+                                  className={`border-line min-w-0 rounded-lg border p-3 ${concept.id === initialConceptId ? "border-brand bg-brand-soft/40" : ""}`}
+                                  key={concept.id}
+                                >
+                                  <PublishedConcept
+                                    concept={concept}
+                                    initiallyOpen={concept.id === initialConceptId}
+                                  />
                                 </li>
                               ))}
                             </ul>
@@ -234,6 +252,100 @@ function SubjectOutline({ tree }: { tree: PlatformTree }) {
             })}
           </ol>
         </>
+      )}
+    </section>
+  );
+}
+
+function PublishedConcept({
+  concept,
+  place,
+  initiallyOpen = false,
+}: {
+  concept: PlatformConcept;
+  place?: string;
+  initiallyOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const panelId = useId();
+  const containerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!initiallyOpen) return;
+    const button = containerRef.current?.querySelector<HTMLButtonElement>("[data-concept-id]");
+    button?.focus();
+    containerRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [initiallyOpen]);
+  return (
+    <div ref={containerRef}>
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+        <div className="wrap-anywhere min-w-0 grow basis-40">
+          <p className="font-semibold">{concept.name}</p>
+          {place && <p className="text-muted text-sm">{place}</p>}
+          {concept.description && <p className="text-muted text-sm">{concept.description}</p>}
+        </div>
+        <Button
+          aria-controls={panelId}
+          aria-expanded={open}
+          aria-label={`Tiên quyết của ${concept.name}`}
+          autoFocus={initiallyOpen}
+          className={`${secondaryButton} active:bg-brand-soft inline-flex cursor-pointer items-center gap-2 text-sm`}
+          data-concept-id={concept.id}
+          onClick={() => setOpen(!open)}
+          type="button"
+        >
+          <span aria-hidden="true">{open ? "−" : "+"}</span>
+          Tiên quyết
+        </Button>
+      </div>
+      <div hidden={!open} id={panelId}>
+        {open && (
+          <div className="bg-brand-soft wrap-anywhere mt-3 grid min-w-0 gap-3 rounded-lg p-3 md:grid-cols-2">
+            <PublishedLinks
+              empty="Không có khái niệm cần học trước."
+              icon="↳"
+              items={concept.prerequisites ?? []}
+              title="Cần học trước"
+            />
+            <PublishedLinks
+              empty="Không có khái niệm được mở khóa."
+              icon="↗"
+              items={concept.dependents ?? []}
+              title="Mở khóa"
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PublishedLinks({
+  title,
+  icon,
+  items,
+  empty,
+}: {
+  title: string;
+  icon: string;
+  items: PlatformConceptLink[];
+  empty: string;
+}) {
+  return (
+    <section aria-label={title} className="min-w-0">
+      <p className="flex items-center gap-2 text-sm font-semibold">
+        <span aria-hidden="true" className="text-brand">
+          {icon}
+        </span>
+        {title}
+      </p>
+      {items.length ? (
+        <ul className="mt-1 grid list-disc gap-1 pl-5 text-sm">
+          {items.map((item) => (
+            <li key={item.id}>{item.name}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted mt-1 text-sm">{empty}</p>
       )}
     </section>
   );

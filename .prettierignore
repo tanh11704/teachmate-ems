@@ -11,3 +11,4 @@ pnpm-lock.yaml
 research_sources.json
 docs/
 apps/core-service/HELP.md
+apps/ai-service/models/**/*.json

@@ -3,6 +3,8 @@ package com.ems.teachmate.assessment.application.service;
 import com.ems.teachmate.assessment.application.port.in.AssignAssessment;
 import com.ems.teachmate.assessment.application.port.out.*;
 import com.ems.teachmate.assessment.application.query.AssignmentView;
+import com.ems.teachmate.assessment.application.query.DiagnosticScopeView;
+import com.ems.teachmate.assessment.application.query.ItemRef;
 import com.ems.teachmate.assessment.domain.exception.*;
 import com.ems.teachmate.assessment.domain.model.*;
 import com.ems.teachmate.classroom.application.query.CurrentEnrollment;
@@ -25,6 +27,7 @@ public class AssessmentAssignmentService implements AssignAssessment {
   private final AssessmentAssignmentStore assignments;
   private final ClassroomRecipients classrooms;
   private final ConceptLabels concepts;
+  private final PublishedItemConcepts publishedItemConcepts;
   private final AssessmentAuthorization authorization;
   private final AssessmentAssignedEvents events;
   private final Clock clock;
@@ -132,6 +135,8 @@ public class AssessmentAssignmentService implements AssignAssessment {
       if (!missing.isEmpty())
         throw new AssignmentRecipientsException(
             AssessmentPolicyError.ASSIGNMENT_CONCEPT_NOT_FOUND, missing);
+      if (coverage(tenant, p, c.conceptIds()).empty())
+        throw error(AssessmentPolicyError.ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED, "conceptIds");
     }
     AssessmentAssignment a =
         new AssessmentAssignment(
@@ -178,6 +183,39 @@ public class AssessmentAssignmentService implements AssignAssessment {
                     .filter(a -> a.assessmentId().equals(assessment))
                     .orElseThrow(() -> error(AssessmentPolicyError.ASSIGNMENT_NOT_FOUND, null))))
         .getFirst();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public DiagnosticScopeView diagnosticScope(TenantContext t, UUID assessment, UUID id) {
+    authorization.requireAssignmentRead(t);
+    AssessmentAssignment assignment =
+        assignments
+            .find(t, id)
+            .filter(a -> a.assessmentId().equals(assessment))
+            .orElseThrow(() -> error(AssessmentPolicyError.ASSIGNMENT_NOT_FOUND, null));
+    classrooms.requireReadable(t, assignment.classroomId());
+    if (assignment.kind() != AssignmentKind.SUPPLEMENTARY)
+      throw error(AssessmentPolicyError.ASSIGNMENT_NOT_FOUND, null);
+    AssessmentPublication publication =
+        publications
+            .find(t, assignment.publicationId())
+            .filter(p -> p.assessmentId().equals(assessment))
+            .orElseThrow(() -> error(AssessmentPolicyError.ASSIGNMENT_NOT_FOUND, null));
+    return new DiagnosticScopeView(
+        assignment,
+        coverage(t, publication, assignment.conceptIds()),
+        concepts.visible(t, assignment.conceptIds()));
+  }
+
+  private DiagnosticScopeCoverage coverage(
+      TenantContext tenant, AssessmentPublication publication, List<UUID> conceptIds) {
+    List<ItemRef> items =
+        publication.items().stream()
+            .map(item -> new ItemRef(item.questionId(), item.questionVersion()))
+            .toList();
+    return DiagnosticScopeCoverage.of(
+        conceptIds, publishedItemConcepts.conceptIdsByQuestion(tenant, publication.id(), items));
   }
 
   private List<AssignmentView> views(TenantContext t, List<AssessmentAssignment> rows) {

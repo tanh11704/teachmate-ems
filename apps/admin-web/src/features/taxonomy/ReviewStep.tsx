@@ -23,11 +23,13 @@ export function ReviewStep({
     );
   if (publishing.changesError)
     return (
-      <div className="bg-danger-soft text-danger mt-8 rounded-md p-4" role="alert">
+      <div className="bg-danger-soft text-danger wrap-anywhere mt-8 rounded-md p-4" role="alert">
         <p>{publishing.changesError}</p>
-        <button className={`${secondaryButton} mt-3`} onClick={publishing.reload} type="button">
-          Thử lại
-        </button>
+        {publishing.canRetryChanges && (
+          <button className={`${secondaryButton} mt-3`} onClick={publishing.reload} type="button">
+            Thử lại
+          </button>
+        )}
       </div>
     );
   if (!changes) return null;
@@ -55,7 +57,7 @@ export function ReviewStep({
           ? `So với phiên bản ${changes.baseVersion} mà giáo viên đang thấy:`
           : "Đây là lần phát hành đầu tiên. Giáo viên sẽ thấy toàn bộ nội dung sau:"}
       </p>
-      <p className="bg-brand-soft mt-4 rounded-xl p-4 text-lg font-semibold">
+      <p className="bg-brand-soft wrap-anywhere mt-4 rounded-xl p-4 text-lg font-semibold">
         {changeSummary(changes.items)}
       </p>
       {bySubject(changes.items).map((group) => (
@@ -64,12 +66,19 @@ export function ReviewStep({
           key={group.id}
           open={group.items.length <= OPEN_LIMIT}
         >
-          <summary className="flex min-h-11 cursor-pointer items-center font-bold">
+          <summary className="hover:text-brand active:text-brand wrap-anywhere min-h-11 cursor-pointer py-3 font-bold">
             {group.name} – {group.items.length} thay đổi
           </summary>
           <ul className="grid list-disc gap-2 pb-4 pl-6">
             {group.items.map((item) => (
-              <li key={`${item.nodeId}:${item.change}`}>{changeSentence(item)}</li>
+              <li
+                className="wrap-anywhere min-w-0"
+                key={`${item.nodeId}:${item.change}:${item.relatedNodeId ?? ""}`}
+              >
+                <span className={item.relatedNodeId ? "text-brand font-medium" : undefined}>
+                  {changeSentence(item)}
+                </span>
+              </li>
             ))}
           </ul>
         </details>
@@ -78,7 +87,7 @@ export function ReviewStep({
         <button className={secondaryButton} onClick={onBack} type="button">
           Quay lại soạn nội dung
         </button>
-        <button className={primaryButton} onClick={onNext} type="button">
+        <button className={primaryButton} id="taxonomy-review-next" onClick={onNext} type="button">
           Tiếp: Phát hành
         </button>
       </div>

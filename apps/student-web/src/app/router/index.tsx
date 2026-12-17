@@ -28,6 +28,18 @@ const AttemptReadyPage = lazy(() =>
   })),
 );
 
+const AdaptivePracticePage = lazy(() =>
+  import("../../features/practice/AdaptivePracticePage").then(({ AdaptivePracticePage }) => ({
+    default: AdaptivePracticePage,
+  })),
+);
+
+const AttemptResultPage = lazy(() =>
+  import("../../features/results/AttemptResultPage").then(({ AttemptResultPage }) => ({
+    default: AttemptResultPage,
+  })),
+);
+
 export function AppRouter() {
   return (
     <AuthProvider
@@ -55,6 +67,34 @@ export function AppRouter() {
             <Route path="guardians" element={<GuardianLinks />} />
             <Route path="classrooms" element={<StudentClassrooms />} />
             <Route path="assessments" element={<AssignedAssessmentsPage />} />
+            <Route
+              path="practice"
+              element={
+                <Suspense
+                  fallback={
+                    <p role="status" className="text-muted w-full max-w-5xl self-start">
+                      Đang tải luyện tập…
+                    </p>
+                  }
+                >
+                  <AdaptivePracticePage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="attempts/:attemptId/result"
+              element={
+                <Suspense
+                  fallback={
+                    <p role="status" className="text-muted w-full max-w-5xl self-start">
+                      Đang tải kết quả…
+                    </p>
+                  }
+                >
+                  <AttemptResultPage />
+                </Suspense>
+              }
+            />
             <Route
               path="attempts/:attemptId"
               element={

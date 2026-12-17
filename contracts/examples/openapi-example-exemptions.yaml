@@ -1,0 +1,9 @@
+# Existing example gaps outside the initial runtime coverage. Remove the entry when adding an example.
+GET /rbac/accounts: Needs a synthetic directory fixture showing the workspace filter and result visibility.
+GET /rbac/accounts/{accountId}/workspaces/{workspaceId}/overrides: Needs a seeded membership with explicit grants and denials to show the effective override state.
+PUT /rbac/accounts/{accountId}/workspaces/{workspaceId}/overrides: Needs a target membership and a permission set that demonstrates replacement of both grants and denials.
+GET /rbac/roles: Needs a fixture showing built-in and workspace-defined roles with their distinct scopes.
+POST /rbac/roles: Needs a workspace-defined role fixture that shows its initial permission setup.
+PUT /rbac/roles/{roleCode}: Needs a mutable custom role fixture to illustrate updates while preserving the role code.
+GET /rbac/roles/{roleCode}/permissions: Needs a role and its configured permission set in the selected workspace.
+PUT /rbac/roles/{roleCode}/permissions: Needs a mutable role with existing grants to demonstrate replacement of the permission set.

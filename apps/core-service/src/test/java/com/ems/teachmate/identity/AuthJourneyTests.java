@@ -1,5 +1,6 @@
 package com.ems.teachmate.identity;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
@@ -124,14 +125,14 @@ class AuthJourneyTests {
         .isEqualTo("Không gian cá nhân");
 
     HttpResponse<String> login = post("login", body(email, password, "TEACHING"));
-    assertThat(login.statusCode()).isEqualTo(200);
+    assertMatches("login", 200, login);
     String token = json.readTree(login.body()).path("data").path("accessToken").asString();
     HttpResponse<String> authorization =
         postAuthenticated(
             "authorization-codes",
             "{\"portal\":\"EDUCATOR\",\"redirectUri\":\"http://localhost:5173/auth/callback\"}",
             token);
-    assertThat(authorization.statusCode()).isEqualTo(200);
+    assertMatches("createAuthorizationCode", 200, authorization);
     String redirectUrl =
         json.readTree(authorization.body()).path("data").path("redirectUrl").asString();
     String code = URI.create(redirectUrl).getQuery().substring("code=".length());
@@ -139,7 +140,7 @@ class AuthJourneyTests {
         post(
             "token",
             "{\"code\":\"" + code + "\",\"redirectUri\":\"http://localhost:5173/auth/callback\"}");
-    assertThat(exchange.statusCode()).isEqualTo(200);
+    assertMatches("exchangeAuthorizationCode", 200, exchange);
     assertThat(
             post(
                     "token",
@@ -149,11 +150,11 @@ class AuthJourneyTests {
                 .statusCode())
         .isEqualTo(401);
     HttpResponse<String> me = get("me", token);
-    assertThat(me.statusCode()).isEqualTo(200);
+    assertMatches("getCurrentUser", 200, me);
     assertThat(json.readTree(me.body()).path("data").path("email").asString()).isEqualTo(email);
     assertThat(get("me", null).statusCode()).isEqualTo(401);
     HttpResponse<String> tampered = get("me", token + "tampered");
-    assertThat(tampered.statusCode()).isEqualTo(401);
+    assertMatches("getCurrentUser", 401, tampered);
     assertThat(json.readTree(tampered.body()).path("title").asString()).isEqualTo("Chưa xác thực");
     assertThat(json.readTree(tampered.body()).path("detail").asString())
         .contains("access token hợp lệ");
@@ -189,7 +190,7 @@ class AuthJourneyTests {
         .isEqualTo(1);
 
     HttpResponse<String> refreshed = postWithCookie("refresh", firstCookie);
-    assertThat(refreshed.statusCode()).isEqualTo(200);
+    assertMatches("refreshSession", 200, refreshed);
     String rotatedCookie = cookie(refreshed);
     assertThat(rotatedCookie).isNotEqualTo(firstCookie);
 
@@ -202,7 +203,7 @@ class AuthJourneyTests {
         post("login", body(email, "long-test-password-123", "LEARNING"));
     String logoutCookie = cookie(freshLogin);
     HttpResponse<String> logout = postWithCookie("logout", logoutCookie);
-    assertThat(logout.statusCode()).isEqualTo(204);
+    assertMatches("logout", 204, logout);
     assertThat(logout.headers().firstValue("Set-Cookie").orElseThrow()).contains("Max-Age=0");
     assertThat(postWithCookie("refresh", logoutCookie).statusCode()).isEqualTo(401);
   }
@@ -220,7 +221,7 @@ class AuthJourneyTests {
     HttpResponse<String> winner = postWithCookie("refresh", sharedCookie);
     assertThat(winner.statusCode()).isEqualTo(200);
     HttpResponse<String> loser = postWithCookie("refresh", sharedCookie);
-    assertThat(loser.statusCode()).isEqualTo(409);
+    assertMatches("refreshSession", 409, loser);
     assertThat(json.readTree(loser.body()).path("code").asString())
         .isEqualTo("REFRESH_TOKEN_CONCURRENTLY_USED");
     assertThat(loser.headers().firstValue("Set-Cookie")).isEmpty();
@@ -483,7 +484,7 @@ class AuthJourneyTests {
       throws Exception {
     String email = "student-" + UUID.randomUUID() + "@example.test";
     HttpResponse<String> invalidPassword = post("register", body(email, "short", "LEARNING"));
-    assertThat(invalidPassword.statusCode()).isEqualTo(422);
+    assertMatches("register", 422, invalidPassword);
     assertThat(json.readTree(invalidPassword.body()).path("errors").get(0).path("field").asString())
         .isEqualTo("/password");
     HttpResponse<String> invalidEmail =
@@ -503,7 +504,7 @@ class AuthJourneyTests {
     HttpResponse<String> wrongPassword = post("login", body(email, "wrong-password", "LEARNING"));
     HttpResponse<String> unknownUser =
         post("login", body("unknown@example.test", "wrong-password", "LEARNING"));
-    assertThat(wrongPassword.statusCode()).isEqualTo(401);
+    assertMatches("login", 401, wrongPassword);
     assertThat(unknownUser.statusCode()).isEqualTo(401);
     assertThat(json.readTree(wrongPassword.body()).path("code").asString())
         .isEqualTo("INVALID_CREDENTIALS");

@@ -27,6 +27,18 @@ public class FeatureFlagEvaluationService implements FeatureFlagQueryUseCase {
     return evaluate(key, tenantId).enabled();
   }
 
+  @Override
+  public boolean isEnabledWithoutFallback(String key, UUID tenantId) {
+    FlagEnvironment env = properties.parsedEnvironment();
+    if (env == null) return false;
+    try {
+      return store.readEnabled(new FlagKey(key), env, tenantId);
+    } catch (RuntimeException e) {
+      LOG.warn("Feature flag {} evaluation failed without fallback", key);
+      return false;
+    }
+  }
+
   public FlagEvaluation evaluate(String key, UUID tenantId) {
     FlagEnvironment env = properties.parsedEnvironment();
     FlagKey validated;

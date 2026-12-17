@@ -8,7 +8,9 @@ import java.util.UUID;
 public interface AttemptAnswers {
   AttemptAnswer save(TenantContext tenant, UUID attemptId, UUID questionId, AnswerCommand command);
 
-  AttemptAnswer clear(TenantContext tenant, UUID attemptId, UUID questionId);
+  AttemptAnswer clear(
+      TenantContext tenant, UUID attemptId, UUID questionId, Integer expectedVersion);
 
-  record AnswerCommand(String selectedKey, Map<String, Boolean> statements, String text) {}
+  record AnswerCommand(
+      Integer expectedVersion, String selectedKey, Map<String, Boolean> statements, String text) {}
 }

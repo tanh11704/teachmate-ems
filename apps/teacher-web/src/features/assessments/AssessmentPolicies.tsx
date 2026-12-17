@@ -6,6 +6,11 @@ import { AssessmentBlueprint } from "./AssessmentBlueprint";
 import { AssessmentComposer } from "./AssessmentComposer";
 import { toVietnamTime, type AssessmentType, type PolicyWarning } from "./api";
 import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useActiveWorkspace, useAuthSession } from "@teachmate/auth/react";
+import { canReadItemAnalysis } from "./access";
+import { itemAnalysisPath } from "./itemAnalysis";
+import { IconGrid } from "./ui/icons";
 import { type RepetitionPolicy, type RepetitionMode } from "./api";
 import {
   availabilityLabels,
@@ -20,8 +25,16 @@ import { useAssessmentPolicies } from "./useAssessmentPolicies";
 
 const inputClass = "assessment-input";
 const buttonClass = "assessment-button";
+const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
 export function AssessmentPolicies() {
+  const session = useAuthSession()?.session;
+  const workspaceId = useActiveWorkspace()?.activeWorkspace?.workspaceId;
+  const [searchParams] = useSearchParams();
+  const [initialSelection] = useState(searchParams);
+  const linkedAssessment = initialSelection.get("assessmentId");
+  const initialAssessmentId =
+    linkedAssessment && uuid.test(linkedAssessment) ? linkedAssessment.toLowerCase() : null;
   const [itemsRevision, setItemsRevision] = useState(0);
   const [metadataRevision, setMetadataRevision] = useState(0);
   const [draftItems, setDraftItems] = useState<{ id: string; count: number } | null>(null);
@@ -47,7 +60,7 @@ export function AssessmentPolicies() {
     selectAssessment,
     clearMessages,
     refreshSelected,
-  } = useAssessmentPolicies();
+  } = useAssessmentPolicies(initialAssessmentId);
   const publication = useAssessmentPublication(
     selected ?? null,
     itemsRevision + metadataRevision,
@@ -60,6 +73,10 @@ export function AssessmentPolicies() {
   const policy = selected?.policySnapshot.policy ?? typeDefaults[selectedType];
   const presetKey = selected ? "saved" : selectedType;
   const published = selected?.status === "PUBLISHED";
+  const latestPublication =
+    !publication.loading && publication.readiness?.assessmentId === selected?.id
+      ? publication.readiness?.latestPublication
+      : null;
   return (
     <section className="assessment-page grid min-w-0 gap-6">
       <h1 className="font-display text-2xl font-semibold">Cấu hình bài đánh giá</h1>
@@ -111,15 +128,28 @@ export function AssessmentPolicies() {
       {published && (
         <div
           role="status"
-          className="border-brand/30 bg-brand-soft flex items-start gap-3 rounded-lg border p-4"
+          className="border-brand/30 bg-brand-soft flex flex-col items-start gap-3 rounded-lg border p-4 sm:flex-row"
         >
           <span className="bg-paper text-brand shrink-0 rounded-md px-2 py-1 text-sm font-semibold">
             Đã phát hành
           </span>
-          <p className="text-ink font-medium">
-            Đề đã phát hành. Thay đổi được lưu vào bản nháp và chỉ áp dụng khi phát hành lại; bài
-            làm đã gắn bản cũ không đổi.
-          </p>
+          <div className="min-w-0">
+            <p className="text-ink font-medium">
+              Đề đã phát hành. Thay đổi được lưu vào bản nháp và chỉ áp dụng khi phát hành lại; bài
+              làm đã gắn bản cũ không đổi.
+            </p>
+            {latestPublication &&
+              selected.workspaceId === workspaceId &&
+              canReadItemAnalysis(session, workspaceId) && (
+                <Link
+                  data-testid="assessment-item-analysis-link"
+                  to={itemAnalysisPath(selected.id, latestPublication.id)}
+                  className="text-brand hover:bg-paper active:bg-brand/15 focus-visible:outline-brand mt-2 inline-flex min-h-10 max-w-full cursor-pointer items-center gap-2 rounded-md px-2 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  <IconGrid /> Phân tích câu hỏi
+                </Link>
+              )}
+          </div>
         </div>
       )}
       {(canManage || selected) && (
@@ -363,9 +393,19 @@ export function AssessmentPolicies() {
           />
           <AssessmentPublishPanel assessment={selected} state={publication} />
           <AssessmentAssignPanel
-            key={selected.id}
+            key={`assign-${selected.id}`}
             assessment={selected}
             publication={publication.readiness?.latestPublication ?? null}
+            initialScopeAssignmentId={
+              selected.id === initialAssessmentId
+                ? (initialSelection.get("diagnosticScope") ?? undefined)
+                : undefined
+            }
+            initialResultsAssignmentId={
+              selected.id === initialAssessmentId
+                ? (initialSelection.get("results") ?? undefined)
+                : undefined
+            }
           />
         </>
       ) : (

@@ -26,12 +26,12 @@ Quy tắc version, compatibility và schema payload được thực thi bởi `c
 ## Event Catalog
 - `assessment.published` (Assessment) -> assessmentId, target, policy, version; consumers: Analytics, Notification
 - `attempt.started` (Attempt) -> attemptId, studentId, assessmentId, startedAt; consumers: Analytics, Audit
-- `question.opened` (CBT) -> attemptId, questionId, index, timestamp; consumers: Telemetry, Feature Pipeline
-- `answer.selected` (CBT) -> attemptId, questionId, option/value, elapsed; consumers: Telemetry
-- `answer.changed` (CBT) -> from, to, elapsed, remainingTime; consumers: Telemetry, Behavior Features
-- `question.flagged` (CBT) -> questionId, elapsed; consumers: Telemetry
-- `question.revisited` (CBT) -> questionId, revisitCount; consumers: Telemetry
-- `question.skipped` (CBT) -> questionId, elapsed; consumers: Telemetry
+- `question.opened` (CBT) -> attemptId, questionId, index (position trong snapshot), timestamp (UTC); consumers: Telemetry, Feature Pipeline
+- `answer.selected` (CBT) -> attemptId, questionId, value, elapsed (ms); consumers: Telemetry
+- `answer.changed` (CBT) -> from, to, elapsed (ms), remainingTime (giây), tùy chọn attemptId và questionId; consumers: Telemetry, Behavior Features
+- `question.flagged` (CBT) -> questionId, elapsed (ms), tùy chọn attemptId và flagged; consumers: Telemetry
+- `question.revisited` (CBT) -> questionId, revisitCount, tùy chọn attemptId và elapsed (ms); consumers: Telemetry
+- `question.skipped` (CBT) -> questionId, elapsed (ms), tùy chọn attemptId; consumers: Telemetry
 - `attempt.autosaved` (Attempt) -> attemptId, answerVersion; consumers: Audit
 - `attempt.submitted` (Attempt) -> attemptId, idempotencyKey, submittedAt; consumers: Scoring, Analytics
 - `attempt.scored` (Assessment) -> score, itemResults; consumers: Student Twin, Reporting
@@ -66,7 +66,7 @@ Quy ước REST API, response lỗi và versioning được định nghĩa trong
 - `/api/v1/auth` - Authentication, token refresh, logout
 - `/api/v1/organizations` - Tenant, membership, invitation
 - `/api/v1/classes` - Classroom, enrollment, groups
-- `/api/v1/curriculum` - Subjects, chapters/lessons, concepts, the subject tree, concept hiding, change history and same-subject concept prerequisites (TM-43): direct links, depth-limited chain, add and remove
+- `/api/v1/curriculum` - Subjects, chapters/lessons, concepts, the subject tree, concept hiding, change history and workspace-scoped concept prerequisites across subjects (TM-43, TM-203): direct links, depth-limited chain, add and remove
 - `/api/v1/curriculum/platform` - Shared platform taxonomy (TM-160): published subjects and trees for teachers; draft changes, versioned releases and release history for platform publishers
 - `/api/v1/questions` - Question bank, version, review, metadata
 - `/api/v1/question-imports` - PDF/DOCX upload, extraction, confidence, review and commit
@@ -76,6 +76,7 @@ Quy ước REST API, response lỗi và versioning được định nghĩa trong
 - `/api/v1/integrity` - Risk signals, evidence, teacher review and resolution
 - `/api/v1/incidents` - Pause/resume, extension, retake, invalidation and audit
 - `/api/v1/analytics` - Student/class analytics, exam replay
+- `GET /api/v1/classrooms/{classroomId}/enrollments/{enrollmentId}/student-twin` — hồ sơ tiến triển theo concept của một học sinh trong lớp, gồm lịch sử bằng chứng và phiên bản policy.
 - `/api/v1/interventions` - Teacher action plan and outcome tracking
 - `/api/v1/ai/student-state` - BAKT inference/state
 - `/api/v1/ai/irt` - Ability/item parameter operations

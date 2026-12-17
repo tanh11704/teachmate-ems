@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   deleteConcept: vi.fn(),
   listSubjectChanges: vi.fn(),
   listConceptChanges: vi.fn(),
+  getPrerequisites: vi.fn(),
 }));
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -118,6 +119,7 @@ beforeEach(() => {
   };
   mocks.listSubjectChanges.mockResolvedValue(emptyHistory);
   mocks.listConceptChanges.mockResolvedValue(emptyHistory);
+  mocks.getPrerequisites.mockResolvedValue({ prerequisites: [], dependents: [] });
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -490,4 +492,31 @@ it("explains hidden children and lets the teacher reveal them after a refused le
   await act(async () => button("Hiện cả khái niệm đã ẩn").click());
   expect(button(`Hiện lại “${concept.name}”`)).toBeTruthy();
   expect(document.activeElement).toBe(container.querySelector('input[type="checkbox"]'));
+});
+
+it("opens cross-subject prerequisites and retargets when clicking a link from another subject", async () => {
+  mocks.getPrerequisites
+    .mockResolvedValueOnce({
+      prerequisites: [
+        {
+          id: "other-concept",
+          name: "Đạo hàm",
+          status: "ACTIVE",
+          lessonId: "l-other",
+          lessonName: "Bài 1",
+          subjectId: "subject-11",
+          subjectName: "Toán",
+          subjectGradeLevel: "Lớp 11",
+          subjectStatus: "ACTIVE",
+        },
+      ],
+      dependents: [],
+    })
+    .mockResolvedValueOnce({ prerequisites: [], dependents: [] });
+  await render();
+  await act(async () => button(`Tiên quyết “${concept.name}”`).click());
+  expect(container.textContent).toContain("Môn khác: Toán · Lớp 11");
+  await act(async () => button("Đạo hàm").click());
+  expect(mocks.getPrerequisites).toHaveBeenLastCalledWith("other-concept", expect.any(AbortSignal));
+  expect(container.textContent).toContain("Tiên quyết: Đạo hàm");
 });

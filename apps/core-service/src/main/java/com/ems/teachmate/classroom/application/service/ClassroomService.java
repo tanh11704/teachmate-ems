@@ -229,6 +229,20 @@ public class ClassroomService implements ClassroomUseCase, ClassroomAccess {
 
   @Override
   @Transactional(readOnly = true)
+  public void requireAnalyticsReadable(TenantContext tenant, UUID classroomId) {
+    if (memberships.hasActiveRole(tenant.accountId(), tenant.tenantId(), "REVIEWER")
+        && !hasClassroomRole(tenant)) {
+      requireWorkspaceReadable(tenant, classroomId);
+      collaborators
+          .activeRole(tenant.tenantId(), classroomId, tenant.accountId())
+          .orElseThrow(ClassroomNotFoundException::new);
+      return;
+    }
+    requireReadable(tenant, classroomId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public void requireManageable(TenantContext tenant, UUID classroomId) {
     requirePermission(tenant, "CLASSROOM_MANAGE");
     if (!accessLevel(tenant, find(tenant, classroomId)).canManageStudents())

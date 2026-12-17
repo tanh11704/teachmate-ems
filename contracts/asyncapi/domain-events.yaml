@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: ExamTwin Domain Events
-  version: 0.3.0
+  version: 0.5.0
   description: Shared envelope contract for versioned domain and telemetry events.
 defaultContentType: application/json
 components:
@@ -60,6 +60,39 @@ components:
         payload:
           type: object
           additionalProperties: true
+    attempt.scored:
+      type: object
+      description: >-
+        A stored score version. Score is the sum of finalized item points and is provisional
+        while status is PENDING_MANUAL_REVIEW. Contains no answers or personal information.
+      required: [score, itemResults]
+      properties:
+        attemptId: { type: string, format: uuid }
+        score: { type: number, minimum: 0 }
+        maxScore: { type: number, minimum: 0 }
+        status: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
+        scoreVersion: { type: integer, minimum: 1 }
+        itemResults:
+          type: array
+          description: Each item reports questionId, outcome, score (null while pending), and maxScore.
+    attempt.regraded:
+      type: object
+      description: >-
+        One appended score revision. Carries aggregate scores, internal identifiers and the
+        teacher's reason. Contains no answers, student comments or student profile data.
+      required: [attemptId, oldScore, newScore, reason, actorId]
+      properties:
+        attemptId: { type: string, format: uuid }
+        oldScore: { type: number, minimum: 0 }
+        newScore: { type: number, minimum: 0 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        actorId: { type: string, format: uuid }
+        regradeId: { type: string, format: uuid }
+        questionId: { type: string, format: uuid }
+        assignmentId: { type: string, format: uuid }
+        previousScoreVersion: { type: integer, minimum: 1 }
+        scoreVersion: { type: integer, minimum: 2 }
+        status: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
     classroom.enrollment.created:
       type: object
       required:

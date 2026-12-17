@@ -1,0 +1,258 @@
+{
+  "uid": "teachmate-operations",
+  "title": "Vận hành TeachMate",
+  "description": "Theo dõi API, hàng đợi sự kiện và kết nối PostgreSQL của core-service.",
+  "tags": ["teachmate", "operations"],
+  "editable": false,
+  "timezone": "Asia/Ho_Chi_Minh",
+  "schemaVersion": 41,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "Tra cứu trace",
+      "tooltip": "Tra cứu trace Jaeger trong khoảng thời gian đang xem",
+      "type": "link",
+      "icon": "external link",
+      "url": "/explore?schemaVersion=1&panes=%7B%22trace%22%3A%7B%22datasource%22%3A%22jaeger%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22jaeger%22%2C%22type%22%3A%22jaeger%22%7D%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22%7D%7D%7D"
+    },
+    {
+      "title": "Playbook",
+      "type": "link",
+      "icon": "doc",
+      "url": "https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Độ trễ request p95",
+      "description": "Giá trị p95 trên cửa sổ 5 phút, tính từ histogram của core-service và bỏ qua probe Actuator.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "noValue": "Chưa có dữ liệu"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "teachmate:http_request_duration_milliseconds:p95_5m",
+          "legendFormat": "p95",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Tỷ lệ lỗi HTTP 5xx",
+      "description": "Tỷ lệ phản hồi 5xx trên tổng request trong 5 phút. Khi chưa có request, panel hiển thị thiếu dữ liệu.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": { "mode": "fixed", "fixedColor": "red" },
+          "min": 0,
+          "noValue": "Chưa có dữ liệu"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "teachmate:http_server_errors:rate5m / (teachmate:http_requests:rate5m > 0)",
+          "legendFormat": "5xx",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Lag hàng đợi Kafka",
+      "description": "Số sự kiện sau offset đã commit của từng consumer group. Khi chưa bật profile Kafka hoặc chưa có offset, panel hiển thị thiếu dữ liệu.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "Chưa có dữ liệu",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "teachmate:kafka_consumer_lag:sum",
+          "legendFormat": "{{consumergroup}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Kết nối PostgreSQL",
+      "description": "Connection đang dùng, dung lượng tối đa và luồng chờ connection của HikariCP.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "Chưa có dữ liệu",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum(hikaricp_connections_active)",
+          "legendFormat": "Đang dùng",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
+          "expr": "sum(hikaricp_connections_max)",
+          "legendFormat": "Tối đa",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "C",
+          "expr": "sum(hikaricp_connections_pending)",
+          "legendFormat": "Đang chờ",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Event đang chờ trong outbox",
+      "description": "Số event chưa được gửi tới Kafka hoặc topic dead-letter.",
+      "type": "timeseries",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "min": 0, "noValue": "Chưa có dữ liệu", "decimals": 0 },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(teachmate_events_outbox_pending)",
+          "legendFormat": "Đang chờ",
+          "range": true
+        }
+      ]
+    }
+  ]
+}

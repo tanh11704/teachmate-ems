@@ -72,6 +72,7 @@ export function NotificationContent({
               <div className="flex flex-wrap items-center gap-2">
                 <Bell />
                 <Badge read={Boolean(state.detail.readAt)} />
+                {state.detail.kind === "RESULT" && <KindBadge />}
               </div>
               <h2 className="break-words text-xl font-bold">{state.detail.title}</h2>
               <p className="text-muted text-sm">{time(state.detail.createdAt)}</p>
@@ -102,7 +103,10 @@ export function NotificationContent({
                       className="border-line bg-paper min-w-0 space-y-3 rounded-xl border p-5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Badge read={Boolean(item.readAt)} />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge read={Boolean(item.readAt)} />
+                          {item.kind === "RESULT" && <KindBadge />}
+                        </div>
                         <time className="text-muted text-sm" dateTime={item.createdAt}>
                           {time(item.createdAt)}
                         </time>
@@ -116,6 +120,9 @@ export function NotificationContent({
                           <span className="sr-only"> lúc {time(item.createdAt)}</span>
                         </Link>
                       </h2>
+                      {item.kind === "RESULT" && (
+                        <p className="text-muted break-words text-sm">{item.body}</p>
+                      )}
                       <p className="text-muted text-sm">{emailStatus[item.emailStatus]}</p>
                     </article>
                   ))
@@ -174,6 +181,13 @@ function Badge({ read }: { read: boolean }) {
       className={`rounded-full px-3 py-1 text-xs font-semibold ${read ? "bg-app text-muted" : "bg-brand-soft text-brand"}`}
     >
       {read ? "Đã đọc" : "Chưa đọc"}
+    </span>
+  );
+}
+function KindBadge() {
+  return (
+    <span className="border-attention/45 bg-attention/20 text-ink rounded-full border px-2.5 py-0.5 text-xs font-semibold">
+      Cập nhật điểm
     </span>
   );
 }

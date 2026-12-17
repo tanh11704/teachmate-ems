@@ -1,5 +1,6 @@
 package com.ems.teachmate.questionbank;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -51,7 +52,9 @@ class ConceptSuggestionIntegrationTests {
     Session owner = teacher();
     Fixture fixture = seed(owner);
     String queuePath = fixture.path() + "/concept-suggestions";
-    JsonNode initial = data(send(owner, "GET", queuePath, null));
+    HttpResponse<String> initialResponse = send(owner, "GET", queuePath, null);
+    assertMatches("getImportConceptSuggestions", 200, initialResponse);
+    JsonNode initial = data(initialResponse);
     assertThat(initial.at("/items/0/open").isEmpty()).isTrue();
     assertThat(initial.at("/items/0/locked").asBoolean()).isFalse();
 
@@ -75,10 +78,14 @@ class ConceptSuggestionIntegrationTests {
         client.sendAsync(confirm, BodyHandlers.ofString());
     CompletableFuture<HttpResponse<String>> second =
         client.sendAsync(confirm, BodyHandlers.ofString());
+    HttpResponse<String> firstResult = first.get(15, TimeUnit.SECONDS);
+    HttpResponse<String> secondResult = second.get(15, TimeUnit.SECONDS);
+    assertMatches("confirmImportConceptSuggestions", 200, firstResult);
+    assertMatches("confirmImportConceptSuggestions", 200, secondResult);
     assertThat(
             new String[] {
-              data(first.get(15, TimeUnit.SECONDS)).at("/results/0/result").asString(),
-              data(second.get(15, TimeUnit.SECONDS)).at("/results/0/result").asString()
+              data(firstResult).at("/results/0/result").asString(),
+              data(secondResult).at("/results/0/result").asString()
             })
         .containsExactlyInAnyOrder("CONFIRMED", "SKIPPED_LOCKED");
 
@@ -170,16 +177,17 @@ class ConceptSuggestionIntegrationTests {
                 .formatted(unknown, fixture.conceptId()));
     assertThat(invalid.statusCode()).isEqualTo(422);
     assertThat(invalid.body()).contains("/conceptIds/0", "/primaryConceptId");
-    JsonNode reviewed =
-        data(send(
-                owner,
-                "PUT",
-                mappingPath,
-                """
+    HttpResponse<String> reviewedResponse =
+        send(
+            owner,
+            "PUT",
+            mappingPath,
+            """
         {"conceptIds":["%s"],"primaryConceptId":"%s"}
         """
-                    .formatted(fixture.conceptId(), fixture.conceptId())))
-            .at("/items/0/confirmed/0");
+                .formatted(fixture.conceptId(), fixture.conceptId()));
+    assertMatches("reviewImportCandidateConcepts", 200, reviewedResponse);
+    JsonNode reviewed = data(reviewedResponse).at("/items/0/confirmed/0");
     assertThat(reviewed.path("suggestionId").asString()).isEqualTo(suggestion.toString());
     assertThat(reviewed.path("origin").asString()).isEqualTo("AI");
     assertThat(reviewed.path("reviewMode").asString()).isEqualTo("SINGLE");
@@ -345,12 +353,11 @@ class ConceptSuggestionIntegrationTests {
   }
 
   private JsonNode generateQueue(Session owner, Fixture fixture) throws Exception {
-    return data(
+    HttpResponse<String> response =
         send(
-            owner,
-            "POST",
-            fixture.path() + "/concept-suggestions/generate",
-            generateBody(fixture)));
+            owner, "POST", fixture.path() + "/concept-suggestions/generate", generateBody(fixture));
+    assertMatches("generateImportConceptSuggestions", 200, response);
+    return data(response);
   }
 
   private String confirmResult(Session owner, Fixture fixture, UUID suggestion) throws Exception {

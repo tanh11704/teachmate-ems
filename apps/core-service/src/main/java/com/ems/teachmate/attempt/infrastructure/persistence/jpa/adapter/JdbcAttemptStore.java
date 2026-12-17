@@ -83,11 +83,13 @@ public class JdbcAttemptStore implements AttemptStore {
         INSERT INTO attempt.attempts (
           id, workspace_id, assignment_id, assessment_id, publication_id, policy_version,
           items_version, student_id, attempt_number, max_attempts, status, started_at, deadline,
-          window_opens_at, window_closes_at, duration_seconds, shuffle_questions, shuffle_answers
+          window_opens_at, window_closes_at, duration_seconds, shuffle_questions, shuffle_answers,
+          accommodation_revision_id, extra_time_seconds
         ) VALUES (
           :id, :workspace, :assignment, :assessment, :publication, :policyVersion,
           :itemsVersion, :student, :number, :max, :status, :startedAt, :deadline,
-          :opensAt, :closesAt, :duration, :shuffleQuestions, :shuffleAnswers
+          :opensAt, :closesAt, :duration, :shuffleQuestions, :shuffleAnswers,
+          :accommodationRevisionId, :extraTimeSeconds
         )
         """,
         new MapSqlParameterSource(owner(a))
@@ -105,7 +107,9 @@ public class JdbcAttemptStore implements AttemptStore {
             .addValue("closesAt", a.windowClosesAt().atOffset(ZoneOffset.UTC))
             .addValue("duration", a.durationSeconds())
             .addValue("shuffleQuestions", a.shuffleQuestions())
-            .addValue("shuffleAnswers", a.shuffleAnswers()));
+            .addValue("shuffleAnswers", a.shuffleAnswers())
+            .addValue("accommodationRevisionId", a.accommodationRevisionId())
+            .addValue("extraTimeSeconds", a.extraTimeSeconds()));
   }
 
   @Override
@@ -133,6 +137,17 @@ public class JdbcAttemptStore implements AttemptStore {
   }
 
   @Override
+  public Optional<UUID> findStudent(UUID workspaceId, UUID attemptId) {
+    return jdbc
+        .queryForList(
+            "SELECT student_id FROM attempt.attempts WHERE workspace_id = :workspace AND id = :id",
+            Map.of("workspace", workspaceId, "id", attemptId),
+            UUID.class)
+        .stream()
+        .findFirst();
+  }
+
+  @Override
   public Optional<Attempt> findOwned(UUID studentId, UUID attemptId) {
     // The account can own attempts across assignment workspaces. The caller rechecks the
     // returned workspace and publication against assignment eligibility before reading items.
@@ -145,6 +160,100 @@ public class JdbcAttemptStore implements AttemptStore {
             this::mapAttempt)
         .stream()
         .findFirst();
+  }
+
+  @Override
+  public Optional<Attempt> findSubmitted(UUID workspaceId, UUID assignmentId, UUID attemptId) {
+    return jdbc
+        .query(
+            """
+        SELECT * FROM attempt.attempts
+        WHERE workspace_id = :workspace AND assignment_id = :assignment AND id = :id
+          AND status = 'SUBMITTED'
+        """,
+            Map.of("workspace", workspaceId, "assignment", assignmentId, "id", attemptId),
+            this::mapAttempt)
+        .stream()
+        .findFirst();
+  }
+
+  @Override
+  public List<Attempt> forAssignment(UUID workspaceId, UUID assignmentId, boolean lock) {
+    String query =
+        """
+        SELECT * FROM attempt.attempts
+        WHERE workspace_id = :workspace AND assignment_id = :assignment
+        """;
+    return jdbc.query(
+        query + (lock ? " ORDER BY id FOR UPDATE" : " AND status = 'SUBMITTED' ORDER BY id"),
+        Map.of("workspace", workspaceId, "assignment", assignmentId),
+        this::mapAttempt);
+  }
+
+  @Override
+  public void lockPublication(UUID workspaceId, UUID publicationId, boolean exclusive) {
+    // Shared for submission, exclusive for correction. Covers attempts created during a regrade.
+    String function = exclusive ? "pg_advisory_xact_lock" : "pg_advisory_xact_lock_shared";
+    jdbc.query(
+        "SELECT " + function + "(hashtextextended(:publication, 143))",
+        Map.of("publication", workspaceId + ":" + publicationId),
+        rs -> {});
+  }
+
+  @Override
+  public Optional<Attempt> findSubmitted(UUID workspaceId, UUID attemptId) {
+    return jdbc
+        .query(
+            """
+        SELECT * FROM attempt.attempts
+        WHERE workspace_id = :workspace AND id = :id AND status = 'SUBMITTED'
+        """,
+            Map.of("workspace", workspaceId, "id", attemptId),
+            this::mapAttempt)
+        .stream()
+        .findFirst();
+  }
+
+  @Override
+  public boolean lockInProgress(Attempt attempt) {
+    return !jdbc.queryForList(
+            """
+        SELECT id FROM attempt.attempts
+        WHERE workspace_id = :workspace AND id = :id AND student_id = :student
+          AND status = 'IN_PROGRESS'
+        FOR UPDATE
+        """,
+            owner(attempt),
+            UUID.class)
+        .isEmpty();
+  }
+
+  @Override
+  public Optional<AttemptStatus> lockStatus(Attempt attempt) {
+    return jdbc
+        .queryForList(
+            """
+        SELECT status FROM attempt.attempts
+        WHERE workspace_id = :workspace AND id = :id AND student_id = :student
+        FOR UPDATE
+        """,
+            owner(attempt),
+            String.class)
+        .stream()
+        .findFirst()
+        .map(AttemptStatus::valueOf);
+  }
+
+  @Override
+  public boolean markSubmitted(Attempt attempt) {
+    return jdbc.update(
+            """
+        UPDATE attempt.attempts SET status = 'SUBMITTED'
+        WHERE workspace_id = :workspace AND id = :id AND student_id = :student
+          AND status IN ('IN_PROGRESS', 'EXPIRED')
+        """,
+            owner(attempt))
+        == 1;
   }
 
   @Override
@@ -186,7 +295,9 @@ public class JdbcAttemptStore implements AttemptStore {
         instant(rs, "window_closes_at"),
         rs.getInt("duration_seconds"),
         rs.getBoolean("shuffle_questions"),
-        rs.getBoolean("shuffle_answers"));
+        rs.getBoolean("shuffle_answers"),
+        rs.getObject("accommodation_revision_id", UUID.class),
+        rs.getInt("extra_time_seconds"));
   }
 
   private Instant instant(ResultSet rs, String column) throws SQLException {

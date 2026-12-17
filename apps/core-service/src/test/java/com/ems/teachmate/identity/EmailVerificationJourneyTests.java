@@ -1,5 +1,6 @@
 package com.ems.teachmate.identity;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.identity.application.command.RegisterAccountCommand;
@@ -40,7 +41,7 @@ class EmailVerificationJourneyTests extends AuthHttpTestSupport {
   void pendingRegistrationHasNoPasswordSessionOrWorkspaceUntilVerified() throws Exception {
     String email = email();
     HttpResponse<String> accepted = register(email.toUpperCase(), PASSWORD);
-    assertThat(accepted.statusCode()).isEqualTo(202);
+    assertMatches("register", 202, accepted);
     assertThat(data(accepted).path("nextStep").asString()).isEqualTo("VERIFY_EMAIL");
     assertThat(accepted.body()).doesNotContain("accessToken", PASSWORD, "passwordHash");
     assertThat(accepted.headers().firstValue("Set-Cookie")).isEmpty();
@@ -81,7 +82,7 @@ class EmailVerificationJourneyTests extends AuthHttpTestSupport {
                 "%" + token + "%"))
         .isZero();
     HttpResponse<String> confirmed = confirm(token, PASSWORD);
-    assertThat(confirmed.statusCode()).isEqualTo(200);
+    assertMatches("confirmEmailVerification", 200, confirmed);
     assertThat(confirmed.headers().firstValue("Set-Cookie")).isPresent();
     assertThat(
             data(confirmed).path("user").path("memberships").get(0).path("permissions").toString())
@@ -175,7 +176,7 @@ class EmailVerificationJourneyTests extends AuthHttpTestSupport {
     verified(active);
     for (String target : new String[] {email(), active}) {
       HttpResponse<String> response = resend(target);
-      assertThat(response.statusCode()).isEqualTo(202);
+      assertMatches("resendEmailVerification", 202, response);
       assertThat(data(response).path("nextStep").asString()).isEqualTo("VERIFY_EMAIL");
       assertThat(response.headers().firstValue("Set-Cookie")).isEmpty();
       mail.assertNoMail(target, Duration.ofMillis(100));

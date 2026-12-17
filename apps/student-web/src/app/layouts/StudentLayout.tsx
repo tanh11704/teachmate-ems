@@ -19,7 +19,6 @@ export function StudentLayout() {
           <span className="twin-signal" aria-hidden="true" /> TeachMate{" "}
           <small className="text-muted text-sm font-medium">Student</small>
         </a>
-        <AccountSafetyMenu />
         <button
           type="button"
           className={`focus-visible:outline-ink rounded-md border px-3 py-2 font-semibold sm:hidden ${menuOpen ? "border-brand bg-brand-soft text-ink" : "border-line text-muted hover:bg-paper hover:text-ink"}`}
@@ -68,11 +67,13 @@ function StudentNavigationItems({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <>
       <AccountAvatarButton baseUrl={apiBaseUrl} />
+      <AccountSafetyMenu />
       {(
         [
           ["/", "Hôm nay"],
           ["/classrooms", "Lớp học"],
           ["/assessments", "Bài tập"],
+          ["/practice", "Luyện tập (Demo)"],
           ["/notifications", "Thông báo"],
           ["/notification-preferences", "Tùy chọn thông báo"],
           ["/guardians", "Phụ huynh"],

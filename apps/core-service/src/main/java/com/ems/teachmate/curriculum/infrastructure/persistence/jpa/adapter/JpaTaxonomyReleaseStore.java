@@ -1,10 +1,13 @@
 package com.ems.teachmate.curriculum.infrastructure.persistence.jpa.adapter;
 
 import com.ems.teachmate.curriculum.application.port.out.TaxonomyReleaseStore;
+import com.ems.teachmate.curriculum.domain.model.TaxonomyPrerequisite;
 import com.ems.teachmate.curriculum.domain.model.TaxonomyRelease;
 import com.ems.teachmate.curriculum.domain.model.TaxonomyReleaseNode;
 import com.ems.teachmate.curriculum.infrastructure.persistence.jpa.mapper.TaxonomyReleaseMapper;
 import com.ems.teachmate.curriculum.infrastructure.persistence.jpa.repository.JpaTaxonomyReleaseRepository;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Optional;
@@ -26,7 +29,10 @@ class JpaTaxonomyReleaseStore implements TaxonomyReleaseStore {
   }
 
   @Override
-  public void create(TaxonomyRelease release, List<TaxonomyReleaseNode> nodes) {
+  public void create(
+      TaxonomyRelease release,
+      List<TaxonomyReleaseNode> nodes,
+      List<TaxonomyPrerequisite> prerequisites) {
     jdbc.update(
         "INSERT INTO curriculum.taxonomy_releases (id, version, note, published_by, published_at) VALUES (?, ?, ?, ?, ?)",
         release.id(),
@@ -53,6 +59,46 @@ class JpaTaxonomyReleaseStore implements TaxonomyReleaseStore {
                       node.sortOrder()
                     })
             .toList());
+    jdbc.batchUpdate(
+        """
+        INSERT INTO curriculum.taxonomy_release_prerequisites (release_id, concept_id, prerequisite_id)
+        VALUES (?, ?, ?)
+        """,
+        prerequisites.stream()
+            .map(edge -> new Object[] {release.id(), edge.conceptId(), edge.prerequisiteId()})
+            .toList());
+  }
+
+  @Override
+  public List<TaxonomyPrerequisite> findPrerequisites(UUID releaseId) {
+    return jdbc.query(
+        """
+        SELECT prerequisite_id, concept_id FROM curriculum.taxonomy_release_prerequisites
+        WHERE release_id = ?
+        """,
+        JpaTaxonomyReleaseStore::mapPrerequisite,
+        releaseId);
+  }
+
+  @Override
+  public List<TaxonomyPrerequisite> findSubjectPrerequisites(UUID releaseId, UUID subjectId) {
+    return jdbc.query(
+        """
+        SELECT edge.prerequisite_id, edge.concept_id
+        FROM curriculum.taxonomy_release_prerequisites edge
+        JOIN curriculum.taxonomy_release_nodes node
+          ON node.release_id = edge.release_id AND node.node_id = edge.concept_id
+        WHERE edge.release_id = ? AND node.subject_id = ?
+        """,
+        JpaTaxonomyReleaseStore::mapPrerequisite,
+        releaseId,
+        subjectId);
+  }
+
+  private static TaxonomyPrerequisite mapPrerequisite(ResultSet row, int index)
+      throws SQLException {
+    return new TaxonomyPrerequisite(
+        row.getObject("prerequisite_id", UUID.class), row.getObject("concept_id", UUID.class));
   }
 
   @Override

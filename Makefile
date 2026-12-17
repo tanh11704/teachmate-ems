@@ -1,4 +1,7 @@
-.PHONY: bootstrap setup dev dev-infra stack stack-observability stack-down backend auth-web admin-web teacher-web student-web parent-web test-backend build-web format check check-ai down reset
+.PHONY: bootstrap setup dev dev-infra stack stack-observability stack-down backend auth-web admin-web teacher-web student-web parent-web test-backend build-web format check check-ai check-mlops down reset
+
+MLOPS_PYTHON ?= python
+MLOPS_RUFF ?= ruff
 
 bootstrap:
 	node scripts/bootstrap-local.mjs
@@ -17,10 +20,10 @@ stack: bootstrap
 	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile objects up -d --wait
 
 stack-observability: bootstrap
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile objects --profile observability up -d --wait
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile objects --profile observability --profile observability-kafka up -d --wait
 
 stack-down:
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability --profile observability-kafka down
 
 backend: bootstrap
 	node scripts/run-local.mjs backend
@@ -52,8 +55,7 @@ format:
 
 check:
 	pnpm format:check
-	pnpm validate:events
-	pnpm validate:openapi
+	pnpm validate:contracts
 	pnpm lint:web
 	pnpm typecheck:web
 	pnpm test:web
@@ -64,8 +66,13 @@ check:
 check-ai:
 	cd apps/ai-service && uv sync --frozen && uv run --frozen ruff check . && uv run --frozen ruff format --check . && uv run --frozen pytest -q
 
+check-mlops:
+	$(MLOPS_RUFF) check --config apps/ai-service/pyproject.toml scripts/mlops
+	$(MLOPS_RUFF) format --check --config apps/ai-service/pyproject.toml scripts/mlops
+	$(MLOPS_PYTHON) -X utf8 -m unittest scripts.mlops.test_tracking scripts.mlops.test_promotion
+
 down:
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability --profile observability-kafka down
 
 reset:
-	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability down -v
+	docker compose --env-file .env -f infrastructure/compose.yaml --profile cache --profile events --profile analytics --profile objects --profile search --profile observability --profile observability-kafka down -v

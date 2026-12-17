@@ -144,7 +144,7 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
   void treeWritesWaitingOnSubjectArchiveAreRejected(String operation) throws Exception {
     UUID subjectId = lesson.subjectId();
     boolean existingPrerequisite = operation.equals("removePrerequisite");
-    if (existingPrerequisite) prerequisites.add(teacher, firstId, secondId);
+    if (existingPrerequisite) prerequisites.add(teacher, firstId, secondId, null);
     List<Object> results =
         whileSubjectLocked(() -> subjectService.archive(teacher, subjectId), List.of(operation));
 
@@ -301,7 +301,7 @@ class ConceptConcurrencyTests extends CurriculumPersistenceTestSupport {
         yield null;
       }
       case "addPrerequisite" -> {
-        prerequisites.add(teacher, firstId, secondId);
+        prerequisites.add(teacher, firstId, secondId, null);
         yield null;
       }
       case "removePrerequisite" -> {

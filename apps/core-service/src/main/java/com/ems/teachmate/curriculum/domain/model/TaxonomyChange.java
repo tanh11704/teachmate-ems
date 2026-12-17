@@ -11,4 +11,6 @@ public record TaxonomyChange(
     String nameBefore,
     String nameAfter,
     String parentNameBefore,
-    String parentNameAfter) {}
+    String parentNameAfter,
+    UUID relatedNodeId,
+    String relatedName) {}

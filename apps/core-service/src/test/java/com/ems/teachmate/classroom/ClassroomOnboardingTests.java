@@ -1,5 +1,6 @@
 package com.ems.teachmate.classroom;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
@@ -71,7 +72,7 @@ class ClassroomOnboardingTests {
             "{\"name\":\"Toán 12A1\",\"subject\":\"Toán học\",\"gradeLevel\":\"Lớp 12\"}",
             token,
             workspaceId);
-    assertThat(created.statusCode()).isEqualTo(201);
+    assertMatches("createClassroom", 201, created);
     JsonNode classroom = json.readTree(created.body()).path("data");
     assertThat(classroom.path("name").asString()).isEqualTo("Toán 12A1");
     assertThat(classroom.path("workspaceId").asString()).isEqualTo(workspaceId);
@@ -84,7 +85,7 @@ class ClassroomOnboardingTests {
         .isEqualTo(1);
 
     HttpResponse<String> listed = get("/api/v1/classrooms", token, workspaceId);
-    assertThat(listed.statusCode()).isEqualTo(200);
+    assertMatches("listClassrooms", 200, listed);
     assertThat(listed.body()).contains("Toán 12A1", classroom.path("joinCode").asString());
     Map<String, Object> outboxEvent =
         jdbc.queryForMap(
@@ -100,6 +101,14 @@ class ClassroomOnboardingTests {
     assertThat(outboxEvent.get("status")).isEqualTo("PENDING");
     assertThat(outboxEvent.get("payload").toString())
         .contains(workspaceId, classroom.path("id").asString());
+    assertMatches(
+        "createClassroomLegacy",
+        201,
+        post(
+            "/api/v1/classrooms/" + UUID.randomUUID(),
+            "{\"name\":\"Lớp tương thích\",\"subject\":\"Toán\"}",
+            token,
+            workspaceId));
   }
 
   @Test
@@ -115,19 +124,19 @@ class ClassroomOnboardingTests {
     String classroomId = json.readTree(created.body()).path("data").path("id").asString();
 
     HttpResponse<String> missingTenantHeader = get("/api/v1/classrooms", first.token(), null);
-    assertThat(missingTenantHeader.statusCode()).isEqualTo(400);
+    assertMatches("listClassrooms", 400, missingTenantHeader);
     assertThat(json.readTree(missingTenantHeader.body()).path("code").asString())
         .isEqualTo("TENANT_CONTEXT_REQUIRED");
 
     HttpResponse<String> forgedTenantHeader =
         get("/api/v1/classrooms", first.token(), second.tenantId());
-    assertThat(forgedTenantHeader.statusCode()).isEqualTo(403);
+    assertMatches("listClassrooms", 403, forgedTenantHeader);
     assertThat(json.readTree(forgedTenantHeader.body()).path("code").asString())
         .isEqualTo("CROSS_TENANT_ACCESS_DENIED");
 
     HttpResponse<String> directObjectReference =
         get("/api/v1/classrooms/" + classroomId, second.token(), second.tenantId());
-    assertThat(directObjectReference.statusCode()).isEqualTo(404);
+    assertMatches("getClassroom", 404, directObjectReference);
     assertThat(directObjectReference.body()).doesNotContain("Lớp tenant A", first.tenantId());
   }
 
@@ -153,7 +162,7 @@ class ClassroomOnboardingTests {
             "{\"name\":\"Toán nâng cao 12A1\",\"subject\":\"Toán học\",\"gradeLevel\":\"Lớp 12\"}",
             teacher.token(),
             teacher.tenantId());
-    assertThat(updated.statusCode()).isEqualTo(200);
+    assertMatches("updateClassroom", 200, updated);
     assertThat(updated.body()).contains("Toán nâng cao 12A1");
 
     HttpResponse<String> archived =
@@ -162,7 +171,7 @@ class ClassroomOnboardingTests {
             "",
             teacher.token(),
             teacher.tenantId());
-    assertThat(archived.statusCode()).isEqualTo(200);
+    assertMatches("archiveClassroom", 200, archived);
     Map<String, Object> policy =
         jdbc.queryForMap(
             "SELECT capacity, join_code_expires_at FROM classroom.classrooms WHERE id = ?::uuid",
@@ -179,7 +188,7 @@ class ClassroomOnboardingTests {
             "{\"name\":\"Không được sửa\",\"subject\":\"Toán học\"}",
             teacher.token(),
             teacher.tenantId());
-    assertThat(rejectedEdit.statusCode()).isEqualTo(409);
+    assertMatches("updateClassroom", 409, rejectedEdit);
     assertThat(json.readTree(rejectedEdit.body()).path("code").asString())
         .isEqualTo("CLASSROOM_ARCHIVED");
 
@@ -189,7 +198,7 @@ class ClassroomOnboardingTests {
             "{\"name\":\"Toán 12A2\"}",
             teacher.token(),
             teacher.tenantId());
-    assertThat(cloned.statusCode()).isEqualTo(201);
+    assertMatches("cloneClassroom", 201, cloned);
     JsonNode clone = json.readTree(cloned.body()).path("data");
     assertThat(clone.path("id").asString()).isNotEqualTo(classroomId);
     assertThat(clone.path("joinCode").asString()).isNotEqualTo(originalJoinCode);
@@ -236,7 +245,7 @@ class ClassroomOnboardingTests {
     String previewBody = "{\"code\":\"" + code + "\"}";
     HttpResponse<String> preview =
         post("/api/v1/classrooms/join-preview", previewBody, student.token(), student.tenantId());
-    assertThat(preview.statusCode()).isEqualTo(200);
+    assertMatches("previewClassroomJoin", 200, preview);
     assertThat(preview.body()).contains("Lớp đang học").doesNotContain("joinCode", "workspaceId");
     assertThat(
             jdbc.queryForObject(
@@ -247,7 +256,7 @@ class ClassroomOnboardingTests {
     String joinBody = "{\"code\":\"" + code + "\",\"classroomId\":\"" + classroomId + "\"}";
     HttpResponse<String> first =
         post("/api/v1/classrooms/join", joinBody, student.token(), student.tenantId());
-    assertThat(first.statusCode()).isEqualTo(200);
+    assertMatches("joinClassroom", 200, first);
     JsonNode enrolled = json.readTree(first.body()).path("data");
     assertThat(enrolled.path("status").asString()).isEqualTo("ACTIVE");
     assertThat(java.time.Instant.parse(enrolled.path("joinedAt").asString()))
@@ -266,7 +275,7 @@ class ClassroomOnboardingTests {
             "/api/v1/classrooms/" + classroomId + "/enrollments",
             teacher.token(),
             teacher.tenantId());
-    assertThat(roster.statusCode()).isEqualTo(200);
+    assertMatches("listClassroomEnrollments", 200, roster);
     assertThat(roster.body())
         .contains(studentId, "studentEmail", enrolled.path("joinedAt").asString());
     assertThat(
@@ -548,14 +557,18 @@ class ClassroomOnboardingTests {
             .path("data");
     String id = classroom.path("id").asString();
     String path = "/api/v1/classrooms/" + id;
-    assertThat(
-            put(path + "/join-settings", "{\"capacity\":1,\"joinCodeExpiresAt\":null}", teacher)
-                .statusCode())
-        .isEqualTo(200);
+    assertMatches(
+        "configureClassroomJoin",
+        200,
+        put(path + "/join-settings", "{\"capacity\":1,\"joinCodeExpiresAt\":null}", teacher));
+    assertMatches(
+        "getClassroomJoinSettings",
+        200,
+        get(path + "/join-settings", teacher.token(), teacher.tenantId()));
     String oldCode = classroom.path("joinCode").asString();
     HttpResponse<String> rotated =
         post(path + "/join-code/rotate", "", teacher.token(), teacher.tenantId());
-    assertThat(rotated.statusCode()).isEqualTo(200);
+    assertMatches("rotateClassroomJoinCode", 200, rotated);
     String code = json.readTree(rotated.body()).path("data").path("joinCode").asString();
     assertThat(code).isNotBlank().isNotEqualTo(oldCode);
     assertJoinProblem(
@@ -571,14 +584,17 @@ class ClassroomOnboardingTests {
     assertThat(post("/api/v1/classrooms/join", body, first.token(), first.tenantId()).statusCode())
         .isEqualTo(200);
     assertJoinProblem(second, body, 409, "CLASSROOM_FULL");
-    assertThat(get("/api/v1/classrooms/my-enrollments", first.token(), first.tenantId()).body())
-        .contains("Lớp có điều kiện", enrollmentId);
+    HttpResponse<String> ownEnrollments =
+        get("/api/v1/classrooms/my-enrollments", first.token(), first.tenantId());
+    assertMatches("listMyClassroomEnrollments", 200, ownEnrollments);
+    assertThat(ownEnrollments.body()).contains("Lớp có điều kiện", enrollmentId);
     assertThat(get("/api/v1/classrooms/my-enrollments", second.token(), second.tenantId()).body())
         .doesNotContain(id, enrollmentId);
     HttpResponse<String> hidden = get(path + "/enrollments", teacher.token(), teacher.tenantId());
     assertThat(hidden.body()).doesNotContain(firstEmail);
-    JsonNode card =
-        json.readTree(get(path, teacher.token(), teacher.tenantId()).body()).path("data");
+    HttpResponse<String> classroomDetail = get(path, teacher.token(), teacher.tenantId());
+    assertMatches("getClassroom", 200, classroomDetail);
+    JsonNode card = json.readTree(classroomDetail.body()).path("data");
     assertThat(card.path("activeEnrollmentCount").asInt()).isEqualTo(1);
     assertThat(card.path("capacity").asInt()).isEqualTo(1);
     assertThat(
@@ -606,7 +622,8 @@ class ClassroomOnboardingTests {
         .doesNotContain(firstEmail);
     String removal = path + "/enrollments/" + enrollmentId + "/remove";
     assertThat(post(removal, "", first.token(), first.tenantId()).statusCode()).isEqualTo(403);
-    assertThat(post(removal, "", teacher.token(), teacher.tenantId()).statusCode()).isEqualTo(200);
+    assertMatches(
+        "removeClassroomStudent", 200, post(removal, "", teacher.token(), teacher.tenantId()));
     assertThat(
             json.readTree(get(path, teacher.token(), teacher.tenantId()).body())
                 .path("data")
@@ -622,8 +639,9 @@ class ClassroomOnboardingTests {
     String secondId = json.readTree(secondJoin.body()).path("data").path("id").asString();
     String withdrawal = "/api/v1/classrooms/my-enrollments/" + secondId + "/withdraw";
     assertThat(post(withdrawal, "", first.token(), first.tenantId()).statusCode()).isEqualTo(404);
-    assertThat(post(withdrawal, "", second.token(), second.tenantId()).body())
-        .contains("WITHDRAWN");
+    HttpResponse<String> withdrawn = post(withdrawal, "", second.token(), second.tenantId());
+    assertMatches("withdrawClassroomEnrollment", 200, withdrawn);
+    assertThat(withdrawn.body()).contains("WITHDRAWN");
     assertThat(post(withdrawal, "", second.token(), second.tenantId()).statusCode()).isEqualTo(200);
     assertThat(
             jdbc.queryForObject(
@@ -761,7 +779,7 @@ class ClassroomOnboardingTests {
     assertThat(post("/api/v1/classrooms/join", body, other.token(), other.tenantId()).statusCode())
         .isEqualTo(200);
     HttpResponse<String> full = post(restore, "", teacher.token(), teacher.tenantId());
-    assertThat(full.statusCode()).isEqualTo(409);
+    assertMatches("restoreClassroomStudent", 409, full);
     assertThat(full.body()).contains("CLASSROOM_FULL");
     assertThat(
             post(
@@ -790,8 +808,9 @@ class ClassroomOnboardingTests {
         "UPDATE identity.memberships SET status='ACTIVE' WHERE account_id=?::uuid AND workspace_id=?::uuid",
         original.path("studentId").asString(),
         student.tenantId());
-    JsonNode restored =
-        json.readTree(post(restore, "", teacher.token(), teacher.tenantId()).body()).path("data");
+    HttpResponse<String> restoredResponse = post(restore, "", teacher.token(), teacher.tenantId());
+    assertMatches("restoreClassroomStudent", 200, restoredResponse);
+    JsonNode restored = json.readTree(restoredResponse.body()).path("data");
     assertThat(restored.path("status").asString()).isEqualTo("ACTIVE");
     assertThat(restored.path("id")).isEqualTo(original.path("id"));
     assertThat(restored.path("joinedAt")).isEqualTo(original.path("joinedAt"));
@@ -866,13 +885,13 @@ class ClassroomOnboardingTests {
                   .statusCode())
           .isEqualTo(422);
     }
-    assertThat(
-            put(
-                    profile,
-                    json.writeValueAsString(Map.of("displayName", "  Nguyễn Minh An  ")),
-                    student)
-                .statusCode())
-        .isEqualTo(200);
+    assertMatches(
+        "updateAccountDisplayName",
+        200,
+        put(
+            profile,
+            json.writeValueAsString(Map.of("displayName", "  Nguyễn Minh An  ")),
+            student));
     assertThat(get("/api/v1/auth/me", student.token(), student.tenantId()).body())
         .contains("Nguyễn Minh An");
     JsonNode classroom =
@@ -919,7 +938,7 @@ class ClassroomOnboardingTests {
                 .PUT(HttpRequest.BodyPublishers.ofString("{\"displayName\":\"Tên khác\"}"))
                 .build(),
             HttpResponse.BodyHandlers.ofString());
-    assertThat(anonymous.statusCode()).isEqualTo(401);
+    assertMatches("updateAccountDisplayName", 401, anonymous);
   }
 
   @Test

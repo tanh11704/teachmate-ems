@@ -3,8 +3,10 @@
 ## Trạng thái và nguồn yêu cầu
 
 - Story tiếp nhận: **TM-185 — Implement guardian consent and student data processing eligibility**, Backlog, theo task do người phụ trách cung cấp; liên kết **relates to TM-171** đã được ghi trong task nguồn.
-- Traceability AC3 gốc: **DEFERRED TO TM-185**, chưa triển khai và **chưa đạt**.
+- Traceability AC3 gốc: **DEFERRED TO TM-185**. Backend đã có cơ chế mặc định tắt và AC3 gốc **chưa đạt**.
 - PO đã chấp thuận scope waiver AC3 cho TM-171; nghiệm thu TM-171 theo AC1, AC2, AC4 vẫn cần acceptance checks đạt.
+
+**Trạng thái rollout:** [Backend và hợp đồng API](../engineering/guardian-consent.md) đã có cơ chế policy theo dữ liệu, consent theo mục đích và gate mặc định OFF. AC8 **PENDING PO/Legal**. D25 và luồng join giữ nguyên cho đến khi có quyết định về căn cứ enrollment tối thiểu hoặc từ chối join. Không bật production trước khi PO/Legal duyệt policy, nguồn residency đã xác minh, quy trình quan hệ/tranh chấp, chính sách chuyển tiếp và D25/AC3.
 
 ## Mục tiêu
 

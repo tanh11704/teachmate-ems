@@ -23,6 +23,26 @@ export type AssessmentAssignment = {
   assignedAt: string;
   lateJoinerEnrollmentIds: string[];
 };
+export type AssignmentDiagnosticScope = {
+  assignmentId: string;
+  assessmentId: string;
+  publicationId: string;
+  classroomId: string;
+  recipientCount: number;
+  conceptsConfirmedBy: string;
+  conceptsConfirmedAt: string;
+  questionCount: number;
+  outOfScopeQuestionCount: number;
+  uncoveredConceptIds: string[];
+  concepts: {
+    conceptId: string;
+    name: string | null;
+    subjectName: string | null;
+    chapterName: string | null;
+    lessonName: string | null;
+    questionCount: number;
+  }[];
+};
 /** Times are ISO 8601 UTC; studentIds are never sent, the server resolves enrollments. */
 export type AssignAssessmentRequest = {
   publicationId: string;
@@ -45,20 +65,26 @@ export function assignmentApi(baseUrl: string, session: LoginSession, workspaceI
   };
   const path = (assessmentId: string) =>
     `/api/v1/assessments/${encodeURIComponent(assessmentId)}/assignments`;
+  const assignmentPath = (assessmentId: string, assignmentId: string) =>
+    `${path(assessmentId)}/${encodeURIComponent(assignmentId)}`;
   return {
     list: (assessmentId: string) =>
       requestApi<AssessmentAssignment[]>(baseUrl, path(assessmentId), { headers }),
     get: (assessmentId: string, assignmentId: string) =>
-      requestApi<AssessmentAssignment>(
+      requestApi<AssessmentAssignment>(baseUrl, assignmentPath(assessmentId, assignmentId), {
+        headers,
+      }),
+    diagnosticScope: (assessmentId: string, assignmentId: string, signal?: AbortSignal) =>
+      requestApi<AssignmentDiagnosticScope>(
         baseUrl,
-        `${path(assessmentId)}/${encodeURIComponent(assignmentId)}`,
-        { headers },
+        `${assignmentPath(assessmentId, assignmentId)}/diagnostic-scope`,
+        { headers, signal },
       ),
     assign: (assessmentId: string, assignmentId: string, body: AssignAssessmentRequest) =>
-      requestApi<AssessmentAssignment>(
-        baseUrl,
-        `${path(assessmentId)}/${encodeURIComponent(assignmentId)}`,
-        { method: "PUT", headers, body: JSON.stringify(body) },
-      ),
+      requestApi<AssessmentAssignment>(baseUrl, assignmentPath(assessmentId, assignmentId), {
+        method: "PUT",
+        headers,
+        body: JSON.stringify(body),
+      }),
   };
 }

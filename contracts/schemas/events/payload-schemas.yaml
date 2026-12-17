@@ -1,4 +1,4 @@
-version: 9
+version: 13
 definitions:
   id: &id { type: string, minLength: 1 }
   text: &text { type: string }
@@ -54,16 +54,24 @@ schemas:
     properties: { attemptId: *id, questionId: *id, value: {}, elapsed: *number }
   answer.changed:
     required: [from, to, elapsed, remainingTime]
-    properties: { from: {}, to: {}, elapsed: *number, remainingTime: *number }
+    properties:
+      {
+        from: {},
+        to: {},
+        elapsed: *number,
+        remainingTime: *number,
+        attemptId: *id,
+        questionId: *id,
+      }
   question.flagged:
     required: [questionId, elapsed]
-    properties: { questionId: *id, elapsed: *number }
+    properties: { questionId: *id, elapsed: *number, attemptId: *id, flagged: { type: boolean } }
   question.revisited:
     required: [questionId, revisitCount]
-    properties: { questionId: *id, revisitCount: *integer }
+    properties: { questionId: *id, revisitCount: *integer, attemptId: *id, elapsed: *number }
   question.skipped:
     required: [questionId, elapsed]
-    properties: { questionId: *id, elapsed: *number }
+    properties: { questionId: *id, elapsed: *number, attemptId: *id }
   attempt.autosaved:
     required: [attemptId, answerVersion]
     properties: { attemptId: *id, answerVersion: *integer }
@@ -73,7 +81,13 @@ schemas:
       { attemptId: *id, idempotencyKey: *id, submittedAt: { type: string, format: date-time } }
   attempt.scored:
     required: [score, itemResults]
-    properties: { score: *number, itemResults: *array }
+    properties:
+      score: *number
+      itemResults: *array
+      attemptId: *id
+      maxScore: { type: number, minimum: 0 }
+      status: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
+      scoreVersion: { type: integer, minimum: 1 }
   attempt.question-result-finalized:
     required:
       [attemptId, questionId, eventVersion, eligible, isCorrect, score, maxScore, finalizedAt]
@@ -129,7 +143,17 @@ schemas:
   attempt.regraded:
     required: [attemptId, oldScore, newScore, reason, actorId]
     properties:
-      { attemptId: *id, oldScore: *number, newScore: *number, reason: *text, actorId: *id }
+      attemptId: *id
+      oldScore: *number
+      newScore: *number
+      reason: *text
+      actorId: *id
+      regradeId: *id
+      questionId: *id
+      assignmentId: *id
+      previousScoreVersion: { type: integer, minimum: 1 }
+      scoreVersion: { type: integer, minimum: 2 }
+      status: { type: string, enum: [GRADED, PENDING_MANUAL_REVIEW] }
   intervention.created:
     required: [studentId, insightIds, actions, dueDate]
     properties:
@@ -145,7 +169,14 @@ schemas:
       { interventionId: *id, completion: *number, masteryDelta: *number, workload: *number }
   question-pack.published:
     required: [packId, version, price, currency, licenseType]
-    properties: { packId: *id, version: *integer, price: *number, currency: *id, licenseType: *id }
+    properties:
+      packId: *id
+      version: *integer
+      price: *number
+      currency: *id
+      licenseType: *id
+      priceVersion: *integer
+      publishedAt: { type: string, format: date-time }
   marketplace.order.created:
     required: [orderId, buyerId, packId, priceSnapshot]
     properties: { orderId: *id, buyerId: *id, packId: *id, priceSnapshot: *object }

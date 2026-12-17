@@ -57,16 +57,34 @@ class JdbcConceptReferenceStore implements ConceptReferenceStore {
 
   @Override
   public List<ConceptReference> selectablePlatform(Collection<UUID> conceptIds) {
-    return platform(conceptIds, true);
+    return platform(conceptIds, true, true);
   }
 
   @Override
   public List<ConceptReference> platformLabels(Collection<UUID> conceptIds) {
-    return platform(conceptIds, false);
+    return platform(conceptIds, false, true);
   }
 
-  private List<ConceptReference> platform(Collection<UUID> conceptIds, boolean selectableOnly) {
+  @Override
+  public List<ConceptReference> selectablePlatformRelease(Collection<UUID> conceptIds) {
+    return platform(conceptIds, true, false);
+  }
+
+  @Override
+  public List<ConceptReference> platformReleaseLabels(Collection<UUID> conceptIds) {
+    return platform(conceptIds, false, false);
+  }
+
+  private List<ConceptReference> platform(
+      Collection<UUID> conceptIds, boolean selectableOnly, boolean requireDraftIdentity) {
     if (conceptIds.isEmpty()) return List.of();
+    String draftIdentityCheck =
+        requireDraftIdentity
+            ? """
+              AND EXISTS (SELECT 1 FROM curriculum.concepts d
+                          WHERE d.id = c.node_id AND d.workspace_id = :platform)
+              """
+            : "";
     String sql =
         """
         WITH refs AS (
@@ -74,8 +92,7 @@ class JdbcConceptReferenceStore implements ConceptReferenceStore {
                  l.name AS lesson_name,
                  (c.status = 'ACTIVE'
                   AND r.version = (SELECT max(version) FROM curriculum.taxonomy_releases)
-                  AND EXISTS (SELECT 1 FROM curriculum.concepts d
-                              WHERE d.id = c.node_id AND d.workspace_id = :platform)) AS selectable
+                  %s) AS selectable
           FROM curriculum.taxonomy_release_nodes c
           JOIN curriculum.taxonomy_releases r ON r.id = c.release_id
           JOIN curriculum.taxonomy_release_nodes s
@@ -91,12 +108,12 @@ class JdbcConceptReferenceStore implements ConceptReferenceStore {
               WHERE n.node_id = c.node_id AND n.node_type = 'CONCEPT')
         )
         SELECT * FROM refs
-        """;
+        """
+            .formatted(draftIdentityCheck);
     if (selectableOnly) sql += " WHERE selectable";
-    return query(
-        sql + " ORDER BY id",
-        new MapSqlParameterSource("ids", conceptIds).addValue("platform", PlatformWorkspace.ID),
-        ConceptReferenceSource.PLATFORM);
+    MapSqlParameterSource parameters = new MapSqlParameterSource("ids", conceptIds);
+    if (requireDraftIdentity) parameters.addValue("platform", PlatformWorkspace.ID);
+    return query(sql + " ORDER BY id", parameters, ConceptReferenceSource.PLATFORM);
   }
 
   private List<ConceptReference> query(

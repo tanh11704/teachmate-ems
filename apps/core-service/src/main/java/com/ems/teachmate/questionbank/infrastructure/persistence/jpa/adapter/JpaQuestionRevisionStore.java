@@ -5,19 +5,28 @@ import com.ems.teachmate.questionbank.application.query.QuestionConceptLabel;
 import com.ems.teachmate.questionbank.application.query.QuestionRevisionConcept;
 import com.ems.teachmate.questionbank.application.query.QuestionUsagePage;
 import com.ems.teachmate.questionbank.application.query.QuestionUsageView;
+import com.ems.teachmate.questionbank.application.query.QuestionVersionRef;
 import com.ems.teachmate.questionbank.domain.exception.QuestionVersionConflictException;
 import com.ems.teachmate.questionbank.domain.model.Question;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.entity.*;
 import com.ems.teachmate.questionbank.infrastructure.persistence.jpa.repository.*;
 import com.ems.teachmate.questionbank.infrastructure.persistence.snapshot.QuestionSnapshotCodec;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -27,6 +36,13 @@ class JpaQuestionRevisionStore implements QuestionRevisionStore {
   private final JpaQuestionPublicationRepository publications;
   private final JpaQuestionAttemptUsageRepository usages;
   private final QuestionSnapshotCodec snapshots;
+  private final JdbcTemplate jdbc;
+
+  @Override
+  public long countPublications(UUID workspaceId, UUID questionId, int version) {
+    // The immutable pin stores the publication ID in the assessment_id key column.
+    return publications.countByWorkspaceIdAndQuestionIdAndVersion(workspaceId, questionId, version);
+  }
 
   @Override
   public boolean hasAttemptHistory(UUID workspaceId, UUID questionId) {
@@ -108,10 +124,94 @@ class JpaQuestionRevisionStore implements QuestionRevisionStore {
         .orElse(List.of());
   }
 
+  @Override
+  public Map<QuestionVersionRef, List<QuestionRevisionConcept>> publishedConcepts(
+      UUID workspaceId, UUID publicationId, Collection<QuestionVersionRef> refs) {
+    if (refs.isEmpty()) return Map.of();
+    Set<QuestionVersionRef> requested = new HashSet<>(refs);
+    List<UUID> questionIds = refs.stream().map(QuestionVersionRef::questionId).distinct().toList();
+    Map<QuestionVersionRef, List<QuestionRevisionConcept>> result = new HashMap<>();
+    for (QuestionRevisionEntity revision :
+        revisions.findPinned(workspaceId, publicationId, questionIds)) {
+      QuestionVersionRef ref =
+          new QuestionVersionRef(revision.getQuestionId(), revision.getVersion());
+      if (requested.contains(ref))
+        result.put(ref, snapshots.decodeConceptMappings(revision.getSnapshot()));
+    }
+    return result;
+  }
+
   public Optional<Question> published(UUID workspaceId, UUID assessmentId, UUID questionId) {
     return publications
         .findById(new QuestionPublicationEntity.Key(workspaceId, assessmentId, questionId))
         .flatMap(entity -> find(workspaceId, questionId, entity.getVersion()));
+  }
+
+  @Override
+  public void recordCorrection(
+      UUID workspaceId,
+      UUID publicationId,
+      UUID questionId,
+      int fromVersion,
+      int toVersion,
+      String reason,
+      UUID actorId,
+      Instant correctedAt,
+      String correlationId) {
+    jdbc.update(
+        """
+        INSERT INTO questionbank.question_publication_corrections
+          (workspace_id, publication_id, question_id, from_version, to_version, reason,
+           corrected_by, corrected_at, correlation_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (workspace_id, publication_id, question_id, to_version) DO NOTHING
+        """,
+        workspaceId,
+        publicationId,
+        questionId,
+        fromVersion,
+        toVersion,
+        reason,
+        actorId,
+        correctedAt.atOffset(ZoneOffset.UTC),
+        correlationId);
+  }
+
+  @Override
+  public Optional<Question> correction(
+      UUID workspaceId, UUID publicationId, UUID questionId, Integer version) {
+    String query =
+        """
+        SELECT to_version FROM questionbank.question_publication_corrections
+        WHERE workspace_id = ? AND publication_id = ? AND question_id = ?
+        """;
+    List<Integer> versions =
+        version == null
+            ? jdbc.queryForList(
+                query + " ORDER BY to_version DESC LIMIT 1",
+                Integer.class,
+                workspaceId,
+                publicationId,
+                questionId)
+            : jdbc.queryForList(
+                query + " AND to_version = ?",
+                Integer.class,
+                workspaceId,
+                publicationId,
+                questionId,
+                version);
+    return versions.stream().findFirst().flatMap(v -> find(workspaceId, questionId, v));
+  }
+
+  @Override
+  public Map<UUID, Question> publishedSnapshots(
+      UUID workspaceId, UUID publicationId, Collection<UUID> questionIds) {
+    if (questionIds.isEmpty()) return Map.of();
+    return revisions.findPinned(workspaceId, publicationId, questionIds).stream()
+        .collect(
+            Collectors.toUnmodifiableMap(
+                QuestionRevisionEntity::getQuestionId,
+                revision -> snapshots.decode(revision.getSnapshot())));
   }
 
   public void pin(UUID workspaceId, UUID assessmentId, UUID questionId, int version) {

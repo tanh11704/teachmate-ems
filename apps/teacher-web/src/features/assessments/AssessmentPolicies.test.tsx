@@ -3,17 +3,22 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@teachmate/api-client";
+import { MemoryRouter } from "react-router-dom";
 import type { LoginSession } from "@teachmate/auth";
-import type { Assessment } from "./api";
+import type { Assessment, AssessmentPublicationSummary } from "./api";
 import { AssessmentPolicies } from "./AssessmentPolicies";
 
 const mocks = vi.hoisted(() => ({
   session: null as LoginSession | null,
   workspaceId: "workspace-a",
   list: vi.fn(),
+  get: vi.fn(),
   configure: vi.fn(),
   preview: vi.fn(),
   items: vi.fn(),
+  latestPublication: null as AssessmentPublicationSummary | null,
+  listAssignments: vi.fn(),
+  diagnosticScope: vi.fn(),
 }));
 vi.mock("@teachmate/auth/react", async () => ({
   hasPermission: (await import("@teachmate/auth")).hasPermission,
@@ -24,12 +29,14 @@ vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   assessmentApi: () => ({
     list: mocks.list,
+    get: mocks.get,
     configure: mocks.configure,
     preview: mocks.preview,
     items: mocks.items,
-    readiness: () =>
+    publication: () => Promise.resolve({ policy: assessment.policySnapshot.policy }),
+    readiness: (assessmentId: string) =>
       Promise.resolve({
-        assessmentId: "assessment-a",
+        assessmentId,
         policyVersion: 3,
         itemsVersion: 0,
         itemCount: 0,
@@ -38,7 +45,7 @@ vi.mock("./api", async (importOriginal) => ({
         closesAt: "2026-10-18T03:00:00Z",
         blockers: [],
         warnings: [],
-        latestPublication: null,
+        latestPublication: mocks.latestPublication,
         hasUnpublishedChanges: true,
       }),
     blueprint: () =>
@@ -52,6 +59,9 @@ vi.mock("./api", async (importOriginal) => ({
         latestGeneration: null,
       }),
   }),
+}));
+vi.mock("../assignments/api", () => ({
+  assignmentApi: () => ({ list: mocks.listAssignments, diagnosticScope: mocks.diagnosticScope }),
 }));
 
 const assessment: Assessment = {
@@ -102,9 +112,13 @@ function sessionWith(permissions: string[], workspaceId = "workspace-a"): LoginS
     },
   };
 }
-async function render() {
+async function render(initialPath = "/assessments") {
   await act(async () => {
-    root.render(<AssessmentPolicies />);
+    root.render(
+      <MemoryRouter initialEntries={[initialPath]}>
+        <AssessmentPolicies />
+      </MemoryRouter>,
+    );
   });
 }
 async function selectSavedPolicy() {
@@ -119,6 +133,9 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mocks.session = sessionWith(["ASSESSMENT_REVIEW"]);
   mocks.workspaceId = "workspace-a";
+  mocks.latestPublication = null;
+  mocks.listAssignments.mockReset();
+  mocks.diagnosticScope.mockReset();
   mocks.items.mockResolvedValue({
     assessmentId: assessment.id,
     itemsVersion: 0,
@@ -139,6 +156,60 @@ afterEach(async () => {
 });
 
 describe("assessment policy permissions", () => {
+  it("opens a published assessment from its URL without crypto.randomUUID", async () => {
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    const id = "11111111-1111-4111-8111-111111111111";
+    mocks.session = sessionWith(["ASSESSMENT_REVIEW", "LEARNER_ANALYTICS_READ"]);
+    mocks.latestPublication = {
+      id: "publication-a",
+      revisionNumber: 2,
+      policyVersion: 3,
+      itemsVersion: 1,
+      publishedBy: "teacher-a",
+      publishedAt: "2026-10-17T01:00:00Z",
+    };
+    mocks.list.mockResolvedValue({
+      items: [{ ...assessment, id, status: "PUBLISHED" }],
+      nextCursor: null,
+    });
+    await render(`/assessments?assessmentId=${id}`);
+
+    expect(container.querySelector("select")?.value).toBe(id);
+    expect(
+      container
+        .querySelector('[data-testid="assessment-item-analysis-link"]')
+        ?.getAttribute("href"),
+    ).toBe(`/assessments/${id}/publications/publication-a/item-analysis`);
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it("opens the latest published item analysis only for reviewers with analytics access", async () => {
+    mocks.session = sessionWith(["ASSESSMENT_REVIEW", "LEARNER_ANALYTICS_READ"]);
+    mocks.latestPublication = {
+      id: "publication-a",
+      revisionNumber: 2,
+      policyVersion: 3,
+      itemsVersion: 1,
+      publishedBy: "teacher-a",
+      publishedAt: "2026-10-17T01:00:00Z",
+    };
+    mocks.list.mockResolvedValue({
+      items: [{ ...assessment, status: "PUBLISHED" }],
+      nextCursor: null,
+    });
+    await render();
+    await selectSavedPolicy();
+
+    const analysis = "/assessments/assessment-a/publications/publication-a/item-analysis";
+    expect(container.querySelector(`a[href="${analysis}"]`)?.textContent).toContain(
+      "Phân tích câu hỏi",
+    );
+
+    mocks.session = sessionWith(["ASSESSMENT_REVIEW"]);
+    await render();
+    expect(container.querySelector(`a[href="${analysis}"]`)).toBeNull();
+  });
+
   it("loads policies for reviewers and displays the selected snapshot with disabled fields", async () => {
     await render();
     expect(mocks.list).toHaveBeenCalledOnce();
@@ -181,6 +252,70 @@ describe("assessment policy permissions", () => {
     )!;
     await act(async () => more.click());
     expect(mocks.list).toHaveBeenLastCalledWith("next-page");
+  });
+
+  it("opens a linked assessment even when it is outside the first page", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    mocks.get.mockResolvedValueOnce({ ...assessment, id, title: "Đề ôn tập đã phát hành" });
+    await render(`/assessments?assessmentId=${id}`);
+    expect(mocks.get).toHaveBeenCalledExactlyOnceWith(id);
+    expect(container.querySelector("select")?.value).toBe(id);
+    expect(input("title").value).toBe("Đề ôn tập đã phát hành");
+  });
+
+  it("opens a linked diagnostic scope without crypto.randomUUID", async () => {
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    const id = "11111111-1111-4111-8111-111111111111";
+    mocks.session = sessionWith(["ASSESSMENT_REVIEW", "CLASSROOM_READ"]);
+    mocks.list.mockResolvedValueOnce({
+      items: [{ ...assessment, id, status: "PUBLISHED" }],
+      nextCursor: null,
+      hasMore: false,
+    });
+    mocks.latestPublication = {
+      id: "published-a",
+      revisionNumber: 1,
+      policyVersion: 3,
+      itemsVersion: 1,
+      publishedBy: "teacher-a",
+      publishedAt: "2026-10-18T01:00:00Z",
+    };
+    mocks.listAssignments.mockResolvedValue([
+      {
+        id: "extra",
+        assessmentId: id,
+        publicationId: "published-a",
+        classroomId: "classroom-a",
+        kind: "SUPPLEMENTARY",
+        targetType: "STUDENTS",
+        opensAt: "2026-10-18T01:00:00Z",
+        closesAt: "2026-10-18T03:00:00Z",
+        assignedAt: "2026-10-18T01:00:00Z",
+        recipientCount: 1,
+        conceptIds: ["ham-so"],
+      },
+    ]);
+    mocks.diagnosticScope.mockResolvedValue({
+      conceptsConfirmedAt: "2026-10-18T01:00:00Z",
+      questionCount: 2,
+      outOfScopeQuestionCount: 0,
+      uncoveredConceptIds: [],
+      concepts: [{ conceptId: "ham-so", name: "Hàm số bậc nhất", questionCount: 2 }],
+    });
+
+    await render(`/assessments?assessmentId=${id}&diagnosticScope=extra`);
+    expect(mocks.listAssignments).toHaveBeenCalledExactlyOnceWith(id);
+    expect(mocks.diagnosticScope).toHaveBeenCalledExactlyOnceWith(
+      id,
+      "extra",
+      expect.any(AbortSignal),
+    );
+    expect(
+      container
+        .querySelector('[data-diagnostic-scope-toggle="extra"]')
+        ?.getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(container.textContent).toContain("Phạm vi đã xác nhận · 1 concept · 2 câu");
   });
   it("shows a read-only empty state without a creation form", async () => {
     mocks.list.mockResolvedValueOnce({ items: [], nextCursor: null, hasMore: false });
@@ -239,6 +374,27 @@ async function submitForm(action = "save") {
 describe("assessment types and draft lifecycle", () => {
   beforeEach(() => {
     mocks.session = sessionWith(["ASSESSMENT_MANAGE"]);
+  });
+
+  it("labels the diagnostic type neutrally and keeps the DIAGNOSTIC API value", async () => {
+    await render();
+    const type = container.querySelector<HTMLSelectElement>('[name="type"]')!;
+    expect(
+      Array.from(type.options).find((option) => option.value === "DIAGNOSTIC")?.textContent,
+    ).toBe("Kiểm tra chẩn đoán");
+    await changeType("DIAGNOSTIC");
+    input("title").value = "Ôn tập hàm số";
+    input("opensAt").value = "2099-01-01T08:00";
+    input("closesAt").value = "2099-01-02T08:00";
+    mocks.configure.mockResolvedValueOnce({ ...assessment, type: "DIAGNOSTIC", warnings: [] });
+    await submitForm();
+    expect(mocks.configure).toHaveBeenCalledWith(
+      expect.any(String),
+      "Ôn tập hàm số",
+      "DIAGNOSTIC",
+      0,
+      expect.objectContaining({ durationSeconds: 1800, feedbackDetailLevel: "SCORE_ONLY" }),
+    );
   });
 
   it.each([

@@ -1,0 +1,11 @@
+route:
+  receiver: operations
+  group_by: [service, alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+# Alerts are visible in the private Alertmanager UI by default.
+# Use a host-managed config to attach the approved on-call receiver.
+receivers:
+  - name: operations

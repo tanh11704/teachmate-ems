@@ -1,6 +1,6 @@
 # Triển khai môi trường demo
 
-Môi trường demo duy nhất chạy trên một VPS (4 vCPU, 8 GB RAM, Ubuntu 24.04) bằng Docker Compose. Mỗi commit vào `main` đã qua CI sẽ được build image, deploy, smoke test và tự rollback khi an toàn.
+Môi trường demo duy nhất chạy trên một VPS (4 vCPU, 8 GB RAM, Ubuntu 24.04) bằng Docker Compose. Mỗi lần CI của một push vào `main` thành công, CD publish bộ image của commit đã kiểm thử. Khi bật deploy, CD triển khai lên VPS, smoke test và tự rollback khi an toàn.
 
 ## Kiến trúc
 
@@ -11,10 +11,12 @@ Internet ─▶ Caddy :80/:443 (TLS Let's Encrypt)
                                    ├─ postgres, redis, minio          (luôn bật)
                                    ├─ kafka                           (profile events)
                                    └─ OTLP ─▶ prometheus, jaeger ◀─ grafana  (profile observability)
+                                                  └─▶ alertmanager
+   kafka ─▶ kafka-exporter ─▶ prometheus (profile observability-kafka)
 ```
 
 - Bộ file trên VPS nằm ở `/home/teachmate/deploy` (GitHub variable `DEPLOY_PATH`), là bản sao của [`infrastructure/deploy/`](../../infrastructure/deploy/) cộng thêm `.env`, `backups/` và `.release/`.
-- Chỉ cổng 22, 80 và 443 mở ra Internet. Grafana, Prometheus, Jaeger và MinIO console chỉ bind `127.0.0.1` và được truy cập qua SSH tunnel.
+- Chỉ cổng 22, 80 và 443 mở ra Internet. Grafana, Prometheus, Jaeger, Alertmanager và MinIO console chỉ bind `127.0.0.1` và được truy cập qua SSH tunnel.
 - `/actuator/prometheus` không public. Core-service đẩy metric sang Prometheus qua OTLP và đẩy trace sang Jaeger.
 - Biến `VITE_*` được build sẵn vào image frontend, lấy giá trị từ GitHub Variables. Đổi domain hoặc Google Client ID thì phải build lại image.
 
@@ -23,7 +25,8 @@ Internet ─▶ Caddy :80/:443 (TLS Let's Encrypt)
 ```text
 push main ─▶ CI ─(success)─▶ CD
   prepare         chọn commit đã test (workflow_run.head_sha) và tag sha-<commit>
-  publish-images  build 6 image, push ghcr.io/tanh11704/teachmate-*:sha-<commit> và :latest
+  publish-images  giữ tag SHA đã có, build và push image còn thiếu kèm SBOM SPDX
+  record-release  xác nhận đủ 6 digest và tạo GitHub Release sha-<commit>
   deploy          (chỉ khi DEPLOY_ENABLED=true)
      ├─ chép infrastructure/deploy/ lên /home/teachmate/deploy qua SSH
      ├─ docker login GHCR bằng GITHUB_TOKEN tạm thời của job
@@ -32,7 +35,11 @@ push main ─▶ CI ─(success)─▶ CD
      └─ lỗi: rollback về tag trước nếu không có migration mới, ngược lại dừng để xử lý tay
 ```
 
-Chạy lại hoặc rollback thủ công: **Actions → CD → Run workflow** trên `main`, điền `image_tag = sha-<commit>` (bỏ trống thì build và deploy `main` hiện tại).
+Mở **Releases → Container images sha-<commit>** để tra link commit, lần chạy CI, tag và tham chiếu theo digest của `core-service`, `auth-web`, `teacher-web`, `student-web`, `parent-web` và `admin-web`. Job **Record container release** cũng ghi bảng digest vào phần Summary. Để xem SBOM SPDX của image mới, chạy `docker buildx imagetools inspect <image>@<digest> --format '{{json .SBOM}}'`. Image đã phát hành trước khi bật SBOM có thể thiếu dữ liệu này.
+
+Nếu CD thất bại giữa chừng, chạy lại lần CD đã được kích hoạt bởi CI xanh. CD giữ nguyên các tag SHA có revision đúng, build các image còn thiếu và chỉ ghi release sau khi xác nhận đủ bộ. `latest` có thể thay đổi khi build image mới. Dùng `sha-<commit>` để triển khai hoặc rollback và so sánh digest với release note khi cần xác minh nội dung.
+
+Để triển khai lại hoặc rollback thủ công, mở **Actions → CD → Run workflow** trên `main` và nhập tag `sha-<commit>` của bộ image đã publish. Luồng thủ công chỉ redeploy tag đã chọn. Khi cần đổi cấu hình được đóng gói trong web image, release một commit mới qua CI trên `main`.
 
 ## 1. Chuẩn bị bên ngoài
 
@@ -55,11 +62,34 @@ Kiểm tra: `dig +short teacher.teachmate.id.vn` phải trả về đúng một 
 
 Gói miễn phí giới hạn 100 email/ngày. Muốn đổi nhà cung cấp chỉ cần sửa `SMTP_*`.
 
+### Bật BAKT demo trên VPS
+
+Đưa `Caddyfile` và `compose.yaml` từ phiên bản có tích hợp BAKT vào `~/deploy`. Dùng image `student-web` từ cùng phiên bản để mở `/practice`. Build image AI từ checkout trên VPS để đóng gói bundle và ngân hàng câu hỏi:
+
+```bash
+docker build -t "teachmate-ai-service:sha-$(git rev-parse HEAD)" apps/ai-service
+```
+
+Trong `~/deploy/.env`, đặt `BAKT_DEMO_IMAGE=teachmate-ai-service:sha-<commit>` và thêm `bakt-demo` vào danh sách `COMPOSE_PROFILES` để các lượt deploy sau tiếp tục chạy container. Image AI được build riêng với các image CD. Khởi động từ `~/deploy`:
+
+```bash
+docker compose up -d --wait ai-service caddy
+docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+```
+
+Đăng nhập vào cổng học sinh và mở `/practice`. API cùng origin dùng Bearer token của phiên TeachMate đang hoạt động có quyền `ACCOUNT_READ`. Thử kiểm tra health từ một máy khác bằng token hợp lệ:
+
+```bash
+curl -fsS -H "Authorization: Bearer $ACCESS_TOKEN" "https://student.$APP_DOMAIN/api/v1/bakt-demo/health"
+```
+
+Health trả `200` với `status: ok`. Bỏ header xác thực sẽ nhận `401`. Xem [OpenAPI BAKT](../../contracts/openapi/bakt-demo.yaml) để gọi predict và practice. Nếu model chưa sẵn sàng, xem `docker compose logs ai-service`. Caddy nhận HTTPS, còn cổng `8765` chỉ nằm trong mạng Docker.
+
 ### Google OAuth
 
 1. Vào Google Cloud Console → **APIs & Services → Credentials → Create credentials → OAuth client ID**, chọn loại _Web application_.
 2. Ở **Authorized JavaScript origins**, thêm `https://auth.teachmate.id.vn`, `https://teacher.teachmate.id.vn`, `https://student.teachmate.id.vn` và `https://parent.teachmate.id.vn`.
-3. Đặt Client ID vào hai nơi: GitHub variable `GOOGLE_CLIENT_ID` (cho frontend) và `GOOGLE_CLIENT_ID` trong `.env` trên VPS (cho backend). Sau đó chạy lại CD để build lại frontend.
+3. Đặt Client ID vào hai nơi: GitHub variable `GOOGLE_CLIENT_ID` (cho frontend) và `GOOGLE_CLIENT_ID` trong `.env` trên VPS (cho backend). Sau đó release một commit mới để build frontend với cấu hình mới.
 
 Khi chưa có Client ID, nút đăng nhập Google tự ẩn.
 
@@ -145,7 +175,7 @@ Mọi lệnh chạy dưới user `teachmate` trong `/home/teachmate/deploy`.
 | Bản đang chạy / lịch sử    | `cat .release/current`, `cat .release/history`                          |
 | Đổi biến môi trường        | sửa `.env`, rồi `docker compose up -d`                                  |
 | Grafana, Jaeger, MinIO     | `ssh -L 3000:localhost:3000 -L 16686:localhost:16686 -L 9002:localhost:9002 teachmate@<IP>` |
-| Tắt Kafka/observability    | bỏ profile khỏi `COMPOSE_PROFILES` và đặt `KAFKA_PUBLISHER_ENABLED=false`, `OTLP_*_ENABLED=false` |
+| Tắt Kafka/observability    | Xem [cách bật và tắt từng profile](observability.md#vps-demo) |
 | Dung lượng                 | `df -h /`, `docker system df`                                           |
 
 Đổi `AUTH_JWT_SECRET` sẽ làm mọi phiên đăng nhập mất hiệu lực. Đổi `POSTGRES_PASSWORD`, `REDIS_PASSWORD` hoặc `MINIO_ROOT_PASSWORD` sau khi đã có dữ liệu thì phải đổi cả trong service tương ứng, vì volume giữ mật khẩu cũ.
@@ -173,7 +203,7 @@ docker compose start core-service
 | Triệu chứng                         | Kiểm tra                                                                  |
 | ----------------------------------- | ------------------------------------------------------------------------- |
 | Trình duyệt báo lỗi chứng chỉ        | DNS đã trỏ đúng chưa, cổng 80/443 có mở không, `docker compose logs caddy` |
-| Web gọi `localhost:8080`            | GitHub variable `APP_DOMAIN` thiếu khi build, cần chạy lại CD              |
+| Web gọi `localhost:8080`            | Kiểm tra `APP_DOMAIN`, sau đó phát hành commit mới                           |
 | Lỗi CORS hoặc redirect khi đăng nhập | `AUTH_ALLOWED_ORIGINS` và `AUTH_*_CALLBACK` trong `.env`                   |
 | Không gửi được email                | Domain trên Resend đã Verified chưa, `nc -vz smtp.resend.com 587` từ VPS   |
 | `deploy.sh` không healthy           | `docker compose logs core-service`; Flyway lỗi thì xử lý migration trước   |

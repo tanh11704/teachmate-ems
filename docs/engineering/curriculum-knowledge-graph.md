@@ -136,17 +136,18 @@ Một bộ chương trình chuẩn dùng chung cho mọi workspace, không chép
 | --- | --- |
 | `curriculum.taxonomy_releases` | `version` tăng dần, duy nhất; ghi chú 1–500 ký tự sau trim, người và thời điểm phát hành |
 | `curriculum.taxonomy_release_nodes` | Bản chụp toàn bộ node của môn `ACTIVE` (gồm concept `ARCHIVED`), `parent_id` giữ như bản nháp; không FK tới bảng nháp để sống qua việc xóa node |
-| Bất biến | Trigger từ chối cả `UPDATE` và `DELETE` trên hai bảng phiên bản |
-| Phát hành | Kiểm quyền và ghi chú → advisory lock `taxonomy-publish` → khóa mọi môn nền tảng theo id (thứ tự môn → node) → so `expectedVersion` → dựng node nháp → diff → ghi phiên bản và node trong một transaction |
+| `curriculum.taxonomy_release_prerequisites` | Bản chụp cạnh tiên quyết cùng môn của môn `ACTIVE`. Hai đầu liên kết tới node trong cùng bản phát hành. Bản phát hành từ trước TM-204 có danh sách cạnh rỗng vì lúc đó chưa lưu cạnh |
+| Bất biến | Trigger từ chối cả `UPDATE` và `DELETE` trên ba bảng phiên bản |
+| Phát hành | Kiểm quyền và ghi chú → advisory lock `taxonomy-publish` → khóa đồ thị workspace → khóa mọi môn nền tảng theo id (thứ tự môn → node) → so `expectedVersion` → lấy node và cạnh nháp → diff → ghi phiên bản, node và cạnh trong một transaction. Thay đổi riêng cạnh vẫn phát hành được |
 | Quyền phát hành | Phải đồng thời ở workspace nền tảng **và** có `CONTENT_PUBLISH`; `CONTENT_PUBLISH` ở workspace khác bị 403 |
-| Đọc của giáo viên | `CONTENT_READ` trong workspace của mình; chỉ đọc bảng phiên bản, bỏ concept `ARCHIVED` |
+| Đọc của giáo viên | `CONTENT_READ` trong workspace của mình. API chỉ đọc bảng phiên bản, bỏ concept `ARCHIVED` và cạnh có đầu mút bị ẩn |
 
 `POST /platform/releases` không dùng `Idempotency-Key`: `expectedVersion` là compare-and-set nên gửi lại sau khi thành công nhận `409 CURRICULUM_TAXONOMY_RELEASE_STALE`, không tạo phiên bản trùng. UI admin coi trường hợp phiên bản mới nhất do chính mình phát hành với đúng ghi chú là thành công.
 
 | Endpoint (`/curriculum/platform`) | Quyền | Ghi chú |
 | --- | --- | --- |
 | `GET /subjects`, `GET /subjects/{id}/tree` | `CONTENT_READ` | Phiên bản mới nhất; rỗng hoặc 404 trước lần phát hành đầu |
-| `GET /draft/changes` | Publisher | `baseVersion` và thay đổi `ADDED`, `RENAMED`, `DESCRIPTION_CHANGED`, `MOVED`, `REORDERED`, `HIDDEN`, `RESTORED`, `REMOVED`, sắp theo tên môn, cấp, tên |
+| `GET /draft/changes` | Publisher | `baseVersion` và thay đổi `ADDED`, `RENAMED`, `DESCRIPTION_CHANGED`, `MOVED`, `REORDERED`, `HIDDEN`, `RESTORED`, `REMOVED`, `PREREQUISITE_ADDED`, `PREREQUISITE_REMOVED`, sắp theo tên môn, cấp, tên |
 | `GET /releases?page&size` | Publisher | Mới nhất trước |
 | `POST /releases` | Publisher | `{note, expectedVersion}`; 422 `CURRICULUM_TAXONOMY_NOTE_INVALID` / `…_EXPECTED_VERSION_INVALID`, 409 `…_NO_CHANGES` / `…_RELEASE_STALE` |
 
@@ -163,22 +164,27 @@ Seed không phát hành. Giáo viên chỉ thấy nội dung sau khi admin phát
 
 ### UI
 
-- **admin-web `/curriculum`**: ba bước *Soạn nội dung → Kiểm tra thay đổi → Phát hành*. Soạn: chọn/thêm môn, thêm, đổi tên tại chỗ (Enter/Esc), lên/xuống, ẩn/hiện, xóa có xác nhận. Kiểm tra: tóm tắt và câu tiếng Việt nhóm theo môn. Phát hành: ghi chú bắt buộc và hộp xác nhận. Có lịch sử phát hành. Tài khoản thiếu workspace nền tảng thấy hướng dẫn xin quyền.
-- **teacher-web**: tab *Chương trình chuẩn* chỉ đọc cạnh *Chương trình của tôi*; chọn môn, cây gập mở, “Phiên bản N”, tìm bài/khái niệm không phân biệt dấu.
+- **admin-web `/curriculum`**: ba bước *Soạn nội dung → Kiểm tra thay đổi → Phát hành*. Soạn: chọn/thêm môn, thêm, đổi tên tại chỗ (Enter/Esc), lên/xuống, ẩn/hiện, xóa có xác nhận. Kiểm tra: tóm tắt và câu tiếng Việt nhóm theo môn, gồm các quan hệ tiên quyết thêm hoặc bỏ. Phát hành: ghi chú bắt buộc và hộp xác nhận. Có lịch sử phát hành. Tài khoản thiếu workspace nền tảng thấy hướng dẫn xin quyền.
+- **teacher-web**: tab *Chương trình chuẩn* chỉ đọc cạnh *Chương trình của tôi*; chọn môn, cây gập mở, “Phiên bản N”, tìm bài/khái niệm không phân biệt dấu. Mở *Tiên quyết* để xem *Cần học trước* và *Mở khóa* của khái niệm trong bản phát hành đang xem.
 
 ## Quan hệ tiên quyết (TM-43)
 
-Cạnh "A là tiên quyết của B" lưu ở `curriculum.concept_prerequisites` (`prerequisite_id` = A, `concept_id` = B). Chỉ có một loại quan hệ, không trọng số.
+Cạnh "A là tiên quyết của B" trong cùng workspace lưu ở `curriculum.concept_prerequisites` (`prerequisite_id` = A, `concept_id` = B). Cạnh tiên quyết không có trọng số.
 
-- **Cùng môn:** A và B phải cùng môn. Môn gắn khối lớp, nên tiên quyết khác môn/khác khối chưa hỗ trợ. FK ghép `(concept_id | prerequisite_id, workspace_id, subject_id)` → `concepts(id, workspace_id, subject_id)` để DB chặn cạnh khác môn hoặc khác workspace. Concept không chuyển môn được nên cạnh luôn hợp lệ.
-- **Từ chối kèm lý do:** tự trỏ, thiếu `prerequisiteId`, khác môn (422); tạo chu trình ở mọi độ dài, trùng, vượt 20 tiên quyết trực tiếp, A hoặc B đã ẩn (409); concept khác workspace (404). Subject phải `ACTIVE`.
-- **Đồng thời:** mọi cạnh cùng môn nên thao tác ghi khóa row subject qua `CurriculumAccess`, đủ để hai request A→B và B→A không cùng lọt qua kiểm tra chu trình.
-- **Truy vấn:** recursive CTE luôn lọc workspace và subject. Kiểm tra chu trình dùng `UNION`, truy vấn chuỗi có trần độ sâu 10, nên luôn dừng kể cả khi dữ liệu có chu trình.
-- **Ẩn và xóa:** concept bị ẩn sau khi đã nối vẫn giữ cạnh, vẫn xóa cạnh được. Concept có cạnh không xóa được (FK `NO ACTION` → `CURRICULUM_CONCEPT_IN_USE`).
+- **Cùng workspace, khác môn được (TM-203):** A và B có thể thuộc hai môn bất kỳ đang `ACTIVE` trong cùng workspace, kể cả bản nháp nền tảng; không hạn chế khối hay khung chương trình. FK phía B `(concept_id, workspace_id, subject_id)` và phía A `(prerequisite_id, workspace_id, prerequisite_subject_id)` cùng tham chiếu `concepts(id, workspace_id, subject_id)`. DB chặn sai môn ở mỗi phía và khác workspace. Concept không chuyển môn được.
+- **Tiên quyết từ chương trình chuẩn (TM-205):** Cạnh từ concept chuẩn P đến concept B của giáo viên lưu ở `curriculum.concept_platform_prerequisites`. POST mặc định dùng `source=WORKSPACE`; với `source=PLATFORM` chỉ chọn được P đang `ACTIVE` trong bản phát hành mới nhất. Tra cứu chỉ dùng bản chụp phát hành. UUID chưa từng phát hành và UUID không tồn tại cùng trả `404 CURRICULUM_NOT_FOUND`. Concept đã phát hành bị ẩn hoặc vắng ở bản mới nhất trả `409 CURRICULUM_PREREQUISITE_CONCEPT_ARCHIVED`. Nguồn lạ hoặc yêu cầu `PLATFORM` trong workspace nền tảng trả `422 CURRICULUM_PREREQUISITE_SOURCE_INVALID`. Hai nguồn dùng chung hạn mức 20 cạnh trực tiếp. Concept chuẩn không phụ thuộc concept của giáo viên nên các cạnh này không thể tạo chu trình.
+  - Cạnh hiện hữu giữ nguyên khi P bị ẩn hoặc vắng ở bản mới nhất. GET trả `source=PLATFORM`, các nhãn từ bản phát hành gần nhất chứa P và trạng thái `ARCHIVED` nếu P không còn hoạt động ở bản mới nhất; `subjectStatus` phản ánh môn còn xuất hiện ở bản mới nhất hay không. Giáo viên vẫn gỡ cạnh theo ID khi môn B còn hoạt động. Lịch sử thêm/gỡ giữ ID và tên đã phát hành tại thời điểm ghi.
+  - Chain `UPSTREAM` trả P như nút lá ở độ sâu bằng độ sâu của B cộng 1 nếu còn trong giới hạn yêu cầu, lấy độ sâu nhỏ nhất khi có nhiều đường. Truy vấn dừng tại P và không duyệt đồ thị phát hành. `DOWNSTREAM` chỉ duyệt các cạnh trong workspace.
+  - FK `NO ACTION` chặn xóa cứng cả P trong bản nháp nền tảng và B khi cạnh còn tồn tại (`409 CURRICULUM_CONCEPT_IN_USE`). Khi P đã bị xóa trước lúc ghi cạnh, FK chặn thao tác và API trả `409 CURRICULUM_PREREQUISITE_CONCEPT_ARCHIVED`. Thêm cạnh dùng bản phát hành mới nhất tại thời điểm kiểm tra, nên một bản phát hành đồng thời có thể ẩn P ngay sau đó. Cạnh vừa thêm vẫn được giữ.
+- **Từ chối kèm lý do:** tự trỏ, thiếu `prerequisiteId` (422); chu trình xuyên môn ở mọi độ dài, trùng, vượt 20 tiên quyết trực tiếp, A hoặc B đã ẩn (409); concept khác workspace (404). Môn của B đã lưu trữ trả `CURRICULUM_SUBJECT_ARCHIVED`; môn của A đã lưu trữ trả `CURRICULUM_PREREQUISITE_SUBJECT_ARCHIVED` (409). Không còn mã `PREREQUISITE_OTHER_SUBJECT`.
+- **Đồng thời:** mọi thao tác thêm/gỡ cạnh lấy `pg_advisory_xact_lock(hashtextextended(workspace, 203))` trước khi khóa môn B. Khi thêm cạnh cùng workspace, service khóa cả môn A trước khi đọc concept A để thấy trạng thái mới nhất sau khi chờ khóa. Khi thêm cạnh từ chương trình chuẩn hoặc gỡ cạnh, service chỉ khóa môn B. Các writer đồ thị được tuần tự hóa theo workspace. Phát hành taxonomy cũng lấy khóa đồ thị trước khi khóa các môn. Các thao tác ghi cây còn lại chỉ khóa một môn. Khóa workspace giảm thông lượng ghi cạnh đồng thời.
+- **Truy vấn:** recursive CTE chỉ lọc theo workspace, duyệt xuyên môn. Kiểm tra chu trình dùng `UNION`, truy vấn chuỗi có trần độ sâu 10 và lấy độ sâu ngắn nhất cho từng concept, nên luôn dừng kể cả khi dữ liệu có chu trình.
+- **Ẩn và xóa:** concept hoặc môn bị ẩn sau khi đã nối vẫn giữ cạnh và luôn được trả trong danh sách trực tiếp/chuỗi. Mỗi `ConceptLink` mang `subjectId`, `subjectName`, `subjectGradeLevel` (string), `subjectStatus` (`ACTIVE`/`ARCHIVED`) của chính concept đó để UI hiển thị nhãn môn và “đã lưu trữ”. Vẫn gỡ cạnh được khi môn A đã lưu trữ, miễn môn B còn `ACTIVE`. Concept có cạnh xuyên môn cũng không xóa được (FK `NO ACTION` → `CURRICULUM_CONCEPT_IN_USE`).
 - **Lịch sử:** mỗi lần thêm/xóa ghi `PREREQUISITE_ADDED` / `PREREQUISITE_REMOVED` trên concept B, `related_node_id` / `related_name` giữ id và tên A.
 - **API** (`/api/v1/curriculum`): `GET /concepts/{id}/prerequisites` (trực tiếp hai chiều), `GET /concepts/{id}/prerequisite-chain?direction=UPSTREAM|DOWNSTREAM&depth=1..10` (`CONTENT_READ`); `POST /concepts/{id}/prerequisites`, `DELETE /concepts/{id}/prerequisites/{prerequisiteId}` (`CONTENT_AUTHOR`, trả 204).
 - **UI:** nút *Tiên quyết* trên dòng concept ở teacher-web (cây môn) và admin-web (bản nháp taxonomy). Panel *Cần học trước* / *Mở khóa*, picker nhóm theo bài, bấm tên để chuyển concept.
-- **Chưa làm:** tiên quyết khác môn; đưa cạnh vào bản phát hành taxonomy nền tảng; giáo viên dùng concept nền tảng làm tiên quyết.
+- **Bản nháp nền tảng:** bản phát hành lưu cạnh cùng môn. Cạnh khác môn được chỉnh sửa trong bản nháp.
+- **Handoff UI TM-203:** teacher-web dùng `GET /subjects?status=ACTIVE`, bỏ môn hiện tại, sắp `gradeLevel` tăng dần rồi tên theo locale `vi` không phân biệt hoa thường; tải `GET /subjects/{id}/tree` để chọn concept. Không cần endpoint mới. Admin-web chỉ hiện nhãn môn khác, không thêm picker; nếu DraftOutline không điều hướng xuyên môn thì vô hiệu hóa với title “Thuộc môn khác”. Dialog của concept thuộc môn đã lưu trữ chỉ cho xem.
 
 ## Quy ước cho module dùng curriculum
 
@@ -187,7 +193,7 @@ Cạnh "A là tiên quyết của B" lưu ở `curriculum.concept_prerequisites`
 - `selectable` bắt buộc chạy trong transaction của caller (`MANDATORY`), giữ khóa `FOR SHARE` trên concept workspace tới khi lưu mapping. Nguồn chọn được là concept workspace `ACTIVE` thuộc môn `ACTIVE`, hoặc concept `ACTIVE` trong bản phát hành nền tảng mới nhất. Tham chiếu cũ vẫn giữ khi concept bị ẩn, nhưng không gắn mới được.
 - `labels` trả nhãn concept nhìn thấy được, kể cả concept không còn chọn được. Nhãn nền tảng lấy từ bản phát hành mới nhất có chứa node đó, không lấy từ bản nháp; ID lạ hoặc khác workspace bị bỏ qua.
 - Snapshot cần giữ nghĩa lịch sử phải chép `conceptId`, dấu concept chính, tên concept và đường dẫn Chương › Bài tại thời điểm chụp; không dựng lại nhãn lịch sử từ cây hiện tại.
-- TM-45 đã triển khai mapping câu hỏi trong `questionbank.question_concept_mappings`; migration chuyển tag khớp duy nhất thành mapping, tag còn lại giữ trong `questionbank.question_concepts`. Mapping không phụ thuộc bảng phiên bản của TM-44. TM-43 tiếp nhận cạnh tiên quyết giữa concept cùng môn, không tự trỏ và không có chu trình; invariant chu trình thuộc đồ thị của môn.
+- TM-45 đã triển khai mapping câu hỏi trong `questionbank.question_concept_mappings`; migration chuyển tag khớp duy nhất thành mapping, tag còn lại giữ trong `questionbank.question_concepts`. Mapping không phụ thuộc bảng phiên bản của TM-44. TM-43 / TM-203 tiếp nhận cạnh tiên quyết giữa concept cùng workspace, kể cả khác môn, không tự trỏ và không có chu trình; invariant chu trình thuộc đồ thị của workspace.
 - TM-160 cung cấp taxonomy nền tảng có phiên bản (mục bên dưới); TM-58 tiếp nhận snapshot nhãn concept khi publish đề.
 - TM-161 đọc cây môn workspace đang hoạt động hoặc cây nền tảng đã phát hành để tạo hàng đợi gợi ý. Duyệt ghi nguồn, độ tin cậy, phiên bản và người duyệt. Xác nhận hàng loạt chỉ nhận gợi ý đạt ngưỡng cho câu chưa khóa. Gợi ý dưới ngưỡng cần giáo viên duyệt từng câu. Xem [Duyệt gợi ý concept](question-metadata.md#duyệt-gợi-ý-concept-tm-161).
 

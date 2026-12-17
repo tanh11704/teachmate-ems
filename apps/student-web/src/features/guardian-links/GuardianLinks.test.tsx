@@ -4,12 +4,17 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { LoginSession } from "@teachmate/auth";
 import { GuardianLinksContent } from "./GuardianLinks";
 import * as api from "./api";
+import * as consentApi from "../guardian-consent/api";
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
   listGuardianLinks: vi.fn(),
   createGuardianInvitation: vi.fn(),
   revokeGuardianInvitation: vi.fn(),
   revokeGuardianLink: vi.fn(),
+}));
+vi.mock("../guardian-consent/api", async (original) => ({
+  ...(await original<typeof import("../guardian-consent/api")>()),
+  getStudentConsent: vi.fn(),
 }));
 const session: LoginSession = {
   accessToken: "test-token",
@@ -32,6 +37,13 @@ const session: LoginSession = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.listGuardianLinks).mockResolvedValue({ invitations: [], links: [] });
+  vi.mocked(consentApi.getStudentConsent).mockResolvedValue({
+    enforcementActive: false,
+    policy: null,
+    ageGroupCode: null,
+    decisions: [],
+    grants: [],
+  });
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };

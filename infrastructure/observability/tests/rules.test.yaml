@@ -1,0 +1,261 @@
+rule_files:
+  - ../../deploy/observability/rules.yaml
+evaluation_interval: 15s
+
+tests:
+  - name: p95 and error rate use application traffic
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_milliseconds_bucket{status="200",uri="/api/v1/assessments/{id}",le="100"}'
+        values: 0+10x24
+      - series: 'http_server_requests_milliseconds_bucket{status="200",uri="/api/v1/assessments/{id}",le="+Inf"}'
+        values: 0+10x24
+      - series: 'http_server_requests_milliseconds_count{status="200",uri="/api/v1/assessments/{id}"}'
+        values: 0+10x24
+      - series: 'http_server_requests_milliseconds_bucket{status="503",uri="/actuator/health/readiness",le="100"}'
+        values: 0+0x24
+      - series: 'http_server_requests_milliseconds_bucket{status="503",uri="/actuator/health/readiness",le="+Inf"}'
+        values: 0+10x24
+      - series: 'http_server_requests_milliseconds_count{status="503",uri="/actuator/health/readiness"}'
+        values: 0+10x24
+    promql_expr_test:
+      - eval_time: 6m
+        expr: teachmate:http_request_duration_milliseconds:p95_5m
+        exp_samples:
+          - labels: teachmate:http_request_duration_milliseconds:p95_5m
+            value: 95
+      - eval_time: 6m
+        expr: teachmate:http_server_errors:rate5m / (teachmate:http_requests:rate5m > 0)
+        exp_samples:
+          - labels: "{}"
+            value: 0
+
+  - name: sustained HTTP failures aggregate across routes
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_milliseconds_count{status="500",uri="/api/v1/assessments/{id}"}'
+        values: 0+2x28 56+0x24
+      - series: 'http_server_requests_milliseconds_count{status="503",uri="/api/v1/attempts/{id}"}'
+        values: 0+1x28 28+0x24
+      - series: 'http_server_requests_milliseconds_count{status="200",uri="/api/v1/assessments/{id}"}'
+        values: 0+5x52
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CoreHttpServerErrors
+      - eval_time: 6m
+        alertname: CoreHttpServerErrors
+        exp_alerts:
+          - exp_labels:
+              service: core-service
+              severity: warning
+            exp_annotations:
+              summary: Core-service có lỗi HTTP 5xx kéo dài
+              runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#http-5xx
+      - eval_time: 13m
+        alertname: CoreHttpServerErrors
+
+  - name: a single HTTP failure, ongoing 4xx and failing readiness probes stay quiet
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_milliseconds_count{status="500",uri="/api/v1/assessments/{id}"}'
+        values: 0 1+0x40
+      - series: 'http_server_requests_milliseconds_count{status="503",uri="/actuator/health/readiness"}'
+        values: 0+2x40
+      - series: 'http_server_requests_milliseconds_count{status="422",uri="/api/v1/assessments/{id}"}'
+        values: 0+3x40
+    alert_rule_test:
+      - eval_time: 5m15s
+        alertname: CoreHttpServerErrors
+      - eval_time: 10m
+        alertname: CoreHttpServerErrors
+
+  - name: Kafka lag excludes unknown offsets and alerts only when a group has no members
+    interval: 15s
+    input_series:
+      - series: 'kafka_consumergroup_lag{consumergroup="question-import-v1",partition="0"}'
+        values: 4+0x24
+      - series: 'kafka_consumergroup_lag{consumergroup="question-import-v1",partition="1"}'
+        values: -1+0x24
+      - series: 'kafka_consumergroup_members{consumergroup="question-import-v1"}'
+        values: 0+0x24
+      - series: 'kafka_consumergroup_lag{consumergroup="question-statistics-v1",partition="0"}'
+        values: 7+0x24
+      - series: 'kafka_consumergroup_members{consumergroup="question-statistics-v1"}'
+        values: 1+0x24
+    promql_expr_test:
+      - eval_time: 6m
+        expr: 'teachmate:kafka_consumer_lag:sum{consumergroup="question-import-v1"}'
+        exp_samples:
+          - labels: 'teachmate:kafka_consumer_lag:sum{consumergroup="question-import-v1"}'
+            value: 4
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KafkaConsumerStoppedWithLag
+        exp_alerts:
+          - exp_labels:
+              consumergroup: question-import-v1
+              service: kafka
+              severity: warning
+            exp_annotations:
+              summary: Kafka consumer group còn backlog và không có thành viên
+              runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#lag-kafka
+
+  - name: one saturated Hikari pool fires a service-level alert
+    interval: 15s
+    input_series:
+      - series: 'hikaricp_connections_active{pool="HikariPool-1"}'
+        values: 10+0x24
+      - series: 'hikaricp_connections_max{pool="HikariPool-1"}'
+        values: 10+0x24
+      - series: 'hikaricp_connections_pending{pool="HikariPool-1"}'
+        values: 2+0x24
+      - series: 'hikaricp_connections_active{pool="HikariPool-2"}'
+        values: 10+0x24
+      - series: 'hikaricp_connections_max{pool="HikariPool-2"}'
+        values: 10+0x24
+      - series: 'hikaricp_connections_pending{pool="HikariPool-2"}'
+        values: 0+0x24
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: CoreDbPoolSaturated
+        exp_alerts:
+          - exp_labels:
+              service: core-service
+              severity: warning
+            exp_annotations:
+              summary: DB pool đã đầy và có request chờ connection
+              runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#db-pool
+
+  - name: enabled JVM metrics fire after an outage and recover when samples return
+    interval: 15s
+    input_series:
+      - series: 'up{job="prometheus",core_metrics_expected="true"}'
+        values: 1+0x64
+      - series: 'jvm_memory_used_bytes{job="TeachMate",area="heap"}'
+        values: 1+0x4 _x40 1+0x24
+      - series: 'jvm_memory_used_bytes{job="other-app",area="heap"}'
+        values: 1+0x64
+    alert_rule_test:
+      - eval_time: 10m45s
+        alertname: CoreMetricsMissing
+      - eval_time: 11m
+        alertname: CoreMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: TeachMate
+              service: core-service
+              severity: warning
+            exp_annotations:
+              summary: Prometheus không nhận metric JVM của core-service
+              runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#otlp
+      - eval_time: 12m
+        alertname: CoreMetricsMissing
+
+  - name: enabled Kafka exporter fires only after sustained scrape failure
+    interval: 15s
+    input_series:
+      - series: 'up{job="prometheus",kafka_exporter_expected="true"}'
+        values: 1+0x48
+      - series: 'up{job="kafka-exporter",instance="kafka-exporter:9308"}'
+        values: 0+0x28 1+0x20
+    alert_rule_test:
+      - eval_time: 4m45s
+        alertname: KafkaExporterUnavailable
+      - eval_time: 5m
+        alertname: KafkaExporterUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: kafka-exporter
+              instance: kafka-exporter:9308
+              service: kafka
+              severity: warning
+            exp_annotations:
+              summary: Prometheus không thu được metric từ Kafka exporter
+              runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#kafka-exporter
+      - eval_time: 8m
+        alertname: KafkaExporterUnavailable
+
+  - name: disabled monitoring signals stay quiet
+    interval: 15s
+    input_series:
+      - series: 'up{job="prometheus"}'
+        values: 1+0x48
+      - series: 'up{job="kafka-exporter",instance="kafka-exporter:9308"}'
+        values: 0+0x48
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: CoreMetricsMissing
+      - eval_time: 12m
+        alertname: KafkaExporterUnavailable
+
+  - name: a sustained outbox publisher outage alerts and resolves on recovery
+    interval: 15s
+    input_series:
+      - series: 'teachmate_events_publisher_degraded{instance="core-1"}'
+        values: 1+0x24 0+0x8
+      - series: 'teachmate_events_publisher_degraded{instance="core-2"}'
+        values: 0+0x33
+    alert_rule_test:
+      - eval_time: 4m45s
+        alertname: CoreEventOutboxDegraded
+      - eval_time: 5m
+        alertname: CoreEventOutboxDegraded
+        exp_alerts:
+          - exp_labels:
+              service: core-service
+              severity: warning
+            exp_annotations:
+              summary: Core-service chưa phát được event từ outbox, luồng thi vẫn chạy ở chế độ suy giảm
+              runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#outbox-suy-giảm
+      - eval_time: 6m
+        alertname: CoreEventOutboxDegraded
+        exp_alerts:
+          - exp_labels:
+              service: core-service
+              severity: warning
+            exp_annotations:
+              summary: Core-service chưa phát được event từ outbox, luồng thi vẫn chạy ở chế độ suy giảm
+              runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#outbox-suy-giảm
+      - eval_time: 6m15s
+        alertname: CoreEventOutboxDegraded
+
+  - name: a two-minute publisher blip stays quiet
+    interval: 15s
+    input_series:
+      - series: teachmate_events_publisher_degraded
+        values: 1+0x7 0+0x16
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CoreEventOutboxDegraded
+      - eval_time: 6m
+        alertname: CoreEventOutboxDegraded
+
+  - name: outbox age over 300 seconds alerts with a healthy publisher and resolves on drain
+    interval: 15s
+    input_series:
+      - series: teachmate_events_publisher_degraded
+        values: 0+0x32
+      - series: 'teachmate_events_outbox_oldest_pending_age_seconds{instance="core-1"}'
+        values: 400+0x24 300+0x7
+      - series: 'teachmate_events_outbox_oldest_pending_age_seconds{instance="core-2"}'
+        values: 50+0x32
+    promql_expr_test:
+      - eval_time: 6m
+        expr: teachmate:event_outbox_oldest_pending_age_seconds:max
+        exp_samples:
+          - labels: teachmate:event_outbox_oldest_pending_age_seconds:max
+            value: 400
+    alert_rule_test:
+      - eval_time: 4m45s
+        alertname: CoreEventOutboxDegraded
+      - eval_time: 6m
+        alertname: CoreEventOutboxDegraded
+        exp_alerts:
+          - exp_labels:
+              service: core-service
+              severity: warning
+            exp_annotations:
+              summary: Core-service chưa phát được event từ outbox, luồng thi vẫn chạy ở chế độ suy giảm
+              runbook_url: https://github.com/tanh11704/teachmate-ems/blob/develop/docs/operations/observability.md#outbox-suy-giảm
+      - eval_time: 8m
+        alertname: CoreEventOutboxDegraded

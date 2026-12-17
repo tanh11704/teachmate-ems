@@ -12,7 +12,20 @@ public record ApplyQuestionContributionCommand(
     boolean correct,
     BigDecimal score,
     BigDecimal maxScore,
-    Instant occurredAt) {
+    Instant occurredAt,
+    UUID workspaceId) {
+  public ApplyQuestionContributionCommand(
+      UUID attemptId,
+      UUID questionId,
+      long eventVersion,
+      boolean eligible,
+      boolean correct,
+      BigDecimal score,
+      BigDecimal maxScore,
+      Instant occurredAt) {
+    this(attemptId, questionId, eventVersion, eligible, correct, score, maxScore, occurredAt, null);
+  }
+
   public ApplyQuestionContributionCommand {
     if (eventVersion < 1) throw new IllegalArgumentException("Phiên bản event phải lớn hơn 0.");
     if (score != null && (maxScore == null || score.signum() < 0 || score.compareTo(maxScore) > 0))

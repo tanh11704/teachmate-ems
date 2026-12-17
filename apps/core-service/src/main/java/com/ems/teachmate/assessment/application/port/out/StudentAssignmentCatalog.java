@@ -27,10 +27,11 @@ public interface StudentAssignmentCatalog {
 
   record Slice(List<Row> rows, long total) {}
 
-  /** TM-61 must move attempt-exhausted assignments from OPEN to DONE before counting and paging. */
+  /** Resumable assignments stay OPEN after closing, before counting and paging. */
   Slice page(
       UUID studentId,
       Collection<ClassroomKey> classrooms,
+      List<UUID> resumableAfterClose,
       Bucket bucket,
       Instant now,
       int page,

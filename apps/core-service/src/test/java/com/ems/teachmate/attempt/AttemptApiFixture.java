@@ -40,17 +40,17 @@ import tools.jackson.databind.ObjectMapper;
 @Import(TestcontainersConfiguration.class)
 @ActiveProfiles("test")
 @SpringBootTest(properties = "teachmate.notification.mail.enabled=false")
-abstract class AttemptApiFixture {
-  static final String PATH = "/api/v1/attempts";
-  static final Instant NOW = Instant.parse("2026-12-04T09:30:00Z");
+public abstract class AttemptApiFixture {
+  protected static final String PATH = "/api/v1/attempts";
+  protected static final Instant NOW = Instant.parse("2026-12-04T09:30:00Z");
 
   @Autowired WebApplicationContext context;
   @Autowired FilterRegistrationBean<CorrelationIdFilter> correlation;
-  @Autowired JdbcTemplate jdbc;
-  @Autowired ObjectMapper json;
+  @Autowired protected JdbcTemplate jdbc;
+  @Autowired protected ObjectMapper json;
   @MockitoBean Clock clock;
   @MockitoSpyBean AttemptRandom random;
-  MockMvc mvc;
+  protected MockMvc mvc;
 
   @BeforeEach
   void setUpMvc() {
@@ -62,11 +62,11 @@ abstract class AttemptApiFixture {
     at(NOW.minusSeconds(3600));
   }
 
-  void at(Instant now) {
+  protected void at(Instant now) {
     when(clock.instant()).thenReturn(now);
   }
 
-  Actor member(String role) {
+  protected Actor member(String role) {
     Actor actor = new Actor(UUID.randomUUID(), UUID.randomUUID());
     jdbc.update(
         "INSERT INTO identity.accounts(id, email) VALUES (?, ?)",
@@ -87,18 +87,34 @@ abstract class AttemptApiFixture {
     return actor;
   }
 
-  Scenario scenario(int maxAttempts, int duration, long opens, long closes) throws Exception {
+  protected Scenario scenario(int maxAttempts, int duration, long opens, long closes)
+      throws Exception {
     return scenario(maxAttempts, duration, opens, closes, false);
   }
 
   Scenario scenario(int maxAttempts, int duration, long opens, long closes, boolean supplementary)
       throws Exception {
-    return scenario(maxAttempts, duration, opens, closes, supplementary, false);
+    return scenario(
+        maxAttempts, duration, opens, closes, supplementary, false, null, DEFAULT_FEEDBACK);
   }
 
-  Scenario mixedQuestionScenario() throws Exception {
-    return scenario(1, 0, -10, 600, false, true);
+  protected Scenario mixedQuestionScenario() throws Exception {
+    return scenario(1, 0, -10, 600, false, true, null, DEFAULT_FEEDBACK);
   }
+
+  Scenario scenarioWithPeer(Actor peer) throws Exception {
+    return scenario(2, 1200, -60, 300, false, false, peer, DEFAULT_FEEDBACK);
+  }
+
+  Scenario scoringScenario(String mode, String level, boolean withEssay) throws Exception {
+    return scenario(
+        1, 0, -10, 600, false, true, null, new FeedbackSettings(mode, level, withEssay));
+  }
+
+  private static final FeedbackSettings DEFAULT_FEEDBACK =
+      new FeedbackSettings("AFTER_WINDOW_CLOSE", "SCORE_AND_CORRECTNESS", true);
+
+  private record FeedbackSettings(String mode, String level, boolean withEssay) {}
 
   private Scenario scenario(
       int maxAttempts,
@@ -106,7 +122,9 @@ abstract class AttemptApiFixture {
       long opens,
       long closes,
       boolean supplementary,
-      boolean mixedQuestions)
+      boolean mixedQuestions,
+      Actor peer,
+      FeedbackSettings feedback)
       throws Exception {
     Actor teacher = member("TEACHER");
     Actor student = member("STUDENT");
@@ -128,6 +146,14 @@ abstract class AttemptApiFixture {
                 200)
             .path("id")
             .asString();
+    if (peer != null) {
+      data(
+          call(
+              peer,
+              post("/api/v1/classrooms/join"),
+              Map.of("classroomId", classroomId, "code", classroom.path("joinCode").asString())),
+          200);
+    }
     UUID assessmentId = UUID.randomUUID();
     UUID publicationId = UUID.randomUUID();
     String concept =
@@ -144,16 +170,19 @@ abstract class AttemptApiFixture {
             null,
             concept,
             question);
-    revise(target, 0, "Ôn tập phân số", maxAttempts, duration, "SCORE_AND_CORRECTNESS", 201);
+    revise(
+        target, 0, "Ôn tập phân số", maxAttempts, duration, feedback.level(), feedback.mode(), 201);
     if (mixedQuestions) {
-      items(
-          target,
-          0,
-          question,
-          question(teacher, concept, "Mệnh đề nào đúng?", "TRUE_FALSE"),
-          question(teacher, concept, "Phân số nào nhỏ hơn?"),
-          question(teacher, concept, "Tính kết quả.", "SHORT_ANSWER"),
-          question(teacher, concept, "Giải thích cách tính.", "ESSAY"));
+      List<String> questions =
+          new java.util.ArrayList<>(
+              List.of(
+                  question,
+                  question(teacher, concept, "Mệnh đề nào đúng?", "TRUE_FALSE"),
+                  question(teacher, concept, "Phân số nào nhỏ hơn?"),
+                  question(teacher, concept, "Tính kết quả.", "SHORT_ANSWER")));
+      if (feedback.withEssay())
+        questions.add(question(teacher, concept, "Giải thích cách tính.", "ESSAY"));
+      items(target, 0, questions.toArray(String[]::new));
     } else {
       items(target, 0, question);
     }
@@ -171,7 +200,8 @@ abstract class AttemptApiFixture {
         question);
   }
 
-  private UUID assign(Scenario s, long opens, long closes, boolean supplementary) throws Exception {
+  protected UUID assign(Scenario s, long opens, long closes, boolean supplementary)
+      throws Exception {
     UUID assignmentId = UUID.randomUUID();
     Map<String, Object> body =
         new java.util.HashMap<>(
@@ -196,7 +226,7 @@ abstract class AttemptApiFixture {
     return assignmentId;
   }
 
-  String question(Actor teacher, String concept, String content) throws Exception {
+  protected String question(Actor teacher, String concept, String content) throws Exception {
     return question(teacher, concept, content, "MULTIPLE_CHOICE");
   }
 
@@ -255,6 +285,33 @@ abstract class AttemptApiFixture {
   void revise(
       Scenario s, int version, String title, int max, int duration, String feedback, int status)
       throws Exception {
+    revise(s, version, title, max, duration, feedback, "AFTER_WINDOW_CLOSE", status);
+  }
+
+  private void revise(
+      Scenario s,
+      int version,
+      String title,
+      int max,
+      int duration,
+      String feedback,
+      String mode,
+      int status)
+      throws Exception {
+    revise(s, version, title, max, duration, feedback, mode, status, "HOMEWORK");
+  }
+
+  protected void revise(
+      Scenario s,
+      int version,
+      String title,
+      int max,
+      int duration,
+      String feedback,
+      String mode,
+      int status,
+      String type)
+      throws Exception {
     data(
         call(
             s.teacher(),
@@ -263,7 +320,7 @@ abstract class AttemptApiFixture {
                 "title",
                 title,
                 "type",
-                "HOMEWORK",
+                type,
                 "expectedVersion",
                 version,
                 "policy",
@@ -277,7 +334,7 @@ abstract class AttemptApiFixture {
                     "closesAt",
                     NOW.plusSeconds(9000),
                     "feedbackReleaseMode",
-                    "AFTER_WINDOW_CLOSE",
+                    mode,
                     "feedbackDetailLevel",
                     feedback,
                     "shuffleQuestions",
@@ -289,7 +346,7 @@ abstract class AttemptApiFixture {
         status);
   }
 
-  void items(Scenario s, int version, String... questions) throws Exception {
+  protected void items(Scenario s, int version, String... questions) throws Exception {
     List<Map<String, Object>> items =
         java.util.Arrays.stream(questions)
             .map(
@@ -312,7 +369,8 @@ abstract class AttemptApiFixture {
         Map.of("expectedPolicyVersion", policy, "expectedItemsVersion", items));
   }
 
-  void publish(Scenario s, UUID publication, int policy, int items, int status) throws Exception {
+  protected void publish(Scenario s, UUID publication, int policy, int items, int status)
+      throws Exception {
     data(publication(s, publication, policy, items), status);
   }
 
@@ -320,11 +378,51 @@ abstract class AttemptApiFixture {
     return call(student, post(PATH), Map.of("assignmentId", assignmentId));
   }
 
-  ResultActions read(Actor actor, String path) throws Exception {
+  protected String started(Scenario scenario) throws Exception {
+    at(NOW);
+    return data(start(scenario.student(), scenario.assignmentId()), 201)
+        .path("attemptId")
+        .asString();
+  }
+
+  protected ResultActions submit(Actor student, String id, UUID key, Map<String, Integer> versions)
+      throws Exception {
+    return call(
+        student,
+        post(PATH + "/" + id + "/submit").header("Idempotency-Key", key),
+        Map.of("answerVersions", versions));
+  }
+
+  JsonNode envelope(ResultActions actions, int status) throws Exception {
+    MockHttpServletResponse response =
+        actions.andExpect(header().exists("X-Correlation-Id")).andReturn().getResponse();
+    assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(status);
+    return json.readTree(response.getContentAsByteArray());
+  }
+
+  int receiptCount(String id) {
+    return jdbc.queryForObject(
+        "SELECT count(*) FROM attempt.submission_receipts WHERE attempt_id=?",
+        Integer.class,
+        UUID.fromString(id));
+  }
+
+  JsonNode outbox(String id) {
+    return json.readTree(
+        jdbc.queryForObject(
+            """
+        SELECT payload::text FROM platform.domain_event_outbox
+        WHERE aggregate_id=? AND event_type='attempt.submitted'
+        """,
+            String.class,
+            UUID.fromString(id)));
+  }
+
+  protected ResultActions read(Actor actor, String path) throws Exception {
     return mvc.perform(get(path).with(jwtFor(actor)).header("X-Tenant-Id", actor.workspaceId()));
   }
 
-  ResultActions call(Actor actor, MockHttpServletRequestBuilder request, Object body)
+  protected ResultActions call(Actor actor, MockHttpServletRequestBuilder request, Object body)
       throws Exception {
     return mvc.perform(
         request
@@ -334,7 +432,7 @@ abstract class AttemptApiFixture {
             .content(json.writeValueAsString(body)));
   }
 
-  RequestPostProcessor jwtFor(Actor actor) {
+  protected RequestPostProcessor jwtFor(Actor actor) {
     return jwt()
         .jwt(
             token ->
@@ -343,7 +441,7 @@ abstract class AttemptApiFixture {
                     .claim("memberships", List.of(actor.workspaceId().toString())));
   }
 
-  JsonNode data(ResultActions result, int expected) throws Exception {
+  protected JsonNode data(ResultActions result, int expected) throws Exception {
     MockHttpServletResponse response = result.andReturn().getResponse();
     assertThat(response.getStatus())
         .as("Response body: %s", response.getContentAsString())
@@ -351,7 +449,8 @@ abstract class AttemptApiFixture {
     return json.readTree(response.getContentAsByteArray()).path("data");
   }
 
-  ResultActions problem(ResultActions result, int expected, String code) throws Exception {
+  protected ResultActions problem(ResultActions result, int expected, String code)
+      throws Exception {
     return result
         .andExpect(status().is(expected))
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -385,9 +484,9 @@ abstract class AttemptApiFixture {
     }
   }
 
-  record Actor(UUID id, UUID workspaceId) {}
+  public record Actor(UUID id, UUID workspaceId) {}
 
-  record Scenario(
+  public record Scenario(
       Actor teacher,
       Actor student,
       String classroomId,
@@ -397,7 +496,7 @@ abstract class AttemptApiFixture {
       UUID assignmentId,
       String concept,
       String question) {
-    String assessmentPath() {
+    public String assessmentPath() {
       return "/api/v1/assessments/" + assessmentId;
     }
   }

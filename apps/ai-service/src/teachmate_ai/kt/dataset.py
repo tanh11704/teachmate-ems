@@ -4,15 +4,26 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Literal
 
+import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_integer_dtype
 from pydantic import Field, ValidationError, field_validator
 
 from .config import Settings, canonical_json
-from .errors import DatasetNotFoundError, DatasetSchemaError, PilotConsentError, SnapshotMismatchError
+from .errors import (
+    ConfigError,
+    DatasetNotFoundError,
+    DatasetSchemaError,
+    PilotConsentError,
+    SnapshotMismatchError,
+)
 
 COLUMNS = ("user_id", "item_id", "skill_id", "timestamp", "correct")
 ID_COLUMNS = COLUMNS[:3]
+# Optional BAKT columns: point-in-time behavioural features of each row (behavioral_features v1, without
+# `correct`, which is the label column) and their masks. Baselines ignore them.
+BAKT_VALUE_COLUMNS = ("difficulty_index", "elapsed_seconds", "answer_changes", "skipped", "revisits")
+BAKT_COLUMNS = (*BAKT_VALUE_COLUMNS, *(f"{name}_mask" for name in BAKT_VALUE_COLUMNS))
 Source = Literal["ednet", "synthetic", "pilot"]
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
@@ -51,7 +62,7 @@ def file_sha256(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def read_frame(path: Path) -> pd.DataFrame:
+def read_frame(path: Path, *, allow_repeats: bool = False) -> pd.DataFrame:
     try:
         match path.suffix.lower():
             case ".csv":
@@ -68,7 +79,10 @@ def read_frame(path: Path) -> pd.DataFrame:
     missing = set(COLUMNS).difference(frame.columns)
     if missing:
         raise DatasetSchemaError(f"Snapshot thiếu cột {', '.join(sorted(missing))}.")
-    frame = frame.loc[:, list(COLUMNS)]
+    present = [name for name in BAKT_COLUMNS if name in frame.columns]
+    if present and len(present) != len(BAKT_COLUMNS):
+        raise DatasetSchemaError("Snapshot có cột BAKT nhưng thiếu một phần; cần đủ giá trị và mask.")
+    frame = frame.loc[:, [*COLUMNS, *present]]
     if frame.isna().any().any():
         raise DatasetSchemaError("Snapshot có ô trống trong cột bắt buộc.")
     for name in ID_COLUMNS:
@@ -88,15 +102,31 @@ def read_frame(path: Path) -> pd.DataFrame:
         is_bool_dtype(correct) or not is_integer_dtype(correct) or not correct.isin([0, 1]).all()
     ):
         raise DatasetSchemaError("Cột correct chỉ chấp nhận số nguyên 0 hoặc 1.")
-    duplicates = int(frame.duplicated(["user_id", "timestamp", "item_id"]).sum())
-    if duplicates:
-        raise DatasetSchemaError(f"Snapshot có {duplicates} dòng tương tác trùng lặp.")
+    if not allow_repeats:
+        duplicates = int(frame.duplicated(["user_id", "timestamp", "item_id"]).sum())
+        if duplicates:
+            raise DatasetSchemaError(f"Snapshot có {duplicates} dòng tương tác trùng lặp.")
     frame = frame.astype({"timestamp": "int64", "correct": "int8"})
+    if present:
+        values = frame.loc[:, list(BAKT_VALUE_COLUMNS)]
+        masks = frame.loc[:, [f"{name}_mask" for name in BAKT_VALUE_COLUMNS]]
+        if not np.isfinite(values.to_numpy(dtype=float)).all() or (values < 0).any().any():
+            raise DatasetSchemaError("Cột BAKT phải là số hữu hạn không âm.")
+        if not masks.isin([0, 1]).all().all():
+            raise DatasetSchemaError("Cột mask BAKT chỉ chấp nhận 0 hoặc 1.")
+        frame = frame.astype({**dict.fromkeys(BAKT_VALUE_COLUMNS, "float32"), **dict.fromkeys(masks, "int8")})
     # Stable sorts retain source order among ties within a student.
     return frame.sort_values("timestamp", kind="stable").sort_values("user_id", kind="stable")
 
 
-def load_snapshot(path: Path, manifest_path: Path, *, for_experiment: bool = False) -> Snapshot:
+def load_snapshot(
+    path: Path,
+    manifest_path: Path,
+    *,
+    for_experiment: bool = False,
+    allow_repeats: bool = False,
+    required_source: Source | None = None,
+) -> Snapshot:
     if not path.is_file() or not manifest_path.is_file():
         raise DatasetNotFoundError("Chưa có tệp dữ liệu hoặc manifest snapshot cục bộ.")
     try:
@@ -105,6 +135,8 @@ def load_snapshot(path: Path, manifest_path: Path, *, for_experiment: bool = Fal
             raise PilotConsentError(
                 "Dữ liệu pilot cần phê duyệt consent Research / Model Training theo D21-TM-171."
             )
+        if required_source is not None and manifest.source != required_source:
+            raise ConfigError(f"Policy hiện tại chỉ cho phép snapshot có nguồn {required_source}.")
         digest = file_sha256(path)
     except FileNotFoundError:
         raise DatasetNotFoundError("Chưa có tệp dữ liệu hoặc manifest snapshot cục bộ.") from None
@@ -112,7 +144,7 @@ def load_snapshot(path: Path, manifest_path: Path, *, for_experiment: bool = Fal
         raise DatasetSchemaError("Manifest snapshot sai schema v1 hoặc không đọc được.") from None
     if digest != manifest.sha256:
         raise SnapshotMismatchError("SHA-256 của tệp dữ liệu khác giá trị trong manifest.")
-    frame = read_frame(path)
+    frame = read_frame(path, allow_repeats=allow_repeats)
     if len(frame) != manifest.rowCount or file_sha256(path) != digest:
         raise SnapshotMismatchError("Nội dung snapshot đã thay đổi hoặc số dòng khác manifest.")
     return Snapshot(frame, manifest, digest)
@@ -123,11 +155,13 @@ def write_manifest(
     source: Source,
     license: str,
     skill_mapping: Literal["first_tag", "single"] = "first_tag",
+    *,
+    allow_repeats: bool = False,
 ) -> SnapshotManifest:
     if not path.is_file():
         raise DatasetNotFoundError("Chưa có tệp dữ liệu để tạo manifest.")
     digest = file_sha256(path)
-    row_count = len(read_frame(path))
+    row_count = len(read_frame(path, allow_repeats=allow_repeats))
     if file_sha256(path) != digest:
         raise SnapshotMismatchError("Tệp dữ liệu đã thay đổi trong khi tạo manifest.")
     try:

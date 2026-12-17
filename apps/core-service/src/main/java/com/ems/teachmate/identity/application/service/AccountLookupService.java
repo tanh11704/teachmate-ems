@@ -3,6 +3,7 @@ package com.ems.teachmate.identity.application.service;
 import com.ems.teachmate.identity.application.port.in.AccountLookupUseCase;
 import com.ems.teachmate.identity.application.port.out.*;
 import com.ems.teachmate.identity.domain.model.*;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -83,6 +84,14 @@ public class AccountLookupService implements AccountLookupUseCase {
     return workspaces.platformWorkspaceId();
   }
 
+  @Override
+  public Optional<Instant> emailVerifiedAt(UUID id) {
+    return accounts
+        .findById(id)
+        .filter(a -> a.status() == AccountStatus.ACTIVE)
+        .map(Account::emailVerifiedAt);
+  }
+
   public Optional<AccountSummary> activeAccount(UUID id) {
     return accounts
         .findById(id)
@@ -99,10 +108,22 @@ public class AccountLookupService implements AccountLookupUseCase {
                 Account::id, a -> new AccountSummary(a.id(), a.email(), a.displayName())));
   }
 
+  @Override
+  public Map<UUID, String> accountDisplayNames(Collection<UUID> ids) {
+    if (ids.isEmpty()) return Map.of();
+    return accounts.findAllById(ids).stream()
+        .filter(account -> account.displayName() != null)
+        .collect(Collectors.toMap(Account::id, Account::displayName));
+  }
+
+  @Override
+  public boolean hasActiveRole(UUID id, UUID workspace, String role) {
+    return activeAccount(id).isPresent() && memberships.hasActiveRole(id, workspace, role);
+  }
+
   public boolean hasActiveRoleAndPermission(
       UUID id, UUID workspace, String role, String permission) {
-    return activeAccount(id).isPresent()
-        && memberships.hasActiveRole(id, workspace, role)
+    return hasActiveRole(id, workspace, role)
         && permissions.hasEffectivePermission(id, workspace, permission);
   }
 

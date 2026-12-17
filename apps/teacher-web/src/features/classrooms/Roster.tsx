@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { hasPermission } from "@teachmate/auth/react";
 import type { LoginSession } from "@teachmate/auth";
@@ -6,6 +6,8 @@ import { Button, ConfirmDialog } from "@teachmate/ui";
 import type { Classroom, ClassroomStudent } from "./api";
 import { SchoolGuardianInviteDialog } from "../guardian-links/SchoolGuardianInviteDialog";
 import { useClassroomRoster } from "./useClassroomRoster";
+import { StudentTwinPanel } from "../analytics/StudentTwinPanel";
+import { ChartIcon } from "../analytics/icons";
 import { ReportDialog, type ReportTarget } from "../abuse-reports/ReportDialog";
 type RosterProps = {
   session: LoginSession;
@@ -50,6 +52,14 @@ export function RosterContent({
   );
   const [inviteStudent, setInviteStudent] = useState<ClassroomStudent | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [twinSelection, setTwinSelection] = useState<{
+    student: ClassroomStudent;
+    scope: string;
+  } | null>(null);
+  const refreshRef = useRef<HTMLButtonElement>(null);
+  const scope = `${tenantId}:${classroomId}:${session.user.id}`;
+  const canReadTwin = hasPermission(session, "LEARNER_ANALYTICS_READ", tenantId);
+  const twinStudent = canReadTwin && twinSelection?.scope === scope ? twinSelection.student : null;
   const canInvite = hasPermission(session, "GUARDIAN_LINK_SCHOOL_INVITE", tenantId);
   const canManage =
     hasPermission(session, "CLASSROOM_MANAGE", tenantId) &&
@@ -115,10 +125,23 @@ export function RosterContent({
                   )}
                 </td>
                 <td className="block pt-3 empty:hidden sm:table-cell sm:px-3 sm:py-4">
+                  {canReadTwin && student.studentId && (
+                    <Button
+                      type="button"
+                      className={`${rowAction} inline-flex items-center gap-1.5`}
+                      onClick={(event) => {
+                        event.currentTarget.focus();
+                        setTwinSelection({ student, scope });
+                      }}
+                    >
+                      <ChartIcon className="size-4 shrink-0" />
+                      Hồ sơ tiến triển
+                    </Button>
+                  )}
                   {student.studentId && student.studentId !== session.user.id && (
                     <Button
                       type="button"
-                      className="text-brand focus-visible:ring-brand/30 hover:bg-brand-soft mb-2 w-full rounded-md px-3 py-2 text-start font-semibold focus-visible:ring-4 sm:w-auto"
+                      className={rowAction}
                       onClick={() =>
                         setReportTarget({
                           id: student.studentId!,
@@ -182,6 +205,7 @@ export function RosterContent({
         <button
           className="action-link text-brand text-sm"
           type="button"
+          ref={refreshRef}
           disabled={loading}
           onClick={() => {
             refresh();
@@ -285,9 +309,27 @@ export function RosterContent({
           />
         )}
       </AnimatePresence>
+      <AnimatePresence key={scope}>
+        {twinStudent && (
+          <StudentTwinPanel
+            key={twinStudent.id}
+            session={session}
+            tenantId={tenantId}
+            classroomId={classroomId}
+            classroomName={summary?.name}
+            enrollmentId={twinStudent.id}
+            rosterName={twinStudent.studentDisplayName}
+            fallbackFocusRef={refreshRef}
+            onClose={() => setTwinSelection(null)}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }
+const rowAction =
+  "text-brand focus-visible:ring-brand/30 hover:bg-brand-soft mb-2 w-full rounded-md px-3 py-2 text-start font-semibold focus-visible:ring-4 sm:w-auto";
+
 const cell =
   "mt-2 block before:block before:text-xs before:text-muted before:content-[attr(data-label)] sm:mt-0 sm:table-cell sm:px-3 sm:py-4 sm:before:content-none";
 function date(value: string) {

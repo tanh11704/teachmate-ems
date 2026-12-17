@@ -9,7 +9,10 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** The assessmentId argument is an immutable publicationId, not the editable assessment ID. */
+/**
+ * Verifies access to pinned publications. Internal learner grading also requires a submitted, owned
+ * attempt bound to the publication.
+ */
 @Component
 @RequiredArgsConstructor
 public class AssessmentPublicationAccessVerifier implements AssessmentAccessVerifier {
@@ -27,10 +30,27 @@ public class AssessmentPublicationAccessVerifier implements AssessmentAccessVeri
         && attempts.ownsSnapshot(tenant.tenantId(), assessmentId, attemptId, tenant.accountId())) {
       return;
     }
-    if (permission != AssessmentSnapshotPermission.PUBLISH
-        || attemptId != null
-        || !permissions.has(tenant, "ASSESSMENT_MANAGE")
-        || publications.find(tenant, assessmentId).isEmpty())
+    if ((permission == AssessmentSnapshotPermission.GRADING_KEY
+            || permission == AssessmentSnapshotPermission.EVIDENCE_FOR_ATTEMPT)
+        && attemptId != null
+        && attempts.isSubmittedSnapshot(
+            tenant.tenantId(), assessmentId, attemptId, tenant.accountId())) {
+      return;
+    }
+    if (attemptId != null) throw new QuestionAccessDeniedException();
+    boolean allowed =
+        switch (permission) {
+          case PUBLISH, CORRECT_KEY -> permissions.has(tenant, "ASSESSMENT_MANAGE");
+          case SCOPE_READ, GRADING_KEY ->
+              permissions.has(tenant, "ASSESSMENT_MANAGE")
+                  || permissions.has(tenant, "ASSESSMENT_REVIEW");
+          case CONTENT_FOR_ITEM_ANALYSIS ->
+              (permissions.has(tenant, "ASSESSMENT_MANAGE")
+                      || permissions.has(tenant, "ASSESSMENT_REVIEW"))
+                  && permissions.has(tenant, "LEARNER_ANALYTICS_READ");
+          default -> false;
+        };
+    if (!allowed || publications.find(tenant, assessmentId).isEmpty())
       throw new QuestionAccessDeniedException();
   }
 }

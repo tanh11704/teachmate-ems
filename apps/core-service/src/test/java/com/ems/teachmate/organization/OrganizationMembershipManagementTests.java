@@ -1,5 +1,6 @@
 package com.ems.teachmate.organization;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
@@ -61,7 +62,8 @@ class OrganizationMembershipManagementTests {
             f.workspace()),
         403,
         "ACCESS_DENIED");
-    assertThat(change(f, "role", "ORG_MANAGER", "Phân công quản lý").statusCode()).isEqualTo(200);
+    assertMatches(
+        "changeOrganizationMemberRole", 200, change(f, "role", "ORG_MANAGER", "Phân công quản lý"));
     assertThat(
             request(
                     "GET",
@@ -85,7 +87,8 @@ class OrganizationMembershipManagementTests {
             request("GET", "/api/v1/classrooms", null, f.member().token(), f.workspace())
                 .statusCode())
         .isEqualTo(200);
-    assertThat(change(f, "status", "SUSPENDED", "  Tạm nghỉ  ").statusCode()).isEqualTo(200);
+    assertMatches(
+        "changeOrganizationMemberStatus", 200, change(f, "status", "SUSPENDED", "  Tạm nghỉ  "));
     assertProblem(
         request(
             "GET",
@@ -122,7 +125,7 @@ class OrganizationMembershipManagementTests {
             null,
             f.owner().token(),
             f.workspace());
-    assertThat(history.statusCode()).isEqualTo(200);
+    assertMatches("listOrganizationMemberHistory", 200, history);
     JsonNode rows = json.readTree(history.body()).path("data");
     assertThat(rows.size()).isEqualTo(5);
     JsonNode suspended = rows.get(2);
@@ -142,7 +145,7 @@ class OrganizationMembershipManagementTests {
                 f.membershipId()))
         .isEqualTo(5);
     HttpResponse<String> members = request("GET", MEMBERS, null, f.owner().token(), f.workspace());
-    assertThat(members.statusCode()).isEqualTo(200);
+    assertMatches("listOrganizationMembers", 200, members);
     assertThat(members.body()).contains(f.membershipId(), "ORG_OWNER", "ORG_MANAGER");
   }
 

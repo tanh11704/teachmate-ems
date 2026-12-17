@@ -1,5 +1,6 @@
 package com.ems.teachmate.classroom;
 
+import static com.ems.teachmate.support.OpenApiResponses.assertMatches;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ems.teachmate.TestcontainersConfiguration;
@@ -43,7 +44,7 @@ class ClassroomCollaboratorTests {
             "{\"email\":\"" + teacher.email() + "\",\"role\":\"" + role + "\"}",
             owner,
             owner.workspaceId());
-    assertThat(response.statusCode()).isEqualTo(201);
+    assertMatches("inviteClassroomCollaborator", 201, response);
     return UUID.fromString(json.readTree(response.body()).path("data").path("id").asString());
   }
 
@@ -69,18 +70,18 @@ class ClassroomCollaboratorTests {
     assertProblem(
         get("/api/v1/classrooms/" + a, co, owner.workspaceId()), 404, "CLASSROOM_NOT_FOUND");
     UUID id = invite(owner, co, a, "CO_TEACHER");
-    assertThat(
-            get("/api/v1/classrooms/collaboration-invitations", co, owner.workspaceId())
-                .statusCode())
-        .isEqualTo(200);
-    assertThat(
-            post(
-                    "/api/v1/classrooms/collaboration-invitations/" + id + "/accept",
-                    "{}",
-                    co,
-                    owner.workspaceId())
-                .statusCode())
-        .isEqualTo(200);
+    assertMatches(
+        "listMyCollaborationInvitations",
+        200,
+        get("/api/v1/classrooms/collaboration-invitations", co, owner.workspaceId()));
+    assertMatches(
+        "acceptCollaborationInvitation",
+        200,
+        post(
+            "/api/v1/classrooms/collaboration-invitations/" + id + "/accept",
+            "{}",
+            co,
+            owner.workspaceId()));
     assertThat(
             post(
                     "/api/v1/classrooms/collaboration-invitations/" + id + "/accept",
@@ -107,14 +108,14 @@ class ClassroomCollaboratorTests {
         post("/api/v1/classrooms/" + a + "/clone", "{}", co, owner.workspaceId()),
         403,
         "CLASSROOM_ACCESS_DENIED");
-    assertThat(
-            post(
-                    "/api/v1/classrooms/" + a + "/collaborators/" + id + "/revoke",
-                    "{}",
-                    owner,
-                    owner.workspaceId())
-                .statusCode())
-        .isEqualTo(200);
+    assertMatches(
+        "revokeClassroomCollaborator",
+        200,
+        post(
+            "/api/v1/classrooms/" + a + "/collaborators/" + id + "/revoke",
+            "{}",
+            owner,
+            owner.workspaceId()));
     assertThat(
             post(
                     "/api/v1/classrooms/" + a + "/collaborators/" + id + "/revoke",
@@ -177,9 +178,10 @@ class ClassroomCollaboratorTests {
         post("/api/v1/classrooms/" + a + "/clone", "{}", co, owner.workspaceId()),
         403,
         "CLASSROOM_ACCESS_DENIED");
-    assertThat(
-            get("/api/v1/classrooms/" + a + "/collaborators", co, owner.workspaceId()).statusCode())
-        .isEqualTo(200);
+    assertMatches(
+        "listClassroomCollaborators",
+        200,
+        get("/api/v1/classrooms/" + a + "/collaborators", co, owner.workspaceId()));
     jdbc.update(
         "update identity.memberships set status='SUSPENDED' where account_id=? and workspace_id=?",
         co.accountId(),
@@ -504,7 +506,7 @@ class ClassroomCollaboratorTests {
     assertProblem(
         post(decline, "{}", owner, owner.workspaceId()), 404, "CLASSROOM_COLLABORATOR_NOT_FOUND");
     HttpResponse<String> response = post(decline, "{}", member, owner.workspaceId());
-    assertThat(response.statusCode()).isEqualTo(200);
+    assertMatches("declineCollaborationInvitation", 200, response);
     assertThat(json.readTree(response.body()).path("data").path("status").asString())
         .isEqualTo("DECLINED");
     assertProblem(

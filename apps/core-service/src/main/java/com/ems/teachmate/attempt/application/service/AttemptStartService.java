@@ -4,6 +4,7 @@ import com.ems.teachmate.assessment.application.port.in.AssignmentEligibility;
 import com.ems.teachmate.assessment.application.port.in.AttemptPolicyEnforcement;
 import com.ems.teachmate.assessment.application.port.in.AttemptPolicyEnforcement.StartDecision;
 import com.ems.teachmate.assessment.application.port.in.AttemptStartSource;
+import com.ems.teachmate.assessment.application.port.in.AttemptStartSource.ExtraTime;
 import com.ems.teachmate.assessment.application.port.in.AttemptStartSource.StartableAssignment;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.domain.model.AssessmentItem;
@@ -13,6 +14,7 @@ import com.ems.teachmate.attempt.application.port.in.StartAttempt;
 import com.ems.teachmate.attempt.application.port.out.AttemptAnswerStore;
 import com.ems.teachmate.attempt.application.port.out.AttemptRandom;
 import com.ems.teachmate.attempt.application.port.out.AttemptStore;
+import com.ems.teachmate.attempt.application.port.out.ProcessingConsent;
 import com.ems.teachmate.attempt.application.port.out.TakerAccess;
 import com.ems.teachmate.attempt.domain.exception.AttemptError;
 import com.ems.teachmate.attempt.domain.exception.AttemptException;
@@ -44,12 +46,14 @@ public class AttemptStartService implements StartAttempt {
   private final AttemptRandom random;
   private final AttemptStartedEvents events;
   private final Clock clock;
+  private final ProcessingConsent processingConsent;
 
   @Override
   @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = StartRejected.class)
   public Result start(TenantContext tenant, UUID assignmentId) {
     if (!access.canTake(tenant)) throw new AttemptException(AttemptError.ASSESSMENT_ACCESS_DENIED);
     UUID studentId = tenant.accountId();
+    processingConsent.requireAllowed(studentId);
     StartableAssignment assignment =
         source
             .load(studentId, assignmentId)
@@ -82,6 +86,10 @@ public class AttemptStartService implements StartAttempt {
     PolicySnapshot effective = effectivePolicy(assignment);
     StartDecision decision = decide(effective, used);
     AssessmentPolicy policy = effective.policy();
+    ExtraTime extraTime =
+        source
+            .latestExtraTime(workspaceId, assignmentId, studentId)
+            .orElseGet(() -> new ExtraTime(null, 0));
     Attempt attempt =
         new Attempt(
             UUID.randomUUID(),
@@ -96,12 +104,14 @@ public class AttemptStartService implements StartAttempt {
             policy.maxAttempts(),
             AttemptStatus.IN_PROGRESS,
             decision.startedAt().truncatedTo(ChronoUnit.MICROS),
-            decision.deadline().truncatedTo(ChronoUnit.MICROS),
+            decision.deadline().truncatedTo(ChronoUnit.MICROS).plusSeconds(extraTime.seconds()),
             policy.opensAt(),
             policy.closesAt(),
             policy.durationSeconds(),
             policy.shuffleQuestions(),
-            policy.shuffleAnswers());
+            policy.shuffleAnswers(),
+            extraTime.revisionId(),
+            extraTime.seconds());
     try {
       store.insert(attempt);
     } catch (DataIntegrityViolationException conflict) {
@@ -163,23 +173,7 @@ public class AttemptStartService implements StartAttempt {
     if (policy.opensAt() != null && policy.opensAt().isAfter(opens)) opens = policy.opensAt();
     if (policy.closesAt() != null && policy.closesAt().isBefore(closes)) closes = policy.closesAt();
     if (!opens.isBefore(closes)) throw new StartRejected(AttemptError.ATTEMPT_WINDOW_CLOSED);
-    return new PolicySnapshot(
-        pinned.assessmentId(),
-        pinned.workspaceId(),
-        pinned.version(),
-        new AssessmentPolicy(
-            policy.durationSeconds(),
-            policy.maxAttempts(),
-            policy.feedbackReleaseMode(),
-            policy.feedbackDetailLevel(),
-            policy.shuffleQuestions(),
-            policy.shuffleAnswers(),
-            opens,
-            closes,
-            policy.reconnectGraceSeconds(),
-            policy.repetition()),
-        pinned.createdBy(),
-        pinned.createdAt());
+    return pinned.withWindow(opens, closes);
   }
 
   // These policy rejections occur before new writes. Commit an old attempt's expiration.

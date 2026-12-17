@@ -3,12 +3,16 @@ package com.ems.teachmate.assessment.presentation.exception;
 import com.ems.teachmate.assessment.domain.exception.AssessmentNotPublishableException;
 import com.ems.teachmate.assessment.domain.exception.AssessmentPolicyException;
 import com.ems.teachmate.assessment.domain.exception.AssignmentRecipientsException;
+import com.ems.teachmate.assessment.presentation.controller.AssessmentAccommodationController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentAssignmentController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentBlueprintController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentItemsController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPolicyController;
 import com.ems.teachmate.assessment.presentation.controller.AssessmentPublicationController;
+import com.ems.teachmate.assessment.presentation.controller.ItemAnalysisController;
 import com.ems.teachmate.assessment.presentation.controller.StudentAssignmentController;
+import com.ems.teachmate.attempt.presentation.controller.AssignmentRegradeController;
+import com.ems.teachmate.attempt.presentation.controller.AssignmentResultController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.util.List;
@@ -27,8 +31,12 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
       AssessmentItemsController.class,
       AssessmentBlueprintController.class,
       AssessmentPublicationController.class,
+      ItemAnalysisController.class,
       AssessmentAssignmentController.class,
-      StudentAssignmentController.class
+      AssessmentAccommodationController.class,
+      StudentAssignmentController.class,
+      AssignmentRegradeController.class,
+      AssignmentResultController.class
     })
 class AssessmentPolicyExceptionHandler {
   @ExceptionHandler(AssessmentNotPublishableException.class)
@@ -71,7 +79,8 @@ class AssessmentPolicyExceptionHandler {
       AssessmentPolicyException exception, String field, HttpServletResponse response) {
     HttpStatus status =
         switch (exception.error()) {
-          case ASSIGNMENT_CONCEPTS_NOT_ALLOWED -> HttpStatus.UNPROCESSABLE_CONTENT;
+          case ASSIGNMENT_CONCEPTS_NOT_ALLOWED, INVALID_ASSIGNMENT_ACCOMMODATION ->
+              HttpStatus.UNPROCESSABLE_CONTENT;
           case ASSIGNMENT_TARGET_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT;
           case ASSIGNMENT_CLASSROOM_NOT_FOUND -> HttpStatus.NOT_FOUND;
           case ASSIGNMENT_GROUP_LABEL_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT;
@@ -83,6 +92,7 @@ class AssessmentPolicyExceptionHandler {
           case ASSIGNMENT_RECIPIENT_NOT_ELIGIBLE -> HttpStatus.UNPROCESSABLE_CONTENT;
           case ASSIGNMENT_WINDOW_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT;
           case ASSIGNMENT_CONCEPTS_REQUIRED -> HttpStatus.UNPROCESSABLE_CONTENT;
+          case ASSIGNMENT_DIAGNOSTIC_SCOPE_UNCOVERED -> HttpStatus.UNPROCESSABLE_CONTENT;
           case ASSIGNMENT_CONCEPT_NOT_FOUND -> HttpStatus.UNPROCESSABLE_CONTENT;
           case ASSIGNMENT_CLASSROOM_EMPTY -> HttpStatus.UNPROCESSABLE_CONTENT;
 

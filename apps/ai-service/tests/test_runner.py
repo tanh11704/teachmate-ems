@@ -60,6 +60,10 @@ def test_all_runs_use_same_targets_and_sealed_test(prepared_config, registry, cl
         }
         assert run["tags"]["skill_mapping"] == "single"
         assert run["tags"]["git_dirty"] == "false" and run["tags"]["reproducible"] == "true"
+        assert run["params"]["dataset_sha256"] == run["tags"]["dataset_sha256"]
+        assert run["params"]["dataset_version"] == run["tags"]["dataset_snapshot_id"]
+        assert run["params"]["code_revision"] == run["tags"]["git_commit"]
+        assert run["params"]["feature_version"] == "kt-sequences-v1"
         assert run["metrics"].keys() >= {"test_auc", "test_nll", "test_brier"}
         artifacts = run["artifacts"]
         assert artifacts["split.manifest.json"] == Path(prepared_config.split.path).read_bytes()

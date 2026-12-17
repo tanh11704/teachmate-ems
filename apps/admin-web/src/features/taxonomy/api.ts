@@ -20,12 +20,18 @@ export type DraftConcept = {
 export type DraftLesson = { id: string; name: string; sortOrder: number; concepts: DraftConcept[] };
 export type DraftChapter = { id: string; name: string; sortOrder: number; lessons: DraftLesson[] };
 export type DraftTree = { subject: DraftSubject; chapters: DraftChapter[] };
+export type PrerequisiteSource = "WORKSPACE" | "PLATFORM";
 export type ConceptLink = {
   id: string;
   name: string;
   status: DraftConcept["status"];
   lessonId: string;
   lessonName: string;
+  subjectId?: string;
+  subjectName?: string;
+  subjectGradeLevel?: string;
+  subjectStatus?: DraftSubject["status"];
+  source?: PrerequisiteSource;
 };
 export type ConceptPrerequisites = { prerequisites: ConceptLink[]; dependents: ConceptLink[] };
 
@@ -38,7 +44,9 @@ export type ChangeType =
   | "REORDERED"
   | "HIDDEN"
   | "RESTORED"
-  | "REMOVED";
+  | "REMOVED"
+  | "PREREQUISITE_ADDED"
+  | "PREREQUISITE_REMOVED";
 export type DraftChange = {
   subjectId: string;
   subjectName: string;
@@ -49,6 +57,8 @@ export type DraftChange = {
   nameAfter: string | null;
   parentNameBefore: string | null;
   parentNameAfter: string | null;
+  relatedNodeId?: string | null;
+  relatedName?: string | null;
 };
 export type DraftChanges = { baseVersion: number; items: DraftChange[] };
 export type Release = {

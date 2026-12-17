@@ -16,10 +16,36 @@ public interface QuestionSnapshotUseCase {
   PublishedQuestionReference publish(
       TenantContext tenant, UUID assessmentId, UUID questionId, int expectedVersion);
 
+  List<PublishedQuestionConcepts> publishedConcepts(
+      TenantContext tenant, UUID publicationId, List<QuestionVersionRef> refs);
+
+  /** Internal access to concept labels from the submitted attempt's pinned revisions. */
+  List<PublishedQuestionConcepts> publishedConceptsForAttempt(
+      TenantContext tenant, UUID publicationId, UUID attemptId, List<QuestionVersionRef> refs);
+
   AttemptQuestionContent contentForAttempt(
       TenantContext tenant, UUID assessmentId, UUID attemptId, UUID questionId);
 
+  List<AttemptQuestionContent> contentForItemAnalysis(
+      TenantContext tenant, UUID publicationId, List<UUID> questionIds);
+
   QuestionGradingKey gradingKey(TenantContext tenant, UUID assessmentId, UUID questionId);
+
+  /**
+   * Internal only. The caller controls whether the result can be projected into learner feedback.
+   */
+  QuestionGradingKey gradingKeyForAttempt(
+      TenantContext tenant, UUID publicationId, UUID attemptId, UUID questionId);
+
+  QuestionGradingKey correctionCandidate(
+      TenantContext tenant, UUID publicationId, UUID questionId, int toVersion);
+
+  QuestionGradingKey recordCorrection(
+      TenantContext tenant, UUID publicationId, UUID questionId, int toVersion, String reason);
+
+  /** Internal key lookup. A null version selects the latest recorded correction or the pin. */
+  QuestionGradingKey gradingKeyAt(
+      TenantContext tenant, UUID publicationId, UUID attemptId, UUID questionId, Integer version);
 
   void recordAttempt(TenantContext tenant, UUID assessmentId, UUID attemptId, UUID questionId);
 

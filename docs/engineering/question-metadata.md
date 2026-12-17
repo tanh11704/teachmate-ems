@@ -70,6 +70,34 @@ Repository luôn lọc đồng thời `question_id` và `workspace_id`. Vì vậ
 - `version` starts at 1 and advances on each successful update. Update requests must send `expectedVersion`; after taking a tenant-scoped row lock the service rejects a stale version with `409 Conflict`. This prevents two tabs from silently overwriting one another. Failed or stale updates neither increment the version nor append audit. The metadata PATCH retains the existing full-form replacement semantics; an omitted visibility keeps its previous value.
 - `GET /questions/{questionId}/audit` requires `CONTENT_READ` and the same visibility checks as details. History is newest first and includes actor, action, source fields, source version, page, visibility, question version, and UTC timestamp. Audit writes and question saves share one transaction. Existing questions receive one baseline record at migration; historical edits are not reconstructed. The audit remains metadata-only; TM-48 additionally stores full immutable content and grading revisions.
 
+### Thống kê sử dụng theo phiên bản (TM-51)
+
+`GET /questions/{questionId}/versions/{version}/usage-statistics` yêu cầu `CONTENT_READ` hiệu lực
+và áp dụng kiểm tra quyền xem câu hỏi hiện tại và phiên bản lịch sử như API xem phiên bản. Giáo
+viên thấy số đếm trong chi tiết câu hỏi và khi mở phiên bản cũ từ lịch sử. API chỉ trả số tổng
+hợp trong workspace hiện hành.
+Liên kết `/questions?questionId=<id>&questionVersion=<phiên-bản>` mở mục lịch sử tương ứng
+khi mục đó có trong lịch sử của câu hỏi.
+
+- `usageCount` đếm bản phát hành đề khác nhau từ các tham chiếu được ghim trong giao dịch phát
+  hành. PostgreSQL áp dụng khóa duy nhất theo workspace, ID bản phát hành và câu hỏi. Mỗi tham
+  chiếu giữ đúng một phiên bản bất biến. Các tham chiếu cũ có sẵn được tính.
+- `exposureCount` đếm bài làm có sự kiện mở phiên bản đó. TM-69 phát `question.opened`, TM-70
+  xác thực người gửi và quyền sở hữu bài làm, rồi gọi `QuestionUsageRecorder.recordOpened` với
+  workspace của đề và phiên bản từ snapshot. Một sự kiện đến trễ vẫn có thể ghi nhận lần mở
+  đầu tiên. Mở lại, gửi lại cùng sự kiện, tải snapshot và xem trước đề không làm tăng số đếm.
+- `answeredCount` đếm bài nộp đã chốt có đáp án cho phiên bản đó. TM-66 gọi
+  `QuestionUsageRecorder.recordAnswered` trong cùng giao dịch nộp, với thời điểm server ghi nhận
+  và tập phiên bản có đáp án trong snapshot nộp bài. TM-66 sở hữu việc kiểm tra và chuyển
+  trạng thái `SUBMITTED` trước khi gọi cổng. Lưu hoặc xóa đáp án nháp không cộng lượt.
+
+Hai cổng nội bộ xác minh workspace, bài làm và phiên bản qua snapshot bất biến của Attempt.
+Migration `V202612130002` tạo hai bảng có khóa duy nhất theo workspace, bài làm và câu hỏi
+trong snapshot. Bảng lượt mở còn có khóa duy nhất theo workspace và event ID. Các bản ghi
+trùng giữ nguyên thời điểm đã lưu. Lịch sử hiển thị và trả lời trước khi tích hợp cổng không
+được suy ra từ snapshot hoặc đáp án nháp. Cờ USED/UNUSED và lịch sử repetition tiếp tục sử dụng
+nguồn dữ liệu riêng. TM-69, TM-70 và TM-66 chịu trách nhiệm nghiệm thu luồng sự kiện và nộp bài thực tế.
+
 ## Giao diện
 
 ### Bản nháp gói câu hỏi nền tảng (TM-153)
@@ -94,6 +122,82 @@ cùng giao dịch duyệt và phát hành. Port khóa đúng lần lưu mà revi
 câu hỏi và ghi `packVersion` cùng bản chụp nguồn gốc, khai báo và metadata. PostgreSQL bảo vệ
 snapshot và audit theo cơ chế chỉ ghi thêm. TM-154 chịu trách nhiệm xác minh khai báo, định giá,
 công bố catalog và phát sự kiện marketplace.
+
+### Duyệt, định giá và phát hành gói câu hỏi (TM-154)
+
+Tác giả có quyền `QUESTION_PACK_AUTHOR` gửi bản đã lưu từ `DRAFT` sang `REVIEW`. Số
+`draftRevision` giữ nguyên khi gửi hoặc trả về. Trong lúc chờ duyệt, tác giả có thể đọc bản nháp.
+Yêu cầu sửa trả `409 PACK_IN_REVIEW`.
+
+`QUESTION_PACK_REVIEW` được cấp mặc định cho `SYSTEM_ADMIN`. Tài khoản có quyền hiệu lực
+trong workspace `PLATFORM` có thể truy cập ExamTwin Admin để duyệt. Reviewer có thể trả về
+`DRAFT` kèm ghi chú hoặc phát hành nếu khác cả người gửi duyệt và người chỉnh sửa cuối.
+Khi phát hành, từng cặp `questionId` và `version` phải có xác nhận và vẫn đủ điều kiện.
+Backend lưu người xác minh và thời điểm trong bản chụp bất biến. Bản chụp, listing, phiên bản
+giá đầu tiên, audit và sự kiện outbox `question-pack.published` được ghi trong cùng giao dịch.
+
+Các đường dẫn bên dưới tương đối với `/api/v1/marketplace/question-packs`. Gửi bearer token
+và `X-Tenant-Id` của workspace nền tảng. Payload và cấu trúc `ApiResponse` có trong
+[OpenAPI](../../contracts/openapi/openapi-skeleton.yaml).
+
+| Phương thức và đường dẫn | Dữ liệu cần gửi |
+| --- | --- |
+| `POST /authoring/drafts/{packId}/review-submissions` | Query `expectedDraftRevision` |
+| `GET /reviews`, `GET /reviews/{packId}` | Danh sách dùng `page` từ 0 và `size` mặc định 20 |
+| `POST /reviews/{packId}/returns` | Query `expectedDraftRevision` và JSON `{note}` |
+| `POST /{packId}/publish` | Header `Idempotency-Key` và JSON gồm `reviewedDraftRevision`, `verifiedItems`, `amount`, `currency`, `licenseTerms` và `changeNote` tùy chọn |
+| `GET /listings`, `GET /listings/{packId}` | Danh sách dùng `page`, `size` và bộ lọc `status` tùy chọn |
+| `POST /listings/{packId}/price-versions` | Query `expectedPriceVersion` và các trường giá, tiền tệ, điều khoản, ghi chú như khi phát hành |
+| `POST /listings/{packId}/unlisting` | JSON `{reason}` bắt buộc |
+| `GET /reviews/cover-images/{mediaId}/content` | Dữ liệu PNG/JPEG riêng tư cho reviewer, dùng `Cache-Control: no-store` |
+
+Chi tiết listing trả `listing`, `currentPrice` và `priceHistory` theo thứ tự mới nhất trước.
+Giá là số nguyên đồng dương, tiền tệ `VND` và loại điều khoản `STANDARD`. Reviewer nhập
+điều khoản sử dụng khi phát hành và mỗi lần đổi giá. Mỗi phiên bản có ID ổn định, người tạo và
+thời điểm tạo để module order có thể chụp đúng giá, tiền tệ và điều khoản tại thời điểm đặt.
+Gỡ gói chuyển listing sang `UNLISTED` vĩnh viễn và giữ dữ liệu phát hành, giá cũ và audit.
+TM-155 dùng dữ liệu đang bán cho catalog giáo viên. TM-156/TM-157 xử lý snapshot order và giấy phép.
+
+Phát hành lần đầu trả `201`. Cùng khóa và cùng nội dung phát lại biên nhận trong 24 giờ.
+Cùng khóa với payload hoặc gói khác trả `409 IDEMPOTENCY_KEY_REUSED`. Khóa mới trên listing
+đang bán trả `200` và dữ liệu hiện tại. Các mã lỗi nghiệp vụ gồm `PACK_NOT_IN_REVIEW`,
+`PACK_DRAFT_REVISION_CONFLICT`, `PACK_PRICE_VERSION_CONFLICT`, `PACK_SELF_REVIEW_FORBIDDEN`
+và `PACK_UNLISTED`. Xác minh thiếu hoặc sai phiên bản trả `422 PACK_VALIDATION_ERROR` với
+`PACK_RIGHTS_UNVERIFIED` tại `/verifiedItems`.
+
+`QuestionPackListingApiTests` kiểm tra luồng gửi, trả, phát hành, đổi giá và gỡ với PostgreSQL,
+bao gồm bảo toàn lịch sử, kiểm soát truy cập, outbox và phát hành đồng thời.
+
+Trên ExamTwin Admin, tác giả mở **Gói câu hỏi** (`/question-packs`), lưu thay đổi rồi chọn
+**Gửi duyệt**. Gói chờ duyệt vẫn xem được trong danh sách bản nháp. Reviewer mở **Duyệt gói
+câu hỏi** (`/question-pack-reviews`), kiểm tra dẫn chứng từng câu, nhập giá và xác nhận phát
+hành, hoặc trả lại kèm ghi chú. Các thẻ **Đang bán** và **Đã gỡ** hiển thị phiên bản giá hiện
+tại, lịch sử điều khoản và người thao tác. Khi backend báo xung đột phiên bản, giao diện tải
+lại chi tiết để reviewer kiểm tra dữ liệu mới trước khi xác nhận lại.
+
+### Catalog và xem trước gói câu hỏi (TM-155)
+
+Giáo viên mở **Kho gói câu hỏi** trong Teacher Web. API sử dụng vai trò `TEACHER`
+đang hoạt động trong workspace của người gọi. Catalog chỉ đọc listing đang bán
+trong workspace nền tảng do backend xác định và dùng phiên bản giá hiện hành.
+
+- `GET /marketplace/question-packs` lọc theo `subject`, `grade`, `coverage`,
+  `minPrice` và `maxPrice`. `grade` nhận từ 1 đến 12 hoặc `UNCLASSIFIED`.
+- `GET /marketplace/question-packs/{packId}` trả metadata và các câu đầu trong
+  bản phát hành. Số câu là `min(3, ceil(questionCount / 5), questionCount - 1)`.
+  Gói một câu trả `samples: []` và `previewAvailable: false`. Mẫu dùng số thứ tự,
+  đề dạng văn bản và lựa chọn trắc nghiệm. Tệp đính kèm chỉ được biểu thị bằng cờ `hasMedia`.
+- `GET /marketplace/question-packs/licensed/{packId}/content` kiểm tra giấy phép
+  theo tài khoản, workspace và phiên bản gói trước khi đọc câu hỏi. Bộ xác minh
+  mặc định của TM-155 trả `403 LICENSE_REQUIRED`. TM-156/TM-157 cung cấp bộ xác
+  minh giấy phép thực tế. Cả hai đường đọc chi tiết dùng cùng lỗi 404 cho gói vắng,
+  chưa phát hành hoặc đã gỡ.
+- Reviewer có thể chọn khối khi phát hành hoặc dùng
+  `PUT /marketplace/question-packs/listings/{packId}/grade` với `{gradeLevel}`.
+  `null` nghĩa là chưa phân loại. Thay đổi khối ghi giá trị trước và sau vào audit
+  trong cùng giao dịch. Gửi lại cùng giá trị giữ nguyên lịch sử.
+
+### Giao diện ngân hàng câu hỏi
 
 Teacher web có route `/questions` với các trạng thái loading, empty, error và permission-aware. Giáo viên có thể lọc danh sách, xem toàn bộ metadata, tạo câu hỏi và chỉnh sửa câu hỏi. Thông báo lỗi backend bằng tiếng Việt được hiển thị qua API client chung.
 

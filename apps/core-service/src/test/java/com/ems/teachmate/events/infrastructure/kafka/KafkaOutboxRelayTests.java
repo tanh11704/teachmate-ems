@@ -2,14 +2,22 @@ package com.ems.teachmate.events.infrastructure.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.ems.teachmate.events.infrastructure.outbox.DomainEventOutboxRelay;
 import com.ems.teachmate.events.infrastructure.outbox.DomainEventOutboxRelay.BatchOutcome;
 import com.ems.teachmate.events.infrastructure.outbox.DomainEventOutboxRelay.EventDeliveryException;
 import com.ems.teachmate.events.infrastructure.outbox.DomainEventOutboxRelay.EventSender;
 import com.ems.teachmate.events.infrastructure.outbox.DomainEventOutboxRelay.PendingEvent;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.binder.MeterBinder;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +32,7 @@ import org.apache.kafka.common.errors.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 
@@ -102,6 +111,52 @@ class KafkaOutboxRelayTests {
     when(clock.instant()).thenReturn(now.plusSeconds(2));
     relay.publishPending();
     verify(outbox, times(calls + 3)).publishBatch(eq(50), eq(3), any(), any());
+  }
+
+  @Test
+  void reportsDegradedAndRecoveredOnceAndKeepsStateOnAnEmptyBatch() {
+    Instant now = Instant.EPOCH;
+    when(outbox.publishBatch(eq(50), eq(3), any(), any()))
+        .thenReturn(
+            new BatchOutcome(0, 0, 1, true),
+            new BatchOutcome(1, 0, 1, true),
+            new BatchOutcome(0, 0, 0, false),
+            new BatchOutcome(1, 0, 0, false),
+            new BatchOutcome(1, 0, 0, false));
+
+    SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    assertThat(relay).isInstanceOfSatisfying(MeterBinder.class, binder -> binder.bindTo(meters));
+    Gauge degraded = meters.get("teachmate.events.publisher.degraded").gauge();
+    Logger logger = (Logger) LoggerFactory.getLogger(KafkaOutboxRelay.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      assertThat(degraded.value()).isZero();
+      when(clock.instant()).thenReturn(now);
+      relay.publishPending();
+      assertThat(degraded.value()).isEqualTo(1);
+      when(clock.instant()).thenReturn(now.plusSeconds(2));
+      relay.publishPending();
+      assertThat(degraded.value()).isEqualTo(1);
+      when(clock.instant()).thenReturn(now.plusSeconds(4));
+      relay.publishPending();
+      assertThat(degraded.value()).isEqualTo(1);
+      relay.publishPending();
+      assertThat(degraded.value()).isZero();
+      relay.publishPending();
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
+
+    String testThread = Thread.currentThread().getName();
+    assertThat(appender.list)
+        .filteredOn(event -> testThread.equals(event.getThreadName()))
+        .extracting(ILoggingEvent::getLevel, ILoggingEvent::getFormattedMessage)
+        .containsExactly(
+            tuple(Level.WARN, "Domain event publisher degraded; events remain in outbox"),
+            tuple(Level.INFO, "Domain event publisher recovered"));
   }
 
   @Test
