@@ -35,6 +35,7 @@ Tài liệu được nhóm theo mục đích thay vì đánh số tuần tự. B
 - [Classroom enrollment](engineering/classroom-enrollment.md)
 - [Tenant context and isolation](engineering/tenant-context-and-isolation.md)
 - [API protection controls](engineering/api-protection-controls.md)
+- [Tiếp nhận telemetry hành vi CBT](engineering/telemetry-ingestion.md)
 - [Organization profile](engineering/organization-profile.md)
 - [Guardian links](engineering/guardian-links.md)
 - [Organization member invitations](engineering/organization-member-invitations.md)

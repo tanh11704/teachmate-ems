@@ -11,12 +11,15 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Set;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
@@ -24,9 +27,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
   private final RateLimiter limiter;
   private final ObjectMapper json;
   private final String apiPrefix;
+  private final RequestMatcher telemetryBatch;
   private final int generalCapacity;
   private final int authCapacity;
   private final int sessionCapacity;
+  private final int telemetryCapacity;
   private final Duration window;
 
   public RateLimitFilter(
@@ -36,19 +41,27 @@ public class RateLimitFilter extends OncePerRequestFilter {
       int generalCapacity,
       int authCapacity,
       int sessionCapacity,
+      int telemetryCapacity,
       Duration window) {
     this.limiter = limiter;
     this.json = json;
     this.apiPrefix = apiPrefix;
+    this.telemetryBatch =
+        PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, apiPrefix + "/telemetry/batch");
     this.generalCapacity = generalCapacity;
     this.authCapacity = authCapacity;
     this.sessionCapacity = sessionCapacity;
+    this.telemetryCapacity = telemetryCapacity;
     this.window = window;
   }
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    return "OPTIONS".equals(request.getMethod()) || !request.getRequestURI().startsWith(apiPrefix);
+    // PathPatternRequestMatcher decodes path segments so encoded telemetry URIs use the same
+    // bucket.
+    return "OPTIONS".equals(request.getMethod())
+        || (!request.getRequestURI().startsWith(apiPrefix) && !telemetryBatch.matches(request));
   }
 
   @Override
@@ -76,8 +89,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     apiPrefix + "/auth/logout")
                 .contains(request.getRequestURI());
     boolean authentication = credential || session;
-    String group = credential ? "auth" : session ? "session" : "api";
-    int capacity = credential ? authCapacity : session ? sessionCapacity : generalCapacity;
+    boolean telemetry = telemetryBatch.matches(request);
+    String group = telemetry ? "telemetry" : credential ? "auth" : session ? "session" : "api";
+    int capacity =
+        switch (group) {
+          case "telemetry" -> telemetryCapacity;
+          case "auth" -> authCapacity;
+          case "session" -> sessionCapacity;
+          default -> generalCapacity;
+        };
     Authentication principal = SecurityContextHolder.getContext().getAuthentication();
     String subject =
         !authentication && principal instanceof JwtAuthenticationToken jwt

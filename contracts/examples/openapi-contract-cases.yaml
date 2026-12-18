@@ -8948,3 +8948,99 @@ cases:
         code: CONSENT_POLICY_UNAVAILABLE
         correlationId: guardian-consent-contract
         detail: Chính sách hiện hành chưa khả dụng hoặc đã thay đổi. Vui lòng tải lại.
+
+  - name: ingestTelemetryBatch mixed receipt
+    operationId: ingestTelemetryBatch
+    implementation: &telemetryBatchImplementation
+      path: apps/core-service/src/main/java/com/ems/teachmate/telemetry/presentation/controller/TelemetryController.java
+      symbol: '"/batch"'
+    request:
+      mediaType: application/json
+      body:
+        events:
+          - &telemetryOpened
+            eventId: 44444444-4444-4444-8444-444444444444
+            eventType: question.opened
+            schemaVersion: 1
+            attemptId: 22222222-2222-4222-8222-222222222222
+            questionId: 33333333-3333-4333-8333-333333333333
+            occurredAt: "2026-12-13T10:00:00Z"
+            payload:
+              attemptId: 22222222-2222-4222-8222-222222222222
+              questionId: 33333333-3333-4333-8333-333333333333
+              index: 1
+              timestamp: "2026-12-13T10:00:00Z"
+          - *telemetryOpened
+          - eventId: 55555555-5555-4555-8555-555555555555
+            eventType: question.skipped
+            schemaVersion: 1
+            attemptId: 22222222-2222-4222-8222-222222222222
+            questionId: 88888888-8888-4888-8888-888888888888
+            occurredAt: "2026-12-13T10:00:00Z"
+            payload: { questionId: 88888888-8888-4888-8888-888888888888, elapsed: 0 }
+    response:
+      status: 202
+      mediaType: application/json
+      body:
+        success: true
+        code: REQUEST_SUCCEEDED
+        message: Yêu cầu đã được xử lý thành công.
+        data:
+          accepted: 2
+          duplicates: 1
+          rejected: 1
+          rejections:
+            - index: 2
+              eventId: 55555555-5555-4555-8555-555555555555
+              code: QUESTION_NOT_IN_ATTEMPT
+              message: Câu hỏi không thuộc bài làm.
+        meta:
+          timestamp: "2026-12-13T10:00:00Z"
+          correlationId: tm70-contract
+
+  - name: ingestTelemetryBatch invalid batch
+    operationId: ingestTelemetryBatch
+    implementation: *telemetryBatchImplementation
+    response:
+      status: 422
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/telemetry-batch-invalid
+        title: Không thể tiếp nhận dữ liệu telemetry
+        status: 422
+        code: TELEMETRY_BATCH_INVALID
+        detail: Vui lòng gửi mảng có từ 1 đến 100 sự kiện.
+        correlationId: tm70-contract
+        errors:
+          - field: /events
+            code: INVALID_VALUE
+            message: Vui lòng gửi mảng có từ 1 đến 100 sự kiện.
+
+  - name: ingestTelemetryBatch oversized body
+    operationId: ingestTelemetryBatch
+    implementation: *telemetryBatchImplementation
+    response:
+      status: 413
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/telemetry-batch-too-large
+        title: Lô telemetry quá lớn
+        status: 413
+        code: TELEMETRY_BATCH_TOO_LARGE
+        detail: Lô dữ liệu vượt quá kích thước cho phép.
+        correlationId: tm70-contract
+
+  - name: ingestTelemetryBatch quota exceeded
+    operationId: ingestTelemetryBatch
+    implementation: *telemetryBatchImplementation
+    response:
+      status: 429
+      mediaType: application/problem+json
+      body:
+        type: https://teachmate.example/problems/rate-limit-exceeded
+        title: Vượt quá giới hạn yêu cầu
+        status: 429
+        code: RATE_LIMIT_EXCEEDED
+        detail: Bạn đã gửi quá nhiều yêu cầu. Vui lòng chờ rồi thử lại.
+        retryAfterSeconds: 15
+        correlationId: tm70-contract

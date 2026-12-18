@@ -13,12 +13,13 @@ import org.slf4j.MDC;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 public class TenantContextFilter extends OncePerRequestFilter {
   public static final String HEADER = "X-Tenant-Id";
   public static final String ATTRIBUTE = "tenantContext";
-  private final String tenantPathPrefix;
+  private final RequestMatcher tenantPath;
   private final TenantProblemWriter problems;
   private final String deniedCode;
 
@@ -28,14 +29,23 @@ public class TenantContextFilter extends OncePerRequestFilter {
 
   public TenantContextFilter(
       String tenantPathPrefix, TenantProblemWriter problems, String deniedCode) {
-    this.tenantPathPrefix = tenantPathPrefix;
+    this(request -> request.getRequestURI().startsWith(tenantPathPrefix), problems, deniedCode);
+  }
+
+  public TenantContextFilter(RequestMatcher tenantPath, TenantProblemWriter problems) {
+    this(tenantPath, problems, "CROSS_TENANT_ACCESS_DENIED");
+  }
+
+  private TenantContextFilter(
+      RequestMatcher tenantPath, TenantProblemWriter problems, String deniedCode) {
+    this.tenantPath = tenantPath;
     this.problems = problems;
     this.deniedCode = deniedCode;
   }
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    return !request.getRequestURI().startsWith(tenantPathPrefix);
+    return !tenantPath.matches(request);
   }
 
   @Override

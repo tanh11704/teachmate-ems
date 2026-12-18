@@ -55,6 +55,7 @@ Credential endpoints (login, registration, Google sign-in, email verification co
 | `API_RATE_LIMIT_PROVIDER` | `redis` | Shared `redis` or test-only `memory` adapter |
 | `API_RATE_LIMIT_AUTH_CAPACITY` | 30 | Login/register/Google/verification confirm/resend requests per window |
 | `API_RATE_LIMIT_SESSION_CAPACITY` | 300 | Token exchange/refresh/logout requests per window |
+| `API_RATE_LIMIT_TELEMETRY_CAPACITY` | 60 | Telemetry POST requests per account/window using `telemetry:account:<sub>` |
 | `API_RATE_LIMIT_GENERAL_CAPACITY` | 240 | Other API requests per window |
 | `API_RATE_LIMIT_WINDOW` | `PT1M` | ISO-8601 window duration |
 
@@ -65,6 +66,12 @@ fail-closed with a short retry delay, preventing an outage from disabling abuse 
 can select the bounded in-memory adapter with `API_RATE_LIMIT_PROVIDER=memory`. Do not trust
 `X-Forwarded-For` directly. Configure the platform's trusted-proxy support before deriving keys from
 forwarded headers.
+
+Telemetry uses a separate account bucket. The default body limit of 262144 bytes
+(`TELEMETRY_MAX_BATCH_BYTES`) covers both Content-Length and chunked input. The batch allows
+1–100 events. Clock skew defaults to `PT5M` (`TELEMETRY_CLOCK_SKEW`). Each string in
+`value`, `from` or `to` allows up to 64 characters and each array up to 20 items.
+These are **giá trị MVP, rà lại sau k6**. See [telemetry ingestion](telemetry-ingestion.md).
 
 ## File validation
 

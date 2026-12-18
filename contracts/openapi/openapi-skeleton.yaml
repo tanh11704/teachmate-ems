@@ -4323,6 +4323,14 @@ paths:
         eligibility before ingesting. The request body must omit tenantId, studentId,
         email and tokens. Valid batches return 202 even if events are duplicates.
         Deduplication uses eventId, with no request-level Idempotency-Key.
+        Each item is validated against the owned attempt and its question snapshot.
+        Use the same X-Tenant-Id as for the CBT attempt API. The server scopes stored
+        receipts and emitted events to the workspace of the verified attempt.
+        Items beyond the attempt clock-skew window are rejected. Consent for
+        LEARNING_ANALYTICS gates each otherwise valid event. Accepted counts include
+        duplicates. New events are processed asynchronously. A batch must have 1–100
+        events and fit the configured byte limit (256 KiB by default). Telemetry has its
+        own account quota (60 requests per minute by default).
       parameters:
         - { $ref: "#/components/parameters/TenantId" }
       requestBody:
@@ -4331,9 +4339,12 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/TelemetryBatchRequest" }
       responses:
-        "202": { $ref: "#/components/responses/Accepted" }
+        "202": { $ref: "#/components/responses/TelemetryBatchAccepted" }
         "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         default: { $ref: "#/components/responses/Problem" }
   /analytics/students/{studentId}:
     parameters: *correlationParams
@@ -9630,6 +9641,39 @@ components:
         payload:
           type: object
           description: Event-specific CBT fields. Free-text answer content and PII are prohibited.
+    TelemetryIngestReceipt:
+      type: object
+      required: [accepted, duplicates, rejected, rejections]
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+          description: Accepted events including duplicates.
+        duplicates: { type: integer, minimum: 0 }
+        rejected: { type: integer, minimum: 0 }
+        rejections:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [index, eventId, code, message]
+            properties:
+              index: { type: integer, minimum: 0, maximum: 99 }
+              eventId: { type: [string, "null"], format: uuid }
+              code:
+                type: string
+                enum:
+                  - INVALID_EVENT
+                  - UNSUPPORTED_EVENT_TYPE
+                  - UNSUPPORTED_SCHEMA_VERSION
+                  - INVALID_PAYLOAD
+                  - IDENTIFIER_MISMATCH
+                  - ATTEMPT_NOT_FOUND
+                  - QUESTION_NOT_IN_ATTEMPT
+                  - OCCURRED_AT_OUT_OF_RANGE
+                  - EVENT_ID_CONFLICT
+                  - ANALYTICS_NOT_PERMITTED
+              message: { type: string }
     NotificationItem:
       type: object
       required: [id, title, body, createdAt, readAt, emailStatus, emailAttempts]
@@ -15718,6 +15762,22 @@ components:
             - "null"
           format: uuid
   responses:
+    TelemetryBatchAccepted:
+      description: Kết quả tiếp nhận lô telemetry
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiResponse"
+              - type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TelemetryIngestReceipt"
     ClassroomCollaborator:
       description: Kết quả cộng tác theo lớp
       headers:
