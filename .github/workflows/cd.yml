@@ -56,7 +56,7 @@ jobs:
             echo "sha=$sha"
             echo "tag=sha-$sha"
             echo "image-prefix=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/teachmate"
-            echo 'images=["core-service","auth-web","teacher-web","student-web","parent-web","admin-web"]'
+            echo 'images=["core-service","ai-service","auth-web","teacher-web","student-web","parent-web","admin-web"]'
           } >>"$GITHUB_OUTPUT"
 
   publish-images:
@@ -112,7 +112,7 @@ jobs:
 
       - name: Compute frontend build arguments
         id: args
-        if: matrix.image != 'core-service' && steps.existing.outputs.digest == ''
+        if: endsWith(matrix.image, '-web') && steps.existing.outputs.digest == ''
         env:
           APP_NAME: ${{ matrix.image }}
           APP_DOMAIN: ${{ vars.APP_DOMAIN }}
@@ -137,8 +137,8 @@ jobs:
         if: steps.existing.outputs.digest == ''
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.image == 'core-service' && 'source/apps/core-service' || 'source' }}
-          file: ${{ matrix.image == 'core-service' && 'source/apps/core-service/Dockerfile' || 'source/infrastructure/docker/frontend.Dockerfile' }}
+          context: ${{ endsWith(matrix.image, '-service') && format('source/apps/{0}', matrix.image) || 'source' }}
+          file: ${{ endsWith(matrix.image, '-service') && format('source/apps/{0}/Dockerfile', matrix.image) || 'source/infrastructure/docker/frontend.Dockerfile' }}
           build-args: ${{ steps.args.outputs.args }}
           push: true
           sbom: true
@@ -151,6 +151,37 @@ jobs:
             org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      - name: Smoke test BAKT on CPU
+        if: matrix.image == 'ai-service'
+        working-directory: source/infrastructure/deploy
+        run: |
+          cp .env.example .env
+          export COMPOSE_PROFILES=bakt-demo BAKT_DEMO_IMAGE="$IMAGE:$TAG"
+          compose=(docker compose -p ai-release-smoke)
+          trap '"${compose[@]}" down' EXIT
+          if ! "${compose[@]}" up -d --no-deps --wait --wait-timeout 120 ai-service; then
+            "${compose[@]}" logs --tail 150 ai-service
+            exit 1
+          fi
+          "${compose[@]}" exec -T ai-service /app/.venv/bin/python - <<'PY'
+          import json
+          from urllib.request import Request, urlopen
+
+          request = Request(
+              "http://127.0.0.1:8765/internal/v1/bakt-demo:predict",
+              data=json.dumps({
+                  "history": [{"topicId": 2, "level": "medium", "correct": True}],
+                  "next": {"topicId": 2, "level": "hard"},
+              }).encode(),
+              headers={"Content-Type": "application/json"},
+          )
+          with urlopen(request, timeout=10) as response:
+              prediction = json.load(response)
+          probability = prediction["pNextBakt"]
+          if probability is None or not 0 <= probability <= 1:
+              raise SystemExit("BAKT did not return a valid prediction")
+          PY
 
   record-release:
     name: Record container release
@@ -273,6 +304,10 @@ jobs:
             echo "::error::New migrations since $PREVIOUS_TAG; not rolling back automatically. See docs/operations/deployment.md#rollback."
             exit 1
           fi
+          # Restore the previous release's Compose definitions before running its deployment script.
+          set -o pipefail
+          git archive "$previous_sha" infrastructure/deploy |
+            ssh vps "tar -xf - -C $APP_DIR --strip-components=2"
           ssh vps "$APP_DIR/scripts/deploy.sh $PREVIOUS_TAG"
           echo "::warning::Rolled back to $PREVIOUS_TAG"
 

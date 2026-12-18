@@ -4,7 +4,7 @@ set -euo pipefail
 export SHA=0123456789abcdef0123456789abcdef01234567
 export TAG="sha-$SHA"
 export IMAGE_PREFIX=ghcr.io/example/teachmate
-export IMAGES='["core-service","auth-web","teacher-web","student-web","parent-web","admin-web"]'
+export IMAGES='["core-service","ai-service","auth-web","teacher-web","student-web","parent-web","admin-web"]'
 export GITHUB_SERVER_URL=https://github.com
 export GITHUB_REPOSITORY=example/teachmate
 export CI_URL=https://github.com/example/teachmate/actions/runs/123
@@ -92,8 +92,8 @@ must_fail env GIT_TAG=wrong bash "$release"
 
 bash "$release"
 [[ "$(cat "$WRITES")" == $'tag\nrelease' ]]
-[[ "$(grep -Fc "@$DIGEST" "$NOTES")" == 6 ]]
-for image in core-service auth-web teacher-web student-web parent-web admin-web; do
+[[ "$(grep -Fc "@$DIGEST" "$NOTES")" == 7 ]]
+for image in core-service ai-service auth-web teacher-web student-web parent-web admin-web; do
   grep -Fq "$IMAGE_PREFIX-$image:$TAG" "$NOTES"
   grep -Fq "$IMAGE_PREFIX-$image@$DIGEST" "$NOTES"
 done

@@ -23,6 +23,10 @@ if docker compose ps --status running --services 2>/dev/null | grep -qx postgres
 fi
 
 echo "==> Deploying $tag (previous: ${previous:-none})"
+# Verify all active images are available before pointing .env at the new release.
+# sha-* tags are immutable, so an image already on the host never needs pulling again.
+IMAGE_TAG="$tag" docker compose pull --quiet --policy missing
+
 # Rewrite in place (keeps the inode and chmod 600); portable across GNU and BSD sed.
 sed "s/^IMAGE_TAG=.*/IMAGE_TAG=$tag/" .env >.env.tmp && cat .env.tmp >.env && rm .env.tmp
 
@@ -49,12 +53,13 @@ config_hash=$(
   } | sha256sum | cut -d' ' -f1
 )
 
-# sha-* tags are immutable, so an image already on the host never needs pulling again.
-docker compose pull --quiet --policy missing
 if ! docker compose up -d --remove-orphans --wait --wait-timeout 600; then
   echo "==> Deployment of $tag did not become healthy" >&2
   docker compose ps -a >&2
   docker compose logs --tail 150 core-service >&2 || true
+  if grep -qx ai-service <<<"$active_services"; then
+    docker compose logs --tail 150 ai-service >&2 || true
+  fi
   exit 1
 fi
 
