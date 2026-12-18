@@ -2,7 +2,7 @@
   "source": "synthetic",
   "note": "pipeline proof on synthetic answers; not the real difficulty of the items",
   "bankVersion": "bakt-demo-items-v1",
-  "bankSha256": "23b613cea3219fdfbe73b40fa1e79f5d3ef9e9f94802e3231d4af0d3319a37e6",
+  "bankSha256": "85159899238e398c4ee5e50790c99d942c4480d077bc1bda598bd783981990a7",
   "calibration": {
     "experiment": "bakt-demo-bank-synthetic",
     "runId": "0f18ca5770844dd29ba78a2d29e14fa9",
