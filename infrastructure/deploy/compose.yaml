@@ -90,12 +90,12 @@ services:
     image: ghcr.io/${IMAGE_OWNER}/teachmate-student-web:${IMAGE_TAG}
   ai-service:
     profiles: [bakt-demo]
-    image: ${BAKT_DEMO_IMAGE:-teachmate-ai-service:bakt-demo}
+    image: ${BAKT_DEMO_IMAGE:-ghcr.io/${IMAGE_OWNER}/teachmate-ai-service:${IMAGE_TAG}}
     restart: unless-stopped
     logging: *logging
     networks: [bakt-demo]
-    mem_limit: 1g
-    cpus: 1.0
+    mem_limit: ${BAKT_DEMO_MEMORY_LIMIT:-1g}
+    cpus: ${BAKT_DEMO_CPUS:-1.0}
     environment:
       TEACHMATE_BAKT_CORS_ORIGINS: ""
     healthcheck:

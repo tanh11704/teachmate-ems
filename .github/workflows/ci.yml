@@ -62,6 +62,9 @@ jobs:
         run: |
           sed -e 's/=__GENERATE__$/=ci-placeholder/' -e 's/=CHANGE_ME$/=ci@example.test/' .env.example >.env
           docker compose config --quiet
+          docker compose --profile bakt-demo config --quiet
+          IMAGE_TAG=sha-ci BAKT_DEMO_IMAGE= docker compose --profile bakt-demo config --images ai-service |
+            grep -Fx 'ghcr.io/tanh11704/teachmate-ai-service:sha-ci'
           docker compose run --rm --no-deps --entrypoint /bin/promtool prometheus \
             check config /etc/prometheus/prometheus.yml
           docker run --rm -e APP_DOMAIN=ci.example.test -e ACME_EMAIL=ci@example.test \

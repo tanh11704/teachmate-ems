@@ -13,6 +13,7 @@ Internet ─▶ Caddy :80/:443 (TLS Let's Encrypt)
                                    └─ OTLP ─▶ prometheus, jaeger ◀─ grafana  (profile observability)
                                                   └─▶ alertmanager
    kafka ─▶ kafka-exporter ─▶ prometheus (profile observability-kafka)
+   student.teachmate.id.vn/api/v1/bakt-demo* ─▶ ai-service:8765 (profile bakt-demo, Caddy xác thực qua core-service)
 ```
 
 - Bộ file trên VPS nằm ở `/home/teachmate/deploy` (GitHub variable `DEPLOY_PATH`), là bản sao của [`infrastructure/deploy/`](../../infrastructure/deploy/) cộng thêm `.env`, `backups/` và `.release/`.
@@ -26,16 +27,17 @@ Internet ─▶ Caddy :80/:443 (TLS Let's Encrypt)
 push main ─▶ CI ─(success)─▶ CD
   prepare         chọn commit đã test (workflow_run.head_sha) và tag sha-<commit>
   publish-images  giữ tag SHA đã có, build và push image còn thiếu kèm SBOM SPDX
-  record-release  xác nhận đủ 6 digest và tạo GitHub Release sha-<commit>
+                  chạy health check và thử suy luận BAKT trên CPU
+  record-release  xác nhận đủ 7 digest và tạo GitHub Release sha-<commit>
   deploy          (chỉ khi DEPLOY_ENABLED=true)
      ├─ chép infrastructure/deploy/ lên /home/teachmate/deploy qua SSH
      ├─ docker login GHCR bằng GITHUB_TOKEN tạm thời của job
-     ├─ scripts/deploy.sh: pg_dump ─▶ đổi IMAGE_TAG ─▶ pull ─▶ up --wait
+     ├─ scripts/deploy.sh: pg_dump ─▶ pull ─▶ đổi IMAGE_TAG ─▶ up --wait
      ├─ smoke test 6 URL qua HTTPS
      └─ lỗi: rollback về tag trước nếu không có migration mới, ngược lại dừng để xử lý tay
 ```
 
-Mở **Releases → Container images sha-<commit>** để tra link commit, lần chạy CI, tag và tham chiếu theo digest của `core-service`, `auth-web`, `teacher-web`, `student-web`, `parent-web` và `admin-web`. Job **Record container release** cũng ghi bảng digest vào phần Summary. Để xem SBOM SPDX của image mới, chạy `docker buildx imagetools inspect <image>@<digest> --format '{{json .SBOM}}'`. Image đã phát hành trước khi bật SBOM có thể thiếu dữ liệu này.
+Mở **Releases → Container images sha-<commit>** để tra link commit, lần chạy CI, tag và tham chiếu theo digest của `core-service`, `ai-service`, `auth-web`, `teacher-web`, `student-web`, `parent-web` và `admin-web`. Job **Record container release** cũng ghi bảng digest vào phần Summary. Để xem SBOM SPDX của image mới, chạy `docker buildx imagetools inspect <image>@<digest> --format '{{json .SBOM}}'`. Image đã phát hành trước khi bật SBOM có thể thiếu dữ liệu này.
 
 Nếu CD thất bại giữa chừng, chạy lại lần CD đã được kích hoạt bởi CI xanh. CD giữ nguyên các tag SHA có revision đúng, build các image còn thiếu và chỉ ghi release sau khi xác nhận đủ bộ. `latest` có thể thay đổi khi build image mới. Dùng `sha-<commit>` để triển khai hoặc rollback và so sánh digest với release note khi cần xác minh nội dung.
 
@@ -64,18 +66,15 @@ Gói miễn phí giới hạn 100 email/ngày. Muốn đổi nhà cung cấp ch�
 
 ### Bật BAKT demo trên VPS
 
-Đưa `Caddyfile` và `compose.yaml` từ phiên bản có tích hợp BAKT vào `~/deploy`. Dùng image `student-web` từ cùng phiên bản để mở `/practice`. Build image AI từ checkout trên VPS để đóng gói bundle và ngân hàng câu hỏi:
+CD build image `teachmate-ai-service` trên GitHub Actions và đưa lên GHCR cùng tag `sha-<commit>` với `student-web`. Image chứa model `bakt-noid-eedi-demo-v1` và ngân hàng câu hỏi. Bundle Eedi dành cho demo bảo vệ đồ án phi thương mại, theo [README của model](../../apps/ai-service/models/bakt-noid-eedi-demo-v1/README.md).
 
-```bash
-docker build -t "teachmate-ai-service:sha-$(git rev-parse HEAD)" apps/ai-service
-```
+1. Chờ **Container images sha-<commit>** có digest của `teachmate-ai-service`. VPS dùng lại cấu hình SSH và `DEPLOY_ENABLED=true` của CD.
+2. Trong `~/deploy/.env`, thêm `bakt-demo` vào `COMPOSE_PROFILES` và để trống `BAKT_DEMO_IMAGE`. Nếu trước đó đã đặt `BAKT_DEMO_IMAGE` để trỏ tới image build tay, xoá giá trị cũ để dùng image GHCR theo `IMAGE_TAG`.
+3. Mở **Actions → CD → Run workflow** trên `main` và nhập tag vừa kiểm tra, hoặc để CD triển khai bản phát hành kế tiếp. `docker compose up --wait` kiểm tra model đã tải cùng ngân hàng câu hỏi trước khi đánh dấu deploy thành công.
 
-Trong `~/deploy/.env`, đặt `BAKT_DEMO_IMAGE=teachmate-ai-service:sha-<commit>` và thêm `bakt-demo` vào danh sách `COMPOSE_PROFILES` để các lượt deploy sau tiếp tục chạy container. Image AI được build riêng với các image CD. Khởi động từ `~/deploy`:
+Cấu hình AI mặc định cho VPS **4 vCPU, 8 GB RAM** là **1 vCPU**, **1 GiB RAM**, 1 worker Uvicorn và 1 luồng cho OpenMP, MKL và OpenBLAS. PyTorch dùng bản CPU. Để giữ RAM cho backend và database, dùng `COMPOSE_PROFILES=events,bakt-demo` khi không cần các dịch vụ quan sát.
 
-```bash
-docker compose up -d --wait ai-service caddy
-docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
-```
+Với VPS **4 GB RAM**, có thể thử ở tải demo nhẹ với `BAKT_DEMO_CPUS=0.75` và `BAKT_DEMO_MEMORY_LIMIT=768m`. Nếu chạy chung toàn bộ TeachMate, ưu tiên VPS 8 GB. Các giới hạn RAM của nhóm dịch vụ cơ bản cộng với AI đã vượt 4 GiB, kể cả khi tắt Kafka và các dịch vụ quan sát.
 
 Đăng nhập vào cổng học sinh và mở `/practice`. API cùng origin dùng Bearer token của phiên TeachMate đang hoạt động có quyền `ACCOUNT_READ`. Thử kiểm tra health từ một máy khác bằng token hợp lệ:
 
@@ -195,7 +194,8 @@ docker compose start core-service
 
 ### Rollback
 
-- **Không có migration mới:** CD tự rollback. Làm tay bằng `scripts/deploy.sh $(cat .release/previous)` hoặc chạy workflow CD với `image_tag`.
+- **Bản phát hành cũ dùng image AI cục bộ:** bundle cũ dùng tag `teachmate-ai-service:bakt-demo` theo mặc định. Nếu VPS thiếu image cục bộ, bỏ `bakt-demo` khỏi `COMPOSE_PROFILES` trước khi chạy workflow CD với tag cũ. Bật lại profile khi trở về bản phát hành có image AI trên GHCR.
+- **Không có migration mới:** CD tự rollback bằng bundle của bản phát hành trước. Để làm tay, chạy workflow CD với `image_tag` để lấy bundle đúng phiên bản.
 - **Có migration mới:** image cũ có thể không chạy được trên schema mới. Ưu tiên sửa tiến (fix forward) bằng commit mới. Nếu bắt buộc quay lại, khôi phục bản `postgres-pre-deploy-*` mới nhất như trên rồi chạy `scripts/deploy.sh <tag cũ>`. Dữ liệu ghi sau thời điểm backup sẽ mất.
 
 ### Sự cố thường gặp
